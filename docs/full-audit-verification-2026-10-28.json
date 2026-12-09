@@ -1,0 +1,49 @@
+{
+  "date": "2026-10-28",
+  "syntax": {
+    "passed": 149,
+    "failed": 0
+  },
+  "javascriptSuites": {
+    "passed": 53,
+    "failed": 0,
+    "total": 53,
+    "intermediateFailure": "Earlier changing-source run: tests/residential_workflow.mjs:72 assert.ok(optCourt.counts.homes >= 15)"
+  },
+  "backend": {
+    "passed": 15,
+    "failed": 0,
+    "excluded": "test_expo_generative_endpoint; real external/GPU calls not exercised"
+  },
+  "freshExport": {
+    "ifcSubsetValid": true,
+    "ifcSpaces": 40,
+    "externalSchemaValidation": false,
+    "mapConversionPresent": false
+  },
+  "daylightProbe": {
+    "receptorWWR": [
+      0.1,
+      0.9
+    ],
+    "adf": [
+      3.1853457161743637,
+      3.1853457161743637
+    ]
+  },
+  "sourceChangesAfterProbes": [],
+  "applicationFilesEditedByAudit": false,
+  "isolatedServerStopped": true,
+  "lateChangesInspectedAndReprobed": [
+    "web\\js\\app.js",
+    "web\\js\\residential-generator.js",
+    "web\\js\\residential-workflow.js"
+  ],
+  "workflowExport": {
+    "conceptSheetError": "H is not a function",
+    "dxfIncludesHomes": true,
+    "dxfIncludesParking": false,
+    "dxfIncludesGardens": false,
+    "editedAlternativePreserved": true
+  }
+}

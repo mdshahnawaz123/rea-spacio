@@ -1,0 +1,14 @@
+{
+  "aisleBlockedArea": 72,
+  "surfaceBaysStillCounted": 2,
+  "status": "geometrically_placed",
+  "providedCheck": {
+    "group": "Parking",
+    "rule": "Parking provided",
+    "limit": "2 bays required",
+    "value": "2 bays (0 basement levels)",
+    "ok": true,
+    "status": "ok",
+    "note": "328 bays per basement level"
+  }
+}

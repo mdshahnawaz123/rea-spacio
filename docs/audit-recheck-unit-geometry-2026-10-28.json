@@ -1,0 +1,28 @@
+{
+  "footprintArea": 810,
+  "typicalUnitCount": 4,
+  "eachUnit": {
+    "labelledNetArea": 138.6,
+    "polygonArea": 810
+  },
+  "firstTwoUnitOverlap": 810,
+  "cores": 0,
+  "corridors": 0,
+  "mix": {
+    "2b": 8,
+    "3b": 7
+  },
+  "parkingBefore": 17,
+  "parkingAfterChangingB2B3Rates": 17,
+  "stairCheck": [
+    {
+      "group": "Fire & escape",
+      "rule": "Every building has a stair core",
+      "limit": "yes",
+      "value": "1 without",
+      "ok": false,
+      "status": "fail",
+      "note": ""
+    }
+  ]
+}

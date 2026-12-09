@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
+globalThis.self=globalThis;vm.runInThisContext(fs.readFileSync(new URL('../web/vendor/clipper.js',import.meta.url),'utf8'));
+const P=await import('../web/js/poly.js');const {connectRamp}=await import('../web/js/ramp-connection.js');const {vehicleRoute,vehicleClearance}=await import('../web/js/vehicle-clearance.js');const {basementLayout}=await import('../web/js/parking.js');const {newProject}=await import('../web/js/model.js');
+const p=newProject('Vehicle-aware ramp');Object.assign(p.parking,{ramp_design:true,ramp_vehicle_route:true,vehicle_check:true,ramp_width:7,ramp_ratio:7,ramp_landing:3});
+const allowed=P.rect(0,0,80,80),landing=P.rect(20,0,27,3),ramp=P.rect(20,-30,27,3),aisles=P.rect(0,20,80,26);
+const link=connectRamp(landing,allowed,aisles,6,{vehicle:p.parking,heading:[0,1],vehicleAllowed:P.union(allowed,ramp)});assert.ok(link);assert.equal(link.vehicleDesigned,true);assert.ok(link.points[1][1]>link.points[0][1]);assert.equal(link.points[1][0],link.points[0][0]);assert.equal(vehicleRoute(link.points,p.parking).valid,true);
+const screen=vehicleClearance({region:allowed,aisles:P.unionAll([aisles,link.region,landing]),ramp,rampInfo:{valid:true,connected:true},rampConnection:link},p.parking);assert.equal(screen.routes[0].passed,true,screen.routes[0].issue);
+const none=connectRamp(landing,P.rect(20,0,27,4),P.rect(25,2,27,4),6,{vehicle:p.parking,heading:[0,1],vehicleAllowed:P.rect(20,-10,27,4)});assert.equal(none,null);
+const L=basementLayout(p,P.rect(0,0,80,80),[],[40,0],{style:'grid',angle:0});assert.ok(L.rampConnection);assert.equal(L.rampConnection.vehicleDesigned,true);assert.ok(L.perLevel>0);assert.equal(vehicleClearance(L,p.parking).routes.find(r=>r.name==='Ramp connector').passed,true);
+for(const bay of L.bays)assert.ok(P.regionArea(P.intersect([bay],L.rampConnection.region))<.02);
+assert.deepEqual(basementLayout(p,P.rect(0,0,80,80),[],[40,0],{style:'grid',angle:0}),L);
+const wide=basementLayout({...p,parking:{...p.parking,vehicle_width:4,vehicle_margin:2}},P.rect(0,0,80,80),[],[40,0],{style:'grid',angle:0});assert.equal(wide.perLevel,0);assert.match(wide.rampInfo.connectionIssue,/vehicle plus/);
+p.parking.ramp_vehicle_route=false;const old=basementLayout(p,P.rect(0,0,80,80),[],[40,0],{style:'grid',angle:0});assert.equal(old.rampConnection.vehicleDesigned,false);
+console.log('Vehicle-aware ramp: forward departure, radius-fitting candidates, reserved body envelope, passing diagnostic, deterministic capacity, bay exclusion, impossible rejection and opt-in preservation passed.');

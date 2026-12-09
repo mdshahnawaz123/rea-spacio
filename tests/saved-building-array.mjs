@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
+globalThis.self=globalThis;vm.runInThisContext(fs.readFileSync(new URL('../web/vendor/clipper.js',import.meta.url),'utf8'));
+const {regenerateBuildingArray,detachBuildingArray}=await import('../web/js/building-array.js'),{newProject,upgrade}=await import('../web/js/model.js');
+const source={id:'source',name:'Wing',floors:3,shapes:[{outer:[[0,0],[10,0],[10,8],[0,8]],holes:[]}],floorOverrides:{1:{color:'#123456'}},corePlan:{cores:[{id:'core',x:5,y:4,width:2,depth:2,angle:0}],routes:[]}};
+const original={id:'alt',masses:[source]},spec={columns:2,rows:2,spacingX:30,spacingY:25};let n=0;const id=()=>`copy${++n}`;
+const a=regenerateBuildingArray(original,'source',spec,id);assert.equal(original.masses.length,1);assert.equal(a.masses.length,4);assert.deepEqual(a.buildingArrays[0].members.map(m=>[m.x,m.y]),[[1,0],[0,1],[1,1]]);
+a.masses[0].floors=5;a.masses[0].corePlan.cores[0].width=3;const b=regenerateBuildingArray(a,'source',{...spec,columns:3},id);assert.equal(b.masses.length,6);assert.equal(b.masses[1].id,a.masses[1].id);assert.equal(b.masses.find(m=>m.id===a.masses[2].id).shapes[0].outer[0][1],25);assert.equal(b.masses[1].floors,5);assert.equal(b.masses[1].corePlan.cores[0].width,3);
+const shrink=regenerateBuildingArray(b,'source',{...spec,columns:1,rows:1},id);assert.equal(shrink.masses.length,1);const detached=detachBuildingArray(b,'source');assert.equal(detached.masses.length,6);assert.equal(detached.buildingArrays.length,0);
+const p=newProject('Saved grid');p.alternatives=[b];assert.deepEqual(upgrade(JSON.parse(JSON.stringify(p))).alternatives[0].buildingArrays,b.buildingArrays);
+const before=JSON.stringify(b);assert.throws(()=>regenerateBuildingArray(b,'source',{...spec,columns:101},id),/100/);assert.equal(JSON.stringify(b),before);assert.throws(()=>regenerateBuildingArray(b,'missing',spec,id),/no longer/);assert.throws(()=>regenerateBuildingArray(b,b.masses[1].id,spec,id),/Detach/);
+console.log('Saved grid arrays: regeneration, source geometry/settings propagation, stable slot IDs, expansion/shrink, independent detach, persistence and atomic rejection passed.');

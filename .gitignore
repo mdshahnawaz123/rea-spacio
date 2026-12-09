@@ -1,0 +1,24 @@
+# project data and working output (never under version control)
+data/
+output/
+spacio_full_audit_*/
+_to_delete/
+npmtmp/
+__pycache__/
+*.pyc
+node_modules/
+
+# confidential project files: never commit models or databases
+*.frag
+*.sqlite
+*.sqlite3
+*.db
+*.dwg
+*.rvt
+*.nwd
+*.nwc
+
+# secrets
+.env
+.env.*
+!.env.example

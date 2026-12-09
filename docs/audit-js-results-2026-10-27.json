@@ -1,0 +1,247 @@
+[
+  {
+    "Test": "apertures.mjs",
+    "Exit": 0,
+    "Output": "(node:40560) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nApertures: depth bounds on straight/curved/rotated facades, frame solids, transparency/color, legacy preservation, unchanged areas, shared types, IFC and mesh exports passed."
+  },
+  {
+    "Test": "automatic-access.mjs",
+    "Exit": 0,
+    "Output": "(node:40992) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nAutomatic access: side/orientation placement, ground-only cache, route containment, counts, unit exclusion, checks, plans, IFC/viewer, invalid footprints, legacy and manual precedence passed."
+  },
+  {
+    "Test": "autosave.mjs",
+    "Exit": 0,
+    "Output": "(node:24276) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nAutosave preserves edits made while an earlier save is in flight."
+  },
+  {
+    "Test": "building-array.mjs",
+    "Exit": 0,
+    "Output": "(node:50796) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nBuilding arrays: transformed footprints, cores/routes, preserved doors/floors, independent copies and limits passed."
+  },
+  {
+    "Test": "building-groups.mjs",
+    "Exit": 0,
+    "Output": "(node:6384) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nBuilding groups: membership conflicts, persistence, rigid transform/core coordinates, unchanged quantities, split/delete cleanup, support/group closure, invalid input and non-compounding scene drags passed."
+  },
+  {
+    "Test": "building-mirror.mjs",
+    "Exit": 0,
+    "Output": "(node:59692) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nBuilding mirror: reflected curved/preset/courtyard/path geometry, side alignment, door stations, manual cores/routes, floors, shed direction, quantities, IFC, persistence, double reflection and atomic validation passed."
+  },
+  {
+    "Test": "building-path.mjs",
+    "Exit": 0,
+    "Output": "(node:3844) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nBuilding path width/alignment, L/U geometry, elevations, invalid turns, quantities, exports, handles, drags, transforms, draft finish/cancel and free-edit detachment passed."
+  },
+  {
+    "Test": "building-plan-split.mjs",
+    "Exit": 0,
+    "Output": "(node:53340) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nFootprint split: rectangle/diagonal/rotated/L/U/courtyard/path area reconciliation, GFA/use totals, new walls, doors/entry IDs, core-route ownership, IFC/drawings, persistence and atomic rejection passed."
+  },
+  {
+    "Test": "building-split.mjs",
+    "Exit": 0,
+    "Output": "(node:57272) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nBuilding floor split: exact floor elevations/heights/uses, GFA/GIA/roof-height reconciliation, doors/core ranges, links, IFC/drawings, persistence and atomic rejection passed."
+  },
+  {
+    "Test": "building-template.mjs",
+    "Exit": 0,
+    "Output": "(node:50940) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nComplete templates: centered placement, full settings, independent copies, shared-type detachment and project persistence passed."
+  },
+  {
+    "Test": "core-plan.mjs",
+    "Exit": 0,
+    "Output": "(node:60692) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nManual cores/access: floor ranges, alignment, entry/connectivity, envelopes, corridors/NIA/parking, validation, incremental repairs, transforms/drags, automatic fallback, meshes, plans and exports passed."
+  },
+  {
+    "Test": "curves.mjs",
+    "Exit": 0,
+    "Output": "(node:59364) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nCurved controls, area, facade apertures, mesh picking, curve/move drags, invalid edits, transforms, persistence and exports passed."
+  },
+  {
+    "Test": "door-access.mjs",
+    "Exit": 0,
+    "Output": "(node:59228) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nDoor access: automatic normal-entry stubs, connected status, live station/cache updates, rotation, manual reconnect/validation and missing/upper-floor rejection passed."
+  },
+  {
+    "Test": "doors.mjs",
+    "Exit": 0,
+    "Output": "(node:45044) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nDoors: validation, overlapping-window suppression, wall aperture ray, rotated/curved IFC placements, relationships and invalid-reference export blocking passed."
+  },
+  {
+    "Test": "dormers.mjs",
+    "Exit": 0,
+    "Output": "(node:6924) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nDormers: vertical glazing rays, solid cheek/cap thicknesses, exact uphill roof intersections, fit limits, gable/shed rotation, unchanged areas, flush fallback and drawings/IFC/mesh export passed."
+  },
+  {
+    "Test": "face-segments.mjs",
+    "Exit": 0,
+    "Output": "(node:62032) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nFace segment tests passed"
+  },
+  {
+    "Test": "floor-appearance.mjs",
+    "Exit": 0,
+    "Output": "(node:21272) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nFloor appearance: inheritance, panel joints, color/material bands, cornice suppression, IFC metadata, unchanged quantities and atomic validation passed."
+  },
+  {
+    "Test": "floor-range-footprint.mjs",
+    "Exit": 0,
+    "Output": "(node:54464) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nSelected-floor footprint: extension/recess area and GFA deltas, untouched floor geometry/elevations/use, roof preservation, references, cores, IFC/drawings, persistence and atomic rejection passed."
+  },
+  {
+    "Test": "floors.mjs",
+    "Exit": 1,
+    "Output": "(node:3788) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nnode:internal/modules/run_main:123\n    triggerUncaughtException(\n    ^\n\nAssertionError [ERR_ASSERTION]: 18.530000686645508 != 18.5\n    at close (file:///C:/3EH/rea_spacio/tests/floors.mjs:17:27)\n    at file:///C:/3EH/rea_spacio/tests/floors.mjs:55:87 {\n  generatedMessage: false,\n  code: 'ERR_ASSERTION',\n  actual: false,\n  expected: true,\n  operator: '==',\n  diff: 'simple'\n}\n\nNode.js v22.19.0"
+  },
+  {
+    "Test": "gabled-dormers.mjs",
+    "Exit": 0,
+    "Output": "(node:47960) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nGabled dormers: pitched caps, valley-aligned roof cuts, rear intersections, slope changes, rotation, shed support and IFC/mesh output passed."
+  },
+  {
+    "Test": "geometry.mjs",
+    "Exit": 0,
+    "Output": "(node:42896) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nCAD, geometry, areas, feasibility, migration, checks, three concepts and drawings passed.\nBuilding creation, rectangular editing, rotation, validation and live quantities passed."
+  },
+  {
+    "Test": "hierarchy.mjs",
+    "Exit": 0,
+    "Output": "(node:59524) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nHierarchy: building/floor reconciliation, mixed-use and parking quantities, reserved vs net areas, manual/automatic core attribution, stale selection recovery, CSV safety, clickable mesh metadata and child edit isolation passed."
+  },
+  {
+    "Test": "ifc-roof-lights.mjs",
+    "Exit": 0,
+    "Output": "(node:51112) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nSemantic skylights: counts, dimensions, roof host/void/fill, closed opening volume, no duplicated glazing, rotation, shed roofs and disabled fallback passed."
+  },
+  {
+    "Test": "ifc-windows.mjs",
+    "Exit": 0,
+    "Output": "(node:16328) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nSemantic IFC windows/openings: shared geometry, counts, rotated/curved/courtyard facades, mixed heights/base levels, legacy/disabled/short floors, STEP references, void/fill/containment/placement checks and corrupt-file rejection passed."
+  },
+  {
+    "Test": "linked-templates.mjs",
+    "Exit": 0,
+    "Output": "(node:23380) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nLinked templates: propagation across alternatives, rotation/translation, core coordinates, independent copies, retained bases/names and atomic failure passed."
+  },
+  {
+    "Test": "map-tiles.mjs",
+    "Exit": 0,
+    "Output": "(node:32756) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nMap tiles: canonical URL, tile-only origin referrer, attribution, partial-error handling and reversible basemap fallback passed."
+  },
+  {
+    "Test": "parametric.mjs",
+    "Exit": 1,
+    "Output": "(node:41600) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nnode:internal/modules/run_main:123\n    triggerUncaughtException(\n    ^\n\nAssertionError [ERR_ASSERTION]: 13.029999732971191 != 13\n    at close (file:///C:/3EH/rea_spacio/tests/parametric.mjs:15:27)\n    at file:///C:/3EH/rea_spacio/tests/parametric.mjs:27:52 {\n  generatedMessage: false,\n  code: 'ERR_ASSERTION',\n  actual: false,\n  expected: true,\n  operator: '==',\n  diff: 'simple'\n}\n\nNode.js v22.19.0"
+  },
+  {
+    "Test": "parking-allocation.mjs",
+    "Exit": 0,
+    "Output": "(node:59200) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nParking allocation: real widened geometry, side aisles, capacity reduction, EV separation, unmet targets, no overlaps, rotation, totals, checks, drawings, CSV and persistence passed."
+  },
+  {
+    "Test": "parking-areas.mjs",
+    "Exit": 0,
+    "Output": "(node:56420) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nParking areas: counts, row angle, obstacle/boundary exclusion, invalid polygons, surface totals, basement boundary, hash, drawings and persistence passed."
+  },
+  {
+    "Test": "parking-entry.mjs",
+    "Exit": 0,
+    "Output": "(node:11804) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nParking entry: boundary/full-width validation, obstacle rejection, entry-connected capacity, translation, drawings and invalid-route handling passed."
+  },
+  {
+    "Test": "parking-lots.mjs",
+    "Exit": 0,
+    "Output": "(node:26448) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nMultiple parking areas: independent layouts/entries, aggregate totals, overlap exclusion, disabling, allocations, safe area-labelled CSV, drawings and persistence passed."
+  },
+  {
+    "Test": "parking-ramp.mjs",
+    "Exit": 0,
+    "Output": "(node:25748) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nParking ramp: slope/run/drop/landings, full-fit and core rejection, no-road handling, surface isolation, drawings, checks, persistence and legacy preservation passed."
+  },
+  {
+    "Test": "parking-settings.mjs",
+    "Exit": 0,
+    "Output": "(node:47676) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nPer-area parking settings: isolated geometry/targets, primary overrides, shared defaults, reset, basement isolation, persistence, aggregation and invalid settings passed."
+  },
+  {
+    "Test": "parking-styles.mjs",
+    "Exit": 0,
+    "Output": "(node:43764) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nParking styles: connected cross aisles, island/drive separation, unreachable-bay exclusion, bounded optimization, deterministic geometry and validation passed."
+  },
+  {
+    "Test": "pedestrian-route.mjs",
+    "Exit": 0,
+    "Output": "(node:20608) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nPedestrian routes: clear width, side-aisle connections, plot/building/bay collisions, driving crossings, invalid inputs and determinism passed.\nPedestrian integration: persistence, quantities preserved, checks, drawing annotation and disabled-area isolation passed."
+  },
+  {
+    "Test": "ramp-connection.mjs",
+    "Exit": 0,
+    "Output": "(node:61064) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nRamp connections: full-width routes, barrier rejection, both road sides, reserved bays, single served network, narrow/no-landing rejection, deterministic geometry, checks and drawings passed."
+  },
+  {
+    "Test": "ramp-profile-clearance.mjs",
+    "Exit": 0,
+    "Output": "(node:33432) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nRamp profile clearance: preserved drop, eased slopes, underside improvement, declared headroom failure, invalid lengths/wheelbase, opt-in behavior and checks/drawing passed."
+  },
+  {
+    "Test": "roof-direction.mjs",
+    "Exit": 0,
+    "Output": "(node:20396) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nRoof direction: shed reversal, cross-axis rise/height, unchanged floor quantities, dormers, rotation, IFC, persistence and flat/gable behavior passed."
+  },
+  {
+    "Test": "roof-lights.mjs",
+    "Exit": 0,
+    "Output": "(node:57504) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nRoof lights: actual roof cuts, slope area/dimensions, raycast glazing, frames, rotated gable/shed, inactive/legacy cases, unchanged quantities, drawings and IFC/mesh export passed."
+  },
+  {
+    "Test": "roof-room-layout.mjs",
+    "Exit": 0,
+    "Output": "(node:42300) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nRoof-room layouts: deterministic room fit, headroom/core containment, door portals, disjoint regions, exact area reconciliation, rotation, unchanged floor/feasibility totals, drawings/CSV/IFC, persistence and insufficient/invalid settings passed."
+  },
+  {
+    "Test": "roof-space.mjs",
+    "Exit": 0,
+    "Output": "(node:48196) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nRoof-space candidates: analytical gable area/volume, asymmetric core holes, transforms, allowances, shed direction, insufficient roofs, unchanged floor/feasibility totals, pending access checks, drawings/CSV/IFC/mesh and persistence passed."
+  },
+  {
+    "Test": "saved-building-array.mjs",
+    "Exit": 0,
+    "Output": "(node:21608) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nSaved grid arrays: regeneration, source geometry/settings propagation, stable slot IDs, expansion/shrink, independent detach, persistence and atomic rejection passed."
+  },
+  {
+    "Test": "schedule.mjs",
+    "Exit": 0,
+    "Output": "(node:18448) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nSchedule reconciliation, overlapping footprint union, floor/selection/use/type filters, element counts, unknown legacy data, exports, formula safety and persistent metric pins passed."
+  },
+  {
+    "Test": "shapes.mjs",
+    "Exit": 0,
+    "Output": "(node:7104) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nRectangle, L/U/T/H/Cross/Courtyard: exact areas, holes, quantities, meshes, drawings, exports, transforms, repeated movement, parameter edits and persistence passed."
+  },
+  {
+    "Test": "unit-access.mjs",
+    "Exit": 0,
+    "Output": "(node:34936) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nHome access repair: bounded connected merges, no area loss, point-contact/oversize rejection, component isolation, 19-home demo, adjacency checks and IFC passed."
+  },
+  {
+    "Test": "unit-program.mjs",
+    "Exit": 0,
+    "Output": "(node:11540) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nUnit types: legacy preservation, four-bedroom generation/parking, validation, deterministic bounded integer planning/fallback, measured share/size deviations, mixed floors, checks, persistence and IFC/Excel passed."
+  },
+  {
+    "Test": "vehicle-clearance.mjs",
+    "Exit": 0,
+    "Output": "(node:12776) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nVehicle clearance: tangent arcs, radius-fit rejection, body collision, pinch detection, connected-state guard, transform invariance, opt-in behavior, checks and drawing passed."
+  },
+  {
+    "Test": "vehicle-ramp-design.mjs",
+    "Exit": 0,
+    "Output": "(node:46892) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nVehicle-aware ramp: forward departure, radius-fitting candidates, reserved body envelope, passing diagnostic, deterministic capacity, bay exclusion, impossible rejection and opt-in preservation passed."
+  },
+  {
+    "Test": "vertical-access.mjs",
+    "Exit": 0,
+    "Output": "(node:39692) ExperimentalWarning: `--experimental-loader` may be removed in the future; instead use `register()`:\n--import 'data:text/javascript,import { register } from \"node:module\"; import { pathToFileURL } from \"node:url\"; register(\"./tests/vendor-loader.mjs\", pathToFileURL(\"./\"));'\n(Use `node --trace-warnings ...` to show where the warning was created)\nVertical reservations: basement toggle/obstacles, flat roof cap ray, IFC profile voids, roof sheet, unchanged GFA and unsupported pitched-roof warning passed."
+  }
+]

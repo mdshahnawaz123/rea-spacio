@@ -1,0 +1,220 @@
+{
+  "date": "2026-10-28",
+  "cases": {
+    "mainUtilityChecks": {
+      "actualOverlap": 200,
+      "setbackCheck": {
+        "group": "Site",
+        "rule": "Setbacks",
+        "limit": "all buildings inside the setback line",
+        "value": "200 m² outside",
+        "ok": false,
+        "status": "fail",
+        "note": ""
+      },
+      "constraintChecks": [
+        {
+          "group": "Site",
+          "rule": "Utility & easement exclusions",
+          "limit": "zero building overlap with recorded corridors",
+          "value": "200 m2 overlap",
+          "ok": false,
+          "status": "fail",
+          "note": "Buildings encroach on recorded utility/easement exclusion corridor."
+        }
+      ],
+      "utilityAreaStillInBuildable": 0
+    },
+    "residentialVersusMainMetrics": [
+      {
+        "id": "01-courtyard",
+        "comparisonHomes": 35,
+        "mainHomes": 35,
+        "floorViewerHomes": 35,
+        "comparisonParking": 123,
+        "mainSurfaceBays": 123,
+        "mainAutomaticBasements": 0,
+        "comparisonGFA": 8639.797805999991,
+        "mainGFA": 8639.797805999991,
+        "elapsedMs": 38
+      },
+      {
+        "id": "02-pavilions",
+        "comparisonHomes": 23,
+        "mainHomes": 23,
+        "floorViewerHomes": 23,
+        "comparisonParking": 104,
+        "mainSurfaceBays": 104,
+        "mainAutomaticBasements": 0,
+        "comparisonGFA": 4860.061391999987,
+        "mainGFA": 4860.061391999987,
+        "elapsedMs": 19
+      },
+      {
+        "id": "03-parking",
+        "comparisonHomes": 35,
+        "mainHomes": 35,
+        "floorViewerHomes": 35,
+        "comparisonParking": 543,
+        "mainSurfaceBays": 543,
+        "mainAutomaticBasements": 0,
+        "comparisonGFA": 8857.51460100001,
+        "mainGFA": 8857.51460100001,
+        "elapsedMs": 17
+      }
+    ],
+    "invalidProjectLoads": [
+      {
+        "name": "emptyPlot",
+        "crashed": false
+      },
+      {
+        "name": "badFrontEdges",
+        "crashed": false
+      },
+      {
+        "name": "badAlternatives",
+        "crashed": false
+      }
+    ],
+    "optimizerBuildableShape": {
+      "buildableReturnKeys": [
+        "0",
+        "region",
+        "roles",
+        "ring"
+      ],
+      "selectedPlotInsteadOfSetback": false,
+      "options": [
+        {
+          "name": "Podium + towers",
+          "outsideSetbacks": 0
+        },
+        {
+          "name": "Point tower + plaza",
+          "outsideSetbacks": 0
+        },
+        {
+          "name": "Courtyard block",
+          "outsideSetbacks": 0
+        },
+        {
+          "name": "U-block",
+          "outsideSetbacks": 0
+        },
+        {
+          "name": "L-block",
+          "outsideSetbacks": 0
+        },
+        {
+          "name": "Parallel slabs",
+          "outsideSetbacks": 0
+        }
+      ]
+    },
+    "originalCAD": {
+      "parseMs": 4777,
+      "parcelFound": true,
+      "parcelArea": 37710.62512207031,
+      "utilityFound": true,
+      "utilityArea": 3785.265625,
+      "utilitySymmetricDifference": 7.681026000005659,
+      "optionOverlapWithIndependentUtility": [
+        {
+          "id": "01-courtyard",
+          "reportedOverlap": 0,
+          "independentOverlap": 0
+        },
+        {
+          "id": "02-pavilions",
+          "reportedOverlap": 0,
+          "independentOverlap": 0
+        },
+        {
+          "id": "03-parking",
+          "reportedOverlap": 0,
+          "independentOverlap": 0
+        }
+      ]
+    },
+    "notchedFloor": {
+      "supported": false,
+      "actualArea": 785,
+      "rectangularDrawingArea": 810,
+      "reportedGross": 785
+    },
+    "floorRenderer": [
+      {
+        "width": 18,
+        "declaredTypical": 2,
+        "renderedTypical": 2,
+        "labelNetArea": 166.6,
+        "renderedRoomAreaScale": 2
+      },
+      {
+        "width": 30,
+        "declaredTypical": 4,
+        "renderedTypical": 4,
+        "labelNetArea": 138.6,
+        "renderedRoomAreaScale": 1
+      },
+      {
+        "width": 70,
+        "declaredTypical": 6,
+        "renderedTypical": 6,
+        "labelNetArea": 215.6,
+        "renderedRoomAreaScale": 0.6666666666666666
+      }
+    ],
+    "analysisRace": {
+      "startedAlternative": "original",
+      "startedHash": "original-hash",
+      "storedAlternative": "original",
+      "storedHash": "original-hash"
+    },
+    "undoGeneration": {
+      "restoredAlternativeIds": [
+        "before"
+      ],
+      "activeAlternativeId": "before",
+      "activeAlternativeExists": true,
+      "sitePlotRestored": true
+    },
+    "parkingNarrowStrip": {
+      "bays": 0,
+      "accBays": 0,
+      "evBays": 0,
+      "stalls": [],
+      "aisles": [],
+      "status": "estimated_unverified",
+      "disclaimer": "Envelope width (< 11.5m) is insufficient for 5.5m stalls + 6.0m drive aisle."
+    },
+    "latestWorkflow": {
+      "editedAlternativePreserved": true,
+      "ids": [
+        "01-courtyard",
+        "02-pavilions",
+        "03-parking",
+        "01-courtyard-v2",
+        "02-pavilions-v2",
+        "03-parking-v2"
+      ],
+      "activeId": "01-courtyard-v2",
+      "conceptSheetError": null,
+      "exportedLayers": [
+        {
+          "layer": "REA_HOMES",
+          "present": true
+        },
+        {
+          "layer": "REA_PARKING",
+          "present": true
+        },
+        {
+          "layer": "REA_GARDEN",
+          "present": true
+        }
+      ]
+    }
+  }
+}

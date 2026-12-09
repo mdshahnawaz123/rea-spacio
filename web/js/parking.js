@@ -1,0 +1,131 @@
+// Basement parking layout: double-loaded aisles with perpendicular bays, a ramp at the road side,
+// and the building cores carried down. Counts the bays per level.
+import * as P from './poly.js';
+import { rampDimensions,rampClearance } from './parking-ramp.js';
+import { allocateParking } from './parking-allocation.js';
+import { vehicleSettings } from './vehicle-clearance.js';
+import { connectRamp } from './ramp-connection.js';
+
+function layoutRows(project, plotRegion, coreRegion, frontMid, options={}) {
+  const pk = project.parking;
+  const bw = pk.bay_w, bl = pk.bay_l, aw = pk.aisle_w;
+  if (![bw, bl, aw].every((v) => Number.isFinite(v) && v > 0)) throw new Error('Parking dimensions must be positive.');
+  const area = P.offset(plotRegion, -(options.setback??0.6));
+  if (!P.regionArea(area)) return { bays: [], aisles: [], ramp: [], perLevel: 0, region: [],bayTags:[],accessAisles:[],allocation:allocateParking([],pk).summary,rampInfo:pk.ramp_design&&!options.surface?{...rampDimensions(pk),valid:false,issue:'No usable parking area remains for the ramp.'}:null,entry:options.entry?.length?{points:parkingEntry(options.entry),valid:false,issue:'No usable parking area remains after the boundary inset.'}:null };
+  const m = P.mrr(P.regionPts(area));
+  const c = m.c, a = options.angle==null?m.angle:options.angle*Math.PI/180;
+  const toL = (p) => P.rot(p, c, -a), toW = (p) => P.rot(p, c, a);
+  const L = P.mapRegion(area, toL);
+  const b = P.bbox(P.regionPts(L));
+  // ramp: 7 m × 32 m near the road
+  let ramp = [],rampInfo=null,lowerLanding=[],rampHeading=null;
+  const coresL = P.mapRegion(coreRegion || [], toL);
+  if (frontMid&&!options.surface) {
+    const f = toL(frontMid);
+    const dimensions=pk.ramp_design?rampDimensions(pk):{width:7,length:32};
+    const rx = Math.max(b.x0 + 1, Math.min(b.x1 - dimensions.width - 1, f[0] - dimensions.width/2));
+    const ry = f[1] < (b.y0 + b.y1) / 2 ? b.y0 : b.y1 - dimensions.length;
+    const candidate=P.rect(rx,ry,rx+dimensions.width,ry+dimensions.length);
+    if(pk.ramp_design){
+      const fits=P.regionArea(P.difference(candidate,L))<.02,clear=P.regionArea(P.intersect(candidate,P.offset(coresL,.5)))<.02;
+      rampInfo={...dimensions,valid:fits&&clear,issue:!fits?'The full ramp and landings do not fit inside the parking boundary.':!clear?'The ramp overlaps a core clearance.':'',origin:toW([rx,ry])};
+      ramp=candidate;
+      rampHeading=[0,f[1]<(b.y0+b.y1)/2?1:-1];
+      lowerLanding=dimensions.landing>0?P.rect(rx,f[1]<(b.y0+b.y1)/2?ry+dimensions.length-dimensions.landing:ry,rx+dimensions.width,f[1]<(b.y0+b.y1)/2?ry+dimensions.length:ry+dimensions.landing):[];
+    }else ramp=P.intersect(candidate,L);
+  }
+  if(pk.ramp_design&&!options.surface&&!frontMid)rampInfo={...rampDimensions(pk),valid:false,issue:'Mark a plot edge as a road to locate the ramp.'};
+  if(rampInfo)rampInfo.clearance=rampClearance(pk,rampInfo);
+  const blocked = P.union(ramp, P.offset(coresL, 0.5));
+  const free = P.difference(L, blocked);
+  const bays = [], aisles = [];
+  const entryPoints=parkingEntry(options.entry||[]),entry=entryPoints.length?{points:entryPoints,valid:true,issue:''}:null;
+  let entryRegion=[];
+  if(entry){
+    const local=entryPoints.map(toL),route=P.strip(local,aw),raw=P.mapRegion(plotRegion,toL);
+    if(Math.min(...raw.map(s=>P.ringDist(local[0],s.outer)))>.35)entry.issue='Start the entry route on the parking boundary.';
+    else if(P.regionArea(P.difference(route,raw))>.02)entry.issue='The full entry width must fit inside the parking boundary.';
+    else if(P.regionArea(P.intersect(route,blocked))>.02)entry.issue='The entry route crosses a building, core or ramp reservation.';
+    entry.valid=!entry.issue;
+    if(entry.valid){entryRegion=route;aisles.push(...route);}
+  }
+  const style=options.style||'legacy',spines=[],islands=[];
+  if(style!=='legacy') {
+    const spacing=8*bw+aw;
+    for(let x=b.x0;x+aw<=b.x1+.001;x+=style==='grid'?spacing:b.w+1){
+      spines.push(...P.intersect(P.rect(x,b.y0,x+aw,b.y1),free));
+      if(style==='island')islands.push(...P.intersect(P.rect(x+aw,b.y0,x+aw+2,b.y1),free));
+    }
+    aisles.push(...spines);
+  }
+  const bayFree=P.difference(free,P.unionAll([spines,islands,entryRegion]));
+  const module = 2 * bl + aw;
+  // centre the modules in the depth
+  const nMod = Math.max(1, Math.floor((b.h + 0.01) / module));
+  const y0 = b.y0 + (b.h - nMod * module) / 2;
+  if(nMod*Math.ceil(b.w/bw)>25000)throw new Error('Parking layout is too large; reduce the area or increase bay dimensions.');
+  const fits = (r) => P.regionArea(P.difference(r, free)) < 0.02;
+  for (let k = 0; k < nMod; k++) {
+    const yA = y0 + k * module, yAisle = yA + bl, yB = yAisle + aw;
+    aisles.push(...P.intersect(P.rect(b.x0, yAisle, b.x1, yB), free));
+    for (const yy of [yA, yB]) {
+      for (let x = b.x0+(options.phase||0)*bw; x + bw <= b.x1 + 1e-6; x += bw) {
+        const r = P.rect(x, yy, x + bw, yy + bl);
+        const frontage=yy===yA?P.rect(x,yAisle,x+bw,yAisle+.2):P.rect(x,yB-.2,x+bw,yB);
+        if (P.regionArea(P.difference(r,bayFree))<.02&&(!options.checkFrontage||fits(frontage))) bays.push({shape:r[0],frontage});
+      }
+    }
+  }
+  let rampConnection=null;
+  if(rampInfo?.valid){
+    const allowed=P.difference(L,P.union(P.offset(coresL,.5),P.difference(ramp,lowerLanding)));
+    const vehicle=pk.ramp_vehicle_route?vehicleSettings(pk):null,vehicleWidth=vehicle?vehicle.width+2*vehicle.margin:0;
+    if(rampInfo.width>=Math.max(aw,vehicleWidth)&&rampInfo.landing>0)rampConnection=connectRamp(lowerLanding,allowed,aisles,aw,pk.ramp_vehicle_route?{vehicle:pk,heading:rampHeading,vehicleAllowed:P.union(allowed,ramp)}:{});
+    rampInfo.connected=!!rampConnection;
+    rampInfo.connectionIssue=rampConnection?'':rampInfo.width<aw?'Ramp width is narrower than the configured aisle width.':rampInfo.width<vehicleWidth?'Ramp width is narrower than the vehicle plus its clearance margin.':!rampInfo.landing?'Add a lower landing before connecting the ramp.':pk.ramp_vehicle_route?'No connector fits the configured vehicle and radius in the tested routes. Adjust the ramp, layout or vehicle assumptions.':'No full-width connection to an aisle fits. Adjust the ramp, boundary or layout.';
+    if(rampConnection)aisles.push(...rampConnection.region,...lowerLanding);
+  }
+  const network=P.union(aisles),components=network.length;
+  let served=entry?(entry.valid?network.filter(s=>P.regionArea(P.intersect([s],entryRegion))>.01):[]):style==='legacy'?network:network.slice().sort((a,b)=>P.regionArea([b])-P.regionArea([a])).slice(0,1);
+  if(rampInfo)served=rampInfo.valid&&rampInfo.connected?network.filter(s=>P.regionArea(P.intersect([s],lowerLanding))>.01&&(!entry||entry.valid&&P.regionArea(P.intersect([s],entryRegion))>.01)):[];
+  let kept=style==='legacy'&&!entry&&!rampInfo?bays:bays.filter(b=>P.regionArea(P.difference(b.frontage,served))<.02&&(!rampConnection||P.regionArea(P.intersect([b.shape],rampConnection.region))<.02));
+  if(rampInfo&&!rampInfo.valid)kept=[];
+  const allocation=allocateParking(kept.map(b=>b.shape),pk);
+  if(rampInfo)rampInfo.servedBays=allocation.bays.length;
+  if(entry?.valid&&!kept.length){entry.valid=false;entry.issue='The entry does not serve any generated bays. Extend it to an aisle or adjust the layout.';}
+  // leftover strip at the top / bottom: one single-loaded row along a cross aisle is not modelled
+  const back = (R) => P.mapRegion(R, toW);
+  return {
+    bays: allocation.bays.map(s=>P.mapShape(s,toW)),bayTags:allocation.tags,accessAisles:back(allocation.accessAisles),allocation:allocation.summary,aisles: back(style==='legacy'&&!entry&&!rampInfo?aisles:served), ramp: back(ramp), cores: coreRegion || [],islands:back(P.difference(islands,network)),entry,
+    lowerLanding:back(lowerLanding),rampConnection:rampConnection?{points:rampConnection.points.map(toW),region:back(rampConnection.region),length:rampConnection.length,vehicleDesigned:rampConnection.vehicleDesigned}:null,
+    perLevel: allocation.bays.length, region: area,components,unservedBays:bays.length-kept.length,style,angle:a*180/Math.PI,rampInfo,
+  };
+}
+
+export function parkingEntry(points) {
+  if(!Array.isArray(points)||points.length>16||points.length===1||points.some(p=>!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite)))throw new Error('Use 2–16 valid entry-route points, or leave it blank.');
+  for(let i=1;i<points.length;i++)if(Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1])<.1)throw new Error('Keep entry-route points at least 0.1 m apart.');
+  for(let i=0;i<points.length-1;i++)for(let j=i+2;j<points.length-1;j++)if(P.segIntersect(points[i],points[i+1],points[j],points[j+1]))throw new Error('The entry route must not cross itself.');
+  return structuredClone(points);
+}
+
+export function basementLayout(project,plotRegion,coreRegion,frontMid,options={}) {
+  parkingEntry(options.entry||[]);
+  if(!['legacy','grid','island','optimized'].includes(options.style||'legacy'))throw new Error('Choose an available parking layout style.');
+  if(options.angle!=null&&!Number.isFinite(options.angle)||options.setback!=null&&(!Number.isFinite(options.setback)||options.setback<0))throw new Error('Use a finite row angle and nonnegative boundary inset.');
+  if(options.style!=='optimized')return layoutRows(project,plotRegion,coreRegion,frontMid,options);
+  const first=layoutRows(project,plotRegion,coreRegion,frontMid,{...options,style:'island'});
+  let best=first;
+  const angles=options.angle==null?[first.angle,first.angle+90]:[options.angle];
+  for(const angle of angles)for(const phase of [0,.5]){
+    const next=layoutRows(project,plotRegion,coreRegion,frontMid,{...options,style:'island',angle,phase});
+    const missing=L=>(L.allocation?.missingAccessible||0)+(L.allocation?.missingEV||0);
+    if(missing(next)<missing(best)||missing(next)===missing(best)&&next.perLevel>best.perLevel)best=next;
+  }
+  return {...best,style:'optimized'};
+}
+
+export function parkingBoundary(points) {
+  if(!Array.isArray(points)||points.length<3||points.length>64||points.some(p=>!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite))||!P.isSimple(points)||P.ringArea(points)<4)throw new Error('Use a simple parking boundary of 3–64 corners and at least 4 m².');
+  return [{outer:P.ccw(points),holes:[]}];
+}

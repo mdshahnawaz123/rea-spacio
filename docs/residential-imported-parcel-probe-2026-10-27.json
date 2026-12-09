@@ -1,0 +1,34 @@
+{
+  "importOffset": [
+    481819.638200001,
+    2762202.432499999
+  ],
+  "sourceUtilityArea": 3777.5875360552755,
+  "appUtilityArea": 452.7930609999985,
+  "options": [
+    {
+      "name": "Courtyard Living",
+      "gfa": 6915.117198,
+      "reportedUtilityOverlap": 0,
+      "actualBuildingsInSourceUtility": 723.0141954999945,
+      "actualParkingInSourceUtility": 286.886527000006,
+      "reportedHomes": 33
+    },
+    {
+      "name": "Garden Pavilions",
+      "gfa": 9231.273476000006,
+      "reportedUtilityOverlap": 0,
+      "actualBuildingsInSourceUtility": 94.23886799998945,
+      "actualParkingInSourceUtility": 829.9426514999996,
+      "reportedHomes": 45
+    },
+    {
+      "name": "Perimeter / Parking Priority",
+      "gfa": 8800.036887999988,
+      "reportedUtilityOverlap": 0,
+      "actualBuildingsInSourceUtility": 609.3073984999846,
+      "actualParkingInSourceUtility": 2234.3589850000017,
+      "reportedHomes": 57
+    }
+  ]
+}

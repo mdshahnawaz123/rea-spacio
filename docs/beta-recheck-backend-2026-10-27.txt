@@ -1,0 +1,19 @@
+test_disabled_by_default (test_backend.AdapterTests) ... ok
+test_request_contracts_and_sanitized_failures (test_backend.AdapterTests) ... ok
+test_ai_chat_endpoint (test_backend.BackendTests) ... ok
+test_ai_optimize_endpoint (test_backend.BackendTests) ... ok
+test_backup_rotation_125_saves (test_backend.BackendTests) ... ok
+test_cloud_ai_boundary_enforcement (test_backend.BackendTests) ... ok
+test_comfyui_render_endpoint (test_backend.BackendTests) ... ok
+test_degraded_recovery_reporting (test_backend.BackendTests) ... ok
+test_local_status_endpoint (test_backend.BackendTests) ... ok
+test_malformed_http_documents (test_backend.BackendTests) ... ok
+test_project_lifecycle_and_conflict (test_backend.BackendTests) ... ok
+test_security_and_bad_inputs (test_backend.BackendTests) ... ok
+test_status_never_exposes_keys (test_backend.BackendTests) ... ok
+test_subprocess_timeout_termination (test_backend.BackendTests) ... ok
+
+----------------------------------------------------------------------
+Ran 14 tests in 7.693s
+
+OK

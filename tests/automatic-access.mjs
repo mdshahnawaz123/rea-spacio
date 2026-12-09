@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+globalThis.self=globalThis;
+vm.runInThisContext(fs.readFileSync(new URL('../web/vendor/clipper.js',import.meta.url),'utf8'));
+const P=await import('../web/js/poly.js');
+const {newProject}=await import('../web/js/model.js');
+const {createBuilding}=await import('../web/js/building.js');
+const {DETAIL_DEFAULTS,detailsOf,validateDetails,innerRegion}=await import('../web/js/parametric.js');
+const {computeDesign,designHash}=await import('../web/js/metrics.js');
+const {automaticAccess}=await import('../web/js/automatic-access.js');
+const {coreNeed}=await import('../web/js/layout.js');
+const {buildSheets,sheetSVG,levels}=await import('../web/js/drawings.js');
+const {toIFC}=await import('../web/js/exports.js');
+const {assertIFC}=await import('../web/js/ifc-validate.js');
+const {detailedBuilding}=await import('../web/js/building-view.js');
+const p=newProject('Automatic access'),m=createBuilding([[10,10],[90,10],[90,50],[10,50]],{use:'residential',floors:4,ftf:3.2,details:{...DETAIL_DEFAULTS,core_access:'central',core_entry:'front',core_w:10,core_d:8,core_spacing:30}});
+const close=(a,b)=>assert.ok(Math.abs(a-b)<.03,`${a} != ${b}`);
+for(const key of ['core_access','core_direction','core_entry'])assert.throws(()=>validateDetails({...DETAIL_DEFAULTS,[key]:'wrong'}));
+for(const side of ['front','back','left','right']){
+ m.details.core_entry=side;const D=computeDesign(p,{masses:[m]}),x=D.masses[0],a=x.floorData[0].layout.access;
+ assert.ok(a.automatic&&a.hasEntry);assert.equal(a.groundUnreached,0);assert.deepEqual(a.issues,[]);
+ assert.ok(P.regionArea(x.floorData[0].layout.corridor)>P.regionArea(x.floorData[1].layout.corridor));
+ assert.equal(x.floorData[1].layout.access.entryPoint,null,'upper floors do not reuse ground-entry cache');
+ assert.equal(x.coordination.unsupported,0);assert.equal(x.coordination.disconnected,0);
+ assert.ok(D.checks.some(c=>c.rule==='Ground access reaches cores'&&c.status==='ok'));
+ for(const f of x.floorData){close(P.regionArea(P.difference(f.layout.cores,innerRegion(m))),0);close(P.regionArea(P.difference(f.layout.corridor,innerRegion(m))),0);for(const u of f.layout.units)close(P.regionArea(P.intersect(u.shape,[...f.layout.cores,...f.layout.corridor])),0);}
+ assert.ok(buildSheets(p,D).map(sheetSVG).join('').includes('ENTRY'));assert.ok(levels(D).groups.length>=2);
+ assertIFC(toIFC(p,D));assert.ok(detailedBuilding(m,x.floorData).children.length);
+}
+m.details.core_entry='none';let D=computeDesign(p,{masses:[m]});assert.equal(D.masses[0].coordination.hasEntry,false);
+const F=innerRegion(m),need=coreNeed(m.use,m.floors,20,P.regionArea(F),20,p.rules),cfg=detailsOf(m);
+const a=automaticAccess(F,cfg,1.8,need,0);assert.equal(a.core.stairs,need.stairs);assert.equal(a.core.lifts,need.lifts+need.service);
+m.details.core_access='edge';let edge=computeDesign(p,{masses:[m]}).masses[0].layout;assert.ok(P.regionCentroid(edge.cores)[1]<P.regionCentroid(a.cores)[1]-5);
+const before=P.bbox(edge.cores[0].outer);m.details.core_direction='across';edge=computeDesign(p,{masses:[m]}).masses[0].layout;const after=P.bbox(edge.cores[0].outer);close(before.w,after.h);close(before.h,after.w);
+const hash=designHash(p,{masses:[m]});m.details.core_entry='front';assert.notEqual(hash,designHash(p,{masses:[m]}));
+const broken=structuredClone(m);broken.details.core_w=15;broken.details.core_d=15;broken.shapes=[{outer:[[0,0],[10,0],[10,10],[0,10]],holes:[]}];D=computeDesign(p,{masses:[broken]});assert.ok(D.masses[0].layout.access.issues.length);assert.ok(D.checks.some(c=>c.rule==='Automatic access generation'&&c.status==='fail'));
+const courtyard=[{outer:[[0,0],[80,0],[80,40],[0,40]],holes:[[[30,10],[30,30],[50,30],[50,10]]]}];assert.ok(automaticAccess(courtyard,{...cfg,core_entry:'front'},1.8,need,0).issues.length);
+assert.ok(automaticAccess(F,{...cfg,core_w:15,core_spacing:10},1.8,need,0).issues.some(v=>v.includes('overlaps')));
+const manual=structuredClone(m);manual.corePlan={cores:[{id:'manual',x:50,y:30,width:10,depth:8,angle:0,stairs:2,lifts:2,from:0,to:null}],routes:[]};D=computeDesign(p,{masses:[manual]});assert.equal(D.masses[0].layout.access.automatic,undefined);assert.equal(D.masses[0].layout.core.manual,true);
+const off=structuredClone(m);off.details.cores=false;assert.equal(computeDesign(p,{masses:[off]}).masses[0].layout.access,undefined);
+const legacy=structuredClone(m);for(const key of ['core_access','core_direction','core_entry'])delete legacy.details[key];assert.equal(computeDesign(p,{masses:[legacy]}).masses[0].layout.access,undefined);
+if(process.argv.includes('--write-fixture'))fs.writeFileSync(new URL('../docs/ifc-verification/automatic-access.ifc',import.meta.url),toIFC(p,computeDesign(p,{masses:[m]})));
+console.log('Automatic access: side/orientation placement, ground-only cache, route containment, counts, unit exclusion, checks, plans, IFC/viewer, invalid footprints, legacy and manual precedence passed.');

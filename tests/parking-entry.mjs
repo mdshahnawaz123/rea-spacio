@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
+globalThis.self=globalThis;vm.runInThisContext(fs.readFileSync(new URL('../web/vendor/clipper.js',import.meta.url),'utf8'));
+const P=await import('../web/js/poly.js');const {newProject}=await import('../web/js/model.js');const {parkingEntry,basementLayout}=await import('../web/js/parking.js');const {computeDesign}=await import('../web/js/metrics.js');const {buildSheets,sheetSVG}=await import('../web/js/drawings.js');
+const p=newProject('Parking entry'),area=P.rect(0,0,60,60),options={surface:true,style:'grid',angle:0,setback:.6,checkFrontage:true,entry:[[3,0],[3,20]]};
+const L=basementLayout(p,area,[],null,options);assert.equal(L.entry.valid,true,L.entry.issue);assert.ok(L.perLevel>0);assert.equal(P.union(L.aisles).length,1);
+const across=basementLayout(p,area,[],null,{...options,entry:[[15,0],[15,20]]});for(const bay of across.bays)assert.ok(P.regionArea(P.intersect([bay],P.strip([[15,0],[15,20]],p.parking.aisle_w)))<.02);
+const blocked=basementLayout(p,area,P.rect(0,25,60,35),null,options);assert.equal(blocked.entry.valid,true);assert.ok(blocked.unservedBays>0);assert.ok(blocked.perLevel<L.perLevel);
+const crossed=basementLayout(p,area,P.rect(0,25,60,35),null,{...options,entry:[[3,0],[3,50]]});assert.equal(crossed.entry.valid,false);assert.equal(crossed.perLevel,0);assert.match(crossed.entry.issue,/crosses/);
+const inside=basementLayout(p,area,[],null,{...options,entry:[[3,3],[3,20]]});assert.equal(inside.perLevel,0);assert.match(inside.entry.issue,/boundary/);
+const over=basementLayout(p,area,[],null,{...options,entry:[[1,0],[1,20]]});assert.equal(over.perLevel,0);assert.match(over.entry.issue,/full entry width/);
+const short=basementLayout(p,area,[],null,{...options,entry:[[45,0],[45,1]]});assert.equal(short.entry.valid,false);assert.equal(short.perLevel,0);
+const shifted=basementLayout(p,P.mapRegion(area,q=>[q[0]+100,q[1]+50]),[],null,{...options,entry:[[103,50],[103,70]]});assert.equal(shifted.perLevel,L.perLevel);assert.equal(shifted.entry.valid,true);
+assert.throws(()=>parkingEntry([[0,0]]),/2–16/);assert.throws(()=>parkingEntry([[0,0],[10,10],[0,10],[10,0]]),/cross/);
+p.site.plot=area[0].outer;p.parking.surface_enabled=true;p.parking.layout_style='grid';p.parking.layout_angle=0;p.parking.surface_entry=options.entry;
+const D=computeDesign(p,{masses:[]});assert.equal(D.parking.surface.entry.valid,true);assert.ok(D.checks.some(c=>c.rule==='Surface entry connection'));
+assert.ok(buildSheets(p,D).map(sheetSVG).join('').includes('ENTRY'));
+console.log('Parking entry: boundary/full-width validation, obstacle rejection, entry-connected capacity, translation, drawings and invalid-route handling passed.');

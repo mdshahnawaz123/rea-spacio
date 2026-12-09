@@ -1,0 +1,4 @@
+{
+  "File": "C:\\3EH\\rea_spacio\\web\\js\\app.js",
+  "Output": "C:\\3EH\\rea_spacio\\web\\js\\app.js:4048\n          rejectedError = Generative design rejected: ;\n                                     ^^^^^^\n\nSyntaxError: Unexpected identifier 'design'\n    at checkSyntax (node:internal/main/check_syntax:74:5)\n\nNode.js v22.19.0"
+}

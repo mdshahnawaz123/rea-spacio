@@ -1,0 +1,31 @@
+{
+  "htmlInjection": {
+    "field": "rules.noise_limit",
+    "acceptedStatus": 201,
+    "visibleInBrief": "AUDIT HTML MARKER",
+    "payloadWasInert": true
+  },
+  "invalidProject": {
+    "acceptedStatus": 201,
+    "logs": [
+      {
+        "level": "error",
+        "message": "TypeError: Cannot read properties of undefined (reading '0')\n    at normal (http://127.0.0.1:8792/js/sitecalc.js:13:57)\n    at edgeRoles (http://127.0.0.1:8792/js/sitecalc.js:18:46)\n    at buildable (http://127.0.0.1:8792/js/sitecalc.js:29:27)\n    at computeDesign (http://127.0.0.1:8792/js/metrics.js:70:25)\n    at compute (http://127.0.0.1:8792/js/app.js:115:9)\n    at refresh (http://127.0.0.1:8792/js/app.js:128:3)\n    at start (http://127.0.0.1:8792/js/app.js:1951:3)",
+        "timestamp": "2026-10-27T20:06:28.570Z",
+        "url": "http://127.0.0.1:8792/js/sitecalc.js"
+      }
+    ]
+  },
+  "initialWorkflow": {
+    "directToolbarOpened": true,
+    "generatedThreeAlternatives": true,
+    "existingAlternativePreserved": true,
+    "normalWorkflowConsoleErrors": 0,
+    "briefHomes": 10,
+    "briefFloors": 6,
+    "comparisonPavilionHomes": 10,
+    "firstPavilionViewerHomes": 11,
+    "firstPavilionViewerNetArea": 61.4
+  },
+  "note": "Residential generator changed after the initial browser smoke run; latest independent probes contain the newer calculations."
+}

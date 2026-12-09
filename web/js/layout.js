@@ -1,0 +1,921 @@
+import { modulePlanUnits } from './module-fit.js';
+import { automaticAccess } from './automatic-access.js';
+import { repairUnitAccess } from './unit-access.js';
+import { detailsOf, bodyHeight } from './parametric.js';
+// Typical floor layouts: cores, corridors and apartments along the facade, sized by the unit mix
+// optimiser. One layout per building volume (all its floors share it).
+import * as P from './poly.js';
+import { UNIT_TYPES } from './model.js';
+import { unitBounds, hasUnitBounds } from './unit-program.js';
+import { coreGeometry } from './core-plan.js';
+
+const LIFT = 2.6 * 2.7, STAIR = 3.0 * 6.4, LOBBY = 2.6 * 2.6;
+
+export function coreNeed(kind, floors, unitsPerFloor, grossPerFloor, heightTop, rules) {
+  let lifts;
+  if (kind === 'residential' || kind === 'hotel') lifts = Math.ceil((unitsPerFloor * floors) / 70);
+  else if (kind === 'office') lifts = Math.ceil((grossPerFloor * floors) / 4000);
+  else lifts = floors > 1 ? 1 : 0;
+  lifts = Math.max(floors > 4 ? 2 : floors > 1 ? 1 : 0, lifts);
+  const service = floors > 10 ? 1 : 0;
+  const fire = heightTop > rules.fire_lift_h ? 1 : 0;
+  const stairs = floors > 3 ? Math.max(1, rules.min_stairs_high) : 1;
+  const area = (lifts + service) * (LIFT + LOBBY) + stairs * STAIR + 6;
+  return { lifts, service, fire, stairs, area };
+}
+
+/** Points on a regular grid inside a region (used to find corridor centre lines). */
+function gridIn(R, step) {
+  // lattice anchored on the region's centroid: moving a building moves its grid with it
+  const b = P.bbox(P.regionPts(R)), out = [], c = P.regionCentroid(R);
+  const x0 = c[0] - Math.ceil((c[0] - b.x0) / step) * step, y0 = c[1] - Math.ceil((c[1] - b.y0) / step) * step;
+  for (let x = x0 + step / 2; x < b.x1; x += step) for (let y = y0 + step / 2; y < b.y1; y += step) if (P.inRegion([x, y], R)) out.push([x, y]);
+  return out;
+}
+function localDir(pts, c, r) {
+  let sxx = 0, sxy = 0, syy = 0, n = 0;
+  for (const p of pts) {
+    const dx = p[0] - c[0], dy = p[1] - c[1];
+    if (dx * dx + dy * dy > r * r) continue;
+    sxx += dx * dx; sxy += dx * dy; syy += dy * dy; n++;
+  }
+  if (n < 3) return 0;
+  return 0.5 * Math.atan2(2 * sxy, sxx - syy);
+}
+
+/** Pick core positions along the corridor (k-centre) until every corridor point is within reach. */
+const STAIR_LEN = 6.4, STAIR_W = 3.0;
+const minActiveArea = (mix) => Math.min(...Object.values(mix).filter((v) => v.share > 0 && v.area > 0).map((v) => v.area), Infinity);
+/** Plate axes: the main wall direction, turned so it runs along the plate's longer side. */
+function plateAxis(F) {
+  let th = mainAxis(F);
+  const c = Math.cos(th), s = Math.sin(th), pts = P.regionPts(F), us = pts.map(([x, y]) => x * c + y * s), vs = pts.map(([x, y]) => -x * s + y * c);
+  if (Math.max(...vs) - Math.min(...vs) > Math.max(...us) - Math.min(...us) + 1e-6) th += Math.PI / 2;
+  // and pointing the same way on any copy of the plate: towards the side its area leans to
+  const c2 = Math.cos(th), s2 = Math.sin(th), q = P.regionCentroid(F);
+  const u2 = pts.map(([x, y]) => x * c2 + y * s2), v2 = pts.map(([x, y]) => -x * s2 + y * c2);
+  const du = q[0] * c2 + q[1] * s2 - (Math.max(...u2) + Math.min(...u2)) / 2, dv = -q[0] * s2 + q[1] * c2 - (Math.max(...v2) + Math.min(...v2)) / 2;
+  if (du < -1e-3 || (Math.abs(du) <= 1e-3 && dv < -1e-3)) th += Math.PI;
+  return th;
+}
+/** Direction of the plate's longest straight wall (the grid the building is set out on). */
+function mainAxis(F) {
+  const acc = new Map();
+  for (const s of F) for (let i = 0; i < s.outer.length; i++) {
+    const a = s.outer[i], b = s.outer[(i + 1) % s.outer.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    let t = Math.atan2(b[1] - a[1], b[0] - a[0]) % (Math.PI / 2); if (t < 0) t += Math.PI / 2;
+    const key = Math.round(t * 36 / Math.PI);           // 5-degree bins
+    acc.set(key, (acc.get(key) || 0) + L);
+  }
+  let best = 0, bl = -1; for (const [k, L] of acc) if (L > bl) { bl = L; best = k; }
+  // refine: length-weighted mean of the edges in the winning bin
+  let sx = 0, sy = 0;
+  for (const s of F) for (let i = 0; i < s.outer.length; i++) {
+    const a = s.outer[i], b = s.outer[(i + 1) % s.outer.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    let t = Math.atan2(b[1] - a[1], b[0] - a[0]) % (Math.PI / 2); if (t < 0) t += Math.PI / 2;
+    if (Math.round(t * 36 / Math.PI) === best) { sx += L * Math.cos(4 * t); sy += L * Math.sin(4 * t); }
+  }
+  return Math.atan2(sy, sx) / 4;
+}
+/** Snap a local corridor direction to the plate's main axes (avoids diagonal cores at L and U corners). */
+function snapAngle(a, frame) {
+  let best = a, bd = Infinity;
+  for (let k = -4; k <= 4; k++) { const t = frame + k * Math.PI / 2, dd = Math.abs(a - t); if (dd < bd) { bd = dd; best = t; } }
+  if (!(bd < Math.PI / 4 + 0.01)) return a;
+  // a direction and its reverse are the same core; keep the one within half a turn of the frame (sides stay consistent)
+  let t = (best - frame) % Math.PI; if (t < -1e-9) t += Math.PI; if (t > Math.PI - 1e-6) t = 0;
+  return frame + t;
+}
+/** Douglas-Peucker on a closed ring: small jogs (balcony recesses, notches) do not make their own strip of homes. */
+function simplifyRing(r, tol) {
+  if (r.length < 5) return r;
+  const keep = new Array(r.length).fill(false);
+  // start from the vertex farthest from the centre (the same vertex however the plate is turned)
+  const cx = r.reduce((t, q) => t + q[0], 0) / r.length, cy = r.reduce((t, q) => t + q[1], 0) / r.length;
+  let i0 = 0;
+  for (let i = 1; i < r.length; i++) if (Math.hypot(r[i][0] - cx, r[i][1] - cy) > Math.hypot(r[i0][0] - cx, r[i0][1] - cy) + 1e-9) i0 = i;
+  r = [...r.slice(i0), ...r.slice(0, i0)]; i0 = 0;
+  let far = 0;
+  for (let i = 1; i < r.length; i++) if (Math.hypot(r[i][0] - r[0][0], r[i][1] - r[0][1]) > Math.hypot(r[far][0] - r[0][0], r[far][1] - r[0][1])) far = i;
+  const rec = (a, b) => {
+    let md = 0, mi = -1;
+    for (let i = a + 1; i < b; i++) { const d0 = P.segDist(r[i], r[a], r[b % r.length]); if (d0 > md) { md = d0; mi = i; } }
+    if (mi >= 0 && md > tol) { keep[mi] = true; rec(a, mi); rec(mi, b); }
+  };
+  keep[i0] = keep[far] = true; rec(i0, far); rec(far, r.length);
+  const out = r.filter((_, i) => keep[i]);
+  return out.length >= 3 && Math.abs(P.ringArea(out) - P.ringArea(r)) < 0.08 * P.ringArea(r) ? out : r;
+}
+/** Points every `step` metres along the corridor edge where a home can have its front door. */
+function doorRuns(I, unitZone, step) {
+  const runs = [];
+  for (const sh of I) for (const ring0 of [sh.outer, ...(sh.holes || [])]) {
+    const ring = P.ccw(ring0).filter((q, i, r) => Math.hypot(q[0] - r[(i + 1) % r.length][0], q[1] - r[(i + 1) % r.length][1]) > 1e-6), hole = ring0 !== sh.outer, samples = [];
+    if (ring.length < 3) continue;
+    // start with the normal of the closing edge, so the first corner gets its fan like every other corner
+    let prevN = null;
+    { const a = ring[ring.length - 1], b = ring[0], L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L; prevN = hole ? [-uy, ux] : [uy, -ux]; }
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (L < 1e-6) continue;
+      const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
+      // outward normal of a CCW outer ring is on the right; a hole's "outside" (towards the homes) is its inside
+      const nx = hole ? -uy : uy, ny = hole ? ux : -ux;
+      // at a corner of the corridor, fan the normals round so the corner of the plate is sliced into wedges
+      if (prevN) {
+        let a0 = Math.atan2(prevN[1], prevN[0]), a1 = Math.atan2(ny, nx), da = a1 - a0;
+        while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+        const nf = Math.floor(Math.abs(da) / (Math.PI / 12));
+        for (let f = 1; f <= nf; f++) {
+          const an = a0 + da * f / (nf + 1), fx = Math.cos(an), fy = Math.sin(an);
+          samples.push({ p: a, n: [fx, fy], door: [a[0] + fx * 0.35, a[1] + fy * 0.35], ok: P.inRegion([a[0] + fx * 0.6, a[1] + fy * 0.6], unitZone) });
+        }
+      }
+      prevN = [nx, ny];
+      for (let t = 0; t < L; t += step) {
+        const p = [a[0] + ux * t, a[1] + uy * t];
+        const ok = P.inRegion([p[0] + nx * 0.6, p[1] + ny * 0.6], unitZone);
+        samples.push({ p, n: [nx, ny], door: [p[0] + nx * 0.35, p[1] + ny * 0.35], ok });
+      }
+    }
+    if (!samples.length) continue;
+    // split into contiguous runs (the ring is closed: a run may wrap round the start)
+    let start = samples.findIndex((q) => !q.ok);
+    if (start < 0) { samples.full = true; runs.push(samples); continue; }
+    let cur = [];
+    for (let k = 1; k <= samples.length; k++) {
+      const q = samples[(start + k) % samples.length];
+      if (q.ok) cur.push(q); else if (cur.length) { runs.push(cur); cur = []; }
+    }
+    if (cur.length) runs.push(cur);
+  }
+  return runs.filter((r) => r.length >= 2);
+}
+
+/** Tile in the plate's own axes (centred on the home zone, rounded), so the same plate gives the same homes
+ *  wherever it stands and however it is turned. */
+function tileFromCorridor(I, unitZone, d, mix, cores) {
+  const th = plateAxis(unitZone), c = P.regionCentroid(unitZone), cs = Math.cos(th), sn = Math.sin(th);
+  const r6 = (v) => Math.round(v * 1e6) / 1e6;
+  const fwd = ([x, y]) => { const dx = x - c[0], dy = y - c[1]; return [r6(dx * cs + dy * sn), r6(-dx * sn + dy * cs)]; };
+  const back = ([u, v]) => [c[0] + u * cs - v * sn, c[1] + u * sn + v * cs];
+  const units = tileLocal(P.mapRegion(I, fwd), P.mapRegion(unitZone, fwd), d, mix, P.mapRegion(cores, fwd));
+  if (!units) return null;
+  for (const u of units) {
+    u.shape = P.mapRegion(u.shape, back);
+    if (u.facade) u.facade = { p: back(u.facade.p), n: [u.facade.n[0] * cs - u.facade.n[1] * sn, u.facade.n[0] * sn + u.facade.n[1] * cs], w: u.facade.w };
+  }
+  return units;
+}
+/** Tile the homes of a corridor plate. Every point of the home zone belongs to the nearest point of the corridor
+ *  edge, which gives the floor area "behind" each metre of corridor. Party walls are then placed along the corridor
+ *  where the running area reaches each home's target size, and cut perpendicular to the corridor. Every home gets a
+ *  front door on the corridor, homes keep their target sizes, and corner homes get less frontage instead of growing. */
+function tileLocal(I, unitZone, d, mix, cores) {
+  const step = 0.5, g = 0.47;            // raster pitch deliberately not a multiple of the door spacing (no ties)
+  const Au = P.regionArea(unitZone);
+  const types = Object.entries(mix).filter(([, v]) => v.share > 0 && v.area > 0);
+  if (!types.length || Au < 20) return null;
+  const tot = types.reduce((t, [, v]) => t + v.share, 0);
+  const avgArea = types.reduce((t, [, v]) => t + v.share * v.area, 0) / tot;
+  // only plates where the corridor serves the whole floor (every home within reach of it) are tiled this way
+  if (P.regionArea(P.intersect(unitZone, P.offset(I, d + 4))) < 0.85 * Au) return null;
+  const runs = doorRuns(I, unitZone, step).filter((r) => r.length * step >= 2);
+  if (!runs.length) return null;
+  const th = 0;                                         // tileFromCorridor hands over the plate in its own axes
+  const cs = Math.cos(th), sn = Math.sin(th);
+  const toL = ([x, y]) => [x * cs + y * sn, -x * sn + y * cs], toW = (u, v) => [u * cs - v * sn, u * sn + v * cs];
+  // a corridor ring with homes all round has no natural start: start it at the same place on any copy of the plate
+  const zc0 = P.regionCentroid(unitZone);
+  runs.forEach((r, ri) => {
+    if (!r.full) return;
+    let k0 = 0, ba = Infinity;
+    r.forEach((q, k) => { const l = toL([q.p[0] - zc0[0], q.p[1] - zc0[1]]); let ang = Math.atan2(l[1], l[0]); if (ang < -1e-9) ang += 2 * Math.PI; const key = Math.round(ang * 1e6) * 1e3 + Math.round(-Math.hypot(...l) * 1e2); if (key < ba) { ba = key; k0 = k; } });
+    runs[ri] = [...r.slice(k0), ...r.slice(0, k0)];
+  });
+  const flat = [];
+  runs.forEach((r, ri) => r.forEach((q, i) => flat.push({ ri, i, x: q.door[0], y: q.door[1] })));
+  // spatial hash of the door samples (2 m buckets) for the nearest-door search
+  const HB = 3, hash = new Map(), hk = (i, j) => i * 100003 + j;
+  flat.forEach((f, k) => { const key = hk(Math.floor(f.x / HB), Math.floor(f.y / HB)); if (!hash.has(key)) hash.set(key, []); hash.get(key).push(k); });
+  const nearest = (x, y) => {
+    const ci = Math.floor(x / HB), cj = Math.floor(y / HB);
+    let bi = -1, bd = Infinity;
+    for (let rr = 0; rr < 400; rr++) {
+      // ring rr of buckets; stop once the ring is farther than the best found
+      if (bi >= 0 && (rr - 1) * HB > Math.sqrt(bd)) break;
+      const visit = (i, j) => {
+        const lst = hash.get(hk(i, j)); if (!lst) return;
+        for (const k of lst) { const dx = flat[k].x - x, dy = flat[k].y - y, dd = dx * dx + dy * dy; if (dd < bd || (dd === bd && k < bi)) { bd = dd; bi = k; } }
+      };
+      if (rr === 0) visit(ci, cj);
+      else {
+        for (let i = ci - rr; i <= ci + rr; i++) { visit(i, cj - rr); visit(i, cj + rr); }
+        for (let j = cj - rr + 1; j <= cj + rr - 1; j++) { visit(ci - rr, j); visit(ci + rr, j); }
+      }
+    }
+    return bi < 0 ? 0 : bi;
+  };
+  // area behind every corridor sample (0.5 m raster of the home zone, nearest door sample)
+  const sa = runs.map((r) => new Float64Array(r.length));
+  // plate axes: the main wall direction, turned so u runs along the plate's longer side (a building rotated
+  // or moved gets the same homes)
+  // lattice anchored on the zone's centroid, so moving or rotating a building does not change its homes
+  const bb = P.bbox(P.regionPts(unitZone).map(toL)), cells = [];
+  const c0 = toL(P.regionCentroid(unitZone)), u0 = c0[0] - Math.ceil((c0[0] - bb.x0) / g) * g, v0 = c0[1] - Math.ceil((c0[1] - bb.y0) / g) * g;
+  for (let u = u0 + g / 2; u < bb.x1; u += g) for (let v = v0 + g / 2; v < bb.y1; v += g) {
+    const [x, y] = toW(u, v);
+    if (!P.inRegion([x, y], unitZone)) continue;
+    const bi = nearest(x, y);
+    sa[flat[bi].ri][flat[bi].i] += g * g; cells.push([u, v, flat[bi].ri, flat[bi].i]);
+  }
+  const runArea = sa.map((a) => a.reduce((x, y) => x + y, 0));
+  const totalArea = runArea.reduce((x, y) => x + y, 0);
+  if (totalArea < 20) return null;
+  // number of homes: as many as the area holds at the target sizes; never narrower than ~65% of the target frontage
+  const T = runs.reduce((t, r) => t + r.length * step, 0);
+  let N = Math.max(1, Math.round(totalArea / avgArea));
+  N = Math.min(N, Math.max(1, Math.floor(T / (0.65 * avgArea / d))));
+  const counts = Object.fromEntries(types.map(([k, v]) => [k, Math.floor(N * v.share / tot)]));
+  let left = N - Object.values(counts).reduce((x, y) => x + y, 0);
+  for (const [k] of types.slice().sort((x, y) => (N * y[1].share / tot % 1) - (N * x[1].share / tot % 1))) { if (left <= 0) break; counts[k]++; left--; }
+  const widths = Object.fromEntries(types.map(([k, v]) => [k, v.area / d]));
+  const seq = sequence(counts, widths);
+  // homes per run in proportion to its area
+  const kr = runArea.map((A) => Math.floor(N * A / totalArea));
+  let rem = N - kr.reduce((x, y) => x + y, 0);
+  // canonical order of the runs: biggest first, then by direction from the plate centre in the plate axes
+  const zc = P.regionCentroid(unitZone);
+  const rank = runs.map((r, i) => { const m = r[Math.floor(r.length / 2)].p, q = toL([m[0] - zc[0], m[1] - zc[1]]); let a = Math.atan2(q[1], q[0]); if (a < 0) a += 2 * Math.PI; return { i, A: Math.round(runArea[i]), a }; })
+    .sort((x, y) => y.A - x.A || x.a - y.a).map((x) => x.i);
+  const pos = new Array(runs.length); rank.forEach((ri, k) => { pos[ri] = k; });
+  runArea.map((A, i) => [i, Math.round(((N * A / totalArea) % 1) * 1e6)]).sort((x, y) => y[1] - x[1] || pos[x[0]] - pos[y[0]]).forEach(([i]) => { if (rem > 0) { kr[i]++; rem--; } });
+  // party-wall positions per run: running area reaches each home's share of what is left
+  const owner = runs.map((r) => new Int32Array(r.length).fill(-1));
+  const plan = [], walls = [];
+  let qi = 0;
+  rank.forEach((ri) => {
+    const r = runs[ri];
+    if (!kr[ri]) return;
+    const ts = [];
+    for (let j = 0; j < kr[ri]; j++) ts.push(seq[(qi++) % seq.length]);
+    ts.sort((x, y) => widths[y] - widths[x]);                       // larger homes at the run ends (corners)
+    const ends = ts.splice(0, Math.min(2, ts.length));
+    const ordered = ends.length === 2 ? [ends[0], ...ts, ends[1]] : [...ends, ...ts];
+    const want = ordered.map((t) => mix[t].area);
+    let si = 0, cum = 0;
+    ordered.forEach((t, j) => {
+      const id = plan.length; plan.push({ planned: t, door: null });
+      const wLeft = want.slice(j).reduce((x, y) => x + y, 0), target = cum + want[j] / wLeft * (runArea[ri] - cum);
+      const first = si;
+      while (si < r.length && (j === ordered.length - 1 || si === first || Math.abs(cum + sa[ri][si] - target) <= Math.abs(cum - target))) { owner[ri][si] = id; cum += sa[ri][si]; si++; }
+      plan[id].door = r[Math.floor((first + si - 1) / 2)].door;
+      if (si < r.length && j < ordered.length - 1) walls.push(r[si]);
+    });
+  });
+  // each home is the union of the raster cells it owns (cells in the plate's axes, so party walls come out straight)
+  const sq = (u, v) => { const h = g / 2 + 0.002; return { outer: [toW(u - h, v - h), toW(u + h, v - h), toW(u + h, v + h), toW(u - h, v + h)], holes: [] }; };
+  const groups = plan.map(() => []);
+  for (const [u, v, ri, i] of cells) { const id = owner[ri][i]; if (id >= 0) groups[id].push(sq(u, v)); }
+  const units = [];
+  groups.forEach((grp, id) => {
+    if (!grp.length) return;
+    let sh = P.intersect(P.unionAll([grp]), unitZone);
+    sh = sh.map((x) => ({ outer: simplifyRing(x.outer, 0.35), holes: (x.holes || []).map((h) => simplifyRing(h, 0.35)) }));
+    sh = P.intersect(sh, unitZone);
+    const A = P.regionArea(sh);
+    if (A > 0.5) units.push({ shape: sh, area: A, planned: plan[id].planned, facade: null });
+  });
+  // simplification can make neighbours overlap slightly: give any overlap to the earlier home
+  for (let i = 1; i < units.length; i++) for (let j = 0; j < i; j++) {
+    if (P.regionArea(P.intersect(units[i].shape, units[j].shape)) > 0.01) { units[i].shape = P.difference(units[i].shape, units[j].shape); units[i].area = P.regionArea(units[i].shape); }
+  }
+  // every scrap of the home zone (raster edges, simplification slivers) joins the nearest home
+  if (units.length) {
+    let rest = P.difference(unitZone, P.unionAll(units.map((x) => x.shape)));
+    // The raster leaves a thin strip along the facade and the corridor that can run the whole length of the floor.
+    // Joined whole to one home it stretches that home's outline across the building, so each home first takes the
+    // part of the scraps that lies right beside it; only what is then left goes to the nearest home.
+    if (P.regionArea(rest) > 0.01) {
+      const grown = units.map((x) => P.offset(x.shape, 0.5));
+      units.forEach((x, i) => {
+        if (!rest.length) return;
+        const part = P.intersect(rest, grown[i]);
+        if (P.regionArea(part) < 1e-3) return;
+        x.shape = P.union(x.shape, part); x.area = P.regionArea(x.shape);
+        rest = P.difference(rest, part);
+      });
+    }
+    for (const pc of rest) {
+      if (P.shapeArea(pc) < 1e-4) continue;
+      let bi = 0, bd = Infinity;
+      units.forEach((x, i) => { const dd = P.regionDistance([pc], x.shape); if (dd < bd) { bd = dd; bi = i; } });
+      if (bd < 1.5) { units[bi].shape = P.union(units[bi].shape, [pc]); units[bi].area = P.regionArea(units[bi].shape); }
+    }
+  }
+  // facade of each home: its longest stretch of outside wall (used for daylight, views and noise receptors)
+  const inside = (q) => P.inRegion(q, unitZone) || P.inRegion(q, I) || P.inRegion(q, cores);
+  for (const un of units) {
+    let best = null, total = 0;
+    for (const sh of un.shape) {
+      const r = P.ccw(sh.outer);
+      for (let k = 0; k < r.length; k++) {
+        const a = r[k], b = r[(k + 1) % r.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (L < 0.3) continue;
+        const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], n = [(b[1] - a[1]) / L, -(b[0] - a[0]) / L];
+        if (inside([m[0] + n[0] * 0.45, m[1] + n[1] * 0.45])) continue;      // party wall or corridor side
+        total += L;
+        if (!best || L > best.L) best = { L, p: m, n };
+      }
+    }
+    un.facade = best ? { p: best.p, n: best.n, w: total } : null;
+  }
+  // a home without any outside wall would have no window: it joins its closest neighbour
+  for (let a = units.length - 1; a >= 0 && units.length > 1; a--) {
+    if (units[a].facade) continue;
+    let bj = -1, bd = Infinity;
+    units.forEach((o, b) => { if (b === a || !o.facade) return; const dd = P.regionDistance(units[a].shape, o.shape); if (dd < bd) { bd = dd; bj = b; } });
+    if (bj < 0 || bd > 0.3) continue;
+    units[bj].shape = P.union(units[bj].shape, units[a].shape); units[bj].area = P.regionArea(units[bj].shape);
+    units.splice(a, 1);
+  }
+  // quality gate: if the corridor does not reach most of the plate (very deep or irregular wings), the result
+  // would be a few huge homes; let the facade-strip method plan this plate instead
+  const maxT = Math.max(...types.map(([, v]) => v.area));
+  if (units.length < 0.75 * Math.round(Au / avgArea) || units.some((x) => x.area > 2.2 * maxT)) return null;
+  return units.length ? units : null;
+}
+/** Half the length of a core zone: escape distances are measured to the edge of the core, not its centre. */
+const CORE_HALF = STAIR_LEN / 2;
+/**
+ * Dead end: the longest stretch of corridor from which there is only one way to a stair (straight line, to the edge of
+ * the core zone). A corridor point has two ways out when a second core lies in roughly the opposite direction.
+ */
+export function deadEndLength(pts, cores) {
+  if (!cores.length) return Infinity;
+  let worst = 0;
+  for (const p of pts) {
+    let near = Infinity, ni = -1;
+    cores.forEach((c, i) => { const d = Math.hypot(c[0] - p[0], c[1] - p[1]); if (d < near) { near = d; ni = i; } });
+    const ax = cores[ni][0] - p[0], ay = cores[ni][1] - p[1];
+    const two = cores.some((c, i) => i !== ni && (c[0] - p[0]) * ax + (c[1] - p[1]) * ay < 0);
+    if (!two) worst = Math.max(worst, Math.max(0, near - CORE_HALF));
+  }
+  return worst;
+}
+/**
+ * Core positions along the corridor. esc = { dead, twoWays }: when the building needs two stairs (twoWays), the cores
+ * are set towards the two ends of the corridor so no dead end is longer than `dead` and the stairs are far apart;
+ * a corridor short enough for one central core keeps one. Then cores are added until every point is within reach.
+ */
+function placeCores(corr0, maxReach, minN, esc) {
+  // with two-way escape the work is done in the plate's own axes, so a turned or moved building gets the same cores
+  const th = esc?.twoWays && esc.axis != null ? esc.axis : 0, o = th ? P.regionCentroid(corr0) : [0, 0];
+  const corr = th ? P.mapRegion(corr0, (p) => P.rot(p, o, -th)) : corr0;
+  const pts = gridIn(corr, 0.9);
+  if (!pts.length) return [];
+  const cen = pts.reduce((a, p) => [a[0] + p[0] / pts.length, a[1] + p[1] / pts.length], [0, 0]);
+  const nearest = (q) => { let b = pts[0], bd = Infinity; for (const p of pts) { const d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (d < bd - 1e-9) { bd = d; b = p; } } return b; };
+  const farthest = (q) => { let b = pts[0], bd = -1; for (const p of pts) { const d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (d > bd + 1e-9) { bd = d; b = p; } } return b; };
+  let chosen;
+  const A = esc?.twoWays ? farthest(cen) : null, B = A ? farthest(A) : null, span = A ? Math.hypot(B[0] - A[0], B[1] - A[1]) : 0;
+  if (A && span > 2 * (esc.dead + CORE_HALF)) {
+    // long corridor: one core towards each end, set in from the end by most of the dead-end allowance
+    const inset = Math.min(0.8 * esc.dead + CORE_HALF, span / 4), t = inset / span;
+    chosen = [nearest([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t]), nearest([B[0] + (A[0] - B[0]) * t, B[1] + (A[1] - B[1]) * t])];
+  } else chosen = [nearest(cen)];
+  const dist = pts.map((p) => Math.min(...chosen.map((c) => Math.hypot(p[0] - c[0], p[1] - c[1]))));
+  const push = (q) => { chosen.push(q); for (let i = 0; i < pts.length; i++) dist[i] = Math.min(dist[i], Math.hypot(pts[i][0] - q[0], pts[i][1] - q[1])); };
+  for (let k = 0; k < 8; k++) {
+    let far = 0;
+    for (let i = 1; i < pts.length; i++) if (dist[i] > dist[far]) far = i;
+    if (dist[far] <= maxReach && chosen.length >= minN) break;
+    push(pts[far]);
+  }
+  // bent or branching corridors: any arm still longer than the dead-end allowance gets its own core
+  if (esc?.twoWays) for (let k = 0; k < 6 && chosen.length < 8 && deadEndLength(pts, chosen) > esc.dead + 0.5; k++) {
+    let q = null, qd = -1, qc = null;
+    for (const p of pts) {
+      let near = Infinity, nc = null;
+      for (const c of chosen) { const d = Math.hypot(c[0] - p[0], c[1] - p[1]); if (d < near) { near = d; nc = c; } }
+      const two = chosen.some((c) => c !== nc && (c[0] - p[0]) * (nc[0] - p[0]) + (c[1] - p[1]) * (nc[1] - p[1]) < 0);
+      if (!two && near > qd) { qd = near; q = p; qc = nc; }
+    }
+    if (!q || qd <= CORE_HALF) break;
+    const t = Math.min(0.9, (0.8 * esc.dead + CORE_HALF) / qd);
+    const add = nearest([q[0] + (qc[0] - q[0]) * t, q[1] + (qc[1] - q[1]) * t]);
+    if (chosen.some((c) => Math.hypot(c[0] - add[0], c[1] - add[1]) < 2 * CORE_HALF)) break;
+    push(add);
+  }
+  return chosen.map((c) => ({ c: th ? P.rot(c, o, th) : c, a: localDir(pts, c, 9) + th }));
+}
+
+// ---------------------------------------------------------------- unit mix optimiser
+/** Counts per type that fit the frontage while following the target shares as closely as possible. */
+export function optimiseMix(frontage, depth, mix) {
+  const types = Object.entries(mix).filter(([, v]) => v.share > 0 && v.area > 0);
+  const tot = types.reduce((t, [, v]) => t + v.share, 0) || 1;
+  const w = Object.fromEntries(types.map(([k, v]) => [k, v.area / depth]));
+  const r = Object.fromEntries(types.map(([k, v]) => [k, v.share / tot]));
+  const avgW = types.reduce((t, [k]) => t + r[k] * w[k], 0) || 1;
+  if(hasUnitBounds(mix)) {
+    const keys=types.map(([k])=>k),bounds=Object.fromEntries(types.map(([k,v])=>[k,unitBounds(v)]));
+    if(!keys.length||!(frontage>0)||!(depth>0))return {counts:{},widths:w,boundsMet:false};
+    // Integer planning with bounded shares. Prefer larger feasible counts near the target capacity.
+    for(let N=Math.min(1000,Math.max(1,Math.floor(frontage/avgW)+2));N>=1;N--) {
+      const lo=Object.fromEntries(keys.map(k=>[k,Math.ceil(N*bounds[k].minShare/100-1e-9)]));
+      const hi=Object.fromEntries(keys.map(k=>[k,Math.floor(N*bounds[k].maxShare/100+1e-9)]));
+      if(keys.some(k=>lo[k]>hi[k])||keys.reduce((s,k)=>s+lo[k],0)>N||keys.reduce((s,k)=>s+hi[k],0)<N)continue;
+      const n={...lo},cost=(k,v)=>(v-N*r[k])**2;
+      for(let left=N-keys.reduce((s,k)=>s+n[k],0);left>0;left--) {
+        const k=keys.filter(k=>n[k]<hi[k]).sort((a,b)=>(cost(a,n[a]+1)-cost(a,n[a]))-(cost(b,n[b]+1)-cost(b,n[b])))[0];n[k]++;
+      }
+      let need=keys.reduce((s,k)=>s+n[k]*w[k],0);
+      while(need>frontage+1e-9) {
+        let best=null;
+        for(const a of keys)for(const b of keys)if(n[a]>lo[a]&&n[b]<hi[b]&&w[a]>w[b]+1e-9) {
+          const score=(cost(a,n[a]-1)-cost(a,n[a])+cost(b,n[b]+1)-cost(b,n[b]))/(w[a]-w[b]);
+          if(!best||score<best.score)best={a,b,score};
+        }
+        if(!best)break;n[best.a]--;n[best.b]++;need-=w[best.a]-w[best.b];
+      }
+      if(need<=frontage+1e-9)return {counts:n,widths:w,boundsMet:true};
+    }
+    // A small floor may not admit the requested integer shares. Keep useful geometry and report deviations.
+    const fallback=optimiseMix(frontage,depth,Object.fromEntries(types.map(([k,v])=>[k,{share:v.share,area:v.area}])));
+    return {...fallback,boundsMet:false};
+  }
+  let best = null;
+  for (let N = Math.max(1, Math.floor(frontage / avgW) + 2); N >= 1; N--) {
+    const n = Object.fromEntries(types.map(([k]) => [k, Math.round(N * r[k])]));
+    // largest-remainder so the counts add up to N
+    let s = Object.values(n).reduce((a, b) => a + b, 0);
+    const order = types.map(([k]) => k).sort((a, b) => (N * r[b] - Math.floor(N * r[b])) - (N * r[a] - Math.floor(N * r[a])));
+    for (let i = 0; s < N && i < order.length * 3; i++) { n[order[i % order.length]]++; s++; }
+    for (let i = order.length - 1; s > N && i >= -order.length * 3; i--) { const k = order[(i + order.length * 3) % order.length]; if (n[k] > 0) { n[k]--; s--; } }
+    const need = types.reduce((t, [k]) => t + n[k] * w[k], 0);
+    if (need <= frontage * 1.0) { best = n; break; }
+  }
+  return { counts: best || {}, widths: w };
+}
+
+/** Interleave the unit types along the facade, larger homes at the strip ends (corners). */
+function sequence(counts, widths) {
+  const keys = Object.keys(counts).filter((k) => counts[k] > 0);
+  const total = keys.reduce((t, k) => t + counts[k], 0);
+  const out = [];
+  const acc = Object.fromEntries(keys.map((k) => [k, 0]));
+  for (let i = 0; i < total; i++) {
+    let pick = null, best = -Infinity;
+    for (const k of keys) {
+      if (acc[k] >= counts[k]) continue;
+      const want = ((i + 1) * counts[k]) / total - acc[k];
+      if (want > best) { best = want; pick = k; }
+    }
+    acc[pick]++; out.push(pick);
+  }
+  return out;
+}
+
+const classify = (area, mix) => {
+  let best = null, bd = Infinity;
+  const bounded=hasUnitBounds(mix);
+  for (const [k, v] of Object.entries(mix)) { if (!(v.area > 0)||(!(v.share>0)&&(bounded||k==='b4'))) continue; const d = Math.abs(area - v.area); if (d < bd) { bd = d; best = k; } }
+  return best;
+};
+
+// ---------------------------------------------------------------- floor layout
+export function layoutMass(m, project, floor=0) {
+  const kind = m.use;
+  const F = m.shapes;
+  const gross = P.regionArea(F);
+  // m.planFit: this building's own plan settings chosen by the best-fit test (floor-plan-fit.js)
+  const rules = project.rules, U = m.planFit ? { ...project.units, ...m.planFit } : project.units;
+  const base = { kind, gross, units: [], cores: [], corridor: [], nia: 0, eff: 0, mix: {}, maxTravel: 0, core: null, depth: 0 };
+  if (!gross) {if(m.corePlan){const access=coreGeometry(m.corePlan,floor,F);return {...base,access,core:access.core};}return base;}
+  if (kind === 'parking') {
+    if(m.corePlan){const access=coreGeometry(m.corePlan,floor,F),usable=Math.max(0,gross-P.regionArea([...access.cores,...access.corridor]));return {...base,cores:access.cores,corridor:access.corridor,core:access.core,access,bays:Math.floor(usable*.85/30),nia:usable*.85,eff:usable*.85/gross};}
+    const bays = Math.floor((gross * 0.85) / 30);
+    return { ...base, bays, nia: gross * 0.85, eff: 0.85 };
+  }
+  // homes of fixed sizes fitted to the plot (module-fit.js): the stored plan is the floor, while the outline is unchanged
+  if (kind === 'residential') {
+    const mp = modulePlanUnits(m);
+    if (mp) {
+      const o = { ...base, units: mp.units, cores: mp.cores, corridor: mp.corridor, depth: mp.depth, modulePlan: true };
+      o.mix = mp.units.reduce((t, u) => ((t[u.type] = (t[u.type] || 0) + 1), t), {});
+      o.nia = mp.units.reduce((t, u) => t + u.area, 0);
+      o.eff = o.nia / gross;
+      o.core = coreNeed(kind, m.floors, mp.units.length, gross, m.base + bodyHeight(m), rules);
+      Object.assign(o, walkTravel(o, F));
+      Object.assign(o, escape(o, F));
+      return o;
+    }
+  }
+  const c = U.corridor_w;
+  const mix = kind === 'hotel' ? { key: { share: 100, area: 32 } } : U.mix;
+  const wantDepth = kind === 'office' ? U.office_depth : kind === 'retail' ? 14 : kind === 'hotel' ? 8 : U.unit_depth;
+  // the corridor and depth are set out on the plate outline without its small jogs (balcony recesses, notches)
+  const Fs = F.map((s) => ({ outer: simplifyRing(s.outer, 1.2), holes: (s.holes || []).map((h) => simplifyRing(h, 1.2)) }));
+  const hw = P.halfWidth(Fs);
+  const top = m.base + bodyHeight(m);
+  const out = { ...base };
+
+  // depth of the facade zone: as deep as the brief asks, but leave room for a corridor
+  let d = Math.min(wantDepth, hw - c / 2 - 0.05);
+  // the widest point decides hw; make sure the depth also leaves a corridor in the TYPICAL wings
+  // (morphological opening: the parts of the plate at least 2d + c wide must still be most of it)
+  if (d >= 4.5) {
+    const A0 = P.regionArea(Fs);
+    for (let dd = d; dd >= 4.5; dd -= 0.25) {
+      const r = dd + c / 2, op = P.offset(P.offset(Fs, -r), r);
+      if (P.regionArea(op) >= 0.9 * A0) { d = dd; break; }
+      if (dd - 0.25 < 4.5) d = Math.max(4.5, Math.min(d, dd - 0.25 + 0.25));
+    }
+  }
+  let singleAspect = false;
+  if (d < 4.5) { d = Math.max(3, 2 * hw - 0.05); singleAspect = true; }
+  let I = singleAspect ? [] : P.offset(Fs, -d);
+  let R = I.length ? P.offset(I, -c) : [];
+
+  // first estimate of the cores (needs the number of homes, which depends on the cores: two passes)
+  const perim = F.reduce((t, s) => t + [s.outer, ...(s.holes || [])].reduce((u, r) => u + r.reduce((v, p, i) => v + Math.hypot(r[(i + 1) % r.length][0] - p[0], r[(i + 1) % r.length][1] - p[1]), 0), 0), 0);
+  const avgArea = Object.values(mix).reduce((t, v) => t + (v.share || 0) * (v.area || 0), 0) / (Object.values(mix).reduce((t, v) => t + (v.share || 0), 0) || 1);
+  let estUnits = (kind === 'residential' || kind === 'hotel') ? Math.max(1, Math.floor((perim * d * 0.85) / avgArea)) : 0;
+  let need = coreNeed(kind, m.floors, estUnits, gross, top, rules);
+
+  // deep plates: deepen the homes (up to 12 m) so the leftover centre is close to the core size
+  if ((kind === 'residential' || kind === 'hotel') && R.length && P.regionArea(R) > 2.2 * need.area) {
+    let lo = d, hi = Math.min(12, hw - c / 2 - 1);
+    if (hi > lo) {
+      for (let i = 0; i < 14; i++) {
+        const mid = (lo + hi) / 2, r = P.offset(P.offset(Fs, -mid), -c);
+        if (P.regionArea(r) > 1.6 * need.area) lo = mid; else hi = mid;
+      }
+      d = lo; I = P.offset(Fs, -d); R = P.offset(I, -c);
+    }
+  }
+  // compact plates (towers): shallower homes so a central core fits, instead of cores cutting across
+  if (!singleAspect && !(R.length && P.regionArea(R) >= 0.6 * need.area)) {
+    const mr = P.mrr(P.regionPts(F));
+    const convex = gross / Math.max(1, P.ringArea(P.convexHull(P.regionPts(F)))) > 0.85;
+    if (convex && mr.w / Math.max(1, mr.d) < 2.2 && !F.some((s) => (s.holes || []).length)) {
+      let found = false;
+      for (let dd = d; dd >= 6; dd -= 0.25) {
+        const i2 = P.offset(Fs, -dd), r2 = i2.length ? P.offset(i2, -c) : [];
+        if (P.regionArea(r2) >= 0.9 * need.area) { d = dd; I = i2; R = r2; found = true; break; }
+      }
+      if (!found) {
+        const i2 = P.offset(Fs, -6), r2 = i2.length ? P.offset(i2, -c) : [];
+        if (P.regionArea(r2) >= 0.45 * need.area) { d = 6; I = i2; R = r2; }
+      }
+    }
+  }
+  out.depth = d;
+  if (I.length) { I = P.intersect(I, F); R = R.length ? P.intersect(R, F) : R; }
+  // escape: a building that needs two stairs gets them apart, with no dead end longer than the rule allows
+  const esc = { dead: rules.max_dead_end ?? 15, twoWays: need.stairs >= 2, axis: plateAxis(Fs) };
+  let cores = [], corridor = [];
+  const central = R.length && P.regionArea(R) >= 0.45 * need.area;
+  if (singleAspect) {
+    // thin wing: homes span the full depth, cores cut across it
+    const pts = placeCores(P.offset(F, -Math.max(0.2, hw - 0.6)), rules.max_travel, 1, esc);
+    for (const q of pts) cores.push(...P.intersect(F, [P.orientedRect(q.c, Math.max(7, need.area / Math.max(1, pts.length) / (2 * hw)), 2 * hw + 2, q.a)]));
+  } else if (central) {
+    cores = R; corridor = P.difference(I, R);
+  } else {
+    const corr = I;
+    // Compact cores: as few as the travel distance allows (one is normal for a block of this size),
+    // each sitting on ONE side of the corridor so the homes opposite keep their facade.
+    const pts = placeCores(corr, Math.max(8, rules.max_travel - d / 2), 1, esc);
+    const per = need.area / Math.max(1, pts.length);
+    const frameA = plateAxis(Fs);
+    for (const q of pts) {
+      const a = snapAngle(q.a, frameA);
+      // with several cores each holds one stair, which can stand across the home depth: the core need not be a full stair length long
+      const len = Math.max(pts.length > 1 && d >= STAIR_LEN ? 3.4 : STAIR_LEN, per / d);
+      const nx = -Math.sin(a), ny = Math.cos(a), off = c / 2 + d / 2;
+      // try both sides of the corridor and keep the one that sits fully inside the plate
+      const sides = [1, -1].map((sg) => P.intersect(F, [P.orientedRect([q.c[0] + sg * nx * off, q.c[1] + sg * ny * off], len, d + 0.4, a)]));
+      const pick = sides.map((r) => P.regionArea(r)).reduce((bi, A, i, arr) => (A > arr[bi] + 0.5 ? i : bi), 0);
+      // and the corridor bay alongside it, so the core opens straight off the corridor
+      const bay = P.intersect(corr, [P.orientedRect(q.c, len, c + 0.4, a)]);
+      if (P.regionArea(sides[pick]) >= 0.8 * len * d) cores.push(...sides[pick], ...bay);
+      else cores.push(...P.intersect(F, [P.orientedRect(q.c, Math.max(6.5, per / (2 * d + c)), 2 * d + c + 1, a)]));
+    }
+    cores = P.union(cores);
+    corridor = P.difference(corr, cores);
+  }
+  if(m.details) {
+    const cfg=detailsOf(m);
+    if(!cfg.cores) cores=[];
+    else if(cfg.custom_cores) {
+      const frame=P.mrr(P.regionPts(F)),count=Math.max(1,Math.ceil(frame.w/cfg.core_spacing));
+      cores=[];
+      const centers=[];
+      for(let i=0;i<count;i++) {
+        const c=P.rot([frame.c[0]+frame.w*((i+.5)/count-.5),frame.c[1]],frame.c,frame.angle);
+        const r=[P.orientedRect(c,cfg.core_w,cfg.core_d,frame.angle)];
+        if(P.regionArea(P.difference(r,F))<.01) { cores.push(...r); centers.push(c); }
+      }
+      cores=P.union(cores);
+      if(centers.length>1) corridor=P.difference(P.intersect(P.strip(centers,U.corridor_w),F),cores);
+      else corridor=P.difference(corridor,cores);
+    }
+  }
+  if(m.corePlan) {
+    const access=coreGeometry(m.corePlan,floor,F);cores=access.cores;corridor=access.corridor;out.access=access;
+  }
+  if(!m.corePlan&&m.details&&detailsOf(m).cores&&detailsOf(m).core_access!=='legacy'){
+    const access=automaticAccess(F,detailsOf(m),U.corridor_w,need,floor,m.requestedEntry);cores=access.cores;corridor=access.corridor;out.access=access;
+  }
+  const explicitAccess=!!m.corePlan||!!out.access?.automatic;
+  out.cores = cores;
+  out.corridor = corridor;
+
+  const unitZone = explicitAccess?P.difference(P.difference(F,cores),corridor):P.difference(P.difference(F,I),cores);
+  if (kind === 'office' || kind === 'retail') {
+    out.nia = Math.max(0, gross - P.regionArea(cores) - (explicitAccess?P.regionArea(corridor):0));
+    out.eff = out.nia / gross;
+    out.core = out.access?.core||need;
+    out.maxTravel = travel(out, F, rules);
+    return out;
+  }
+
+  // ---- homes: double-loaded plates are tiled from the corridor (one entrance per home, equal widths,
+  //      corner homes take the corners); other plates fall back to filling each facade strip
+  // (central-core towers keep the facade-strip method: their homes wrap the core, there is no corridor to walk)
+  const towerLike = central && (() => { const mr = P.mrr(P.regionPts(F)); return gross / Math.max(1, P.ringArea(P.convexHull(P.regionPts(F)))) > 0.85 && mr.w / Math.max(1, mr.d) < 2.2; })();
+  let units = (!singleAspect && !towerLike && !explicitAccess && I.length && (kind === 'residential' || kind === 'hotel'))
+    ? tileFromCorridor(I, unitZone, d, mix, cores) : null;
+  const tiled = !!units;
+  if (!units) {
+    // ---- homes along the facade
+    const strips = [];
+    let taken = [];
+    for (const s of F) {
+      for (const ring0 of [s.outer, ...(s.holes || [])]) {
+        const ring = simplifyRing(ring0, 1.2);
+        for (let i = 0; i < ring.length; i++) {
+          const a = ring[i], b = ring[(i + 1) % ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          if (L < 0.5) continue;
+          const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, nx = -uy, ny = ux;           // inward (left) normal
+          const dd = (singleAspect ? 2 * hw : d) + 0.3;
+          const quad = [{ outer: [a, b, [b[0] + nx * dd, b[1] + ny * dd], [a[0] + nx * dd, a[1] + ny * dd]], holes: [] }];
+          let st = P.intersect(quad, unitZone);
+          if (taken.length) st = P.difference(st, taken);
+          const A = P.regionArea(st);
+          if (A < 6) continue;
+          let s0 = Infinity, s1 = -Infinity;
+          for (const p of P.regionPts(st)) { const t = (p[0] - a[0]) * ux + (p[1] - a[1]) * uy; s0 = Math.min(s0, t); s1 = Math.max(s1, t); }
+          strips.push({ st, a, ux, uy, nx, ny, s0, s1, len: A / (singleAspect ? 2 * hw : d) });
+          taken = P.union(taken, st);
+        }
+      }
+    }
+    const depthEff = singleAspect ? 2 * hw : d;
+    const frontage = strips.reduce((t, s) => t + s.len, 0);
+    const { counts, widths } = optimiseMix(frontage, depthEff, mix);
+    const total = Object.values(counts).reduce((a, b) => a + b, 0);
+    // share the homes between strips by length, then fill each strip exactly
+    const seq = sequence(counts, widths);
+    const avgW = seq.reduce((t, k) => t + widths[k], 0) / (seq.length || 1);
+    let qi = 0;
+    units = [];
+    strips.sort((p, q) => q.len - p.len);
+    let remaining = total;
+    strips.forEach((sp, si) => {
+      const left = strips.slice(si).reduce((t, s) => t + s.len, 0);
+      let k = Math.round((sp.len / left) * remaining);
+      if (sp.len >= avgW * 0.75) k = Math.max(1, k);
+      k = Math.min(k, remaining);
+      if (k <= 0) { sp.leftover = true; return; }
+      const types = [];
+      for (let j = 0; j < k; j++) types.push(seq[(qi++) % (seq.length || 1)]);
+      // the biggest homes take the ends of the strip (corners)
+      types.sort((p, q) => widths[q] - widths[p]);
+      const ends = types.splice(0, Math.min(2, types.length));
+      const ordered = ends.length === 2 ? [ends[0], ...types, ends[1]] : [...ends, ...types];
+      remaining -= k;
+      const sum = ordered.reduce((t, k2) => t + widths[k2], 0);
+      let s = sp.s0;
+      ordered.forEach((t, j) => {
+        const w = j === ordered.length - 1 ? sp.s1 - s : (widths[t] / sum) * (sp.s1 - sp.s0);
+        const x0 = s - (j === 0 ? 2 : 0), x1 = s + w + (j === ordered.length - 1 ? 2 : 0);
+        const band = { outer: [[sp.a[0] + sp.ux * x0 - sp.nx * 3, sp.a[1] + sp.uy * x0 - sp.ny * 3], [sp.a[0] + sp.ux * x1 - sp.nx * 3, sp.a[1] + sp.uy * x1 - sp.ny * 3],
+          [sp.a[0] + sp.ux * x1 + sp.nx * 40, sp.a[1] + sp.uy * x1 + sp.ny * 40], [sp.a[0] + sp.ux * x0 + sp.nx * 40, sp.a[1] + sp.uy * x0 + sp.ny * 40]], holes: [] };
+        const piece = P.intersect(sp.st, [band]);
+        const A = P.regionArea(piece);
+        const mid = s + w / 2;
+        if (A > 0.5) units.push({ shape: piece, area: A, planned: t, facade: { p: [sp.a[0] + sp.ux * mid, sp.a[1] + sp.uy * mid], n: [-sp.nx, -sp.ny], w } });
+        s += w;
+      });
+    });
+  }
+  // leftovers (concave corners, short strips) join the neighbouring home
+  const rest = P.difference(unitZone, units.flatMap((u) => u.shape));
+  // A leftover can be a compact corner piece with thin slivers attached that run on along the facade or the corridor
+  // (residue of the offsets). Joined whole to one home, the slivers stretch that home's outline across the floor.
+  // So: the compact parts (thicker than 0.8 m) go whole to the nearest home, as before; each sliver is shared
+  // among the homes it actually runs beside.
+  const chunks = rest.length ? P.offset(P.offset(rest, -0.4), 0.4) : [], slivers = chunks.length ? P.difference(rest, chunks) : rest;
+  for (const piece of chunks.length ? P.intersect(chunks, rest) : []) {
+    const a = P.shapeArea(piece);
+    if (a < 0.5 || !units.length) continue;
+    let bi = 0, bd = Infinity;
+    units.forEach((u, i) => { const d0 = P.regionDistance([piece], u.shape); if (d0 < bd) { bd = d0; bi = i; } });
+    if (bd < 0.3) { units[bi].shape = P.union(units[bi].shape, [piece]); units[bi].area = P.regionArea(units[bi].shape); }
+  }
+  if (units.length && P.regionArea(slivers) > 0.05) {
+    let left = slivers;
+    const before = units.map((u) => u.shape);
+    units.forEach((u, i) => {
+      if (!left.length) return;
+      const part = P.intersect(left, P.offset(before[i], 0.45));
+      if (P.regionArea(part) < 0.02) return;
+      u.shape = P.union(u.shape, part); u.area = P.regionArea(u.shape);
+      left = P.difference(left, part);
+    });
+  }
+  // tiny pieces merge into a neighbour
+  for (let i = units.length - 1; i >= 0; i--) {
+    if (units[i].area >= (tiled ? Math.max(22, 0.6 * minActiveArea(mix)) : 22) || units.length < 2) continue;
+    // a tiny piece that is only a thin strip (no part thicker than 0.8 m) running beside several homes is shared
+    // among them; joined whole to one home it would stretch that home's outline along the floor
+    const tiny = units[i], thick = P.offset(P.offset(tiny.shape, -0.4), 0.4);
+    if (P.regionArea(thick) < 0.25 * tiny.area) {
+      let left = tiny.shape;
+      const others = units.filter((_, j) => j !== i), grown = others.map((u) => P.offset(u.shape, 0.45));
+      others.forEach((u, j) => {
+        if (!left.length) return;
+        const part = P.intersect(left, grown[j]);
+        if (P.regionArea(part) < 0.02) return;
+        u.shape = P.union(u.shape, part); u.area = P.regionArea(u.shape);
+        left = P.difference(left, part);
+      });
+      units.splice(i, 1);
+      continue;
+    }
+    let bj = -1, bd = Infinity;
+    units.forEach((u, j) => { if (j === i) return; const d0 = P.regionDistance(units[i].shape, u.shape); if (d0 < bd) { bd = d0; bj = j; } });
+    if (bj >= 0 && bd < 0.3) { units[bj].shape = P.union(units[bj].shape, units[i].shape); units[bj].area = P.regionArea(units[bj].shape); units.splice(i, 1); }
+  }
+  if(out.access?.automatic)out.access.unitMerges=repairUnitAccess(units,[...cores,...corridor],mix);
+  // point towers: two stairs needed but one compact core puts them too close together. The stairs move to opposite
+  // corners of the core-and-corridor zone (lifts stay in the central core). Done after the homes are laid out (the
+  // homes do not change: the stairs stay inside that zone), so the placement that keeps every home's door on the
+  // corridor can be chosen.
+  if (central && esc.twoWays && !explicitAccess && out.cores === R) {
+    const split = splitTowerStairs(I, R, F, units, corridor);
+    if (split) {
+      cores = [...P.difference(R, split.shapes), ...split.shapes];
+      corridor = P.difference(I, P.union(R, split.shapes));
+      out.cores = cores; out.corridor = corridor; out.stairs = split;
+    } else if (R.length === 1) {
+      // the central core keeps both stairs: they are taken at its two ends (as the stair-separation check assumes),
+      // so the escape walk is measured to a stair, not to the nearest face of the lift core
+      const k = P.mrr(R[0].outer), w = Math.min(STAIR_W, k.w / 2), dep = Math.min(STAIR_LEN, k.d);
+      const ends = [1, -1].map((sg) => P.rot([k.c[0] + sg * (k.w / 2 - w / 2), k.c[1]], k.c, k.angle));
+      out.stairs = { centres: ends, shapes: ends.map((c) => P.orientedRect(c, w, dep, k.angle)), split: false, assumed: true };
+    }
+  }
+  // keep the planned type unless the home ended up clearly the size of another type
+  units.forEach((u, i) => {
+    const want = mix[u.planned]?.area;
+    const bounds=mix[u.planned]&&unitBounds(mix[u.planned]);
+    u.type = want && u.area >= bounds.minArea && u.area <= bounds.maxArea ? u.planned : classify(u.area, mix);
+    u.id = i + 1;
+  });
+  out.units = units;
+  out.mix = units.reduce((t, u) => ((t[u.type] = (t[u.type] || 0) + 1), t), {});
+  out.nia = units.reduce((t, u) => t + u.area, 0);
+  out.eff = out.nia / gross;
+  out.core = out.access?.core||coreNeed(kind, m.floors, units.length, gross, top, rules);
+  Object.assign(out, walkTravel(out, F));
+  Object.assign(out, escape(out, F));
+  return out;
+}
+
+/**
+ * Escape measures of a finished floor: the longest dead end, and how far apart the stairs are against a third of the
+ * floor diagonal (exits of a sprinklered floor are to be at least that far apart: IBC 1007.1.1, UAE FLS Table 3.15.a).
+ * With one core, its two stairs are taken to stand at the two ends of the core zone.
+ */
+function escape(L, F) {
+  if (!L.cores.length) return { deadEnd: Infinity, exitSep: null };
+  const centres = L.stairs ? L.stairs.centres : L.cores.map((s) => P.centroid(s.outer));
+  const pts = L.corridor.length ? gridIn(L.corridor, 0.9) : [];
+  const fr = P.mrr(P.regionPts(F)), need = Math.hypot(fr.w, fr.d) / 3;
+  let dist = 0;
+  if (centres.length > 1) { for (let i = 0; i < centres.length; i++) for (let j = i + 1; j < centres.length; j++) dist = Math.max(dist, Math.hypot(centres[i][0] - centres[j][0], centres[i][1] - centres[j][1])); }
+  else { const cr = P.mrr(L.cores[0].outer); dist = Math.max(0, Math.max(cr.w, cr.d) - 2); }
+  if (L.stairs && L.stairs.split) dist = Math.hypot(centres[0][0] - centres[1][0], centres[0][1] - centres[1][1]);
+  return { deadEnd: pts.length ? deadEndLength(pts, centres) : 0, exitSep: (L.core?.stairs ?? 0) >= 2 ? { dist, need } : null };
+}
+
+/** Longest straight-line distance from any work place to the nearest core (offices and shops: open floors). */
+function travel(L, F, rules) {
+  if (!L.cores.length) return Infinity;
+  const coreC = L.cores.map((s) => P.centroid(s.outer));
+  const pts = L.units.length ? L.units.map((u) => { const c = P.regionCentroid(u.shape); return c; }) : gridIn(F, 4);
+  let worst = 0;
+  for (const p of pts) worst = Math.max(worst, Math.min(...coreC.map((c) => Math.hypot(c[0] - p[0], c[1] - p[1]))));
+  return worst;
+}
+
+/**
+ * Point towers: the two stairs of a single central core stand too close together. Places one stair at each of two
+ * opposite corners of the core-and-corridor zone I (diagonally), trying both diagonals and both stair orientations,
+ * and keeps the placement with the stairs furthest apart that fits inside I. Returns null when the central core already
+ * keeps its stairs a third of the floor diagonal apart, or no placement fits.
+ */
+function splitTowerStairs(I, R, F, units, corridor0) {
+  const fr = P.mrr(P.regionPts(F)), need = Math.hypot(fr.w, fr.d) / 3;
+  const cr = P.mrr(P.regionPts(R)), now = Math.max(0, Math.max(cr.w, cr.d) - 2);
+  if (now >= need - 0.5) return null;
+  const m = P.mrr(P.regionPts(I)), a = m.angle, hx = m.w / 2, hy = m.d / 2;
+  const toW = (x, y) => P.rot([m.c[0] + x, m.c[1] + y], m.c, a);
+  const onCorridor = (C) => units.filter((u) => P.regionDistance(u.shape, C) < 0.3).length;
+  const before = onCorridor(corridor0);
+  const cands = [];
+  for (const turn of [0, Math.PI / 2]) {
+    const sx = turn ? STAIR_W / 2 : STAIR_LEN / 2, sy = turn ? STAIR_LEN / 2 : STAIR_W / 2;
+    if (sx > hx || sy > hy) continue;
+    for (const sg of [1, -1]) {
+      const c1 = toW(hx - sx, sg * (hy - sy)), c2 = toW(-(hx - sx), -sg * (hy - sy));
+      const shapes = [c1, c2].map((c) => P.orientedRect(c, STAIR_LEN, STAIR_W, a + turn));
+      if (shapes.some((r) => P.regionArea(P.difference([r], I)) > 0.5)) continue;
+      const dist = Math.hypot(c1[0] - c2[0], c1[1] - c2[1]);
+      if (dist <= now + 1) continue;
+      const lost = before - onCorridor(P.difference(I, P.union(R, shapes)));
+      cands.push({ dist, centres: [c1, c2], shapes, lost });
+    }
+  }
+  // fewest homes cut off from the corridor first, then stairs furthest apart
+  cands.sort((p, q) => p.lost - q.lost || q.dist - p.dist);
+  return cands.length ? { ...cands[0], need, split: true } : null;
+}
+
+/**
+ * Escape distance walked along the corridor: from each home's door (the middle of its frontage on the corridor) to the
+ * nearest stair, over a 0.9 m grid of the corridor floor (8 neighbours, shortest path). Homes with no corridor beside
+ * them (they open straight onto a core, or the plate has no corridor) fall back to the straight line from the home's
+ * centre to the nearest stair, and the method says so.
+ */
+function walkTravel(L, F) {
+  if (!L.cores.length) return { maxTravel: Infinity, travelMethod: 'no core' };
+  const stairShapes = L.stairs ? L.stairs.shapes : L.cores;
+  const stairC = L.stairs ? L.stairs.centres : L.cores.map((s) => P.centroid(s.outer));
+  const shapeDist = (p, R) => Math.min(...R.map((s) => (P.inShape(p, s) ? 0 : Math.min(P.ringDist(p, s.outer), ...(s.holes || []).map((h) => P.ringDist(p, h))))));
+  const straight = (p) => Math.min(...stairC.map((c) => Math.hypot(c[0] - p[0], c[1] - p[1])));
+  if (!L.units.length) return { maxTravel: travel(L, F), travelMethod: 'straight line' };
+  const STEP = 0.9, pts = L.corridor.length ? gridIn(L.corridor, STEP) : [];
+  let dist = null;
+  if (pts.length) {
+    const p0 = pts[0], key = (p) => `${Math.round((p[0] - p0[0]) / STEP)},${Math.round((p[1] - p0[1]) / STEP)}`;
+    const idx = new Map(pts.map((p, i) => [key(p), i]));
+    dist = pts.map((p) => { const d = shapeDist(p, stairShapes); return d <= 1.2 ? d : Infinity; });
+    // Dijkstra (small graphs: a plain scan for the next node is fast enough)
+    const done = new Uint8Array(pts.length);
+    for (;;) {
+      let u = -1;
+      for (let i = 0; i < pts.length; i++) if (!done[i] && dist[i] < Infinity && (u < 0 || dist[i] < dist[u])) u = i;
+      if (u < 0) break;
+      done[u] = 1;
+      const [ix, iy] = key(pts[u]).split(',').map(Number);
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+        if (!dx && !dy) continue;
+        const v = idx.get(`${ix + dx},${iy + dy}`);
+        if (v == null || done[v]) continue;
+        const w = dist[u] + STEP * Math.hypot(dx, dy);
+        if (w < dist[v]) dist[v] = w;
+      }
+    }
+  }
+  let worst = 0, walked = 0, fallback = 0, noDoor = 0;
+  const per = [];
+  for (const u of L.units) {
+    // the door is not drawn at concept stage: it is taken at the middle of the home's frontage on the corridor
+    let best = Infinity;
+    if (dist) {
+      const adj = [];
+      for (let i = 0; i < pts.length; i++) if (shapeDist(pts[i], u.shape) <= 1.2) adj.push(i);
+      if (adj.length) {
+        const m = adj.reduce((t, i) => [t[0] + pts[i][0] / adj.length, t[1] + pts[i][1] / adj.length], [0, 0]);
+        const door = adj.reduce((b, i) => (Math.hypot(pts[i][0] - m[0], pts[i][1] - m[1]) < Math.hypot(pts[b][0] - m[0], pts[b][1] - m[1]) ? i : b), adj[0]);
+        best = dist[door];
+      }
+    }
+    let t;
+    if (L.corridor.length && P.regionDistance(u.shape, L.corridor) >= 0.3) noDoor++;
+    if (best < Infinity) { t = best; walked++; }
+    else if (P.regionDistance(u.shape, stairShapes) < 0.5) { t = 0; walked++; }   // opens straight onto a stair core
+    else { t = straight(P.regionCentroid(u.shape)); fallback++; }
+    per.push(t);
+    worst = Math.max(worst, t);
+  }
+  return { maxTravel: worst, travelMethod: fallback ? (walked ? 'along the corridor (some homes straight line)' : 'straight line') : 'along the corridor', travelByHome: per.map((t) => Math.round(t * 10) / 10),
+    homesOffCorridor: L.corridor.length ? noDoor : null };
+}
+
+export const unitLabel = (k) => (UNIT_TYPES.find((t) => t.key === k) || { label: k === 'key' ? 'Key' : k }).label;

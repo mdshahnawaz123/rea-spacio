@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
+globalThis.self=globalThis;vm.runInThisContext(fs.readFileSync(new URL('../web/vendor/clipper.js',import.meta.url),'utf8'));
+const P=await import('../web/js/poly.js');const {vehicleRoute,vehicleClearance,vehicleSettings}=await import('../web/js/vehicle-clearance.js');const {newProject}=await import('../web/js/model.js');const {computeDesign}=await import('../web/js/metrics.js');const {buildSheets,sheetSVG}=await import('../web/js/drawings.js');
+const settings={vehicle_check:true,vehicle_length:4.8,vehicle_width:1.9,vehicle_margin:.25,vehicle_radius:5};
+const turn=vehicleRoute([[0,0],[10,0],[10,10]],settings);assert.equal(turn.valid,true);assert.ok(turn.poses.length>30);assert.ok(turn.poses.some(p=>p.point[0]>5&&p.point[0]<10&&p.point[1]>0&&p.point[1]<5));assert.ok(Math.abs(turn.poses.at(-1).angle-Math.PI/2)<1e-7);
+const right=vehicleRoute([[0,0],[10,0],[10,-10]],settings);assert.equal(right.valid,true);assert.ok(Math.abs(right.poses.at(-1).angle+Math.PI/2)<1e-7);assert.equal(vehicleRoute([[0,0],[10,0],[10,4],[20,4]],settings).valid,false);
+assert.equal(vehicleRoute([[0,0],[2,0],[2,2]],settings).valid,false);assert.equal(vehicleRoute([[0,0],[10,0],[0,0]],settings).valid,false);assert.throws(()=>vehicleSettings({...settings,vehicle_width:0}));
+const layout={region:P.rect(-10,-10,30,30),aisles:P.rect(-10,-10,30,30),entry:{valid:true,points:[[0,0],[10,0],[10,10]]}};
+const clear=vehicleClearance(layout,settings);assert.equal(clear.passed,true);assert.equal(clear.routes[0].failedPoses,0);assert.ok(clear.routes[0].envelope.length);
+const narrow={region:P.rect(-10,-10,30,30),aisles:P.rect(-5,-1,20,1),entry:{valid:true,points:[[0,0],[10,0]]}};assert.equal(vehicleClearance(narrow,settings).routes[0].passed,false);
+const pinch={region:P.rect(-10,-10,40,40),aisles:P.unionAll([P.rect(0,0,10,10),P.rect(10,4.5,20,5.5),P.rect(20,0,30,10)])};assert.equal(vehicleClearance(pinch,settings).pinch,true);
+assert.equal(vehicleClearance({...layout,entry:{...layout.entry,valid:false}},settings).routes[0].passed,false);
+assert.equal(vehicleClearance(layout,{...settings,vehicle_check:false}).enabled,false);
+const rot=p=>[50-p[1],p[0]+20],turned={region:P.mapRegion(layout.region,rot),aisles:P.mapRegion(layout.aisles,rot),entry:{valid:true,points:layout.entry.points.map(rot)}};assert.equal(vehicleClearance(turned,settings).passed,true);
+const p=newProject('Vehicle clearance');Object.assign(p.parking,settings,{surface_enabled:true,layout_style:'grid',layout_angle:0,surface_entry:[[3,0],[3,20]]});p.site.plot=[[0,0],[60,0],[60,60],[0,60]];const D=computeDesign(p,{masses:[]});assert.ok(D.checks.some(c=>c.rule==='Surface Entry vehicle envelope'));assert.ok(buildSheets(p,D).some(s=>s.num==='A-104'));assert.ok(buildSheets(p,D).map(sheetSVG).join('').includes('Vehicle clearance screening'));
+console.log('Vehicle clearance: tangent arcs, radius-fit rejection, body collision, pinch detection, connected-state guard, transform invariance, opt-in behavior, checks and drawing passed.');

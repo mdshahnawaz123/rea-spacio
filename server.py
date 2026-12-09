@@ -1,0 +1,1992 @@
+"""Siteform – local server (Python 3.10+, standard library only).
+
+    python server.py            -> http://127.0.0.1:8777  (this PC only)
+    python server.py --lan      -> also reachable from other PCs on the office network
+    python server.py --port 9000 --open
+
+Serves the web app from ./web, stores projects as JSON in ./data/projects, and proxies
+OpenStreetMap address search (Nominatim) and map data (Overpass) so the browser can
+import the surroundings of a site.
+"""
+import argparse
+import base64
+import ipaddress
+import socket
+import json
+import math
+import os
+import random
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+import webbrowser
+from ai_adapters import status as ai_status
+from http import HTTPStatus
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+WEB = os.path.join(ROOT, "web")
+DATA = os.environ.get("SPACIO_DATA_DIR") or os.path.join(ROOT, "data")
+PROJ = os.path.join(DATA, "projects")
+TRASH = os.path.join(DATA, "trash")
+HIST = os.path.join(DATA, "history")
+UA = "Siteform/1.0 (local early-design tool)"
+NOMINATIM = os.environ.get("SITEFORM_NOMINATIM", "https://nominatim.openstreetmap.org/search")
+OVERPASS = [u for u in os.environ.get("SITEFORM_OVERPASS", "https://overpass-api.de/api/interpreter,https://overpass.kumi.systems/api/interpreter").split(",") if u]
+ELEVATION = os.environ.get("SITEFORM_ELEVATION", "https://api.open-meteo.com/v1/elevation")
+ARCHIVE = os.environ.get("SITEFORM_ARCHIVE", "https://archive-api.open-meteo.com/v1/archive")
+COMFYUI_URL = os.environ.get("COMFYUI_URL", "http://127.0.0.1:8188")
+COMFYUI_DIR = os.environ.get("COMFYUI_DIR", r"C:\3EH\ComfyUI")
+EXPO_DIR = os.environ.get("SPACIO_EXPO_DIR", os.environ.get("EXPO_DIR", r"C:\3EH\ExpoDesignAI - Copy"))
+CLIMATE = os.path.join(DATA, "climate")
+BRIDGE = os.path.join(DATA, "bridge")            # Masterplan Twin connection: key + cached model outlines
+BRIDGE_CACHE = os.path.join(BRIDGE, "cache")
+BRIDGE_CONTRACT = 1
+ID_RE = re.compile(r"^[a-f0-9]{12}$")
+MAX_BODY = 15 * 1024 * 1024
+
+# ------------------------------------------------------------------ hosted mode (public web, many users)
+# Off by default: the local app on this PC stays exactly as it was (127.0.0.1, one person, files in data/).
+# With SPACIO_HOSTED=1 every API call needs a REA account session (checked with the account service), each person's
+# projects live in their own folder, credits are spent through the account service, and the features that read this
+# PC's files or local programs (Masterplan Twin bridge, CAD samples, ODA converter, ExpoDesignAI, ComfyUI, cloud AI
+# with the server's keys) are switched off.
+HOSTED = os.environ.get("SPACIO_HOSTED") == "1"
+PUBLIC_ORIGIN = (os.environ.get("SPACIO_PUBLIC_ORIGIN") or "").rstrip("/")            # e.g. https://spacio.example.com
+ACCOUNT_URL = (os.environ.get("ACCOUNT_URL") or "").rstrip("/")                      # e.g. https://account.example.com
+ACCOUNT_INTERNAL_URL = (os.environ.get("ACCOUNT_INTERNAL_URL") or ACCOUNT_URL).rstrip("/")
+SERVICE_KEY = os.environ.get("ACCOUNT_SERVICE_KEY") or ""
+SESSION_COOKIE = "rea_session"
+HOSTED_OFF = ("/api/bridge/", "/api/cad/", "/api/generative/", "/api/ai/")
+_ctx = threading.local()
+_session_cache = {}      # sha256(token) -> (expires, status)
+_session_lock = threading.Lock()
+_rate = {}               # user -> [timestamps] for the outside map/climate services
+
+
+def _proj():
+    return getattr(_ctx, "proj", None) or PROJ
+
+
+def _trash():
+    return getattr(_ctx, "trash", None) or TRASH
+
+
+def _hist():
+    return getattr(_ctx, "hist", None) or HIST
+
+
+def _account_call(path, body):
+    """POST to the account service (server to server, with the service key). Returns (status, json)."""
+    req = urllib.request.Request(ACCOUNT_INTERNAL_URL + path, data=json.dumps(body).encode("utf-8"), method="POST",
+                                 headers={"Content-Type": "application/json", "X-Service-Key": SERVICE_KEY})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.status, json.loads(r.read().decode("utf-8") or "{}")
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, json.loads(e.read().decode("utf-8") or "{}")
+        except Exception:
+            return e.code, {}
+    except Exception:
+        return 503, {"detail": "The account service could not be reached."}
+
+
+def _session_status(token):
+    """The signed-in person's account status, cached for 30 seconds."""
+    import hashlib
+    if not token or len(token) > 200:
+        return None
+    key = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    now = time.time()
+    with _session_lock:
+        hit = _session_cache.get(key)
+        if hit and hit[0] > now:
+            return hit[1]
+    code, st = _account_call("/internal/session", {"token": token})
+    if code != 200 or not re.fullmatch(r"[a-f0-9]{32}", str((st.get("user") or {}).get("id") or "")):
+        with _session_lock:
+            _session_cache.pop(key, None)
+        return None
+    with _session_lock:
+        if len(_session_cache) > 5000:
+            _session_cache.clear()
+        _session_cache[key] = (now + 30, st)
+    return st
+
+
+def _user_dirs(uid):
+    base = os.path.join(DATA, "users", uid)
+    dirs = {k: os.path.join(base, k) for k in ("projects", "trash", "history")}
+    for d in dirs.values():
+        os.makedirs(d, exist_ok=True)
+    return dirs
+
+
+def _rate_ok(uid, per_min=30):
+    now = time.time()
+    with _session_lock:
+        q = [t for t in _rate.get(uid, []) if now - t < 60]
+        if len(q) >= per_min:
+            _rate[uid] = q
+            return False
+        q.append(now)
+        _rate[uid] = q
+        return True
+
+# ------------------------------------------------------------------ Masterplan Twin bridge
+# REA Spacio has no IFC engine: Masterplan Twin keeps the files, reads them and versions them, and hands over
+# the small part needed here (storeys, footprints, rooms, homes). The key is held by this server and never
+# reaches the browser, and every answer is cached so the design work continues when Masterplan Twin is off.
+
+def _bridge_settings_path():
+    return os.path.join(BRIDGE, "settings.json")
+
+
+def _bridge_load():
+    try:
+        with open(_bridge_settings_path(), "r", encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def _bridge_save(d):
+    os.makedirs(BRIDGE, exist_ok=True)
+    tmp = _bridge_settings_path() + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f, indent=1)
+    os.replace(tmp, _bridge_settings_path())
+
+
+def _remote_bridge_enabled():
+    """A host other than this computer is only allowed when the owner starts the server with
+    SPACIO_ALLOW_REMOTE_BRIDGE=1. The browser cannot switch it on (reviewed 2026-11-17)."""
+    return os.environ.get("SPACIO_ALLOW_REMOTE_BRIDGE", "").strip().lower() in ("1", "true", "yes")
+
+
+def _bridge_url_ok(url, allow_remote=None):
+    """Loopback on this computer only. With SPACIO_ALLOW_REMOTE_BRIDGE=1 set by the owner, also an https address
+    whose host does not resolve to a link-local, private-metadata or unspecified address. allow_remote is ignored
+    (kept for old callers): it used to come from the browser, which let any page lift the restriction."""
+    try:
+        u = urllib.parse.urlparse(url)
+    except Exception:
+        return False, "That is not a web address."
+    if u.scheme not in ("http", "https"):
+        return False, "The address must start with http:// or https://."
+    host = (u.hostname or "").lower()
+    if not host:
+        return False, "That address has no host."
+    if host in ("127.0.0.1", "localhost", "::1"):
+        return True, ""
+    if not _remote_bridge_enabled():
+        return False, "Only an address on this computer is allowed (127.0.0.1 or localhost)."
+    if u.scheme != "https":
+        return False, "A Masterplan Twin on another computer must be reached over https."
+    try:
+        addrs = {ai[4][0] for ai in socket.getaddrinfo(host, u.port or 443)}
+    except Exception:
+        return False, "That host name could not be found."
+    for a in addrs:
+        ip = ipaddress.ip_address(a.split("%")[0])
+        if ip.is_link_local or ip.is_unspecified or ip.is_multicast or ip.is_reserved:
+            return False, "That address is not allowed."
+    return True, ""
+
+
+def _bridge_call(path, timeout=30):
+    """GET a bridge route on Masterplan Twin. Returns (status, parsed_json_or_None, error_text)."""
+    cfg = _bridge_load()
+    base, token = cfg.get("url", ""), cfg.get("token", "")
+    if not base or not token:
+        return 0, None, "No connection to Masterplan Twin is set up yet."
+    good, why = _bridge_url_ok(base)
+    if not good:
+        return 0, None, why
+    req = urllib.request.Request(base.rstrip("/") + path, headers={
+        "Authorization": "Bearer " + token, "Accept": "application/json", "User-Agent": UA})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, json.loads(r.read().decode("utf-8")), ""
+    except urllib.error.HTTPError as e:
+        try:
+            detail = json.loads(e.read().decode("utf-8")).get("detail") or ""
+        except Exception:
+            detail = ""
+        msg = {401: "Masterplan Twin refused the key. Make a new one and paste it here.",
+               403: "The key is not allowed to read models.",
+               404: "Masterplan Twin does not have that model, or the key may not read it.",
+               409: "Masterplan Twin cannot give this outline yet."}.get(e.code, f"Masterplan Twin answered {e.code}.")
+        return e.code, None, (msg + (" " + detail if detail else "")).strip()
+    except Exception as ex:
+        return 0, None, (f"Masterplan Twin is not reachable at {base} ({type(ex).__name__}). "
+                         "Start it, or work from the models already saved here.")
+
+
+def _bridge_cache_path(model_id):
+    return os.path.join(BRIDGE_CACHE, f"model_{int(model_id)}.json")
+
+
+def _bridge_cache_write(model_id, outline):
+    os.makedirs(BRIDGE_CACHE, exist_ok=True)
+    p = _bridge_cache_path(model_id)
+    with open(p + ".tmp", "w", encoding="utf-8") as f:
+        json.dump({"saved_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "outline": outline}, f)
+    os.replace(p + ".tmp", p)
+
+
+def _bridge_cache_read(model_id):
+    try:
+        with open(_bridge_cache_path(model_id), "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return None
+
+
+def _bridge_cache_list():
+    out = []
+    if not os.path.isdir(BRIDGE_CACHE):
+        return out
+    for fn in sorted(os.listdir(BRIDGE_CACHE)):
+        if not fn.startswith("model_") or not fn.endswith(".json"):
+            continue
+        try:
+            with open(os.path.join(BRIDGE_CACHE, fn), "r", encoding="utf-8") as f:
+                d = json.load(f)
+            o = d.get("outline") or {}
+            m = o.get("model") or {}
+            out.append({"model_id": m.get("id"), "name": m.get("name", ""), "version": m.get("version"),
+                        "project_name": (o.get("project") or {}).get("name", ""),
+                        "storeys": len(o.get("storeys") or []), "saved_at": d.get("saved_at"),
+                        "sha256": m.get("sha256", ""), "bytes": os.path.getsize(os.path.join(BRIDGE_CACHE, fn))})
+        except Exception:
+            continue
+    return out
+
+
+_lock = threading.Lock()
+_presence = {}          # project id -> {client: {"name":..., "seen": t, "alt": ...}}
+
+
+def _get_expo_python():
+    if os.environ.get("SPACIO_PYTHON_EXE"):
+        return [os.environ["SPACIO_PYTHON_EXE"]]
+    if os.name == "nt":
+        try:
+            r = subprocess.run(["py", "-3.12", "-c", "import sys"], capture_output=True)
+            if r.returncode == 0:
+                return ["py", "-3.12"]
+        except Exception:
+            pass
+    return [sys.executable]
+
+
+def _path(pid):
+    return os.path.join(_proj(), pid + ".json")
+
+
+def _read(pid):
+    with open(_path(pid), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _confidential_refusal(pid):
+    """(code, message) when cloud AI must be refused for this project id, else None."""
+    if pid is None:
+        return None
+    if not isinstance(pid, str) or not ID_RE.match(pid):
+        return (400, "project_id is not a valid project id")
+    if not os.path.exists(_path(pid)):
+        return (404, "Project not found")
+    try:
+        confidential = (_read(pid).get("project") or {}).get("confidential") is True
+    except Exception:
+        return (403, "The project could not be read, so it is not sent to cloud AI")
+    if confidential:
+        return (403, "This project is marked confidential: it is never sent to cloud AI")
+    return None
+
+
+def _write(pid, doc):
+    tmp = _path(pid) + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(doc, f, ensure_ascii=False)
+    os.replace(tmp, _path(pid))
+    # Preserve rotating revision history snapshot
+    recovery_warning = None
+    try:
+        p_hist = os.path.join(_hist(), pid)
+        os.makedirs(p_hist, exist_ok=True)
+        ver = int(doc.get("version", 0))
+        ts = int(doc.get("updated") or time.time())
+        snap_path = os.path.join(p_hist, f"{pid}_v{ver}_{ts}.json")
+        with open(snap_path, "w", encoding="utf-8") as f:
+            json.dump(doc, f, ensure_ascii=False)
+        # Parse and sort snapshots numerically by (version, timestamp)
+        snaps = []
+        for s in os.listdir(p_hist):
+            if s.endswith(".json"):
+                m = re.match(r"^.*_v(\d+)_(\d+)\.json$", s)
+                if m:
+                    snaps.append((int(m.group(1)), int(m.group(2)), s))
+                else:
+                    snaps.append((0, 0, s))
+        snaps.sort(key=lambda x: (x[0], x[1]))
+        while len(snaps) > 20:
+            old = snaps.pop(0)
+            try:
+                os.remove(os.path.join(p_hist, old[2]))
+            except OSError:
+                pass
+    except Exception as e:
+        sys.stderr.write(f"[WARN] Recovery snapshot creation failed for {pid}: {e}\n")
+        recovery_warning = f"Recovery snapshot backup failed: {e}"
+    return recovery_warning
+
+
+def _segments_intersect(p1, p2, p3, p4):
+    def cross(a, b, c):
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    d1 = cross(p1, p2, p3)
+    d2 = cross(p1, p2, p4)
+    d3 = cross(p3, p4, p1)
+    d4 = cross(p3, p4, p2)
+    if ((d1 > 1e-7 and d2 < -1e-7) or (d1 < -1e-7 and d2 > 1e-7)) and \
+       ((d3 > 1e-7 and d4 < -1e-7) or (d3 < -1e-7 and d4 > 1e-7)):
+        return True
+    return False
+
+
+def _polygon_self_intersects(ring):
+    n = len(ring)
+    if n < 4:
+        return False
+    for i in range(n):
+        p1, p2 = ring[i], ring[(i + 1) % n]
+        for j in range(i + 2, n):
+            if (j + 1) % n == i:
+                continue
+            p3, p4 = ring[j], ring[(j + 1) % n]
+            if _segments_intersect(p1, p2, p3, p4):
+                return True
+    return False
+
+
+def _validate_core_stair_fields(plan):
+    if plan is None:
+        return None
+    if not isinstance(plan, dict):
+        return "corePlan must be an object"
+    for field in ("cores", "routes"):
+        items = plan.get(field)
+        if not isinstance(items, list) or len(items) > 24 or any(not isinstance(v, dict) for v in items):
+            return f"corePlan.{field} must contain at most 24 objects"
+    for core in plan["cores"]:
+        for flag in ("conceptStair", "conceptRoofStair"):
+            if flag in core and type(core[flag]) is not bool:
+                return f"core {flag} must be boolean"
+        direction = core.get("stairDirection")
+        if direction is not None and direction not in ("forward", "reverse", "across", "acrossReverse"):
+            return "core stairDirection is unsupported"
+        settings = core.get("stairSettings")
+        if settings is None:
+            continue
+        if not isinstance(settings, dict):
+            return "core stairSettings must be an object"
+        for key, lo, hi in (("width", .9, 2.4), ("landing", .9, 3), ("going", .22, .4), ("maxRiser", .12, .22)):
+            if key not in settings:
+                continue  # Legacy partial settings inherit generator defaults.
+            value = settings[key]
+            if type(value) not in (int, float) or not math.isfinite(value) or not lo <= value <= hi:
+                return f"core stairSettings.{key} must be a finite number from {lo} to {hi}"
+    return None
+
+
+def _validate_door_access_fields(mass):
+    plan = mass.get("doorPlan")
+    entry_id = mass.get("entryDoorId")
+    if entry_id is not None and (not isinstance(entry_id, str) or len(entry_id) > 120):
+        return "entryDoorId must be a string up to 120 characters"
+    if plan is None:
+        return "entryDoorId requires a doorPlan" if entry_id is not None else None
+    if not isinstance(plan, dict):
+        return "doorPlan must be an object"
+    source = plan.get("source")
+    count = plan.get("facadeCount")
+    doors = plan.get("doors")
+    if not isinstance(source, str) or len(source) > 80:
+        return "doorPlan.source must be a string up to 80 characters"
+    if type(count) is not int or count < 1 or count > 512:
+        return "doorPlan.facadeCount must be an integer from 1 to 512"
+    if not isinstance(doors, list) or len(doors) > 64 or any(not isinstance(d, dict) for d in doors):
+        return "doorPlan.doors must contain at most 64 objects"
+    ids = set()
+    for door in doors:
+        door_id = door.get("id")
+        if not isinstance(door_id, str) or not door_id or len(door_id) > 120 or door_id in ids:
+            return "door ids must be unique non-empty strings up to 120 characters"
+        ids.add(door_id)
+        floor, facade = door.get("floor"), door.get("facade")
+        if type(floor) is not int or not 0 <= floor < 120:
+            return "door floor must be an integer from 0 to 119"
+        if type(facade) is not int or not 0 <= facade < count:
+            return "door facade must reference an available facade"
+        for key, low, high in (("distance", 0, 1e7), ("width", .7, 4), ("height", 1.8, 4)):
+            value = door.get(key)
+            if type(value) not in (int, float) or not math.isfinite(value) or not low <= value <= high:
+                return f"door {key} must be a finite number from {low:g} to {high:g}"
+    if entry_id is not None and entry_id not in ids:
+        return "entryDoorId must reference a door in doorPlan"
+    return None
+
+
+def _validate_project_document(doc):
+    if not isinstance(doc, dict):
+        return "project must be a JSON object"
+    name = doc.get("name")
+    if name is not None and (not isinstance(name, str) or len(name) > 300):
+        return "project name must be a string up to 300 characters"
+    if "confidential" in doc and type(doc.get("confidential")) is not bool:
+        return "project.confidential must be true or false"
+    site = doc.get("site")
+    if site is not None:
+        if not isinstance(site, dict):
+            return "site must be an object"
+        for field in ("plot", "polygon"):
+            poly = site.get(field)
+            if poly is not None:
+                if not isinstance(poly, list):
+                    return f"site.{field} must be a list"
+                for pt in poly:
+                    if not isinstance(pt, (list, tuple)) or len(pt) < 2:
+                        return f"site.{field} points must be [x, y] coordinates"
+                    if type(pt[0]) is bool or type(pt[1]) is bool or \
+                       not (isinstance(pt[0], (int, float)) and math.isfinite(pt[0]) and
+                            isinstance(pt[1], (int, float)) and math.isfinite(pt[1])):
+                        return f"site.{field} contains non-finite coordinates"
+                    if abs(pt[0]) > 1e8 or abs(pt[1]) > 1e8:
+                        return f"site.{field} coordinates out of reasonable bounds (-1e8 to 1e8)"
+                if len(poly) < 3:
+                    return f"site.{field} must be a list of at least 3 points"
+                if _polygon_self_intersects(poly):
+                    return f"site.{field} is self-intersecting"
+        front_edges = site.get("frontEdges")
+        if front_edges is not None:
+            if not isinstance(front_edges, (list, dict)):
+                return "site.frontEdges must be a list or object"
+            if isinstance(front_edges, list):
+                for fe in front_edges:
+                    if type(fe) is not int or fe < 0:
+                        return "site.frontEdges indices must be non-negative integers"
+    brief = doc.get("brief")
+    if brief is not None:
+        if not isinstance(brief, dict):
+            return "brief must be an object"
+        for k in ("max_far", "max_coverage", "max_height", "max_floors", "target_gfa", "setback"):
+            val = brief.get(k)
+            if val is not None and (type(val) is bool or not (isinstance(val, (int, float)) and math.isfinite(val)) or val < 0):
+                return f"brief.{k} must be a finite number"
+    units = doc.get("units")
+    if units is not None:
+        if not isinstance(units, dict):
+            return "units must be an object"
+        for k in ("wwr", "ftf", "ground_height", "slab"):
+            val = units.get(k)
+            if val is not None and (type(val) is bool or not (isinstance(val, (int, float)) and math.isfinite(val)) or val < 0):
+                return f"units.{k} must be a finite number"
+    rules = doc.get("rules")
+    if rules is not None:
+        if not isinstance(rules, dict):
+            return "rules must be an object"
+        for rk, rv in rules.items():
+            if type(rv) is bool:
+                continue
+            if isinstance(rv, (int, float)):
+                if not math.isfinite(rv):
+                    return f"rules.{rk} must be a finite number"
+            elif isinstance(rv, str):
+                if len(rv) > 100 or re.search(r"[<>]", rv):
+                    return f"rules.{rk} contains invalid characters"
+            else:
+                return f"rules.{rk} has invalid type"
+    parking = doc.get("parking")
+    if parking is not None:
+        if not isinstance(parking, dict):
+            return "parking must be an object"
+        parking_numeric = {
+            "layout_angle", "bay_w", "bay_l", "aisle_w", "basement_h", "boundary_setback",
+            "visitor_pct", "studio", "b1", "b2", "b3", "b4",
+            "office_m2_per_bay", "retail_m2_per_bay", "hotel_keys_per_bay",
+            "ramp_width", "ramp_ratio", "ramp_landing", "ramp_transition", "ramp_headroom",
+            "vehicle_height", "vehicle_wheelbase", "vehicle_ground", "vehicle_bottom_margin",
+            "vehicle_roof_margin", "vehicle_length", "vehicle_width", "vehicle_margin", "vehicle_radius",
+            "accessible_bays", "ev_bays", "accessible_width", "accessible_aisle"
+        }
+        for pk, pv in parking.items():
+            if pk in parking_numeric:
+                if pv is not None and (type(pv) is bool or not (isinstance(pv, (int, float)) and math.isfinite(pv))):
+                    return f"parking.{pk} must be a finite number"
+            elif isinstance(pv, (int, float)) and type(pv) is not bool:
+                if not math.isfinite(pv):
+                    return f"parking.{pk} must be a finite number"
+            elif isinstance(pv, str):
+                if len(pv) > 100 or re.search(r"[<>]", pv):
+                    return f"parking.{pk} contains invalid characters"
+                if pk == "layout_style" and pv not in ("legacy", "grid", "island", "optimized"):
+                    return "parking.layout_style must be legacy, grid, island or optimized"
+            elif type(pv) is bool or isinstance(pv, (list, dict)) or pv is None:
+                continue
+            else:
+                return f"parking.{pk} has invalid type"
+    feasibility = doc.get("feasibility")
+    if feasibility is not None:
+        if not isinstance(feasibility, dict):
+            return "feasibility must be an object"
+        for fk, fv in feasibility.items():
+            if fv is not None:
+                if type(fv) is bool or isinstance(fv, (list, dict)):
+                    continue
+                if isinstance(fv, (int, float)):
+                    if not math.isfinite(fv):
+                        return f"feasibility.{fk} must be a finite number"
+                elif isinstance(fv, str):
+                    if len(fv) > 100 or re.search(r"[<>]", fv):
+                        return f"feasibility.{fk} contains invalid characters"
+                else:
+                    return f"feasibility.{fk} has invalid type"
+    alts = doc.get("alternatives")
+    if alts is not None:
+        if not isinstance(alts, list):
+            return "alternatives must be a list"
+        for alt_idx, alt in enumerate(alts):
+            if not isinstance(alt, dict):
+                return f"alternative[{alt_idx}] must be an object"
+            masses = alt.get("masses")
+            if masses is not None:
+                if not isinstance(masses, list):
+                    return f"alternative[{alt_idx}].masses must be a list"
+                for m_idx, m in enumerate(masses):
+                    if not isinstance(m, dict):
+                        return f"alternative[{alt_idx}].masses[{m_idx}] must be an object"
+                    floors = m.get("floors")
+                    if floors is not None and (type(floors) is not int or floors < 1 or floors > 120):
+                        return f"mass {m.get('name', m_idx)} has non-finite floors (must be an integer between 1 and 120)"
+                    ftf = m.get("ftf")
+                    if ftf is not None and (type(ftf) is bool or not (isinstance(ftf, (int, float)) and math.isfinite(ftf)) or ftf <= 0):
+                        return f"mass {m.get('name', m_idx)} has invalid or non-positive ftf"
+                    base = m.get("base")
+                    if base is not None and (type(base) is bool or not (isinstance(base, (int, float)) and math.isfinite(base)) or base < -500):
+                        return f"mass {m.get('name', m_idx)} has invalid base"
+                    core_error = _validate_core_stair_fields(m.get("corePlan"))
+                    if core_error:
+                        return core_error
+                    door_error = _validate_door_access_fields(m)
+                    if door_error:
+                        return door_error
+                    details = m.get("details")
+                    if details is not None:
+                        if not isinstance(details, dict):
+                            return f"mass {m.get('name', m_idx)} details must be an object"
+                        for dk in ("wwr", "ground_height", "slab", "target_gfa", "depth", "setback"):
+                            val = details.get(dk)
+                            if val is not None and (type(val) is bool or not (isinstance(val, (int, float)) and math.isfinite(val))):
+                                return f"mass {m.get('name', m_idx)} detail {dk} must be a finite number"
+                    shapes = m.get("shapes")
+                    if shapes is not None:
+                        if not isinstance(shapes, list):
+                            return f"mass {m.get('name', m_idx)} shapes must be a list"
+                        for s_idx, s in enumerate(shapes):
+                            if not isinstance(s, dict):
+                                return f"mass {m.get('name', m_idx)} shape[{s_idx}] must be an object"
+                            outer = s.get("outer")
+                            if not isinstance(outer, list) or len(outer) < 3:
+                                return f"mass {m.get('name', m_idx)} shape[{s_idx}].outer must be a list of at least 3 points"
+                            for pt in outer:
+                                if not (isinstance(pt, (list, tuple)) and len(pt) >= 2 and
+                                        type(pt[0]) is not bool and isinstance(pt[0], (int, float)) and math.isfinite(pt[0]) and
+                                        type(pt[1]) is not bool and isinstance(pt[1], (int, float)) and math.isfinite(pt[1])):
+                                    return f"mass {m.get('name', m_idx)} contains non-finite polygon coordinates"
+                            holes = s.get("holes")
+                            if holes is not None:
+                                if not isinstance(holes, list):
+                                    return f"mass {m.get('name', m_idx)} shape[{s_idx}].holes must be a list"
+                                for h in holes:
+                                    if not isinstance(h, list) or len(h) < 3:
+                                        return f"mass {m.get('name', m_idx)} hole must be a list of at least 3 points"
+                                    for pt in h:
+                                        if not (isinstance(pt, (list, tuple)) and len(pt) >= 2 and
+                                                type(pt[0]) is not bool and isinstance(pt[0], (int, float)) and math.isfinite(pt[0]) and
+                                                type(pt[1]) is not bool and isinstance(pt[1], (int, float)) and math.isfinite(pt[1])):
+                                            return f"mass {m.get('name', m_idx)} hole contains non-finite coordinates"
+    return None
+
+
+def _summary(doc):
+    p = doc.get("project") or {}
+    site = p.get("site") or {}
+    alts = p.get("alternatives") or []
+    return {"id": doc["id"], "name": p.get("name") or "Untitled", "address": site.get("address") or "",
+            "updated": doc.get("updated"), "created": doc.get("created"), "version": doc.get("version", 0),
+            "alternatives": len(alts), "thumb": p.get("thumb") or ""}
+
+
+def _is_comfyui_online():
+    try:
+        req = urllib.request.Request(f"{COMFYUI_URL}/system_stats")
+        with urllib.request.urlopen(req, timeout=1.5) as r:
+            if r.status == 200:
+                d = json.loads(r.read().decode("utf-8"))
+                devs = d.get("devices", [])
+                name = devs[0].get("name", "NVIDIA RTX GPU") if devs else "Local GPU"
+                if ":" in name:
+                    name = name.split(":", 1)[-1].strip()
+                free_vram = devs[0].get("vram_free", 0) if devs else 0
+                return True, name, round(free_vram / (1024 * 1024))
+    except Exception:
+        pass
+    return False, "", 0
+
+
+def _render_comfyui(prompt, image_b64=None, style="photoreal_daylight"):
+    input_dir = os.path.join(COMFYUI_DIR, "input")
+    output_dir = os.path.join(COMFYUI_DIR, "output")
+    workflows_dir = os.path.join(EXPO_DIR, "workflows")
+    os.makedirs(input_dir, exist_ok=True)
+    os.makedirs(output_dir, exist_ok=True)
+
+    temp_filename = None
+    if image_b64:
+        if image_b64.startswith("data:"):
+            image_b64 = image_b64.split(",", 1)[-1]
+        temp_filename = f"spacio_in_{uuid.uuid4().hex[:8]}.png"
+        with open(os.path.join(input_dir, temp_filename), "wb") as f:
+            f.write(base64.b64decode(image_b64))
+        wf_file = os.path.join(workflows_dir, "sketch_to_render.json")
+    else:
+        wf_file = os.path.join(workflows_dir, "architecture_concept.json")
+
+    with open(wf_file, "r", encoding="utf-8") as f:
+        raw_wf = json.load(f)
+    wf_nodes = {k: v for k, v in raw_wf.items() if isinstance(v, dict) and "class_type" in v}
+
+    if temp_filename and "76" in wf_nodes:
+        wf_nodes["76"]["inputs"]["image"] = temp_filename
+
+    style_prompts = {
+        "photoreal_daylight": "Photorealistic architectural visualization, bright sun daylight, crisp double glazed facade, lush trees and landscaping, contemporary materials, high resolution, 8k",
+        "golden_hour": "Golden hour sunset lighting, warm orange and amber sky, long shadows, reflective curtain wall glass, dusk city background",
+        "clay_model": "Architectural competition white clay model, basswood base, clean minimal aesthetic, soft studio lighting",
+        "nordic_dusk": "Nordic dusk blue hour, wet street pavement reflections, interior warm ambient glow, architectural photography",
+        "watercolor_sketch": "Fine line architectural ink drawing with loose watercolor wash, textured paper, artistic presentation"
+    }
+    full_prompt = f"{prompt}. {style_prompts.get(style, '')}".strip()
+    if "75:74" in wf_nodes:
+        wf_nodes["75:74"]["inputs"]["text"] = full_prompt
+    elif "4" in wf_nodes:
+        wf_nodes["4"]["inputs"]["text"] = full_prompt
+
+    rand_seed = random.randint(1, 1_000_000_000)
+    if "75:64" in wf_nodes and "seed" in wf_nodes["75:64"]["inputs"]:
+        wf_nodes["75:64"]["inputs"]["seed"] = rand_seed
+    elif "11" in wf_nodes and "seed" in wf_nodes["11"]["inputs"]:
+        wf_nodes["11"]["inputs"]["seed"] = rand_seed
+
+    req = urllib.request.Request(
+        f"{COMFYUI_URL}/prompt",
+        data=json.dumps({"prompt": wf_nodes}).encode("utf-8"),
+        headers={"Content-Type": "application/json"}
+    )
+    with urllib.request.urlopen(req, timeout=15) as r:
+        p_res = json.loads(r.read().decode("utf-8"))
+    prompt_id = p_res.get("prompt_id")
+    if not prompt_id:
+        raise RuntimeError(f"ComfyUI rejected prompt: {p_res}")
+
+    out_image_b64 = ""
+    out_filename = ""
+    for _ in range(60):
+        time.sleep(1.0)
+        try:
+            with urllib.request.urlopen(f"{COMFYUI_URL}/history/{prompt_id}", timeout=10) as r:
+                hist = json.loads(r.read().decode("utf-8"))
+        except Exception:
+            continue
+        if prompt_id in hist and "outputs" in hist[prompt_id]:
+            outputs = hist[prompt_id]["outputs"]
+            for node_id, node_out in outputs.items():
+                if "images" in node_out and len(node_out["images"]) > 0:
+                    img_entry = node_out["images"][0]
+                    out_filename = img_entry.get("filename", "")
+                    sub = img_entry.get("subfolder", "")
+                    img_path = os.path.join(output_dir, sub, out_filename)
+                    if os.path.exists(img_path):
+                        with open(img_path, "rb") as img_file:
+                            out_image_b64 = base64.b64encode(img_file.read()).decode("utf-8")
+                        break
+            if out_image_b64:
+                break
+
+    if temp_filename:
+        try:
+            os.remove(os.path.join(input_dir, temp_filename))
+        except Exception:
+            pass
+
+    if not out_image_b64:
+        raise TimeoutError("ComfyUI generation timed out or produced no output image.")
+
+    return {
+        "ok": True,
+        "provider": "comfyui",
+        "model": "FLUX 3 Image Klein (Local RTX 5080)",
+        "rendered_image_b64": out_image_b64,
+        "filename": out_filename,
+        "art_direction": {
+            "title": f"Local GPU Render · {style.replace('_', ' ').title()}",
+            "caption": f"Rendered on RTX 5080 GPU via ComfyUI FLUX 3 Klein. File: {out_filename}",
+            "contrast": 1.1,
+            "saturation": 1.05
+        }
+    }
+
+
+def _find_dwg_converter():
+    """Locate local DWG-to-DXF converter executable (ODA File Converter, dwg2dxf, LibreDWG)."""
+    # 1. Check system PATH
+    for name in ("odafileconverter", "ODAFileConverter", "dwg2dxf", "dwgread"):
+        p = shutil.which(name)
+        if p:
+            return p
+    # 2. Check standard Windows ODA installation directories
+    pf = os.environ.get("ProgramFiles", r"C:\Program Files")
+    oda_root = os.path.join(pf, "ODA")
+    if os.path.isdir(oda_root):
+        for sub in sorted(os.listdir(oda_root), reverse=True):
+            cand = os.path.join(oda_root, sub, "ODAFileConverter.exe")
+            if os.path.isfile(cand):
+                return cand
+    return None
+
+
+class Handler(SimpleHTTPRequestHandler):
+    server_version = "Siteform/1.0"
+    # explicit types: the Windows registry often maps .js to text/plain, which breaks ES modules
+    extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript", ".mjs": "text/javascript",
+                      ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".wasm": "application/wasm",
+                      ".png": "image/png", ".html": "text/html"}
+
+    def __init__(self, *a, **k):
+        super().__init__(*a, directory=WEB, **k)
+
+    def log_message(self, fmt, *args):
+        if os.environ.get("SITEFORM_LOG"):
+            super().log_message(fmt, *args)
+
+    def end_headers(self):
+        if not self.path.startswith("/vendor/"):
+            self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "same-origin")
+        super().end_headers()
+
+    # -------------------------------------------------------------- helpers
+    def _json(self, code, obj):
+        b = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def _err(self, code, msg):
+        self._json(code, {"detail": msg})
+
+    def _allowed_request(self):
+        _ctx.__dict__.clear()          # a fresh context for every request (keep-alive reuses the thread)
+        if HOSTED:
+            return self._hosted_gate()
+        # Stop cross-origin writes and DNS rebinding against the local service.
+        host = self.headers.get('Host', '')
+        try:
+            hostname = urllib.parse.urlsplit('//' + host).hostname
+        except ValueError:
+            self._err(403, 'Invalid host')
+            return False
+        if not getattr(self.server, 'allow_lan', False) and hostname not in ('localhost', '127.0.0.1', '::1'):
+            self._err(403, 'Invalid local host')
+            return False
+        origin = self.headers.get('Origin')
+        if origin and origin != 'http://' + host:
+            self._err(403, 'Cross-origin requests are not allowed')
+            return False
+        if self.headers.get('Sec-Fetch-Site') == 'cross-site':
+            self._err(403, 'Cross-site requests are not allowed')
+            return False
+        return True
+
+    def _cookie(self, name):
+        from http.cookies import SimpleCookie
+        try:
+            c = SimpleCookie(self.headers.get("Cookie") or "")
+            return c[name].value if name in c else None
+        except Exception:
+            return None
+
+    def _login_url(self, path):
+        return f"{ACCOUNT_URL}/login?next=" + urllib.parse.quote(PUBLIC_ORIGIN + path, safe="")
+
+    def _hosted_gate(self):
+        """Public web version: same-site requests only, and an account session for the API and the app pages."""
+        host = self.headers.get("Host", "")
+        if PUBLIC_ORIGIN and host != urllib.parse.urlsplit(PUBLIC_ORIGIN).netloc:
+            self._err(403, "Invalid host")
+            return False
+        origin = self.headers.get("Origin")
+        if origin and origin != PUBLIC_ORIGIN:
+            self._err(403, "Cross-origin requests are not allowed")
+            return False
+        if self.headers.get("Sec-Fetch-Site") == "cross-site":
+            self._err(403, "Cross-site requests are not allowed")
+            return False
+        path = self._route()[0]
+        if path.startswith("/internal/"):
+            import hmac
+            key = self.headers.get("X-Service-Key") or ""
+            if not SERVICE_KEY or not hmac.compare_digest(key.encode(), SERVICE_KEY.encode()):
+                self._err(401, "Bad service key")
+                return False
+            return True
+        token = self._cookie(SESSION_COOKIE)
+        st = _session_status(token) if token else None
+        if st:
+            uid = st["user"]["id"]
+            d = _user_dirs(uid)
+            _ctx.uid, _ctx.status, _ctx.token = uid, st, token
+            _ctx.proj, _ctx.trash, _ctx.hist = d["projects"], d["trash"], d["history"]
+        if path in ("/api/health", "/api/hosted"):
+            return True
+        if path.startswith("/api/"):
+            if any(path.startswith(x) for x in HOSTED_OFF) and path != "/api/ai/status":
+                self._err(403, "This feature is available in the desktop version of REA Spacio only.")
+                return False
+            if not st:
+                self._json(401, {"detail": "Please sign in.", "login_url": self._login_url("/")})
+                return False
+            return True
+        if path in ("/", "/index.html", "/app.html") and not st:
+            here = self.path if self.path.startswith("/") else "/"
+            self.send_response(303)
+            self.send_header("Location", self._login_url(here))
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return False
+        return True
+
+    def _hosted_rate_ok(self):
+        if HOSTED and not _rate_ok(getattr(_ctx, "uid", "?")):
+            self._err(429, "Too many map or climate requests. Wait a minute and try again.")
+            return False
+        return True
+
+    def _body(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        if n < 0 or n > MAX_BODY:
+            raise ValueError("Request is too large")
+        raw = self.rfile.read(n) if n else b"{}"
+        def invalid_constant(value):
+            raise ValueError("Non-finite JSON number")
+        obj = json.loads(raw or b"{}", parse_constant=invalid_constant)
+        if not isinstance(obj, dict):
+            raise ValueError("Expected a JSON object")
+        return obj
+
+    def _route(self):
+        u = urllib.parse.urlparse(self.path)
+        return u.path.rstrip("/") or "/", urllib.parse.parse_qs(u.query)
+
+    # -------------------------------------------------------------- GET
+    def do_GET(self):
+        if not self._allowed_request():
+            return
+        path, q = self._route()
+        if path == "/api/hosted":
+            return self._json(200, {"hosted": HOSTED, "account_url": ACCOUNT_URL or None, "status": getattr(_ctx, "status", None),
+                                    "storage": "cloud" if HOSTED else "server"})
+        if path in ("/api/geocode", "/api/climate") and not self._hosted_rate_ok():
+            return
+        if path == "/api/ai/status":
+            if HOSTED:   # the web version uses no AI with this server's keys
+                return self._json(200, {p: {"configured": False, "enabled": False} for p in ("openai", "claude", "gemini", "local")} | {"cloud_enabled": False, "hosted": True})
+            return self._json(200, ai_status())
+        if path == "/api/projects":
+            out = []
+            for fn in os.listdir(_proj()):
+                if fn.endswith(".json"):
+                    try:
+                        out.append(_summary(_read(fn[:-5])))
+                    except Exception:
+                        pass
+            out.sort(key=lambda x: x.get("updated") or 0, reverse=True)
+            return self._json(200, out)
+        if path == "/api/trash":
+            out = []
+            if os.path.exists(_trash()):
+                for fn in os.listdir(_trash()):
+                    if fn.endswith(".json"):
+                        m_tr = re.fullmatch(r"([a-f0-9]{12})-(\d+)\.json", fn)
+                        if m_tr:
+                            pid, del_ts = m_tr.group(1), int(m_tr.group(2))
+                            try:
+                                with open(os.path.join(_trash(), fn), encoding="utf-8") as fh:
+                                    doc = json.load(fh)
+                                sm = _summary(doc)
+                                sm["trash_id"] = f"{pid}-{del_ts}"
+                                sm["deleted_at"] = del_ts
+                                out.append(sm)
+                            except Exception:
+                                pass
+            out.sort(key=lambda x: x.get("deleted_at") or 0, reverse=True)
+            return self._json(200, out)
+        m = re.fullmatch(r"/api/projects/([a-f0-9]{12})", path)
+        if m:
+            if not os.path.exists(_path(m.group(1))):
+                return self._err(404, "Project not found")
+            return self._json(200, _read(m.group(1)))
+        m_pkg = re.fullmatch(r"/api/projects/([a-f0-9]{12}|latest)/concept-package", path)
+        if m_pkg:
+            pid = m_pkg.group(1)
+            if pid == "latest":
+                best_id, best_ts = None, -1.0
+                if os.path.exists(_proj()):
+                    for fn in os.listdir(_proj()):
+                        if fn.endswith(".json") and ID_RE.match(fn[:-5]):
+                            try:
+                                doc = _read(fn[:-5])
+                                ts = float(doc.get("updated") or 0)
+                                if ts > best_ts:
+                                    best_id, best_ts = fn[:-5], ts
+                            except Exception:
+                                pass
+                if not best_id:
+                    return self._err(404, "No saved projects found in REA Spacio")
+                pid = best_id
+            if not os.path.exists(_path(pid)):
+                return self._err(404, "Project not found")
+            node = shutil.which("node")
+            if not node:
+                return self._err(500, "Node.js is required to build a concept package")
+            alt_id = (q.get("alt") or [""])[0].strip()
+            cmd = [node, "--experimental-default-type=module", "--loader", "./tests/vendor-loader.mjs",
+                   "tools/build-concept-package.mjs", _path(pid)]
+            if alt_id:
+                cmd.append(alt_id)
+            try:
+                p_run = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=60)
+                line = next((ln for ln in reversed(p_run.stdout.splitlines()) if ln.startswith("{")), "")
+                res = json.loads(line) if line else {"error": "Empty output from package builder"}
+                if p_run.returncode != 0 or res.get("error"):
+                    return self._err(400, res.get("error") or "Could not build concept package")
+                return self._json(200, res)
+            except Exception as e:
+                return self._err(500, f"Concept package build failed: {e}")
+        m = re.fullmatch(r"/api/projects/([a-f0-9]{12})/version", path)
+        if m:
+            if not os.path.exists(_path(m.group(1))):
+                return self._err(404, "Project not found")
+            d = _read(m.group(1))
+            return self._json(200, {"version": d.get("version", 0), "updated": d.get("updated"), "by": d.get("by")})
+        m_hist = re.fullmatch(r"/api/projects/([a-f0-9]{12})/history", path)
+        if m_hist:
+            pid = m_hist.group(1)
+            p_hist = os.path.join(_hist(), pid)
+            if not os.path.exists(p_hist):
+                return self._json(200, [])
+            items = []
+            for fn in sorted(os.listdir(p_hist), reverse=True):
+                if fn.endswith(".json"):
+                    try:
+                        with open(os.path.join(p_hist, fn), encoding="utf-8") as fh:
+                            snap = json.load(fh)
+                        items.append({
+                            "file": fn,
+                            "version": snap.get("version"),
+                            "updated": snap.get("updated"),
+                            "by": snap.get("by", "")
+                        })
+                    except Exception:
+                        pass
+            return self._json(200, items)
+        if path == "/api/geocode":
+            text = (q.get("q") or [""])[0].strip()
+            if not text:
+                return self._json(200, [])
+            url = NOMINATIM + "?" + urllib.parse.urlencode({"q": text, "format": "jsonv2", "limit": 8})
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "en"})
+                with urllib.request.urlopen(req, timeout=20) as r:
+                    rows = json.loads(r.read().decode("utf-8"))
+                return self._json(200, [{"name": x.get("display_name"), "lat": float(x["lat"]), "lon": float(x["lon"])} for x in rows])
+            except Exception as e:
+                return self._err(502, f"Address search is not reachable ({type(e).__name__}). Check the internet connection.")
+        if path == "/api/climate":
+            # one year of hourly weather (temperature, sun, wind) for the site, cached on disk
+            try:
+                lat, lon = round(float(q["lat"][0]), 2), round(float(q["lon"][0]), 2)
+            except Exception:
+                return self._err(400, "lat and lon are required")
+            try:
+                year = int((q.get("year") or ["2023"])[0])
+                if not (math.isfinite(lat) and math.isfinite(lon) and -90 <= lat <= 90 and -180 <= lon <= 180 and 1940 <= year <= time.gmtime().tm_year - 1):
+                    raise ValueError()
+            except (ValueError, TypeError):
+                return self._err(400, "Valid coordinates and a completed weather year are required")
+            fn = os.path.join(CLIMATE, f"{lat}_{lon}_{year}.json")
+            if os.path.exists(fn):
+                with open(fn, encoding="utf-8") as fh:
+                    return self._json(200, json.load(fh))
+            url = ARCHIVE + "?" + urllib.parse.urlencode({
+                "latitude": lat, "longitude": lon, "start_date": f"{year}-01-01", "end_date": f"{year}-12-31",
+                "hourly": "temperature_2m,relative_humidity_2m,shortwave_radiation,direct_normal_irradiance,diffuse_radiation,wind_speed_10m,wind_direction_10m",
+                "wind_speed_unit": "ms", "timezone": "auto"})
+            try:
+                data = None
+                for attempt in range(3):
+                    try:
+                        req = urllib.request.Request(url, headers={"User-Agent": UA})
+                        with urllib.request.urlopen(req, timeout=90) as r:
+                            data = json.loads(r.read().decode("utf-8"))
+                        break
+                    except Exception:
+                        if attempt == 2:
+                            raise
+                        time.sleep(1.5)
+                h = data.get("hourly") or {}
+                out = {"lat": lat, "lon": lon, "year": year, "elevation": data.get("elevation"), "utc_offset_s": data.get("utc_offset_seconds", 0),
+                       "time": h.get("time", []), "t": h.get("temperature_2m", []), "rh": h.get("relative_humidity_2m", []),
+                       "ghi": h.get("shortwave_radiation", []), "dni": h.get("direct_normal_irradiance", []), "dhi": h.get("diffuse_radiation", []),
+                       "ws": h.get("wind_speed_10m", []), "wd": h.get("wind_direction_10m", []), "source": "Open-Meteo historical weather (ERA5)"}
+                if len(out["t"]) < 8000:
+                    raise ValueError("incomplete weather data")
+                os.makedirs(CLIMATE, exist_ok=True)
+                with open(fn, "w", encoding="utf-8") as fh:
+                    json.dump(out, fh)
+                return self._json(200, out)
+            except Exception as e:
+                return self._err(502, f"Weather data is not reachable ({type(e).__name__}). Check the internet connection.")
+        if path == "/api/health":
+            return self._json(200, {"ok": True, "service": "siteform"})
+        if path == "/api/bridge/settings":
+            cfg = _bridge_load()
+            return self._json(200, {"url": cfg.get("url", ""), "configured": bool(cfg.get("token")),
+                                    "allow_remote": bool(cfg.get("allow_remote")),
+                                    "label": cfg.get("label", ""), "checked_at": cfg.get("checked_at", ""),
+                                    "contract": BRIDGE_CONTRACT, "cached": len(_bridge_cache_list())})
+        if path == "/api/bridge/models":
+            code, data, err = _bridge_call("/api/bridge/models")
+            if err:
+                return self._json(200, {"ok": False, "error": err, "offline": True, "cached": _bridge_cache_list()})
+            return self._json(200, {"ok": True, "models": data, "cached": _bridge_cache_list()})
+        if path == "/api/bridge/cache":
+            return self._json(200, {"ok": True, "cached": _bridge_cache_list()})
+        if path == "/api/bridge/outline":
+            try:
+                mid = int((q.get("model_id") or ["0"])[0])
+            except ValueError:
+                return self._err(400, "model_id must be a whole number.")
+            if mid <= 0:
+                return self._err(400, "Which model? Pass model_id.")
+            want_cache = (q.get("cached") or ["0"])[0] == "1"
+            if not want_cache:
+                spaces = "1" if (q.get("spaces") or ["1"])[0] != "0" else "0"
+                units = "1" if (q.get("units") or ["1"])[0] != "0" else "0"
+                code, data, err = _bridge_call(
+                    f"/api/bridge/models/{mid}/concept-outline?spaces={spaces}&units={units}", timeout=120)
+                if not err and isinstance(data, dict):
+                    _bridge_cache_write(mid, data)
+                    return self._json(200, {"ok": True, "source": "masterplan twin", "outline": data})
+            else:
+                err = ""
+            hit = _bridge_cache_read(mid)
+            if hit:
+                return self._json(200, {"ok": True, "source": "cache", "saved_at": hit.get("saved_at"),
+                                        "outline": hit.get("outline"),
+                                        "note": err or "Read from the copy saved here."})
+            return self._json(200, {"ok": False, "error": err or "This model is not saved here yet.", "offline": True})
+        if path == "/api/ai/local_status":
+            online, dev, vram = _is_comfyui_online()
+            return self._json(200, {
+                "ok": True,
+                "comfyui_online": online,
+                "device": dev,
+                "vram_free_mb": vram
+            })
+        if path == "/api/cad/samples":
+            samples = [
+                {
+                    "id": "EH.12.M.01",
+                    "name": "EH.12.M.01 — Parcel Boundary (DXF)",
+                    "file": "output/parcel-review/EH.12.M.01-boundary.dxf",
+                    "source": "C3082-PLP-7SI0564-MP-1000032 (1).dwg",
+                    "area_m2": 37710.62,
+                    "layer": "PLOT_EH_12_M_01",
+                    "units": "m",
+                    "coordinate_system": "DLTM",
+                    "description": "Expo City Dubai parcel boundary with curved corners and source origin"
+                },
+                {
+                    "id": "synthetic_irregular",
+                    "name": "Synthetic Irregular Site (Test)",
+                    "file": "output/parcel-review/synthetic-irregular.dxf",
+                    "source": "Generated irregular test polygon",
+                    "area_m2": 15420.0,
+                    "layer": "PLOT_BOUNDARY",
+                    "units": "m",
+                    "coordinate_system": "Local Metric",
+                    "description": "Non-orthogonal polygonal boundary for testing irregular parcel adaptation"
+                }
+            ]
+            return self._json(200, {"ok": True, "samples": samples})
+        if path == "/api/cad/file":
+            q_file = q.get("file", [""])[0]
+            norm = os.path.normpath(q_file).replace("\\", "/")
+            if not (norm.startswith("output/parcel-review/") or norm.startswith("data/")):
+                return self._err(403, "Access to requested CAD file path is not permitted.")
+            full_path = os.path.join(ROOT, norm)
+            if not os.path.exists(full_path):
+                return self._err(404, "CAD file not found.")
+            try:
+                with open(full_path, "r", encoding="utf-8", errors="replace") as fh:
+                    content = fh.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", str(len(content.encode("utf-8"))))
+                self.end_headers()
+                self.wfile.write(content.encode("utf-8"))
+                return
+            except Exception as e:
+                return self._err(500, f"Failed to read CAD file: {e}")
+        if path == "/" or path == "":
+            self.path = "/index.html"
+        return super().do_GET()
+
+    # -------------------------------------------------------------- POST / PUT / DELETE
+    def do_POST(self):
+        if not self._allowed_request():
+            return
+        path, _ = self._route()
+        try:
+            body = self._body()
+        except Exception as e:
+            return self._err(400, str(e))
+        if path == "/api/credits/use":
+            # a heavy action (generate, analyse, export): one credit, or free with the subscription
+            action = str(body.get("action") or "")[:120]
+            rid = str(body.get("request_id") or "")[:64]
+            if not re.fullmatch(r"[A-Za-z0-9_.\- ]{1,120}", action) or not re.fullmatch(r"[A-Za-z0-9_\-]{8,64}", rid):
+                return self._err(400, "Bad action or request id")
+            if not HOSTED:
+                return self._json(200, {"allowed": True, "local": True})
+            code, out = _account_call("/internal/usage", {"token": _ctx.token, "app": "spacio", "action": action, "request_id": rid})
+            return self._json(code, out)
+        if path == "/internal/delete-user" and HOSTED:
+            # called by the account service when someone deletes their account: their cloud projects go too
+            uid = str(body.get("user_id") or "")
+            if not re.fullmatch(r"[a-f0-9]{32}", uid):
+                return self._err(400, "Bad user id")
+            shutil.rmtree(os.path.join(DATA, "users", uid), ignore_errors=True)
+            return self._json(200, {"ok": True})
+        if path in ("/api/elevation", "/api/osm") and not self._hosted_rate_ok():
+            return
+        if path == "/api/projects":
+            pid = uuid.uuid4().hex[:12]
+            now = time.time()
+            proj = body.get("project") or {"name": (body.get("name") or "Untitled project")[:120]}
+            if not isinstance(proj, dict):
+                return self._err(400, "project must be a JSON object")
+            try:
+                val_err = _validate_project_document(proj)
+            except Exception as e:
+                return self._err(400, f"Malformed project document: {e}")
+            if val_err:
+                return self._err(400, f"Invalid project document: {val_err}")
+            doc = {"id": pid, "version": 1, "created": now, "updated": now, "by": body.get("client_name") or "", "project": proj}
+            with _lock:
+                rec_warn = _write(pid, doc)
+            if rec_warn:
+                doc["warning"] = rec_warn
+                doc["recovery_degraded"] = True
+            return self._json(201, doc)
+        m_trash_restore = re.fullmatch(r"/api/trash/([a-f0-9]{12}-\d+)/restore", path)
+        if m_trash_restore:
+            trash_id = m_trash_restore.group(1)
+            trash_file = os.path.join(_trash(), f"{trash_id}.json")
+            if not os.path.exists(trash_file):
+                return self._err(404, "Trash record not found")
+            with _lock:
+                try:
+                    with open(trash_file, encoding="utf-8") as fh:
+                        doc = json.load(fh)
+                except Exception as e:
+                    return self._err(500, f"Failed to read trash document: {e}")
+                orig_pid = trash_id.split("-")[0]
+                target_pid = orig_pid
+                if os.path.exists(_path(target_pid)):
+                    target_pid = uuid.uuid4().hex[:12]
+                    doc["id"] = target_pid
+                    if isinstance(doc.get("project"), dict):
+                        doc["project"]["name"] = (doc["project"].get("name") or "Restored project") + " (Restored)"
+                doc["updated"] = time.time()
+                rec_warn = _write(target_pid, doc)
+                try:
+                    os.remove(trash_file)
+                except Exception:
+                    pass
+                sm = _summary(doc)
+                if rec_warn:
+                    sm["warning"] = rec_warn
+                    sm["recovery_degraded"] = True
+                return self._json(200, {"ok": True, "project": sm})
+        m_restore = re.fullmatch(r"/api/projects/([a-f0-9]{12})/restore", path)
+        if m_restore:
+            pid = m_restore.group(1)
+            target_ver = body.get("version")
+            if target_ver is None:
+                return self._err(400, "version is required to restore")
+            base_ver = body.get("base_version")
+            if base_ver is None and not body.get("force"):
+                return self._err(400, "base_version is required to restore (or specify force=true)")
+            if base_ver is not None and (type(base_ver) is not int or base_ver < 1):
+                return self._err(400, "base_version must be a positive integer")
+            p_hist = os.path.join(_hist(), pid)
+            if not os.path.exists(p_hist):
+                return self._err(404, "No history found for project")
+            match_file = None
+            for fn in os.listdir(p_hist):
+                if fn.endswith(".json") and (f"_v{target_ver}_" in fn or fn.endswith(f"_v{target_ver}.json")):
+                    match_file = fn
+                    break
+            if not match_file:
+                return self._err(404, f"Snapshot for version {target_ver} not found")
+            with _lock:
+                if not os.path.exists(_path(pid)):
+                    return self._err(404, "Project not found")
+                cur = _read(pid)
+                cur_ver = int(cur.get("version", 0))
+                if base_ver is not None and base_ver != cur_ver and not body.get("force"):
+                    return self._json(409, {"detail": "Project has been modified since history was loaded. Intervening save detected.", "current": cur})
+                with open(os.path.join(p_hist, match_file), encoding="utf-8") as fh:
+                    restored_doc = json.load(fh)
+                now = time.time()
+                restored_doc["version"] = cur_ver + 1
+                restored_doc["updated"] = now
+                restored_doc["by"] = str(body.get("client_name") or "Restored from history")[:40]
+                restored_doc["restored_from_version"] = target_ver
+                restored_doc["pre_restore_version"] = cur_ver
+                rec_warn = _write(pid, restored_doc)
+            resp = dict(restored_doc)
+            if rec_warn:
+                resp["warning"] = rec_warn
+                resp["recovery_degraded"] = True
+            return self._json(200, resp)
+        m = re.fullmatch(r"/api/projects/([a-f0-9]{12})/duplicate", path)
+        if m:
+            src = m.group(1)
+            if not os.path.exists(_path(src)):
+                return self._err(404, "Project not found")
+            d = _read(src)
+            pid = uuid.uuid4().hex[:12]
+            now = time.time()
+            d.update({"id": pid, "version": 1, "created": now, "updated": now})
+            d["project"]["name"] = (d["project"].get("name") or "Untitled") + " (copy)"
+            with _lock:
+                _write(pid, d)
+            return self._json(201, _summary(d))
+        m = re.fullmatch(r"/api/projects/([a-f0-9]{12})/presence", path)
+        if m:
+            pid, now = m.group(1), time.time()
+            with _lock:
+                room = _presence.setdefault((getattr(_ctx, "uid", None), pid), {})
+                cid = str(body.get("client") or "")[:40]
+                if cid:
+                    room[cid] = {"name": str(body.get("name") or "Guest")[:40], "seen": now, "alt": body.get("alt")}
+                for k in [k for k, v in room.items() if now - v["seen"] > 12]:
+                    room.pop(k, None)
+                people = [{"client": k, "name": v["name"], "alt": v.get("alt")} for k, v in room.items()]
+            return self._json(200, people)
+        if path == "/api/elevation":
+            lats, lons = body.get("lats") or [], body.get("lons") or []
+            if not lats or len(lats) != len(lons) or len(lats) > 2500:
+                return self._err(400, "lats and lons (same length, max 2500) are required")
+            out = []
+            try:
+                for i in range(0, len(lats), 100):
+                    url = ELEVATION + "?" + urllib.parse.urlencode({
+                        "latitude": ",".join(f"{float(v):.6f}" for v in lats[i:i + 100]),
+                        "longitude": ",".join(f"{float(v):.6f}" for v in lons[i:i + 100])})
+                    req = urllib.request.Request(url, headers={"User-Agent": UA})
+                    with urllib.request.urlopen(req, timeout=30) as r:
+                        out.extend(json.loads(r.read().decode("utf-8")).get("elevation") or [])
+                    time.sleep(0.15)
+            except Exception as e:
+                return self._err(502, f"Terrain data is not reachable ({type(e).__name__}). Check the internet connection.")
+            return self._json(200, {"elevation": out, "source": "Open-Meteo elevation (Copernicus DEM 90 m)"})
+        if path == "/api/osm":
+            try:
+                s, w, n, e = (float(body[k]) for k in ("south", "west", "north", "east"))
+            except Exception:
+                return self._err(400, "south, west, north, east are required")
+            if not all(math.isfinite(v) for v in (s, w, n, e)) or not (-90 <= s < n <= 90 and -180 <= w < e <= 180):
+                return self._err(400, "Valid ordered geographic bounds are required")
+            if (n - s) > 0.05 or (e - w) > 0.05:
+                return self._err(400, "The area is too large (max about 5 km).")
+            bb = f"{s},{w},{n},{e}"
+            ql = (f"[out:json][timeout:60];("
+                  f"way[building]({bb});relation[building]({bb});"
+                  f"way[highway]({bb});"
+                  f"way[leisure~\"park|garden|pitch|playground\"]({bb});"
+                  f"way[landuse~\"grass|forest|meadow|recreation_ground|village_green\"]({bb});"
+                  f"way[natural~\"wood|scrub|grassland|water|beach\"]({bb});"
+                  f"way[water]({bb});way[waterway]({bb});relation[natural=water]({bb});"
+                  f");out geom;")
+            last = None
+            for url in OVERPASS:
+                try:
+                    req = urllib.request.Request(url, data=urllib.parse.urlencode({"data": ql}).encode(),
+                                                 headers={"User-Agent": UA})
+                    with urllib.request.urlopen(req, timeout=90) as r:
+                        data = json.loads(r.read().decode("utf-8"))
+                    return self._json(200, data)
+                except Exception as ex:
+                    last = ex
+            return self._err(502, f"OpenStreetMap data is not reachable ({type(last).__name__}). Check the internet connection.")
+        if path == "/api/generative/expo":
+            proc = None
+            try:
+                cmd = _get_expo_python() + [os.path.join(ROOT, "expo_bridge.py")]
+                proc = subprocess.Popen(
+                    cmd,
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True
+                )
+                stdout, stderr = proc.communicate(json.dumps(body), timeout=25)
+                if proc.returncode != 0:
+                    return self._err(500, f"ExpoDesignAI engine error: {stderr.strip() or 'Unknown error'}")
+                return self._json(200, json.loads(stdout))
+            except subprocess.TimeoutExpired:
+                if proc:
+                    try:
+                        proc.kill()
+                        proc.communicate()
+                    except Exception:
+                        pass
+                return self._err(504, "ExpoDesignAI subprocess timed out and was terminated")
+            except Exception as ex:
+                if proc:
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+                return self._err(500, f"Failed to execute ExpoDesignAI generative engine: {str(ex)}")
+
+        if path == "/api/bridge/settings":
+            if body.get("clear"):
+                try:
+                    os.remove(_bridge_settings_path())
+                except FileNotFoundError:
+                    pass
+                return self._json(200, {"ok": True, "configured": False, "message": "The connection was removed. Models already saved here are kept."})
+            url = str(body.get("url") or "").strip().rstrip("/")
+            token = str(body.get("token") or "").strip()
+            allow_remote = (urllib.parse.urlparse(url).hostname or "").lower() not in ("127.0.0.1", "localhost", "::1")  # display only
+            if not url or not token:
+                return self._json(200, {"ok": False, "error": "Both the address of Masterplan Twin and a read-only key are needed."})
+            good, why = _bridge_url_ok(url)
+            if not good:
+                return self._json(200, {"ok": False, "error": why})
+            keep = _bridge_load()
+            _bridge_save({"url": url, "token": token, "allow_remote": allow_remote, "label": keep.get("label", "")})
+            code, data, err = _bridge_call("/api/bridge/ping", timeout=15)
+            if err:
+                if not keep.get("token"):
+                    try:
+                        os.remove(_bridge_settings_path())
+                    except FileNotFoundError:
+                        pass
+                else:
+                    _bridge_save(keep)
+                return self._json(200, {"ok": False, "error": err})
+            contract = (data or {}).get("contract")
+            if contract != BRIDGE_CONTRACT:
+                if keep.get("token"):
+                    _bridge_save(keep)
+                else:
+                    try:
+                        os.remove(_bridge_settings_path())
+                    except FileNotFoundError:
+                        pass
+                return self._json(200, {"ok": False, "error":
+                                        f"Masterplan Twin speaks contract {contract}; this build of REA Spacio understands {BRIDGE_CONTRACT}. Update the older of the two."})
+            _bridge_save({"url": url, "token": token, "allow_remote": allow_remote, "label": (data or {}).get("label", ""),
+                          "checked_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+            return self._json(200, {"ok": True, "configured": True, "contract": contract, "allow_remote": allow_remote,
+                                    "label": (data or {}).get("label", ""), "project_id": (data or {}).get("project_id"),
+                                    "message": f"Connected to Masterplan Twin ({'another computer' if allow_remote else 'this computer'})."})
+        if path == "/api/cad/convert":
+            converter = _find_dwg_converter()
+            if not converter:
+                return self._json(200, {
+                    "ok": False,
+                    "converter_available": False,
+                    "message": "Local DWG converter (ODA File Converter / dwg2dxf) is not installed on this system. Please export your CAD plan to ASCII DXF in AutoCAD/Civil3D, or use the pre-converted CAD plans."
+                })
+
+            b64_data = body.get("data_b64") or ""
+            filename = str(body.get("filename") or "drawing.dwg")
+            if not b64_data:
+                return self._json(200, {
+                    "ok": False,
+                    "converter_available": True,
+                    "converter_path": converter,
+                    "message": "Local DWG converter is available. Upload a .dwg file to convert to ASCII DXF."
+                })
+
+            try:
+                dwg_bytes = base64.b64decode(b64_data)
+                with tempfile.TemporaryDirectory() as tmp_dir:
+                    in_dir = os.path.join(tmp_dir, "in")
+                    out_dir = os.path.join(tmp_dir, "out")
+                    os.makedirs(in_dir, exist_ok=True)
+                    os.makedirs(out_dir, exist_ok=True)
+
+                    safe_stem = re.sub(r'[^a-zA-Z0-9_\-]', '_', os.path.splitext(os.path.basename(filename))[0]) or "drawing"
+                    in_file = os.path.join(in_dir, f"{safe_stem}.dwg")
+                    with open(in_file, "wb") as f:
+                        f.write(dwg_bytes)
+
+                    if "odafileconverter" in converter.lower():
+                        cmd = [converter, in_dir, out_dir, "ACAD2018", "DXF", "0", "1"]
+                    else:
+                        cmd = [converter, in_file, "-o", os.path.join(out_dir, f"{safe_stem}.dxf")]
+
+                    sub = subprocess.run(cmd, capture_output=True, timeout=60)
+                    out_files = [f for f in os.listdir(out_dir) if f.lower().endswith(".dxf")]
+                    if not out_files:
+                        return self._json(200, {
+                            "ok": False,
+                            "converter_available": True,
+                            "message": f"Conversion completed with exit code {sub.returncode} but produced no DXF output."
+                        })
+
+                    dxf_path = os.path.join(out_dir, out_files[0])
+                    with open(dxf_path, "r", encoding="utf-8", errors="ignore") as f:
+                        dxf_text = f.read()
+
+                    return self._json(200, {
+                        "ok": True,
+                        "converter_available": True,
+                        "filename": out_files[0],
+                        "dxf": dxf_text,
+                        "message": f"Successfully converted {filename} to ASCII DXF via local converter ({os.path.basename(converter)})."
+                    })
+            except subprocess.TimeoutExpired:
+                return self._err(504, "DWG conversion process timed out (> 60s).")
+            except Exception as ex:
+                return self._err(500, f"DWG conversion failed: {str(ex)}")
+
+        if path in ("/api/ai/optimize", "/api/ai/redraw", "/api/ai/render", "/api/ai/copilot", "/api/ai/chat"):
+            provider = str(body.get("provider") or "claude").lower()
+
+            if path == "/api/ai/render" and provider in ("comfyui", "local"):
+                style = str(body.get("style") or "photoreal_daylight")
+                prompt = str(body.get("prompt") or "Photorealistic architectural visualization")[:1500]
+                image_b64 = str(body.get("image_b64") or "").strip()
+                try:
+                    cres = _render_comfyui(prompt, image_b64, style)
+                    return self._json(200, cres)
+                except Exception as ex:
+                    return self._err(500, f"Local render failed: {str(ex)}")
+
+            # Enforce cloud AI boundary: disabled by default. Disabled means ZERO outbound calls!
+            if os.environ.get("SPACIO_ENABLE_CLOUD_AI") != "1":
+                return self._err(403, "Cloud AI is disabled by policy (SPACIO_ENABLE_CLOUD_AI=1 required)")
+
+            # Confidential projects never go to cloud AI (the browser names the open project in project_id).
+            refusal = _confidential_refusal(body.get("project_id"))
+            if refusal:
+                return self._err(*refusal)
+
+            # Server-side credential management: read keys ONLY from server environment, never from client request
+            env_map = {"claude": "ANTHROPIC_API_KEY", "gemini": "GEMINI_API_KEY", "openai": "OPENAI_API_KEY"}
+            env_var = env_map.get(provider)
+            api_key = os.environ.get(env_var, "") if env_var else ""
+
+            if path == "/api/ai/chat" and not api_key:
+                prov_name = "Google Gemini" if provider == "gemini" else ("OpenAI" if provider == "openai" else "Anthropic Claude")
+                return self._json(200, {
+                    "ok": True,
+                    "simulated": True,
+                    "provider": provider,
+                    "model": "gemini-3.5-flash-lite" if provider == "gemini" else "claude-3-5-sonnet",
+                    "reply": f"⚠️ **{prov_name} API Key Not Configured on Server**\n\nThe server environment variable `{env_var}` is not set. Configure `{env_var}` on the server host to enable live conversational generation.",
+                    "action_type": "advisory",
+                    "summary_badge": "Key Required",
+                    "modifications": [],
+                    "new_buildings": []
+                })
+
+            if not api_key:
+                return self._err(400, f"Server environment variable {env_var or 'API_KEY'} is required for cloud AI features.")
+            model = str(body.get("model") or "").strip()
+            image_b64 = str(body.get("image_b64") or "").strip()
+            if image_b64.startswith("data:"):
+                image_b64 = image_b64.split(",", 1)[-1]
+
+            def call_llm_json(sys_prompt, user_msg, img_b64=""):
+                if provider == "gemini":
+                    m_name = model or "gemini-3.5-flash-lite"
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{urllib.parse.quote(m_name)}:generateContent"
+                    parts = [{"text": user_msg}]
+                    if img_b64:
+                        parts.append({"inlineData": {"mimeType": "image/jpeg", "data": img_b64}})
+                    payload = {
+                        "systemInstruction": {"parts": [{"text": sys_prompt}]},
+                        "contents": [{"role": "user", "parts": parts}],
+                        "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"}
+                    }
+                    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json", "x-goog-api-key": api_key})
+                    with urllib.request.urlopen(req, timeout=35) as r:
+                        resp = json.loads(r.read().decode("utf-8"))
+                    text = resp["candidates"][0]["content"]["parts"][0]["text"]
+                elif provider == "openai":
+                    m_name = model or "gpt-4o-mini"
+                    url = "https://api.openai.com/v1/chat/completions"
+                    user_content = [{"type": "text", "text": user_msg}] if img_b64 else user_msg
+                    if img_b64:
+                        user_content.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{img_b64}"}})
+                    payload = {
+                        "model": m_name,
+                        "messages": [{"role": "system", "content": sys_prompt}, {"role": "user", "content": user_content}],
+                        "temperature": 0.2,
+                        "response_format": {"type": "json_object"}
+                    }
+                    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers={
+                        "Content-Type": "application/json",
+                        "Authorization": f"Bearer {api_key}"
+                    })
+                    with urllib.request.urlopen(req, timeout=35) as r:
+                        resp = json.loads(r.read().decode("utf-8"))
+                    text = resp["choices"][0]["message"]["content"]
+                elif provider == "claude":
+                    m_name = model or "claude-3-5-sonnet-latest"
+                    url = "https://api.anthropic.com/v1/messages"
+                    user_content = []
+                    if img_b64:
+                        user_content.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": img_b64}})
+                    user_content.append({"type": "text", "text": user_msg})
+                    payload = {
+                        "model": m_name,
+                        "max_tokens": 3000,
+                        "system": sys_prompt,
+                        "messages": [{"role": "user", "content": user_content}]
+                    }
+                    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers={
+                        "Content-Type": "application/json",
+                        "x-api-key": api_key,
+                        "anthropic-version": "2023-06-01"
+                    })
+                    with urllib.request.urlopen(req, timeout=40) as r:
+                        resp = json.loads(r.read().decode("utf-8"))
+                    text = "\n".join(x["text"] for x in resp.get("content", []) if x.get("type") == "text")
+                else:
+                    raise ValueError("Unsupported AI provider. Choose claude, gemini, or openai.")
+                cleaned = text.strip()
+                if cleaned.startswith("```"):
+                    cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned)
+                    cleaned = re.sub(r"\s*```$", "", cleaned)
+                try:
+                    return m_name, json.loads(cleaned)
+                except Exception:
+                    start = cleaned.find("{")
+                    end = cleaned.rfind("}")
+                    if start != -1 and end != -1:
+                        return m_name, json.loads(cleaned[start:end+1])
+                    raise
+
+            try:
+                if path == "/api/ai/optimize":
+                    site_summary = body.get("site_summary") or {}
+                    brief = body.get("brief") or {}
+                    candidates = body.get("candidates") or []
+                    user_prompt = str(body.get("user_prompt") or "Optimize for target GFA accuracy, high NIA/GFA efficiency, daylight, and full zoning compliance.")[:2000]
+                    sys_prompt = (
+                        "You are an expert AI Architectural & Urban Feasibility Optimizer. "
+                        "Given the plot boundary geometry, zoning brief requirements, user instructions, and pre-evaluated geometric candidate options, "
+                        "select the single best candidate index and optimal parameters. "
+                        "Respond ONLY with valid JSON matching: "
+                        '{"best_candidate_index": int, "recommended_typology": str, '
+                        '"optimal_parameters": {"bar_depth": float, "bar_spacing": float, "setback": float}, '
+                        '"architectural_reasoning": str}'
+                    )
+                    user_msg = json.dumps({
+                        "plot_boundary_and_site": site_summary,
+                        "brief_requirements": brief,
+                        "architect_goal": user_prompt,
+                        "evaluated_candidates": candidates
+                    }, ensure_ascii=False)
+                    m_name, decision = call_llm_json(sys_prompt, user_msg)
+                    return self._json(200, {"ok": True, "provider": provider, "model": m_name, "decision": decision})
+
+                if path == "/api/ai/redraw":
+                    plot_ring = body.get("plot") or []
+                    buildable_ring = body.get("buildable") or plot_ring
+                    brief = body.get("brief") or {}
+                    current_buildings = body.get("buildings") or []
+                    prompt = str(body.get("prompt") or "Redraw a balanced mixed-use podium and tower composition inside the buildable boundary.")[:2000]
+                    sys_prompt = (
+                        "You are an AI Generative Architect & CAD Massing Redraw Engine. "
+                        "Given the plot boundary polygon coordinates (in meters [x, y]), buildable setback ring, zoning brief, and user prompt, "
+                        "generate a custom architectural layout whose building footprints lie strictly inside the buildable coordinates. "
+                        "Respond ONLY with valid JSON matching: "
+                        '{"concept_name": str, "architectural_summary": str, '
+                        '"buildings": [{"name": str, "use": "res"|"office"|"retail", "floors": int, "ftf": float, "glazing": float, "outer": [[float, float], ...]}], '
+                        '"greens": [[[float, float], ...]], '
+                        '"unit_mix": {"studio": int, "1br": int, "2br": int, "3br": int}}'
+                    )
+                    user_msg = json.dumps({
+                        "plot_polygon_m": plot_ring,
+                        "buildable_polygon_m": buildable_ring,
+                        "brief": brief,
+                        "existing_buildings": current_buildings,
+                        "redraw_instruction": prompt
+                    }, ensure_ascii=False)
+                    m_name, redraw = call_llm_json(sys_prompt, user_msg, image_b64)
+                    return self._json(200, {"ok": True, "provider": provider, "model": m_name, "redraw": redraw})
+
+                if path == "/api/ai/render":
+                    style = str(body.get("style") or "photoreal_daylight")
+                    prompt = str(body.get("prompt") or "Photorealistic architectural visualization, crisp facade glazing, lush street trees, soft global illumination")[:1500]
+                    rendered_b64 = ""
+                    # Attempt native cloud image generation if Gemini Imagen / Flash-Image or OpenAI DALL-E-3 is requested
+                    if provider == "openai":
+                        try:
+                            img_url = "https://api.openai.com/v1/images/generations"
+                            img_payload = {
+                                "model": "dall-e-3",
+                                "prompt": f"Architectural 3D masterplan visualization ({style}): {prompt}. Preserve clean modern massing, realistic glass curtain walls, balconies, landscaped plaza.",
+                                "n": 1,
+                                "size": "1024x1024",
+                                "response_format": "b64_json"
+                            }
+                            req = urllib.request.Request(img_url, data=json.dumps(img_payload).encode("utf-8"), headers={
+                                "Content-Type": "application/json",
+                                "Authorization": f"Bearer {api_key}"
+                            })
+                            with urllib.request.urlopen(req, timeout=45) as r:
+                                ir = json.loads(r.read().decode("utf-8"))
+                            rendered_b64 = ir["data"][0].get("b64_json", "")
+                        except Exception:
+                            rendered_b64 = ""
+                    sys_prompt = (
+                        "You are an AI Architectural Visualization Art Director. "
+                        "Inspect the 3D massing viewport and user style request, and return lighting, atmosphere, and material grading parameters "
+                        "plus an architectural visualization caption. Respond ONLY with valid JSON matching: "
+                        '{"title": str, "caption": str, "sky_top": str, "sky_horizon": str, "sun_warmth": float, "contrast": float, "saturation": float, "bloom": float, "facade_tint": str}'
+                    )
+                    m_name, art_dir = call_llm_json(sys_prompt, json.dumps({"style": style, "prompt": prompt}), image_b64)
+                    return self._json(200, {
+                        "ok": True,
+                        "provider": provider,
+                        "model": m_name,
+                        "rendered_image_b64": rendered_b64,
+                        "art_direction": art_dir
+                    })
+
+                if path == "/api/ai/copilot":
+                    metrics = body.get("metrics") or {}
+                    question = str(body.get("question") or "Perform a full architectural, daylight, and financial feasibility audit of this design and suggest optimal improvements.")[:2000]
+                    sys_prompt = (
+                        "You are the Spacio AI Architectural & Financial Feasibility Copilot. "
+                        "Analyze the project metrics (GFA, NIA, efficiency, FAR, coverage, solar, embodied carbon, financial surplus, parking) and 3D viewport. "
+                        "Respond ONLY with valid JSON matching: "
+                        '{"headline": str, "feasibility_rating": str, "audit_points": [str], '
+                        '"recommended_patch": {"typology": str, "bar_depth": float, "bar_spacing": float, "setback": float, "glazing": float}}'
+                    )
+                    m_name, copilot = call_llm_json(sys_prompt, json.dumps({"metrics": metrics, "question": question}), image_b64)
+                    return self._json(200, {"ok": True, "provider": provider, "model": m_name, "copilot": copilot})
+
+                if path == "/api/ai/chat":
+                    message = str(body.get("message") or "").strip()
+                    if not message:
+                        return self._err(400, "Message cannot be empty")
+                    state = body.get("state") or {}
+                    history = body.get("history") or []
+                    sys_prompt = (
+                        "You are the Autonomous Spacio AI BIM Architect Copilot powered by Anthropic Claude.\n"
+                        "You assist architects and urban planners by conversing naturally, auditing feasibility, "
+                        "modifying existing buildings (storeys, use, floor heights, glazing, geometry), "
+                        "and generating brand-new architectural designs fitted strictly within the plot boundary.\n\n"
+                        "CRITICAL OUTPUT REQUIREMENT:\n"
+                        "Respond ONLY with a valid JSON object matching this schema:\n"
+                        "{\n"
+                        '  "reply": "Conversational markdown response describing your architectural thinking, design rationale, and metric changes.",\n'
+                        '  "action_type": "modify_building" | "create_new_design" | "delete_building" | "update_brief" | "apply_typology" | "advisory",\n'
+                        '  "summary_badge": "Short 2-4 word summary like \'Created 2 Towers\' or \'Updated to 18F\'",\n'
+                        '  "modifications": [\n'
+                        '    {\n'
+                        '      "id_or_name": "Building 1",\n'
+                        '      "patch": {\n'
+                        '        "floors": 18,\n'
+                        '        "use": "residential" | "office" | "retail" | "hotel",\n'
+                        '        "ftf": 3.4,\n'
+                        '        "name": "Tower 1",\n'
+                        '        "glazing": 0.50\n'
+                        '      }\n'
+                        '    }\n'
+                        '  ],\n'
+                        '  "new_buildings": [\n'
+                        '    {\n'
+                        '      "name": "Tower A",\n'
+                        '      "use": "residential" | "office" | "retail" | "hotel",\n'
+                        '      "floors": 14,\n'
+                        '      "ftf": 3.2,\n'
+                        '      "base": 0,\n'
+                        '      "outer": [[x1, y1], [x2, y2], [x3, y3], [x4, y4]]\n'
+                        '    }\n'
+                        '  ],\n'
+                        '  "typology": "courtyard" | "u_block" | "l_block" | "slabs" | "podium_towers" | "point_tower",\n'
+                        '  "delete_ids_or_names": ["Building 2"],\n'
+                        '  "greens": [[[x, y], ...]],\n'
+                        '  "brief_patch": {\n'
+                        '    "target_gfa": 28000,\n'
+                        '    "setback": 4.5\n'
+                        '  }\n'
+                        "}\n\n"
+                        "GEOMETRY RULES:\n"
+                        "1. Footprint coordinates in `outer` must be in meters [x, y] and lie strictly within the provided buildable polygon coordinates.\n"
+                        "2. If the user asks to modify an existing building, provide the changes in `modifications` targeting the building's current name or id.\n"
+                        "3. If the user asks to generate a new option, redraw, or design the plot, provide all buildings in `new_buildings` and set action_type to `create_new_design`.\n"
+                        "4. If the user refers to standard building typologies (courtyard, slabs, podium twin, point tower), set `action_type`: `apply_typology` with `typology` name, or provide bespoke `new_buildings`.\n"
+                        "5. Keep the reply architectural, professional, articulate, and include GFA / FAR implications."
+                    )
+                    user_msg = json.dumps({
+                        "user_instruction": message,
+                        "conversation_history": history[-8:],
+                        "current_plot_boundary_m": state.get("plot", []),
+                        "current_buildable_boundary_m": state.get("buildable", []),
+                        "current_brief": state.get("brief", {}),
+                        "current_buildings_in_3d": state.get("buildings", []),
+                        "current_metrics": state.get("metrics", {})
+                    }, ensure_ascii=False)
+
+                    if api_key.lower() in ("demo", "test", "preview") or api_key.startswith("sk-ant-test"):
+                        msg_lower = message.lower()
+                        plot = state.get("plot") or [[0, 0], [120, 0], [120, 80], [0, 80]]
+                        xs = [p[0] for p in plot if len(p) >= 2]
+                        ys = [p[1] for p in plot if len(p) >= 2]
+                        min_x, max_x = (min(xs), max(xs)) if xs else (0, 120)
+                        min_y, max_y = (min(ys), max(ys)) if ys else (0, 80)
+                        w = max(30.0, max_x - min_x)
+                        h = max(20.0, max_y - min_y)
+
+                        if any(k in msg_lower for k in ("generate", "option", "new", "layout", "mixed-use", "3-building", "podium")):
+                            b1_w, b1_d = round(min(36.0, w * 0.35), 1), round(min(18.0, h * 0.3), 1)
+                            b2_w, b2_d = round(min(30.0, w * 0.3), 1), round(min(16.0, h * 0.35), 1)
+                            b3_w, b3_d = round(min(45.0, w * 0.45), 1), round(min(20.0, h * 0.3), 1)
+                            x1, y1 = round(min_x + w * 0.12, 1), round(min_y + h * 0.15, 1)
+                            x2, y2 = round(min_x + w * 0.58, 1), round(min_y + h * 0.15, 1)
+                            x3, y3 = round(min_x + w * 0.25, 1), round(min_y + h * 0.60, 1)
+                            chat_resp = {
+                                "reply": "I have generated an optimal 3-building mixed-use design option on your plot. It features an 18-storey residential tower on the east frontage, a 12-storey commercial office wing, and a 4-storey podium with retail and landscaped courtyard amenities. Total GFA is approximately 28,500 m² with compliant setbacks and optimal solar orientation.",
+                                "action_type": "create_new_design",
+                                "summary_badge": "3-Building Mixed-Use Generated",
+                                "new_buildings": [
+                                    {
+                                        "name": "Tower A (Residential)",
+                                        "use": "residential",
+                                        "floors": 18,
+                                        "ftf": 3.2,
+                                        "base": 0,
+                                        "outer": [[x1, y1], [x1 + b1_w, y1], [x1 + b1_w, y1 + b1_d], [x1, y1 + b1_d]]
+                                    },
+                                    {
+                                        "name": "Wing B (Office)",
+                                        "use": "office",
+                                        "floors": 12,
+                                        "ftf": 3.6,
+                                        "base": 0,
+                                        "outer": [[x2, y2], [x2 + b2_w, y2], [x2 + b2_w, y2 + b2_d], [x2, y2 + b2_d]]
+                                    },
+                                    {
+                                        "name": "Podium C (Retail & Amenities)",
+                                        "use": "retail",
+                                        "floors": 4,
+                                        "ftf": 4.2,
+                                        "base": 0,
+                                        "outer": [[x3, y3], [x3 + b3_w, y3], [x3 + b3_w, y3 + b3_d], [x3, y3 + b3_d]]
+                                    }
+                                ],
+                                "greens": [
+                                    [[round(min_x + w * 0.35, 1), round(min_y + h * 0.35, 1)], [round(min_x + w * 0.55, 1), round(min_y + h * 0.35, 1)], [round(min_x + w * 0.55, 1), round(min_y + h * 0.55, 1)], [round(min_x + w * 0.35, 1), round(min_y + h * 0.55, 1)]]
+                                ],
+                                "modifications": []
+                            }
+                            m_name = "claude-3-5-sonnet-latest (simulated)"
+                        else:
+                            target_floors = 18 if "18" in msg_lower else 22
+                            target_use = "office" if any(k in msg_lower for k in ("office", "commercial")) else "residential"
+                            chat_resp = {
+                                "reply": f"I have adjusted Tower 1 to {target_floors} storeys with 3.4m floor-to-floor height and updated the programme category to {target_use.capitalize()}. The structural grid and facade glazing ratio (65%) have been calibrated for optimal daylight factor and net internal area (NIA).",
+                                "action_type": "modify_building",
+                                "summary_badge": f"{target_floors}F {target_use.capitalize()} Updated",
+                                "modifications": [
+                                    {
+                                        "id_or_name": "Tower 1",
+                                        "patch": {
+                                            "floors": target_floors,
+                                            "ftf": 3.4,
+                                            "use": target_use,
+                                            "glazing": 0.65
+                                        }
+                                    }
+                                ],
+                                "new_buildings": []
+                            }
+                            m_name = "claude-3-5-sonnet-latest (simulated)"
+                    else:
+                        m_name, chat_resp = call_llm_json(sys_prompt, user_msg, image_b64)
+                    return self._json(200, {
+                        "ok": True,
+                        "provider": provider,
+                        "model": m_name,
+                        **chat_resp
+                    })
+
+            except ValueError as ve:
+                return self._err(400, str(ve))
+            except Exception as ex:
+                return self._err(502, f"AI provider call failed ({type(ex).__name__}). Verify your API key or model name.")
+        return self._err(404, "Not found")
+
+    def do_PUT(self):
+        if not self._allowed_request():
+            return
+        path, _ = self._route()
+        m = re.fullmatch(r"/api/projects/([a-f0-9]{12})", path)
+        if not m:
+            return self._err(404, "Not found")
+        pid = m.group(1)
+        try:
+            body = self._body()
+        except Exception as e:
+            return self._err(400, str(e))
+        with _lock:
+            if not os.path.exists(_path(pid)):
+                return self._err(404, "Project not found")
+            cur = _read(pid)
+            base = body.get("base_version")
+            if base is None and not body.get("force"):
+                return self._err(400, "base_version is required for updates (or specify force=true for explicit overwrite)")
+            if base is not None and (type(base) is bool or not isinstance(base, int) or base < 1):
+                return self._err(400, "base_version must be a positive integer")
+            if 'project' in body and not isinstance(body['project'], dict):
+                return self._err(400, "project must be a JSON object")
+            if 'project' in body:
+                try:
+                    val_err = _validate_project_document(body['project'])
+                except Exception as e:
+                    return self._err(400, f"Malformed project document: {e}")
+                if val_err:
+                    return self._err(400, f"Invalid project document: {val_err}")
+            if base is not None and base != int(cur.get("version", 0)) and not body.get("force"):
+                return self._json(409, {"detail": "Someone else saved this project first.", "current": cur})
+            cur["project"] = body.get("project") or cur.get("project")
+            cur["version"] = int(cur.get("version", 0)) + 1
+            cur["updated"] = time.time()
+            cur["by"] = str(body.get("client_name") or "")[:40]
+            cur["by_client"] = str(body.get("client") or "")[:40]
+            rec_warn = _write(pid, cur)
+            resp = {"version": cur["version"], "updated": cur["updated"]}
+            if rec_warn:
+                resp["warning"] = rec_warn
+                resp["recovery_degraded"] = True
+        return self._json(200, resp)
+
+    def do_DELETE(self):
+        if not self._allowed_request():
+            return
+        path, _ = self._route()
+        m = re.fullmatch(r"/api/projects/([a-f0-9]{12})", path)
+        if not m:
+            return self._err(404, "Not found")
+        pid = m.group(1)
+        with _lock:
+            if not os.path.exists(_path(pid)):
+                return self._err(404, "Project not found")
+            os.replace(_path(pid), os.path.join(_trash(), f"{pid}-{int(time.time())}.json"))
+        return self._json(200, {"ok": True})
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=int(os.environ.get("SITEFORM_PORT", 8777)))
+    ap.add_argument("--lan", action="store_true", help="listen on all network interfaces (requires SPACIO_ALLOW_INSECURE_LAN=1 or --insecure-lan)")
+    ap.add_argument("--insecure-lan", action="store_true", help="explicitly confirm unauthenticated LAN access")
+    ap.add_argument("--open", action="store_true", help="open the browser")
+    a = ap.parse_args()
+    os.makedirs(PROJ, exist_ok=True)
+    os.makedirs(TRASH, exist_ok=True)
+    os.makedirs(HIST, exist_ok=True)
+    if HOSTED:
+        # public web version: runs behind the host's HTTPS proxy; refuses to start half-configured
+        missing = [n for n, v in (("SPACIO_PUBLIC_ORIGIN", PUBLIC_ORIGIN), ("ACCOUNT_URL", ACCOUNT_URL), ("ACCOUNT_SERVICE_KEY", SERVICE_KEY)) if not v]
+        if missing or len(SERVICE_KEY) < 32:
+            print("Hosted mode needs " + ", ".join(missing or ["ACCOUNT_SERVICE_KEY of 32+ characters"]) + ".")
+            sys.exit(2)
+        port = int(os.environ.get("PORT") or a.port)
+        srv = ThreadingHTTPServer(("0.0.0.0", port), Handler)
+        srv.allow_lan = True
+        print(f"REA Spacio (hosted) on port {port} for {PUBLIC_ORIGIN}")
+        srv.serve_forever()
+        return
+    lan_requested = a.lan or a.insecure_lan
+    lan_permitted = a.insecure_lan or os.environ.get("SPACIO_ALLOW_INSECURE_LAN") == "1"
+    if lan_requested and not lan_permitted:
+        print("SECURITY WARNING: LAN access requested, but unauthenticated LAN deployment is blocked.")
+        print("Set environment variable SPACIO_ALLOW_INSECURE_LAN=1 or pass --insecure-lan to enable.")
+        print("Defaulting to local-only 127.0.0.1 for data protection.")
+        allow_lan = False
+        host = "127.0.0.1"
+    elif lan_requested and lan_permitted:
+        print("WARNING: Server listening on 0.0.0.0 without authentication. Any LAN host can read/write project files.")
+        allow_lan = True
+        host = "0.0.0.0"
+    else:
+        allow_lan = False
+        host = "127.0.0.1"
+    srv = ThreadingHTTPServer((host, a.port), Handler)
+    srv.allow_lan = allow_lan
+    url = f"http://127.0.0.1:{a.port}/"
+    print(f"Siteform is running at {url}" + ("  (also on this PC's network address: INSECURE LAN ENABLED)" if allow_lan else ""))
+    print("Close this window to stop it.")
+    if a.open:
+        threading.Timer(0.8, lambda: webbrowser.open(url)).start()
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

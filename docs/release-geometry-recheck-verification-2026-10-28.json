@@ -1,0 +1,16 @@
+{
+  "syntaxPassed": 153,
+  "javascriptSuitesPassed": 57,
+  "backendTestsPassed": 15,
+  "browserRetested": false,
+  "externalBIMRoundTrip": false,
+  "sourceHashes": {
+    "web/js/metrics.js": "a72f69ad63231e5dfb8f26da13b92287b1edb5d9b7ec7d859727ecba8dc3ff9b",
+    "web/js/floor-plans.js": "5a0cb53117d4746706790f758c51617b36d631945d1e0726181351f0a5cb195e",
+    "web/js/app.js": "e2eb0dc82fceab169bb69160bcb3f4b9b4f6017c20bb473e0a60a08406d8e12c",
+    "web/js/layout.js": "a98de39243bedb6fb1f5cf8a1184688065a45554f9f305abea772ff4dbe15998",
+    "web/js/residential-generator.js": "1919437ea060e2e68e2987a7876e1bac9d2f41335758de9c15b90694cf28c371",
+    "web/js/residential-workflow.js": "94bfb449df48ef869515be6972bc9c2276eb8aa68ec68f981142a4a54a92d32d",
+    "server.py": "8150217f26fbcc3ad9579635651f51c60a9f8af48c20f30744ff98b8c67057c7"
+  }
+}

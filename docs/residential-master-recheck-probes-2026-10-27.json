@@ -1,0 +1,267 @@
+{
+  "floorGeometry": [
+    {
+      "name": "L",
+      "actualArea": 500,
+      "reportedArea": 900,
+      "supported": true
+    },
+    {
+      "name": "rotated",
+      "actualArea": 809.9999999999999,
+      "reportedArea": 1624.1,
+      "supported": true
+    }
+  ],
+  "homeRender": [
+    {
+      "width": 18,
+      "declaredTypical": 2,
+      "renderedUnitLabels": [
+        "HOME 1",
+        "HOME 2",
+        "HOME 3",
+        "HOME 4"
+      ],
+      "core": {
+        "stairA": {
+          "name": "Escape Stair A",
+          "x": 0,
+          "y": 8.7,
+          "w": 3.8,
+          "h": 9.7,
+          "area": 36.85999999999999
+        },
+        "stairB": {
+          "name": "Escape Stair B",
+          "x": 14.2,
+          "y": 8.7,
+          "w": 3.8,
+          "h": 9.7,
+          "area": 36.85999999999999
+        },
+        "lift1": {
+          "name": "Passenger Lift 1",
+          "x": 6.4,
+          "y": 12.3,
+          "w": 2.2,
+          "h": 2.4,
+          "area": 5.28
+        },
+        "lift2": {
+          "name": "Passenger Lift 2",
+          "x": 9.4,
+          "y": 12.3,
+          "w": 2.2,
+          "h": 2.4,
+          "area": 5.28
+        },
+        "risers": {
+          "name": "MEP Shafts",
+          "x": 11.8,
+          "y": 12.3,
+          "w": 1.2,
+          "h": 2.4,
+          "area": 2.88
+        },
+        "corridorWidth": 2.2
+      },
+      "corridorClaim": true
+    },
+    {
+      "width": 30,
+      "declaredTypical": 4,
+      "renderedUnitLabels": [
+        "HOME 1",
+        "HOME 2",
+        "HOME 3",
+        "HOME 4"
+      ],
+      "core": {
+        "stairA": {
+          "name": "Escape Stair A",
+          "x": 0,
+          "y": 8.7,
+          "w": 4.8,
+          "h": 9.7,
+          "area": 46.559999999999995
+        },
+        "stairB": {
+          "name": "Escape Stair B",
+          "x": 25.2,
+          "y": 8.7,
+          "w": 4.8,
+          "h": 9.7,
+          "area": 46.559999999999995
+        },
+        "lift1": {
+          "name": "Passenger Lift 1",
+          "x": 12.4,
+          "y": 12.3,
+          "w": 2.2,
+          "h": 2.4,
+          "area": 5.28
+        },
+        "lift2": {
+          "name": "Passenger Lift 2",
+          "x": 15.4,
+          "y": 12.3,
+          "w": 2.2,
+          "h": 2.4,
+          "area": 5.28
+        },
+        "risers": {
+          "name": "MEP Shafts",
+          "x": 17.8,
+          "y": 12.3,
+          "w": 1.2,
+          "h": 2.4,
+          "area": 2.88
+        },
+        "corridorWidth": 2.2
+      },
+      "corridorClaim": true
+    },
+    {
+      "width": 70,
+      "declaredTypical": 6,
+      "renderedUnitLabels": [
+        "HOME 1",
+        "HOME 2",
+        "HOME 3",
+        "HOME 4"
+      ],
+      "core": {
+        "stairA": {
+          "name": "Escape Stair A",
+          "x": 0,
+          "y": 8.7,
+          "w": 5,
+          "h": 9.7,
+          "area": 48.5
+        },
+        "stairB": {
+          "name": "Escape Stair B",
+          "x": 65,
+          "y": 8.7,
+          "w": 5,
+          "h": 9.7,
+          "area": 48.5
+        },
+        "lift1": {
+          "name": "Passenger Lift 1",
+          "x": 32.4,
+          "y": 12.3,
+          "w": 2.2,
+          "h": 2.4,
+          "area": 5.28
+        },
+        "lift2": {
+          "name": "Passenger Lift 2",
+          "x": 35.4,
+          "y": 12.3,
+          "w": 2.2,
+          "h": 2.4,
+          "area": 5.28
+        },
+        "risers": {
+          "name": "MEP Shafts",
+          "x": 37.8,
+          "y": 12.3,
+          "w": 1.2,
+          "h": 2.4,
+          "area": 2.88
+        },
+        "corridorWidth": 2.2
+      },
+      "corridorClaim": true
+    }
+  ],
+  "countReconciliation": [
+    {
+      "id": "01-courtyard",
+      "reportedHomes": 10,
+      "layoutHomes": 58,
+      "reportedParking": 102,
+      "counts": {
+        "plot": 37710.62481104948,
+        "buildingFootprint": 3327.9748585000016,
+        "coveragePct": 8.825032401809693,
+        "residentialGfa": 19967.84915100001,
+        "far": 0.5295019441085815,
+        "homes": 10,
+        "floors": "G+5",
+        "totalHeight": 20.5,
+        "parkingBays": 102,
+        "accessibleBays": 5,
+        "evBays": 10,
+        "targetParking": 12,
+        "parkingShortfall": 0,
+        "parkingArea": 2869.2757649999985,
+        "gardenArea": 3329.9679209999977,
+        "utilityArea": 3777.512106499993
+      },
+      "utility": 0
+    },
+    {
+      "id": "02-pavilions",
+      "reportedHomes": 10,
+      "layoutHomes": 92,
+      "reportedParking": 115,
+      "counts": {
+        "plot": 37710.62481104948,
+        "buildingFootprint": 3240.0509569999986,
+        "coveragePct": 8.59187821266393,
+        "residentialGfa": 19440.30574199999,
+        "far": 0.5155126927598358,
+        "homes": 10,
+        "floors": "G+5",
+        "totalHeight": 20.5,
+        "parkingBays": 115,
+        "accessibleBays": 6,
+        "evBays": 12,
+        "targetParking": 12,
+        "parkingShortfall": 0,
+        "parkingArea": 3222.2350190000006,
+        "gardenArea": 1757.4813014999982,
+        "utilityArea": 3777.512106499993
+      },
+      "utility": 0
+    },
+    {
+      "id": "03-parking",
+      "reportedHomes": 10,
+      "layoutHomes": 70,
+      "reportedParking": 486,
+      "counts": {
+        "plot": 37710.62481104948,
+        "buildingFootprint": 2935.0608379999994,
+        "coveragePct": 7.783113784792041,
+        "residentialGfa": 17610.365027999997,
+        "far": 0.4669868270875224,
+        "homes": 10,
+        "floors": "G+5",
+        "totalHeight": 20.5,
+        "parkingBays": 486,
+        "accessibleBays": 24,
+        "evBays": 49,
+        "targetParking": 12,
+        "parkingShortfall": 0,
+        "parkingArea": 13145.039288999997,
+        "gardenArea": 956.3365559999966,
+        "utilityArea": 3777.512106499993
+      },
+      "utility": 0
+    }
+  ],
+  "originalCAD": {
+    "candidates": 43,
+    "exclusions": 3,
+    "parcel": null
+  },
+  "regeneration": {
+    "originalManualOptionPreserved": true,
+    "editedGeneratedOptionPreserved": false,
+    "alternativeCount": 4
+  }
+}

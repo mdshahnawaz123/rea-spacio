@@ -1,0 +1,1176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projects · REA</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%232563eb'/%3E%3Cpath d='M6 18V9l6-4 6 4v9z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/css/app.css">
+<style>
+  :root {
+    --spacio-bg: #f8fafc;
+    --spacio-card: #ffffff;
+    --spacio-border: #e2e8f0;
+    --spacio-primary: #2563eb;
+    --spacio-primary-hover: #1d4ed8;
+    --spacio-text: #0f172a;
+    --spacio-muted: #64748b;
+    --spacio-dark-top: #131720;
+  }
+  body {
+    background: var(--spacio-bg);
+    color: var(--spacio-text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    margin: 0;
+    overflow-y: auto;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Spacio Top Navigation */
+  .spacio-dash-nav {
+    height: 56px;
+    background: var(--spacio-dark-top);
+    display: flex;
+    align-items: center;
+    padding: 0 24px;
+    gap: 16px;
+    color: #fff;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .spacio-dash-logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #fff;
+    text-decoration: none;
+    font-weight: 700;
+    font-size: 16px;
+    letter-spacing: -0.02em;
+  }
+  .spacio-dash-logo-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #2563eb, #3b82f6);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 6px rgba(37, 99, 235, 0.4);
+  }
+  .team-switcher {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    color: #e2e8f0;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .team-switcher:hover {
+    background: rgba(255, 255, 255, 0.1);
+  }
+  .team-badge-icon {
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    background: #3b82f6;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .search-wrapper {
+    flex: 1;
+    max-width: 440px;
+    position: relative;
+    margin: 0 16px;
+  }
+  .search-input {
+    width: 100%;
+    box-sizing: border-box;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 8px;
+    padding: 7px 12px 7px 34px;
+    color: #fff;
+    font-size: 13px;
+    outline: none;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .search-input:focus {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: #3b82f6;
+  }
+  .search-input::placeholder {
+    color: #94a3b8;
+  }
+  .search-icon-svg {
+    position: absolute;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #94a3b8;
+    pointer-events: none;
+  }
+  .shortcut-kbd {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-size: 10.5px;
+    color: #cbd5e1;
+  }
+  .dash-top-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .gen-link-pill {
+    padding: 5px 10px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 6px;
+    font-size: 12px;
+    color: #cbd5e1;
+    text-decoration: none;
+    transition: background 0.15s;
+  }
+  .gen-link-pill:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+  }
+  .quota-badge {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(16, 185, 129, 0.15);
+    border: 1px solid rgba(16, 185, 129, 0.3);
+    color: #34d399;
+    padding: 4px 10px;
+    border-radius: 9999px;
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+  .user-avatar-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+    color: #fff;
+    font-weight: 700;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    border: 2px solid rgba(255, 255, 255, 0.2);
+    transition: transform 0.15s;
+  }
+  .user-avatar-btn:hover {
+    transform: scale(1.05);
+  }
+
+  /* Sub Header Strip */
+  .spacio-subbar {
+    background: #fff;
+    border-bottom: 1px solid var(--spacio-border);
+    padding: 0 28px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    height: 52px;
+  }
+  .tab-group {
+    display: flex;
+    gap: 8px;
+  }
+  .tab-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--spacio-muted);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .tab-item:hover {
+    background: #f1f5f9;
+    color: var(--spacio-text);
+  }
+  .tab-item.active {
+    background: #eff6ff;
+    color: var(--spacio-primary);
+    font-weight: 600;
+  }
+  .tab-badge {
+    background: rgba(0, 0, 0, 0.06);
+    padding: 1px 7px;
+    border-radius: 9999px;
+    font-size: 11px;
+  }
+  .tab-item.active .tab-badge {
+    background: #dbeafe;
+    color: var(--spacio-primary);
+  }
+  .subbar-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .btn-spacio-primary {
+    background: var(--spacio-primary);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 8px 16px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+    transition: background 0.15s, transform 0.1s;
+  }
+  .btn-spacio-primary:hover {
+    background: var(--spacio-primary-hover);
+  }
+  .btn-spacio-secondary {
+    background: #fff;
+    color: var(--spacio-text);
+    border: 1px solid var(--spacio-border);
+    border-radius: 8px;
+    padding: 7px 14px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transition: background 0.15s;
+  }
+  .btn-spacio-secondary:hover {
+    background: #f8fafc;
+  }
+
+  /* Main Container */
+  .spacio-main-container {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 32px 28px 80px;
+  }
+  .dash-heading-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 24px;
+  }
+  .dash-heading-row h1 {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .dash-heading-row .dash-desc {
+    color: var(--spacio-muted);
+    font-size: 14px;
+    margin-top: 4px;
+  }
+
+  /* Projects Grid */
+  .spacio-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 20px;
+  }
+  .spacio-card {
+    background: var(--spacio-card);
+    border: 1px solid var(--spacio-border);
+    border-radius: 12px;
+    overflow: hidden;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s;
+    position: relative;
+  }
+  .spacio-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 24px -8px rgba(0, 0, 0, 0.08);
+    border-color: #cbd5e1;
+  }
+  .spacio-card-thumb {
+    height: 165px;
+    background: linear-gradient(135deg, #1e293b, #0f172a);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+  }
+  .spacio-card-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .spacio-thumb-placeholder {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: #64748b;
+    background:
+      radial-gradient(circle at 50% 50%, rgba(37, 99, 235, 0.12) 0%, transparent 60%),
+      linear-gradient(135deg, #1e293b, #0f172a);
+    position: relative;
+  }
+  .spacio-thumb-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+    background-size: 24px 24px;
+    opacity: 0.6;
+  }
+  .spacio-thumb-building-icon {
+    font-size: 38px;
+    z-index: 1;
+    filter: drop-shadow(0 4px 12px rgba(0,0,0,0.4));
+  }
+  .thumb-top-badge {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    background: rgba(15, 23, 42, 0.75);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    color: #f1f5f9;
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 500;
+    z-index: 2;
+  }
+  .thumb-menu-btn {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    background: rgba(15, 23, 42, 0.75);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    color: #f1f5f9;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 2;
+    transition: background 0.15s;
+  }
+  .thumb-menu-btn:hover {
+    background: rgba(37, 99, 235, 0.8);
+  }
+  .card-body {
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .card-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--spacio-text);
+    margin: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .card-address {
+    font-size: 12.5px;
+    color: var(--spacio-muted);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .card-meta {
+    font-size: 11.5px;
+    color: #94a3b8;
+    margin-top: 4px;
+  }
+
+  /* Card Actions Overlay */
+  .card-menu-dropdown {
+    position: absolute;
+    top: 44px;
+    right: 10px;
+    background: #fff;
+    border: 1px solid var(--spacio-border);
+    border-radius: 8px;
+    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
+    display: none;
+    flex-direction: column;
+    min-width: 140px;
+    z-index: 10;
+    overflow: hidden;
+  }
+  .card-menu-dropdown.show {
+    display: flex;
+  }
+  .menu-action-item {
+    padding: 8px 12px;
+    font-size: 12.5px;
+    color: var(--spacio-text);
+    background: none;
+    border: none;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: background 0.12s;
+  }
+  .menu-action-item:hover {
+    background: #f1f5f9;
+  }
+  .menu-action-item.danger {
+    color: #ef4444;
+  }
+  .menu-action-item.danger:hover {
+    background: #fef2f2;
+  }
+
+  /* Blank Add Project Card */
+  .add-project-card {
+    border: 2px dashed #cbd5e1;
+    background: #f8fafc;
+    border-radius: 12px;
+    min-height: 240px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    cursor: pointer;
+    color: var(--spacio-muted);
+    transition: all 0.15s;
+  }
+  .add-project-card:hover {
+    border-color: var(--spacio-primary);
+    background: #eff6ff;
+    color: var(--spacio-primary);
+  }
+  .add-icon-circle {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: #fff;
+    border: 1px solid #cbd5e1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    font-weight: 600;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04);
+  }
+  .add-project-card:hover .add-icon-circle {
+    border-color: var(--spacio-primary);
+    color: var(--spacio-primary);
+  }
+
+  /* Spacio Pipeline Steps */
+  .steps-banner {
+    margin-top: 48px;
+    background: #fff;
+    border: 1px solid var(--spacio-border);
+    border-radius: 12px;
+    padding: 24px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+  }
+  .steps-title {
+    font-size: 15px;
+    font-weight: 700;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .steps-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 16px;
+  }
+  .step-box {
+    background: #f8fafc;
+    border: 1px solid var(--spacio-border);
+    border-radius: 10px;
+    padding: 14px;
+    font-size: 12.5px;
+    color: var(--spacio-muted);
+    line-height: 1.45;
+  }
+  .step-box b {
+    display: block;
+    color: var(--spacio-text);
+    margin-bottom: 4px;
+    font-size: 13.5px;
+  }
+
+  /* New Project Modal */
+  .spacio-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.5);
+    backdrop-filter: blur(4px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+  }
+  .spacio-modal-backdrop.open {
+    display: flex;
+  }
+  .spacio-modal {
+    background: #fff;
+    border-radius: 14px;
+    width: 100%;
+    max-width: 460px;
+    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+    overflow: hidden;
+  }
+  .modal-head {
+    padding: 18px 24px;
+    border-bottom: 1px solid var(--spacio-border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .modal-head h3 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 700;
+  }
+  .modal-close-btn {
+    background: none;
+    border: none;
+    font-size: 18px;
+    color: var(--spacio-muted);
+    cursor: pointer;
+  }
+  .modal-body {
+    padding: 20px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .form-group label {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #475569;
+  }
+  .form-group input {
+    padding: 9px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font-size: 13.5px;
+    outline: none;
+  }
+  .form-group input:focus {
+    border-color: var(--spacio-primary);
+    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+  }
+  .modal-foot {
+    padding: 14px 24px;
+    background: #f8fafc;
+    border-top: 1px solid var(--spacio-border);
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+</style>
+</head>
+<body>
+
+<!-- Top Navigation -->
+<header class="spacio-dash-nav">
+  <a class="spacio-dash-logo" href="/">
+    <div class="spacio-dash-logo-icon">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+        <polyline points="2 17 12 22 22 17"></polyline>
+        <polyline points="2 12 12 17 22 12"></polyline>
+      </svg>
+    </div>
+    <span>REA</span> <span style="font-size:10.5px;font-weight:700;background:rgba(255,255,255,0.2);color:#fff;padding:2px 6px;border-radius:4px;letter-spacing:0.5px;margin-left:4px;">BETA</span>
+  </a>
+
+  <!-- Team Switcher -->
+  <div class="team-switcher" id="teamSwitcherBtn" title="Local Workspace Profile">
+    <div class="team-badge-icon" id="teamInitial">M</div>
+    <span id="teamName">Mohd's Studio</span>
+    <span style="font-size: 10px; color: #94a3b8;">▼</span>
+  </div>
+
+  <!-- Search Input -->
+  <div class="search-wrapper">
+    <svg class="search-icon-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="11" cy="11" r="8"></circle>
+      <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+    </svg>
+    <input type="text" class="search-input" id="searchProjects" placeholder="Search projects, locations, or sketches...">
+    <span class="shortcut-kbd">⌘K</span>
+  </div>
+
+  <div style="flex: 1"></div>
+
+  <!-- Top Right Hub -->
+  <div class="dash-top-actions">
+    <a href="/login.html" class="gen-link-pill" id="signInLink" title="Local Workspace Profile">Local Profile</a>
+    <button class="user-avatar-btn" id="avatarBtn" title="Local Workspace Profile">M</button>
+  </div>
+</header>
+
+<!-- Sub Header Action Strip -->
+<div class="spacio-subbar">
+  <div class="tab-group">
+    <div class="tab-item active" data-tab="all">
+      <span>All Projects</span>
+      <span class="tab-badge" id="countAll">0</span>
+    </div>
+    <div class="tab-item" data-tab="favorites">
+      <span>⭐ Favorites</span>
+    </div>
+    <div class="tab-item" data-tab="shared" style="display:none;" title="Multi-user sharing unavailable in local single-user beta">
+      <span>👥 Shared with me</span>
+    </div>
+    <div class="tab-item" data-tab="trash">
+      <span>🗑 Trash</span>
+    </div>
+  </div>
+
+  <div class="subbar-right">
+    <label class="btn-spacio-secondary" style="cursor: pointer;">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+        <polyline points="17 8 12 3 7 8"></polyline>
+        <line x1="12" y1="3" x2="12" y2="15"></line>
+      </svg>
+      <span>Import JSON</span>
+      <input type="file" id="imp" accept=".json" hidden>
+    </label>
+    <button class="btn-spacio-primary" id="btnOpenNewModal">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="12" y1="5" x2="12" y2="19"></line>
+        <line x1="5" y1="12" x2="19" y2="12"></line>
+      </svg>
+      <span>New Project</span>
+    </button>
+  </div>
+</div>
+
+<!-- Main Projects Container -->
+<main class="spacio-main-container">
+  <div class="dash-heading-row">
+    <div>
+      <h1>Projects Portfolio</h1>
+      <div class="dash-desc">Architectural feasibility, site boundary analysis, 3D massing, and BIM export.</div>
+    </div>
+  </div>
+
+  <!-- Projects Grid -->
+  <div id="projectGrid" class="spacio-grid">
+    <!-- Blank Add Project Card -->
+    <div class="add-project-card" id="cardQuickAdd">
+      <div class="add-icon-circle">+</div>
+      <div style="font-weight: 600; font-size: 14px;">Create New Project</div>
+      <div style="font-size: 12px; color: #94a3b8;">Start feasibility or draw plot</div>
+    </div>
+  </div>
+
+  <!-- Workflow Steps -->
+  <div class="steps-banner">
+    <div class="steps-title">
+      <span style="font-size: 18px;">⚡</span>
+      <span>Generative Design Pipeline</span>
+    </div>
+    <div class="steps-grid">
+      <div class="step-box">
+        <b>1 · Site & Cadastre</b>
+        Search geocoded addresses, sketch plot boundaries, and import cadastral context buildings, roads, terrain, and satellite basemaps.
+      </div>
+      <div class="step-box">
+        <b>2 · Brief & Zoning</b>
+        Set target GFA/GIA limits, setbacks, FAR, unit mix schedules, parking clearances, and urban regulation rulesets.
+      </div>
+      <div class="step-box">
+        <b>3 · 3D Massing & CAD</b>
+        Interactive push/pull faces, vertex angle snapping, parametric floor-to-floor heights, and multi-alternative comparisons.
+      </div>
+      <div class="step-box">
+        <b>4 · Simulation & Analysis</b>
+        Diurnal sun path shadows, daylight factor, wind microclimate, terrain cut/fill earthworks, and live code compliance.
+      </div>
+      <div class="step-box">
+        <b>5 · BIM & Drawing Deliverables</b>
+        One-click export to openBIM IFC 4.0, AutoCAD DXF, OBJ, dotBIM, Excel schedules, and formatted drawing sheets.
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- New Project Modal Dialog -->
+<div class="spacio-modal-backdrop" id="newProjectModal">
+  <div class="spacio-modal">
+    <div class="modal-head">
+      <h3>Create New Feasibility Project</h3>
+      <button class="modal-close-btn" id="btnCloseModal">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label for="inputProjectName">Project Name</label>
+        <input type="text" id="inputProjectName" placeholder="e.g. Dubai Marina Parcel A" value="New Urban Feasibility">
+      </div>
+      <div class="form-group">
+        <label for="inputProjectAddress">Location / Address (Optional)</label>
+        <input type="text" id="inputProjectAddress" placeholder="e.g. Expo City, Dubai, UAE" value="Expo City, Dubai, UAE">
+      </div>
+      <div class="form-group">
+        <label for="selectLocation">Save in</label>
+        <select id="selectLocation" style="padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13.5px; outline: none; background: #fff;">
+          <option value="server" id="optServer">Cloud (your account)</option>
+          <option value="browser">This browser (stays on this computer)</option>
+          <option value="computer" id="optComputer">A folder on this computer</option>
+        </select>
+        <div id="locationNote" style="font-size:12px;color:#64748b;margin-top:4px"></div>
+      </div>
+      <div class="form-group">
+        <label>Starter Template</label>
+        <select id="selectTemplate" style="padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13.5px; outline: none; background: #fff;">
+          <option value="empty">Blank Site (Custom Plot Boundary)</option>
+          <option value="residential">Residential Block (6-8 Storeys)</option>
+          <option value="commercial">Commercial Mixed-Use Tower</option>
+        </select>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn-spacio-secondary" id="btnCancelModal">Cancel</button>
+      <button class="btn-spacio-primary" id="btnSubmitNewProject">Create & Open 3D</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import { H, api, me, setMyName, promptText, modal, toast, hostedInfo } from '/js/util.js';
+import { LOCATIONS, chooseFolder, folderAccess, folderSupported, getFolder } from '/js/store.js';
+import { newProject } from '/js/model.js';
+
+const ME = me();
+let allProjects = [];
+
+// Setup user identity
+function updateUserInfo() {
+  const initial = (ME.name || 'Mohd').charAt(0).toUpperCase();
+  const avatarEl = document.getElementById('avatarBtn');
+  const teamInitialEl = document.getElementById('teamInitial');
+  const teamNameEl = document.getElementById('teamName');
+  if (avatarEl) avatarEl.textContent = initial;
+  if (teamInitialEl) teamInitialEl.textContent = initial;
+  if (teamNameEl) teamNameEl.textContent = `${ME.name || 'Mohd'}'s Studio`;
+}
+updateUserInfo();
+
+document.getElementById('avatarBtn')?.addEventListener('click', async () => {
+  const n = await promptText('Your Name', ME.name, 'Local profile name for drawings and export title blocks.');
+  if (n) {
+    setMyName(n);
+    ME.name = n;
+    updateUserInfo();
+    toast(`Name updated to ${n}`);
+  }
+});
+
+document.getElementById('teamSwitcherBtn')?.addEventListener('click', async () => {
+  toast(`Local Workspace: ${ME.name || 'Architect'}'s Studio (Single-user beta)`);
+});
+
+// Where projects live: the server (cloud in the web version), this browser, or a folder on this computer
+const WHERE = { cloud: 'Cloud', server: 'This PC (REA server)', browser: 'This browser', computer: 'Folder on this computer' };
+async function setupLocations() {
+  const h = await hostedInfo();
+  const opt = document.getElementById('optServer');
+  if (opt) opt.textContent = h.hosted ? 'Cloud (your account)' : 'This PC (REA server)';
+  if (!folderSupported()) { const c = document.getElementById('optComputer'); if (c) { c.disabled = true; c.textContent += ' (Chrome or Edge)'; } }
+  const sel = document.getElementById('selectLocation'), note = document.getElementById('locationNote');
+  const explain = async () => {
+    if (!sel || !note) return;
+    const f = await getFolder();
+    note.textContent = sel.value === 'browser' ? 'Kept in this browser only: not on our servers, and lost if the browser data is cleared. Export a copy now and then.'
+      : sel.value === 'computer' ? (f ? `Saved as files in the folder “${f.name}”. Not on our servers.` : 'You will choose a folder; projects are saved there as files and never sent to our servers.')
+      : (h.hosted ? 'Stored in your REA account; open it from any computer.' : 'Stored by the REA server on this PC.');
+  };
+  sel?.addEventListener('change', explain);
+  explain();
+}
+async function pickLocation() {
+  const v = document.getElementById('selectLocation')?.value || 'server';
+  if (v !== 'computer') return v;
+  try {
+    if (!(await getFolder())) await chooseFolder();
+    if ((await folderAccess(true)) !== 'granted') { toast('Allow access to the folder to save projects there.'); return null; }
+    return 'computer';
+  } catch (err) { if (err?.name !== 'AbortError') toast(err.message); return null; }
+}
+setupLocations();
+// web version: the profile button opens the REA account (credits, subscription, sign out)
+hostedInfo().then((h) => {
+  const a = document.getElementById('signInLink');
+  if (!h.hosted || !a || !h.account_url) return;
+  const st = h.status || {};
+  a.href = h.account_url + '/';
+  a.title = 'Your REA account';
+  a.textContent = st.subscription?.active ? 'Account · subscribed' : `Account · ${st.credits ?? 0} credits`;
+});
+
+// Load Projects
+async function load() {
+  try {
+    allProjects = await api('/api/projects');
+    renderGrid(allProjects);
+    const countEl = document.getElementById('countAll');
+    if (countEl) countEl.textContent = allProjects.length;
+  } catch (err) {
+    toast(`Failed to load projects: ${err.message}`);
+  }
+}
+
+function renderGrid(list) {
+  const grid = document.getElementById('projectGrid');
+  const quickAdd = document.getElementById('cardQuickAdd');
+  grid.innerHTML = '';
+
+  if (activeTab === 'trash') {
+    if (!list.length) {
+      grid.innerHTML = `
+        <div style="grid-column: 1 / -1; text-align: center; padding: 60px 20px; color: #64748b;">
+          <div style="font-size: 36px; margin-bottom: 10px;">🗑️</div>
+          <h3 style="margin: 0 0 6px; font-size: 16px; color: #1e293b;">Trash is empty</h3>
+          <p style="margin: 0; font-size: 12.5px; color: #94a3b8;">Deleted projects are safely stored in data/trash on disk and can be restored here anytime.</p>
+        </div>`;
+      return;
+    }
+  } else {
+    if (quickAdd) grid.appendChild(quickAdd);
+    if (!list.length) return;
+  }
+
+  list.forEach(p => {
+    const card = document.createElement('div');
+    card.className = 'spacio-card';
+    card.dataset.id = p.id;
+
+    if (p.trash_id) {
+      const delDateStr = p.deleted_at ? new Date(p.deleted_at * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Recently';
+      card.innerHTML = `
+        <div class="spacio-card-thumb">
+          ${p.thumb ? `<img src="${H(p.thumb)}" alt="">` : `
+            <div class="spacio-thumb-placeholder">
+              <div class="spacio-thumb-grid"></div>
+              <div class="spacio-thumb-building-icon">🗑️</div>
+            </div>
+          `}
+          <div class="thumb-top-badge" style="background:#fee2e2;color:#b91c1c;font-weight:700;">Deleted ${delDateStr}</div>
+        </div>
+        <div class="card-body">
+          <h3 class="card-title">${H(p.name)}</h3>
+          <div class="card-address">
+            <span>📍</span>
+            <span>${H(p.address ? p.address.split(',').slice(0, 2).join(',') : 'Dubai, UAE')}</span>
+          </div>
+          <div style="margin-top: 10px;">
+            <button class="btn-restore-trash" data-restore="${H(p.trash_id)}" style="width:100%;padding:7px 12px;background:#2563eb;color:#fff;border:none;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">↺ Restore Project</button>
+          </div>
+        </div>
+      `;
+      card.querySelector(`[data-restore="${p.trash_id}"]`)?.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        try {
+          await api(`/api/trash/${encodeURIComponent(p.trash_id)}/restore`, { method: 'POST' });
+          toast(`Restored "${p.name}" successfully.`);
+          const trashList = await api('/api/trash');
+          renderGrid(trashList);
+          await load();
+        } catch (err) {
+          toast('Failed to restore: ' + err.message);
+        }
+      });
+      grid.appendChild(card);
+      return;
+    }
+
+
+    const altsCount = p.alternatives || 1;
+    const dateStr = p.updated ? new Date(p.updated * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Recently';
+
+    card.innerHTML = `
+      <div class="spacio-card-thumb">
+        ${p.thumb ? `<img src="${H(p.thumb)}" alt="">` : `
+          <div class="spacio-thumb-placeholder">
+            <div class="spacio-thumb-grid"></div>
+            <div class="spacio-thumb-building-icon">🏢</div>
+          </div>
+        `}
+        <div class="thumb-top-badge">${altsCount} Sketch${altsCount === 1 ? '' : 'es'}</div>
+        <button class="thumb-menu-btn" data-menu="${p.id}" title="Options">•••</button>
+        <div class="card-menu-dropdown" id="menu-${p.id}">
+          <button class="menu-action-item" data-fav="${p.id}">
+            <span>⭐</span> Toggle Favorite
+          </button>
+          <button class="menu-action-item" data-dup="${p.id}">
+            <span>📄</span> Duplicate
+          </button>
+          <button class="menu-action-item danger" data-del="${p.id}">
+            <span>🗑</span> Delete
+          </button>
+        </div>
+      </div>
+      <div class="card-body">
+        <h3 class="card-title">${H(p.name)}</h3>
+        <div class="card-address">
+          <span>📍</span>
+          <span>${H(p.address ? p.address.split(',').slice(0, 2).join(',') : 'Dubai, UAE')}</span>
+        </div>
+        <div class="card-meta">Edited ${dateStr} · <span data-where="${p.location || 'server'}">${H(WHERE[p.location] || 'Server')}</span>${p.needsAccess ? ' · <b>allow folder access to open</b>' : ''}</div>
+      </div>
+    `;
+
+    // Click card to open in 3D workspace
+    card.addEventListener('click', (e) => {
+      if (e.target.closest('button') || e.target.closest('.card-menu-dropdown')) return;
+      if (p.location === 'computer') {
+        folderAccess(true).then((a) => { if (a === 'granted') location.href = `/app.html?p=${p.id}`; else toast('Allow access to your projects folder to open this project.'); });
+        return;
+      }
+      location.href = `/app.html?p=${p.id}`;
+    });
+
+    // Options dropdown toggle
+    const menuBtn = card.querySelector(`[data-menu="${p.id}"]`);
+    const menuDropdown = card.querySelector(`#menu-${p.id}`);
+    menuBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      document.querySelectorAll('.card-menu-dropdown').forEach(m => {
+        if (m !== menuDropdown) m.classList.remove('show');
+      });
+      menuDropdown?.classList.toggle('show');
+    });
+
+    // Toggle Favorite
+    card.querySelector(`[data-fav="${p.id}"]`)?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      menuDropdown?.classList.remove('show');
+      toggleFav(p.id);
+      toast('Updated project favorite status');
+      applyFilters();
+    });
+
+    // Duplicate
+    card.querySelector(`[data-dup="${p.id}"]`)?.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      menuDropdown?.classList.remove('show');
+      await api(`/api/projects/${p.id}/duplicate`, { method: 'POST', body: '{}' });
+      toast('Project duplicated');
+      load();
+    });
+
+    // Delete
+    card.querySelector(`[data-del="${p.id}"]`)?.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      menuDropdown?.classList.remove('show');
+      const ok = await modal('Move project to trash?', `<p>“${H(p.name)}” will be moved to the trash folder and can be restored anytime.</p>`, [
+        { label: 'Cancel', value: false },
+        { label: 'Move to Trash', value: true, primary: true }
+      ]);
+      if (ok) {
+        await api(`/api/projects/${p.id}`, { method: 'DELETE' });
+        toast('Project moved to trash');
+        load();
+      }
+    });
+
+    grid.appendChild(card);
+  });
+}
+
+// Close dropdowns on window click
+window.addEventListener('click', () => {
+  document.querySelectorAll('.card-menu-dropdown').forEach(m => m.classList.remove('show'));
+});
+
+// Favorites & Tab Filtering
+let activeTab = 'all';
+const getFavs = () => { try { return JSON.parse(localStorage.getItem('spacio_favs') || '[]'); } catch { return []; } };
+const toggleFav = (id) => {
+  const favs = new Set(getFavs());
+  if (favs.has(id)) favs.delete(id); else favs.add(id);
+  localStorage.setItem('spacio_favs', JSON.stringify([...favs]));
+};
+
+function applyFilters() {
+  const query = (document.getElementById('searchProjects')?.value || '').toLowerCase().trim();
+  const favs = new Set(getFavs());
+  let list = allProjects;
+  if (activeTab === 'favorites') list = list.filter(p => favs.has(p.id));
+  else if (activeTab === 'trash') return;
+  if (query) {
+    list = list.filter(p =>
+      (p.name && p.name.toLowerCase().includes(query)) ||
+      (p.address && p.address.toLowerCase().includes(query))
+    );
+  }
+  renderGrid(list);
+}
+
+document.querySelectorAll('.tab-item[data-tab]').forEach(tab => {
+  tab.addEventListener('click', async () => {
+    document.querySelectorAll('.tab-item[data-tab]').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    activeTab = tab.dataset.tab;
+    if (activeTab === 'trash') {
+      try {
+        const trashList = await api('/api/trash');
+        renderGrid(trashList);
+      } catch (err) {
+        toast('Failed to load trash: ' + err.message);
+      }
+    } else {
+      applyFilters();
+      if (activeTab === 'favorites' && getFavs().length === 0) {
+        toast('Tip: Use the ••• menu on any project card to star/favorite it.');
+      }
+    }
+  });
+});
+
+// Generative Explorer Pills
+document.querySelectorAll('.gen-link-pill[data-gen]').forEach(pill => {
+  pill.addEventListener('click', (e) => {
+    e.preventDefault();
+    const kind = pill.dataset.gen;
+    const presets = {
+      tracer: { name: 'AI Apartment Tracer Study', template: 'residential' },
+      block: { name: 'Parametric Urban Block Study', template: 'residential' },
+      explorer: { name: 'Generative Unit Mix Explorer', template: 'commercial' }
+    };
+    const cfg = presets[kind] || presets.block;
+    const nameInput = document.getElementById('inputProjectName');
+    const tplSelect = document.getElementById('selectTemplate');
+    if (nameInput) nameInput.value = cfg.name;
+    if (tplSelect) tplSelect.value = cfg.template;
+    openModal();
+    toast(`Configured new ${cfg.name}`);
+  });
+});
+
+// Search Filter
+document.getElementById('searchProjects')?.addEventListener('input', (e) => {
+  const query = e.target.value.toLowerCase().trim();
+  if (!query) {
+    renderGrid(allProjects);
+    return;
+  }
+  const filtered = allProjects.filter(p =>
+    (p.name && p.name.toLowerCase().includes(query)) ||
+    (p.address && p.address.toLowerCase().includes(query))
+  );
+  renderGrid(filtered);
+});
+
+// Modal Logic
+const modalEl = document.getElementById('newProjectModal');
+const openModal = () => {
+  if (modalEl) modalEl.classList.add('open');
+  document.getElementById('inputProjectName')?.focus();
+};
+const closeModal = () => {
+  if (modalEl) modalEl.classList.remove('open');
+};
+
+document.getElementById('btnOpenNewModal')?.addEventListener('click', openModal);
+document.getElementById('cardQuickAdd')?.addEventListener('click', openModal);
+document.getElementById('btnCloseModal')?.addEventListener('click', closeModal);
+document.getElementById('btnCancelModal')?.addEventListener('click', closeModal);
+
+document.getElementById('btnSubmitNewProject')?.addEventListener('click', async () => {
+  const nameInput = document.getElementById('inputProjectName');
+  const addrInput = document.getElementById('inputProjectAddress');
+  const name = nameInput?.value.trim() || 'New Urban Feasibility';
+  const address = addrInput?.value.trim() || 'Expo City, Dubai, UAE';
+
+  try {
+    const proj = newProject(name);
+    proj.site = proj.site || {};
+    proj.site.address = address;
+
+    const where = await pickLocation();
+    if (!where) return;
+    const res = await api('/api/projects', {
+      method: 'POST',
+      body: JSON.stringify({ project: proj, client_name: ME.name, location: where })
+    });
+    closeModal();
+    toast('Creating project...');
+    location.href = `/app.html?p=${res.id}`;
+  } catch (err) {
+    toast(`Failed to create project: ${err.message}`);
+  }
+});
+
+// Import JSON file
+document.getElementById('imp')?.addEventListener('change', async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  try {
+    const p = JSON.parse(await f.text());
+    if (!p || !p.site || !p.brief) throw new Error('This is not a valid Spacio project file.');
+    const where = await pickLocation();
+    if (!where) return;
+    const d = await api('/api/projects', {
+      method: 'POST',
+      body: JSON.stringify({ project: p, client_name: ME.name, location: where })
+    });
+    toast('Project imported successfully');
+    location.href = `/app.html?p=${d.id}`;
+  } catch (err) {
+    toast(`Import failed: ${err.message}`);
+  }
+});
+
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "server.py": "574d65cc95b990aed7b1b995ba11b7984a9836a8932a0644c333a66168f03d5a",
+  "web/js/app.js": "71d24d9dc32bcfcc2291cf5e9331631c44eb4927d3fd0a2eabca7bbb5f215b8b",
+  "web/js/metrics.js": "e45959301da59874c4678f7cb073d2d1a4f3a21ab2e473d7046308b180eb1685",
+  "web/js/sitecalc.js": "4d2e576d40be49db82f669f542ee9cf2c6bc896bdd6d18c0dfc665c9c34710c0",
+  "web/js/floor-plans.js": "a5d663ac4cb627e75ba512eb1c2ed0ea9307a2f2ac50fa3dcde1b719d8a05685",
+  "web/js/residential-generator.js": "66f243f8f8fa93c62fc8a6a7a6ac087c29c2fadb9895c1e7b1b7860803c09a6d",
+  "web/js/residential-workflow.js": "94bfb449df48ef869515be6972bc9c2276eb8aa68ec68f981142a4a54a92d32d"
+}

@@ -1,0 +1,105 @@
+{
+  "schematic": {
+    "homes": 15,
+    "unitTypes": {
+      "b2": 8,
+      "b3": 7
+    },
+    "unitCount": 4,
+    "unitAreas": [
+      {
+        "declared": 168.2,
+        "polygon": 168.24
+      },
+      {
+        "declared": 168.2,
+        "polygon": 168.24
+      },
+      {
+        "declared": 162.5,
+        "polygon": 162.48000000000013
+      },
+      {
+        "declared": 159.6,
+        "polygon": 159.60000000000014
+      }
+    ],
+    "unitOverlap": 0,
+    "outside": 0,
+    "cores": 5,
+    "corridors": 1,
+    "parkingBefore": 29,
+    "parkingAfter": 172,
+    "viewerNetArea": 138.6,
+    "coreUnitOverlap": 0,
+    "stairCheck": {
+      "group": "Fire & escape",
+      "rule": "Every building has a stair core",
+      "limit": "yes",
+      "value": "yes",
+      "ok": true,
+      "status": "ok",
+      "note": ""
+    }
+  },
+  "general": {
+    "homes": 32,
+    "unitTypes": {
+      "b3": 8,
+      "b1": 12,
+      "b2": 12
+    },
+    "unitCount": 8,
+    "unitAreas": [
+      {
+        "declared": 132.90300000000013,
+        "polygon": 132.90300000000013
+      },
+      {
+        "declared": 54.81899999999996,
+        "polygon": 54.81899999999996
+      },
+      {
+        "declared": 87.678,
+        "polygon": 87.678
+      },
+      {
+        "declared": 112.97249999999985,
+        "polygon": 112.97249999999985
+      },
+      {
+        "declared": 76.02749999999992,
+        "polygon": 76.02749999999992
+      },
+      {
+        "declared": 108.84119999999984,
+        "polygon": 108.84119999999984
+      },
+      {
+        "declared": 53.158800000000156,
+        "polygon": 53.158800000000156
+      },
+      {
+        "declared": 75.60000000000014,
+        "polygon": 75.60000000000014
+      }
+    ],
+    "unitOverlap": 0,
+    "outside": 0,
+    "cores": 1,
+    "corridors": 1,
+    "parkingBefore": 51,
+    "parkingAfter": 238,
+    "viewerNetArea": 138.6,
+    "coreUnitOverlap": 0,
+    "stairCheck": {
+      "group": "Fire & escape",
+      "rule": "Every building has a stair core",
+      "limit": "yes",
+      "value": "yes",
+      "ok": true,
+      "status": "ok",
+      "note": ""
+    }
+  }
+}

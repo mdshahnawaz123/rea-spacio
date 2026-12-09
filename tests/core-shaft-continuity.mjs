@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';import vm from 'node:vm';
+globalThis.self=globalThis;vm.runInThisContext(fs.readFileSync(new URL('../web/vendor/clipper.js',import.meta.url),'utf8'));
+const P=await import('../web/js/poly.js'),{coreShaftContinuity}=await import('../web/js/core-plan.js');
+const floors=(...regions)=>regions.map(cores=>({layout:{cores}}));
+assert.equal(coreShaftContinuity([]).area,0);
+const a=P.rect(0,0,4,4),b=P.rect(3,0,7,4),c=P.rect(6,0,10,4);
+assert.equal(coreShaftContinuity(floors(a,a,a)).area,16);
+// Every adjacent pair overlaps but there is no shaft through all three floors.
+assert.ok(P.regionArea(P.intersect(a,b))>0&&P.regionArea(P.intersect(b,c))>0);
+const drift=coreShaftContinuity(floors(a,b,c));assert.equal(drift.area,0);assert.equal(drift.continuousTopCores,0);
+const gap=coreShaftContinuity(floors(a,[],a));assert.equal(gap.area,0);
+const two=P.union(a,P.rect(20,0,24,4));const partial=coreShaftContinuity(floors(a,two));assert.equal(partial.topCores,2);assert.equal(partial.continuousTopCores,1);
+const rotated=coreShaftContinuity(floors(a,a).map(f=>({layout:{cores:P.mapRegion(f.layout.cores,p=>P.rot(p,[0,0],.4))}})));assert.ok(Math.abs(rotated.area-16)<.01);
+console.log('Core shaft continuity: aligned, drifting, missing-floor, partial and rotated reservations passed.');
+const {createBuilding}=await import('../web/js/building.js'),{newProject}=await import('../web/js/model.js'),{computeDesign}=await import('../web/js/metrics.js');
+const m=createBuilding([[0,0],[40,0],[40,20],[0,20]],{use:'residential',floors:3,ftf:3});
+const design=computeDesign(newProject('Shaft screen'),{masses:[m]});
+assert.ok(design.masses[0].shaftContinuity.rows.length===3);
+assert.ok(design.checks.some(c=>c.rule.includes('continuous shaft reservation')&&c.note.includes('egress remain unverified')));

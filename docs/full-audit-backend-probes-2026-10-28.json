@@ -1,0 +1,20 @@
+{
+  "createdProject": "71531155cc24",
+  "createdStatus": 201,
+  "noCredentialReadStatus": 200,
+  "crossOriginWriteStatus": 403,
+  "badHostStatus": 403,
+  "cloudDisabledStatus": 403,
+  "invalidEmptyPlotAcceptedStatus": 400,
+  "invalidEmptyPlotProject": null,
+  "headersImplemented": [
+    "X-Content-Type-Options",
+    "Referrer-Policy"
+  ],
+  "schemaDirect": {
+    "negativeHeight": "mass 0 has invalid or non-positive ftf",
+    "selfIntersectingPlot": "site.plot is self-intersecting",
+    "badFrontEdges": "site.frontEdges must be a list or object",
+    "unboundedSiteCoordinates": "site.plot coordinates out of reasonable bounds (-1e8 to 1e8)"
+  }
+}

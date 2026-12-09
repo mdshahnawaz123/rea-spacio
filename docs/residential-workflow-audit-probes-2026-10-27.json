@@ -1,0 +1,174 @@
+{
+  "actualParcel": [
+    {
+      "name": "Courtyard Living",
+      "homes": 60,
+      "masses": 2,
+      "gfa": 13257.14404200001,
+      "bays": 150,
+      "parkingArea": 4200.021947000001,
+      "checks": {
+        "outsideBoundary": 0,
+        "outsideEnvelope": 0,
+        "utilityOverlap": 0,
+        "buildingParkingOverlap": 0,
+        "minimumBuildingSeparation": 15
+      },
+      "sourceUtilityOverlap": 0
+    },
+    {
+      "name": "Garden Pavilions",
+      "homes": 60,
+      "masses": 4,
+      "gfa": 12936.277890000003,
+      "bays": 177,
+      "parkingArea": 4950.009643500002,
+      "checks": {
+        "outsideBoundary": 0,
+        "outsideEnvelope": 0,
+        "utilityOverlap": 0,
+        "buildingParkingOverlap": 0,
+        "minimumBuildingSeparation": 24.57
+      },
+      "sourceUtilityOverlap": 0
+    },
+    {
+      "name": "Perimeter / Parking Priority",
+      "homes": 60,
+      "masses": 2,
+      "gfa": 13278.60656,
+      "bays": 569,
+      "parkingArea": 15364.937701000003,
+      "checks": {
+        "outsideBoundary": 0,
+        "outsideEnvelope": 0.0031390000008286734,
+        "utilityOverlap": 0,
+        "buildingParkingOverlap": 0,
+        "minimumBuildingSeparation": 16
+      },
+      "sourceUtilityOverlap": 441.2865910000055
+    }
+  ],
+  "smallParcel": [
+    {
+      "name": "Courtyard Living",
+      "homes": 10,
+      "masses": 1,
+      "gfa": 1185.8000000000002,
+      "bays": 2,
+      "parkingArea": 51.727499999999964,
+      "checks": {
+        "outsideBoundary": 0,
+        "outsideEnvelope": 0,
+        "utilityOverlap": 0,
+        "buildingParkingOverlap": 0,
+        "minimumBuildingSeparation": 15
+      }
+    },
+    {
+      "name": "Garden Pavilions",
+      "homes": 30,
+      "masses": 2,
+      "gfa": 351.1199999999999,
+      "bays": 60,
+      "parkingArea": 142.99960000000019,
+      "checks": {
+        "outsideBoundary": 399.9999999999998,
+        "outsideEnvelope": 399.9999999999998,
+        "utilityOverlap": 0,
+        "buildingParkingOverlap": 0,
+        "minimumBuildingSeparation": 16
+      }
+    },
+    {
+      "name": "Perimeter / Parking Priority",
+      "homes": 7,
+      "masses": 2,
+      "gfa": 1012,
+      "bays": 0,
+      "parkingArea": 0,
+      "checks": {
+        "outsideBoundary": 0,
+        "outsideEnvelope": 0,
+        "utilityOverlap": 0,
+        "buildingParkingOverlap": 0,
+        "minimumBuildingSeparation": 16
+      }
+    }
+  ],
+  "sixStoreys": [
+    {
+      "name": "Courtyard Living",
+      "homes": 10,
+      "masses": 1,
+      "gfa": 9523.2,
+      "bays": 37,
+      "parkingArea": 1025.6399999999994,
+      "checks": {
+        "outsideBoundary": 0,
+        "outsideEnvelope": 0,
+        "utilityOverlap": 0,
+        "buildingParkingOverlap": 0,
+        "minimumBuildingSeparation": 15
+      }
+    },
+    {
+      "name": "Garden Pavilions",
+      "homes": 60,
+      "masses": 4,
+      "gfa": 8939.673600000006,
+      "bays": 60,
+      "parkingArea": 1116.7680000000005,
+      "checks": {
+        "outsideBoundary": 0,
+        "outsideEnvelope": 0,
+        "utilityOverlap": 0,
+        "buildingParkingOverlap": 0,
+        "minimumBuildingSeparation": 16
+      }
+    },
+    {
+      "name": "Perimeter / Parking Priority",
+      "homes": 10,
+      "masses": 2,
+      "gfa": 9359.999999999996,
+      "bays": 124,
+      "parkingArea": 3344,
+      "checks": {
+        "outsideBoundary": 0,
+        "outsideEnvelope": 0,
+        "utilityOverlap": 0,
+        "buildingParkingOverlap": 0,
+        "minimumBuildingSeparation": 16
+      }
+    }
+  ],
+  "floorTemplate": {
+    "dimensions": {
+      "width": 18,
+      "depth": 18,
+      "grossArea": 324
+    },
+    "stairB": {
+      "name": "Escape Stair B",
+      "x": 25,
+      "y": 8.5,
+      "w": 5,
+      "h": 10,
+      "area": 50
+    },
+    "homes": 23,
+    "connectivity": {
+      "allHabitableRoomsHaveLight": true,
+      "dualEscapeStairs": true,
+      "corridorWidthMet": true,
+      "maxTravelDistanceM": 18.5,
+      "notes": [
+        "All living rooms and bedrooms face exterior envelope for daylight and natural ventilation",
+        "Direct corridor access to two independent fire escape stair enclosures (Stairs A & B)",
+        "2.1 m central spine exceeds minimum 1.8 m commercial residential egress requirement",
+        "Double passenger lift core with dedicated MEP vertical services shaft"
+      ]
+    }
+  }
+}

@@ -1,0 +1,246 @@
+import { stairHeadroom } from './stair-headroom.js';
+import { buildingStairs } from './stair-layout.js';
+import { FloorPlanGenerator } from './floor-plans.js';
+import { surfaceParkingLots } from './parking-lots.js';
+import { roofSpace } from './roof-space.js';
+import { vehicleClearance } from './vehicle-clearance.js';
+import { entryDoor,doorAccessReport } from './door-access.js';
+import { innerRegion, roofAccessRegion, detailsOf, floorUse, floorBase, storeyHeight } from './parametric.js';
+import { feasibility, FEASIBILITY_DEFAULTS } from './feasibility.js';
+// Live figures for one design (alternative): areas, homes, parking and the code checks.
+import * as P from './poly.js';
+import { buildable, plotRegion, plotArea, edgeRoles } from './sitecalc.js';
+import { layoutMass } from './layout.js';
+import { basementLayout, parkingBoundary } from './parking.js';
+import { revalidateStoredParking } from './parking-access.js';
+import { runChecks } from './checks.js';
+import { massTop } from './model.js';
+import { cutFill, balancedLevel } from './terrain.js';
+import { unitProgramReport } from './unit-program.js';
+import { coreCoordination, coreShaftContinuity } from './core-plan.js';
+import { landscapeFigures } from './landscape.js';
+
+const layoutCache = new Map();
+const SCHEMATIC_NAME = /^(Courtyard (South|West|East) Wing|Garden Pavilion \d+|Frontage Residential Block \d+)$/;
+/** True for buildings created by the residential workflow (flag, or the names it gives older projects). */
+export function usesSchematicPlan(m) {
+  return m.layoutEngine === 'schematic' || (m.layoutEngine == null && typeof m.name === 'string' && SCHEMATIC_NAME.test(m.name));
+}
+function layoutFor(m, project, floor=0) {
+  const floorKey = m.corePlan||(m.details&&detailsOf(m).core_access!=='legacy') ? floor : (m.use === 'residential' ? (floor === 0 ? 0 : 1) : 0);
+  const key = JSON.stringify([m.use, m.floors, m.ftf, m.base, m.shapes, m.details, m.floorOverrides, m.planFit, m.corePlan, m.entryDoorId,m.entryDoorId?m.doorPlan:null, floorKey, project.units, project.rules, usesSchematicPlan(m), m.typology, m.modulePlan?.key, m.modulePlan?.homes?.length]);
+  let L = layoutCache.get(key);
+  if (!L) {
+    // Buildings placed by the residential workflow keep its schematic 2/4/6-home plan, so the
+    // workflow comparison, the apartment viewer and these figures agree. Every other building
+    // (generated options, drawn or edited footprints of any shape) uses the general layout engine.
+    if (m.use === 'residential' && !m.details && usesSchematicPlan(m)) {
+      const typology = m.typology || project.brief?.typology || 'mixed';
+      const flGen = FloorPlanGenerator.generateSpatialFloor(m, floor, typology);
+      if (flGen) {
+        if (!flGen.supported) {
+          L = null;   // not a simple rectangle any more (edited): fall back to the general engine below
+        } else {
+          L = {
+            kind: 'residential',
+            supported: true,
+            gross: flGen.gross,
+            nia: flGen.nia,
+            eff: flGen.eff,
+            cores: flGen.cores,
+            corridor: flGen.corridor,
+            core: flGen.core,
+            maxTravel: flGen.maxTravel,
+            depth: flGen.depth,
+            units: flGen.units,
+            mix: flGen.mix,
+            lobby: flGen.lobby,
+            engine: 'schematic',
+            measurement: flGen.measurement,
+            areaTotals: flGen.areaTotals
+          };
+        }
+      }
+    }
+    if (!L) {
+      L = layoutMass(m.details ? {...m,shapes:innerRegion(m),requestedEntry:entryDoor(m)} : m, project, floor);
+      if(m.details && detailsOf(m).interior_wall>0 && L.units.length) {
+        const thickness=detailsOf(m).interior_wall;
+        L.units=L.units.map(u=>{ const shape=P.offset(u.shape,-thickness/2); return {...u,shape,area:P.regionArea(shape)}; }).filter(u=>u.area>.5);
+        L.nia=L.units.reduce((t,u)=>t+u.area,0);
+        L.mix=L.units.reduce((t,u)=>{t[u.type]=(t[u.type]||0)+1;return t;},{});
+        L.eff=L.gross ? L.nia/L.gross : 0;
+      }
+      if(m.details && !detailsOf(m).spaces) { L={...L,units:[],mix:{},nia:0,eff:0}; }
+      if(m.details) L.eff=P.regionArea(m.shapes) ? L.nia/P.regionArea(m.shapes) : 0;
+    }
+    if (layoutCache.size > 400) layoutCache.clear();
+    layoutCache.set(key, L);
+  }
+  return L;
+}
+
+/** Typical-floor layout of one building (cached), as used for the design figures. */
+export const typicalLayout = (m, project, floor = 0) => layoutFor(m, project, floor);
+
+/** The mass that a volume stands on (its top equals this one's base and it is under its centre). */
+export function support(m, masses) {
+  if (m.base <= 0.01) return null;
+  return masses.find((o) => o !== m && Math.abs(massTop(o) - m.base) < 0.06 && standsOn(m, o)) || null;
+}
+export function storeysOf(m, masses, depth = 0) {
+  const s = depth < 20 ? support(m, masses) : null;
+  return m.floors + (s ? storeysOf(s, masses, depth + 1) : Math.round(m.base / 3.5));
+}
+
+/** m is (at least half) over o in plan. */
+export function standsOn(m, o) {
+  const a = P.regionArea(m.shapes);
+  return a > 0 && P.regionArea(P.intersect(m.shapes, o.shapes)) > 0.5 * a;
+}
+
+/** Volumes with "auto base" stand on the highest earlier volume (in list order) that they are over.
+ *  List order is the stacking order, so the result never depends on the current bases. */
+export function settleBases(masses) {
+  masses.forEach((m, i) => {
+    if (!m.autoBase) return;
+    let b = 0;
+    for (let j = 0; j < i; j++) { const o = masses[j]; if (standsOn(m, o)) b = Math.max(b, massTop(o)); }
+    m.base = Math.round(b * 100) / 100;
+  });
+  return masses;
+}
+
+export function computeDesign(project, alt, analysis) {
+  const site = project.site, brief = project.brief;
+  const plot = plotRegion(site), A = plotArea(site);
+  const { region: B } = buildable(site, brief);
+  const masses = (alt?.masses || []).filter((m) => P.regionArea(m.shapes) > 0.5);
+  const f = { ...FEASIBILITY_DEFAULTS, ...project.feasibility };
+  const per = masses.map((m) => {
+    const area = P.regionArea(m.shapes);
+    const floorGia=m.details?P.regionArea(innerRegion(m)):area*(1-f.wall_pct/100);
+    const floorData=Array.from({length:m.floors},(_,k)=>{
+      const use=floorUse(m,k),layout=layoutFor({...m,use},project,k);
+      return {k,use,base:floorBase(m,k),height:storeyHeight(m,k),layout,
+        gia:floorGia,
+        gfa:area*(use==='parking'?f.parking_gfa_pct/100:1),nia:layout.nia,units:layout.units.length};
+    });
+    const sum=key=>floorData.reduce((t,x)=>t+x[key],0);
+    const x={ m, area, floorData, gia:sum('gia'),gfa:sum('gfa'),top:massTop(m),storeys:storeysOf(m,masses),layout:floorData[0].layout,units:sum('units'),nia:sum('nia') };
+    x.roofSpace=roofSpace(m,floorData.at(-1).layout.cores);x.stairs=buildingStairs(m,floorData);x.stairHeadroom=stairHeadroom(m,floorData,x.stairs);x.coordination=coreCoordination(x);x.shaftContinuity=coreShaftContinuity(floorData);x.doorAccess=doorAccessReport(x);return x;
+  });
+  const gross = per.reduce((t, x) => t + x.area * x.m.floors, 0);
+  const gia = per.reduce((t,x)=>t+(x.m.details ? P.regionArea(innerRegion(x.m))*x.m.floors : x.area*x.m.floors*(1-f.wall_pct/100)),0);
+  const gfa = per.reduce((t, x) => t + x.gfa, 0);
+  const gfaByUse = {};
+  per.forEach(x=>x.floorData.forEach(y=>gfaByUse[y.use]=(gfaByUse[y.use]||0)+y.gfa));
+  const nia = per.reduce((t, x) => t + x.nia, 0);
+  const fpU = masses.length ? P.unionAll(masses.map((m) => m.shapes)) : [];
+  const footprint = P.regionArea(fpU);
+  const mix = {};
+  let units = 0, keys = 0;
+  const allFloors=per.flatMap(x=>x.floorData);
+  allFloors.forEach(x=>{
+    if(x.use==='hotel'){keys+=x.units;return;}
+    if(x.use!=='residential')return;
+    units+=x.units;
+    for(const [k,n] of Object.entries(x.layout.mix))mix[k]=(mix[k]||0)+n;
+  });
+  const resNia = allFloors.filter(x=>x.use==='residential').reduce((t,x)=>t+x.nia,0);
+
+  // parking
+  const pk = project.parking;
+  const vis = 1 + pk.visitor_pct / 100;
+  const knownUnitKeys = new Set(['studio', 'b1', 'b2', 'b3', 'b4']);
+  if (project.units?.mix) for (const k of Object.keys(project.units.mix)) knownUnitKeys.add(k);
+  const unknownUnitTypes = [];
+  const req = Math.ceil(Object.entries(mix).reduce((t, [k, n]) => {
+    let rate;
+    if (k in pk && pk[k] != null && Number.isFinite(+pk[k])) {
+      rate = Number(pk[k]);
+    } else if (knownUnitKeys.has(k)) {
+      rate = ({ studio: 0.5, b1: 1, b2: 1.5, b3: 2, b4: 2.5 })[k] ?? 1;
+    } else {
+      unknownUnitTypes.push(k);
+      rate = 1;
+    }
+    return t + n * rate;
+  }, 0) * vis
+    + (gfaByUse.office || 0) / (pk.office_m2_per_bay || 1e9) + (gfaByUse.retail || 0) / (pk.retail_m2_per_bay || 1e9)
+    + keys / (pk.hotel_keys_per_bay || 1e9));
+  const aboveGround = allFloors.filter(x=>x.use==='parking').reduce((t,x)=>t+(x.layout.bays||0),0);
+  const groundCores = P.union(per.filter((x) => x.m.base < 0.1&&(!x.m.details||detailsOf(x.m).core_parking_access)).flatMap((x) => x.layout.cores));
+  const { ring, roles } = edgeRoles(site);
+  const fi = roles.indexOf('front');
+  const frontMid = fi >= 0 ? [(ring[fi][0] + ring[(fi + 1) % ring.length][0]) / 2, (ring[fi][1] + ring[(fi + 1) % ring.length][1]) / 2] : null;
+  const custom=pk.basement_boundary?.length?P.intersect(plot,parkingBoundary(pk.basement_boundary)):plot;
+  const options={style:pk.layout_style||'legacy',angle:pk.layout_angle,setback:pk.boundary_setback,checkFrontage:!!pk.surface_enabled||!!pk.basement_boundary?.length};
+  const basement = basementLayout(project, custom, groundCores, frontMid,{...options,entry:pk.basement_entry});
+  const {lots:surfaceLots,aggregate:surface}=surfaceParkingLots(project,plot,fpU,options);
+  let surfaceBays = surface.perLevel, surfaceStatus = surface.perLevel ? 'layout' : null, surfaceStalls = null, surfaceAccess = null;
+  if ((!surfaceBays || surfaceBays === 0) && (alt?.parkingLayout || alt?.parking)) {
+    if (alt.parkingLayout?.stalls?.length) {
+      const exclRegions = (site.exclusions || []).map(ex => {
+        const r = ex.plot || ex.polygon || ex;
+        return (r && r.length >= 3) ? [{ outer: r, holes: [] }] : [];
+      }).filter(r => r.length > 0);
+      const exUnion = exclRegions.length ? P.unionAll(exclRegions) : [];
+      // full revalidation (stalls, drive aisles, entry and connectivity) against the CURRENT geometry;
+      // computing figures never writes back into the saved design
+      const frontage = ring.map((a, i) => [a, ring[(i + 1) % ring.length]]).filter((_, i) => roles[i] === 'front');
+      surfaceAccess = revalidateStoredParking(alt.parkingLayout, {
+        plot, buildings: fpU, exclusions: exUnion,
+        minAisle: Number(pk.aisle_w) > 0 ? Number(pk.aisle_w) : 6,
+        frontage: frontage.length ? frontage : ring.map((a, i) => [a, ring[(i + 1) % ring.length]])
+      });
+      surfaceStatus = surfaceAccess.bays !== alt.parkingLayout.stalls.length ? 'edited_revalidated' : (alt.parkingLayout.status || 'geometrically_placed');
+      surfaceStalls = surfaceAccess.counted;
+      surfaceBays = surfaceAccess.bays;
+    } else if (alt.parkingLayout?.bays) {
+      surfaceStatus = 'estimated_unverified';
+      surfaceBays = 0;
+    }
+  }
+  const stillNeed = Math.max(0, req - aboveGround - surfaceBays);
+  const basements = basement.perLevel ? Math.ceil(stillNeed / basement.perLevel) : (stillNeed ? Infinity : 0);
+  const provided = aboveGround + surfaceBays + (isFinite(basements) ? basements * basement.perLevel : 0);
+
+  // terrain and earthworks
+  let earth = null, platform = 0;
+  if (site.terrain) {
+    platform = site.platform != null && isFinite(site.platform) ? site.platform : balancedLevel(site.terrain, plot);
+    const cf = cutFill(site.terrain, plot, platform);
+    const bl = isFinite(basements) ? basements : 0;
+    const excavation = P.regionArea(basement.region) * bl * (project.parking.basement_h || 3.4);
+    earth = { ...cf, platform, excavation, auto: site.platform == null };
+  }
+  const height = per.reduce((t, x) => Math.max(t, x.top), 0);
+  const storeys = per.reduce((t, x) => Math.max(t, x.storeys), 0);
+  const D = {
+    plot, plotArea: A, buildable: B, masses: per, footprintRegion: fpU,
+    gross, gia, gfa, gfaByUse, nia, efficiency: gfa ? nia / gfa : 0, footprint, coverage: A ? (100 * footprint) / A : 0,
+    far: A ? gfa / A : 0, height, storeys, units, keys, mix, avgUnit: units ? resNia / units : 0,
+    parking: { required: req, aboveGround, surfaceBays, surfaceStatus, surfaceStalls, surfaceAccess, surface, surfaceLots, perLevel: basement.perLevel, basements, provided, layout: basement },
+    earth, platform,
+    openSpace: A ? 100 * (1 - footprint / A) : 0,
+    openRegion: P.difference(plot, fpU),
+    analysis: analysis || {},
+  };
+  D.parking.layout.vehicle=vehicleClearance(D.parking.layout,pk);
+  D.roofSpaceArea=per.reduce((n,x)=>n+(x.roofSpace?.area||0),0);
+  D.verticalAccess=per.map(x=>({massId:x.m.id,parkingEnabled:!x.m.details||detailsOf(x.m).core_parking_access,parkingArea:x.m.base<.1?P.regionArea(x.layout.cores):0,roofEnabled:!!x.m.details&&detailsOf(x.m).core_roof_access,roofRegion:roofAccessRegion(x.m,x.floorData)}));
+  D.unitProgram=unitProgramReport(D,project.units.mix);
+  D.landscape = landscapeFigures(project, alt, D); // zones, trees, canopy, cost (landscape.js)
+  D.feasibility = feasibility(project, D);
+  D.checks = runChecks(project, D);
+  return D;
+}
+
+/** A short signature of the geometry, used to tell whether analysis results are out of date. */
+export function designHash(project, alt) {
+  const s = JSON.stringify(['unit-access-v1',alt?.masses?.map((m) => [m.use, m.floors, m.ftf, m.base, m.shapes, m.details, m.floorOverrides, m.corePlan, m.doorPlan, m.entryDoorId]), project.site, project.units, project.parking, project.rules, project.energy, project.analysis]);
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(36);
+}

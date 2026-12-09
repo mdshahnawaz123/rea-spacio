@@ -1,0 +1,357 @@
+{
+  "server.py": {
+    "sha256": "3f4b223f79a729fccc2ed9a11d8811a65a462103e8cf0ee62e8108acb0d5ce51",
+    "bytes": 73080,
+    "mtime": 1793128596.986062
+  },
+  "ai_adapters.py": {
+    "sha256": "ab79357569ad40944c2784b0727e72f9a09c80cb9a5e39ae6daccf9831ae6e69",
+    "bytes": 3229,
+    "mtime": 1793097030.7362616
+  },
+  "expo_bridge.py": {
+    "sha256": "785efcf878b1af46ec356ba8826bd367ede8ed69597ddcd850f4c2b4114b055c",
+    "bytes": 3919,
+    "mtime": 1793098669.4319842
+  },
+  "web\\js\\ai-action.js": {
+    "sha256": "7698d634afc9e6731186b3853777bf21077f823319654e29bc55382735fb5a60",
+    "bytes": 8591,
+    "mtime": 1793100490.6534884
+  },
+  "web\\js\\app.js": {
+    "sha256": "c33c6cdfd24b7b4e81df2500c320baf21496f45c6160b6d8202d529722816107",
+    "bytes": 372955,
+    "mtime": 1793131925.0871212
+  },
+  "web\\js\\automatic-access.js": {
+    "sha256": "6c4f91b77f8f072418a6145bab1527945d0ca50939b11974b5761d35aea52e35",
+    "bytes": 4324,
+    "mtime": 1792959761.8839784
+  },
+  "web\\js\\building-array.js": {
+    "sha256": "6c1da2c6bb687c3bac758edf774c5761172638aada8083d57e3a4524fbf89e7b",
+    "bytes": 2648,
+    "mtime": 1793007955.098213
+  },
+  "web\\js\\building-groups.js": {
+    "sha256": "1277fbb282ef94ab0558f0ed18b86dec624aed4b89de7ec9a8bcaa07d0714296",
+    "bytes": 2944,
+    "mtime": 1793018750.6983542
+  },
+  "web\\js\\building-mirror.js": {
+    "sha256": "3a5d8cd229a7d018971166d09a00bdb664bd5c376e89e22a8210bfe817f9688b",
+    "bytes": 3177,
+    "mtime": 1793009536.5657165
+  },
+  "web\\js\\building-path.js": {
+    "sha256": "0a7ced5a00fa3a9e78c2f7e273615952070c026b918a446fd67ba6d6ba54b445",
+    "bytes": 2968,
+    "mtime": 1792908494.6527643
+  },
+  "web\\js\\building-plan-split.js": {
+    "sha256": "630a74c0ee497875a13d1d62646fc213464095a5e2854c9a33110af6b80e890e",
+    "bytes": 4345,
+    "mtime": 1793018286.2124116
+  },
+  "web\\js\\building-split.js": {
+    "sha256": "a6a3c9a614e31db30df264f68845b39950a6184ce6bdf2edcc207243e6a48a65",
+    "bytes": 1678,
+    "mtime": 1793009659.2230449
+  },
+  "web\\js\\building-template.js": {
+    "sha256": "bf5d5a119e9f65e99edef63ea2248c1b0b6aae074a3e7b08f529b582845af082",
+    "bytes": 2536,
+    "mtime": 1792984869.7109547
+  },
+  "web\\js\\building-view.js": {
+    "sha256": "d028f55dcf36df1d66857c1b147e6c409e12ea2ea6fab3dcadc0ddcca1cb11fc",
+    "bytes": 8156,
+    "mtime": 1793098505.8376245
+  },
+  "web\\js\\building.js": {
+    "sha256": "82dffc13a74df61e6d6f81c39b7d27293bbe41e38ec8705682e1ec72161a9eda",
+    "bytes": 1772,
+    "mtime": 1792869199.9616516
+  },
+  "web\\js\\cad-inspector.js": {
+    "sha256": "6b5c15ba638aca79d09410f0842cb7292438404744b0918c3b7f58cf6d17e8de",
+    "bytes": 24083,
+    "mtime": 1793128977.1062777
+  },
+  "web\\js\\checks.js": {
+    "sha256": "f1b7d9c74a3fe2891ac5217eb7d6d13aa6ad470833b686edc37236c187f27271",
+    "bytes": 17377,
+    "mtime": 1793100686.5891354
+  },
+  "web\\js\\core-plan.js": {
+    "sha256": "9ae3a931e456f53ce69f152cf487207dbcea32e3c838a96339e3edf4f20a43a2",
+    "bytes": 5856,
+    "mtime": 1792957713.116048
+  },
+  "web\\js\\curves.js": {
+    "sha256": "fdbdeff36332c04fb5ac042c789c7ae9ea31611f59c2a549ca0a414a50a40956",
+    "bytes": 5691,
+    "mtime": 1792984869.7109547
+  },
+  "web\\js\\door-access.js": {
+    "sha256": "8abe946b31e8c393909cee77a079f1f38c75dbd479a0a6d14f17921cf2511a6a",
+    "bytes": 2091,
+    "mtime": 1792959761.8839784
+  },
+  "web\\js\\doors.js": {
+    "sha256": "8542374d4774d39b5842eb55017d4f6ce13d8a1def1e6b0b7d961b3336a78fa1",
+    "bytes": 1703,
+    "mtime": 1792955496.8953848
+  },
+  "web\\js\\drawings.js": {
+    "sha256": "6c37b3a765d96aba2c8c6aa55869d482eaee6f4a3d668bf11e3e6b009e324372",
+    "bytes": 35645,
+    "mtime": 1793099657.7000086
+  },
+  "web\\js\\dxf.js": {
+    "sha256": "cf5e2f132bd8662e5204e92abe97b0021b9286d14fc10c397e2f551bc862e7ce",
+    "bytes": 1986,
+    "mtime": 1792862473.977949
+  },
+  "web\\js\\exports.js": {
+    "sha256": "253034f245907085de5c9693fee03c0119596eae60806d4f6eef9f0d86994c0c",
+    "bytes": 27733,
+    "mtime": 1793121190.9965813
+  },
+  "web\\js\\feasibility.js": {
+    "sha256": "c49caa91c826b46031f49557e5442e9381205efca72fc38d63be66d3a38f5a0c",
+    "bytes": 2198,
+    "mtime": 1793001344.2050917
+  },
+  "web\\js\\floor-plans.js": {
+    "sha256": "81e58176099f042416014f90ce65629f473dd5519d21cf82c2d8d0daea5ca32e",
+    "bytes": 28510,
+    "mtime": 1793131168.545068
+  },
+  "web\\js\\floor-range-footprint.js": {
+    "sha256": "dd4b9dbbb01910dd207793efe81b58c7877fa6424624e815c071f32e3e3b3855",
+    "bytes": 2949,
+    "mtime": 1793019339.7534437
+  },
+  "web\\js\\generate.js": {
+    "sha256": "baa7a9d303aaebbf282796c12d2cb1b46e83c5eb0abb71647eaca7cef9d11cfb",
+    "bytes": 8402,
+    "mtime": 1792862474.8639743
+  },
+  "web\\js\\geo.js": {
+    "sha256": "aa2d4b1dfd8880a6466a98c51275999f51c026d018b7a9fe53325edbd9ba8d09",
+    "bytes": 17033,
+    "mtime": 1793130992.9321156
+  },
+  "web\\js\\hierarchy.js": {
+    "sha256": "9e1e7f7254ac18be88591b60cffb93fe5e431980a6d25cc0edf6d20721487824",
+    "bytes": 4210,
+    "mtime": 1792912874.073468
+  },
+  "web\\js\\ifc-facades.js": {
+    "sha256": "4f11a9626d22dc08a06d32d5d9d89f613542bee148b3c7948399057d9b08d188",
+    "bytes": 3571,
+    "mtime": 1792986539.6378798
+  },
+  "web\\js\\ifc-roof-lights.js": {
+    "sha256": "b733781c3cd7027ae3e55c235973ceaefc9605b4a0f517c8f48a4165c2142292",
+    "bytes": 767,
+    "mtime": 1792986398.915107
+  },
+  "web\\js\\ifc-validate.js": {
+    "sha256": "0c16d4bf71f1719c8f027d3bfe5a5e8840bf6956b95d0e8cc4ab7b1c021737df",
+    "bytes": 6816,
+    "mtime": 1792986399.396499
+  },
+  "web\\js\\layout.js": {
+    "sha256": "ff85021e648639088d3c907e714915f6ec8caaf80760333d130ebda8ee63fefb",
+    "bytes": 19307,
+    "mtime": 1792959648.6205504
+  },
+  "web\\js\\metrics.js": {
+    "sha256": "85ebe797a846008643f0a853f15f2cd3515e6a5402340e7c30440537fb361f8f",
+    "bytes": 9502,
+    "mtime": 1793019819.6744812
+  },
+  "web\\js\\model.js": {
+    "sha256": "e40f2cfdb82a5c5df62e95b3fc59cc1e17bd3bf3c1bb2c4d5fcbaaeeb27dfc39",
+    "bytes": 7566,
+    "mtime": 1793002276.938554
+  },
+  "web\\js\\parametric.js": {
+    "sha256": "400261ac611131d1c06feee0fc55b5eaa480d2fe6f3300045dae2c6b3a884198",
+    "bytes": 12869,
+    "mtime": 1793020828.8240743
+  },
+  "web\\js\\parking-allocation.js": {
+    "sha256": "3a789493526d47d9e09d198e1185aaf91e78b246b358e2a27864b3941010e2dd",
+    "bytes": 2945,
+    "mtime": 1793002683.9942029
+  },
+  "web\\js\\parking-lots.js": {
+    "sha256": "a739f97482dd0431daf2f1de18413dab23b136db7a5780d7e544f3c2d7f41e90",
+    "bytes": 3472,
+    "mtime": 1793008154.220229
+  },
+  "web\\js\\parking-ramp.js": {
+    "sha256": "dacd6141824062ff4bf42e12e041ed0bdcbb776a00fd9170ed98d6a1728a7db3",
+    "bytes": 3069,
+    "mtime": 1793000538.313203
+  },
+  "web\\js\\parking-settings.js": {
+    "sha256": "0d35e7535e37a1e530a9b838a29cb999bb478458a1546b7b3f0b0172bff04e7e",
+    "bytes": 990,
+    "mtime": 1793007825.9342067
+  },
+  "web\\js\\parking.js": {
+    "sha256": "03c994c40550b891dc75bc905e66e19184b04c8d41d72a57f55489f48d803377",
+    "bytes": 10416,
+    "mtime": 1793001429.4866314
+  },
+  "web\\js\\pedestrian-route.js": {
+    "sha256": "6f7974e23c99011a82a41f3baad06679ac20ca2fe235b8c557fcfc554d8839e7",
+    "bytes": 1586,
+    "mtime": 1793007407.6900167
+  },
+  "web\\js\\poly.js": {
+    "sha256": "416795a85b9119f3340426bc63ed9dde7325d11ed3d79d8aabb4987256b562c8",
+    "bytes": 9364,
+    "mtime": 1792862477.9928713
+  },
+  "web\\js\\ramp-connection.js": {
+    "sha256": "7a6c935a54458320e7a5df5c6112293f99406469df5ed3aa1761de8e3cfe62ab",
+    "bytes": 2356,
+    "mtime": 1793000160.7205684
+  },
+  "web\\js\\residential-generator.js": {
+    "sha256": "e4bff20799e4521f290d039efe1219854ce988eb1da23e1b967924935db11db7",
+    "bytes": 30204,
+    "mtime": 1793131984.7058194
+  },
+  "web\\js\\residential-workflow.js": {
+    "sha256": "561ec93d8421a7bcd3e111be51be8b4dd6c2eb3346a2c88a4040609c8de11ef8",
+    "bytes": 30617,
+    "mtime": 1793131863.7983496
+  },
+  "web\\js\\roof-lights.js": {
+    "sha256": "44c4cd9da8200144aef5001e742d27078cc8f67581a1bfb92954b8b56e3dad00",
+    "bytes": 4851,
+    "mtime": 1792959512.5934205
+  },
+  "web\\js\\roof-room-layout.js": {
+    "sha256": "3f4fb703070a1cf9ecdfed64c263febe276026c24784d0e400ac4312a6d0e883",
+    "bytes": 3681,
+    "mtime": 1793099919.5096745
+  },
+  "web\\js\\roof-space.js": {
+    "sha256": "0e1f352db19033432b10199838531ab5d8b6538befba09cb298414f3ea3e2212",
+    "bytes": 3638,
+    "mtime": 1793099657.6994882
+  },
+  "web\\js\\scene.js": {
+    "sha256": "018cfeb6ce93a24be3ae78ee2639239347b8dc099866c65afee9f743b7bd5cb7",
+    "bytes": 45780,
+    "mtime": 1793041540.1780038
+  },
+  "web\\js\\schedule.js": {
+    "sha256": "68261a125019908d364a2e220143303fac333e004c7b8b07ba34ae126fb8c739",
+    "bytes": 4848,
+    "mtime": 1792909167.4941354
+  },
+  "web\\js\\shape-presets.js": {
+    "sha256": "24d752f6195bbff3527f64e4d03ebcf67e7256d53440e8aeb1d9a220081358ef",
+    "bytes": 2361,
+    "mtime": 1792908537.2864182
+  },
+  "web\\js\\sitecalc.js": {
+    "sha256": "67835791754c387e55851a0f83a5dd583910b93e2eb7dd5867d18f522f9b9cc5",
+    "bytes": 1901,
+    "mtime": 1792862478.9227183
+  },
+  "web\\js\\sitemap.js": {
+    "sha256": "5e23b67667c1b9f23d9c847e168dcc1ebc8fcdacbd860890c046ea63b23097d7",
+    "bytes": 6206,
+    "mtime": 1792996117.216792
+  },
+  "web\\js\\terrain.js": {
+    "sha256": "3929a332af9a6732c7a700d9f54088dbca2bbcdb0146b8cc1dc5feb1bb0c0294",
+    "bytes": 4383,
+    "mtime": 1792862479.847695
+  },
+  "web\\js\\unit-access.js": {
+    "sha256": "3f1d56bec9c8e35a7c981940fb5e31bdb25788157bb4200ce1bbb0fa2f73742e",
+    "bytes": 1258,
+    "mtime": 1792957732.6439788
+  },
+  "web\\js\\unit-program.js": {
+    "sha256": "bbf0d909478d167402987c0dadd6a72759e6ae28e3ebeaedeeafa61b007a831c",
+    "bytes": 2170,
+    "mtime": 1792909869.7918787
+  },
+  "web\\js\\util.js": {
+    "sha256": "942f5eff0f43884856db271cd908a4126448d9d0dea90b9e2ea19da75da22eed",
+    "bytes": 7294,
+    "mtime": 1793094787.6172285
+  },
+  "web\\js\\vehicle-clearance.js": {
+    "sha256": "c11744ca6f3d033c80d9f237c9de5163759e3788d6032d3fca5e785f65beec96",
+    "bytes": 4788,
+    "mtime": 1792999671.5468912
+  },
+  "web\\js\\sim\\analysis.js": {
+    "sha256": "09ee1454273276ae29c03dabaaabd74021e6593472f43cf444b45dc6fa76061f",
+    "bytes": 22226,
+    "mtime": 1792909225.6175272
+  },
+  "web\\js\\sim\\climate.js": {
+    "sha256": "a019a741cd3464cef2b82bcd761154ccdc6429060a00861e018ac471162d6afa",
+    "bytes": 2433,
+    "mtime": 1792862481.1453617
+  },
+  "web\\js\\sim\\energy.js": {
+    "sha256": "9f0c6d24b683bea639a567ec7bd3498614862b6a0bd3a73beebe7901968a716f",
+    "bytes": 5989,
+    "mtime": 1793098482.6778126
+  },
+  "web\\js\\sim\\sun.js": {
+    "sha256": "737570248a9a22a6d5263ebdd4e1d5db0fc3b9cbdd7bfc9c0e5a9b02d72af28f",
+    "bytes": 1717,
+    "mtime": 1792862482.1618147
+  },
+  "web\\js\\sim\\wind.worker.js": {
+    "sha256": "a5e9d881c605414388826bf26132251cf069cf64bf6ed8884ffeba11298c3e2a",
+    "bytes": 4863,
+    "mtime": 1792862482.6107035
+  },
+  "web\\app.html": {
+    "sha256": "9a9d2f4c4e660a48dd2f6184c65dd30644f2702379b3bce9fd4a33d1caee2113",
+    "bytes": 66412,
+    "mtime": 1793126455.20086
+  },
+  "web\\index.html": {
+    "sha256": "2ce19cafe1461d68c3d8096a92492239b9355be4e674b39031d1e7a7a7c3ea04",
+    "bytes": 34797,
+    "mtime": 1793121563.357496
+  },
+  "web\\login.html": {
+    "sha256": "18f3b23115ef26b17eadac5b081f3fa9bb70dd90e1900e07dfda6b1da521b709",
+    "bytes": 8392,
+    "mtime": 1793103390.071238
+  },
+  "web\\css\\app.css": {
+    "sha256": "a57f9ec00334ad61c47f6a8eef2c06f48bc4c68da7afe703f21db3544dee88d4",
+    "bytes": 53904,
+    "mtime": 1793035869.2154975
+  },
+  "web\\css\\cad-inspector.css": {
+    "sha256": "6964fe6c33f77d18d26cfd0f4933b632332ddb21c8d31012d9f2040369787772",
+    "bytes": 14614,
+    "mtime": 1793126389.9519877
+  },
+  "web\\css\\spacio.css": {
+    "sha256": "5da879200ff5649340eec5a0e97c953e90f00ac9e096dd9b5dd65bdceea56b3b",
+    "bytes": 59380,
+    "mtime": 1793047101.652242
+  }
+}

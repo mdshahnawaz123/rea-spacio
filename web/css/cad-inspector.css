@@ -1,0 +1,862 @@
+/* CAD Inspector & Parcel Selector Styles */
+.cad-inspector-backdrop {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(15, 23, 42, 0.85);
+  backdrop-filter: blur(4px);
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color: #f1f5f9;
+}
+
+.cad-inspector-dialog {
+  width: 92vw;
+  height: 90vh;
+  max-width: 1400px;
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+}
+
+.cad-inspector-header {
+  padding: 14px 20px;
+  background: #1e293b;
+  border-bottom: 1px solid #334155;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.cad-inspector-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cad-badge {
+  background: #0284c7;
+  color: #fff;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+
+.cad-inspector-title h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.cad-close-btn {
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  font-size: 24px;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.cad-close-btn:hover { color: #f8fafc; }
+
+.cad-inspector-toolbar {
+  padding: 10px 20px;
+  background: #1e293b;
+  border-bottom: 1px solid #334155;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.cad-tool-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cad-label {
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.cad-btn-file {
+  background: #3b82f6;
+  color: #fff;
+  padding: 6px 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 0.15s;
+}
+
+.cad-btn-file:hover { background: #2563eb; }
+
+.cad-select {
+  background: #0f172a;
+  color: #f1f5f9;
+  border: 1px solid #475569;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.cad-btn-secondary {
+  background: #334155;
+  color: #f1f5f9;
+  border: 1px solid #475569;
+  border-radius: 6px;
+  padding: 6px 12px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.cad-btn-secondary:hover {
+  background: #475569;
+}
+
+.cad-btn-primary {
+  background: #10b981;
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+  width: 100%;
+}
+
+.cad-btn-primary:hover { background: #059669; }
+
+.cad-btn-icon {
+  background: #334155;
+  color: #f1f5f9;
+  border: 1px solid #475569;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.cad-inspector-body {
+  flex: 1;
+  display: flex;
+  overflow: hidden;
+  position: relative;
+}
+
+.cad-canvas-wrapper {
+  flex: 1;
+  position: relative;
+  background: #0f172a;
+  overflow: hidden;
+}
+
+#cad-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: crosshair;
+}
+
+.cad-canvas-hint {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid #334155;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+.cad-canvas-coords {
+  position: absolute;
+  bottom: 12px;
+  left: 14px;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid #334155;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-family: monospace;
+  color: #64748b;
+  pointer-events: none;
+}
+
+.cad-sidebar {
+  width: 360px;
+  background: #111827;
+  border-left: 1px solid #334155;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.cad-section-title {
+  padding: 12px 16px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #94a3b8;
+  border-bottom: 1px solid #1f2937;
+}
+
+.cad-parcel-list {
+  max-height: 220px;
+  overflow-y: auto;
+  border-bottom: 1px solid #334155;
+}
+
+.cad-parcel-card {
+  padding: 10px 16px;
+  border-bottom: 1px solid #1f2937;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.cad-parcel-card:hover { background: #1f2937; }
+.cad-parcel-card.selected {
+  background: rgba(56, 189, 248, 0.15);
+  border-left: 3px solid #38bdf8;
+}
+
+.cad-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.cad-card-layer {
+  font-size: 13px;
+  font-weight: 600;
+  color: #e2e8f0;
+}
+
+.cad-card-area {
+  font-size: 12px;
+  font-weight: 600;
+  color: #38bdf8;
+}
+
+.cad-card-meta {
+  display: flex;
+  gap: 10px;
+  font-size: 11px;
+  color: #64748b;
+}
+
+.cad-tag-named {
+  background: #065f46;
+  color: #a7f3d0;
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+.cad-empty-msg {
+  padding: 24px 16px;
+  font-size: 12px;
+  color: #64748b;
+  text-align: center;
+}
+
+.cad-selected-card {
+  padding: 16px;
+  flex: 1;
+}
+
+.cad-selected-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.cad-selected-badge {
+  background: #1e293b;
+  color: #94a3b8;
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid #475569;
+}
+
+.cad-selected-header h4 {
+  margin: 0;
+  font-size: 16px;
+  color: #38bdf8;
+}
+
+.cad-landuse-warning {
+  background: rgba(245, 158, 11, 0.15);
+  border: 1px solid #f59e0b;
+  color: #fde68a;
+  padding: 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  margin-bottom: 14px;
+}
+
+.cad-prop-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.cad-prop-item {
+  background: #1f2937;
+  padding: 8px 10px;
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+}
+
+.cad-prop-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  color: #64748b;
+  margin-bottom: 2px;
+}
+
+.cad-prop-val {
+  font-size: 13px;
+  font-weight: 600;
+  color: #f1f5f9;
+}
+
+.cad-checklist {
+  background: #1f2937;
+  padding: 10px;
+  border-radius: 6px;
+  margin-bottom: 16px;
+}
+
+.cad-check-item {
+  font-size: 11px;
+  color: #94a3b8;
+  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cad-check-item:last-child { margin-bottom: 0; }
+.chk-icon { color: #10b981; font-weight: bold; }
+
+.cad-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cad-inspector-footer {
+  padding: 10px 20px;
+  background: #1e293b;
+  border-top: 1px solid #334155;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.cad-source-info {
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+/* Floor Plan Modal Styles */
+.floor-plan-backdrop {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(15, 23, 42, 0.85);
+  backdrop-filter: blur(4px);
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color: #f1f5f9;
+}
+
+.floor-plan-dialog {
+  width: 90vw;
+  height: 88vh;
+  max-width: 1350px;
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+}
+
+.floor-plan-header {
+  padding: 12px 20px;
+  background: #1e293b;
+  border-bottom: 1px solid #334155;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.floor-plan-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.floor-plan-title h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.floor-plan-nav {
+  display: flex;
+  gap: 8px;
+}
+
+.fp-tab {
+  background: #334155;
+  border: 1px solid #475569;
+  color: #cbd5e1;
+  padding: 6px 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.fp-tab:hover { background: #475569; color: #fff; }
+.fp-tab.active {
+  background: #0284c7;
+  border-color: #0284c7;
+  color: #ffffff;
+}
+
+.floor-plan-body {
+  flex: 1;
+  background: #f8fafc;
+  overflow: auto;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 20px;
+}
+
+.fp-svg-container {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.fp-svg-container svg {
+  max-width: 100%;
+  max-height: 100%;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15);
+  border-radius: 8px;
+}
+
+.floor-plan-footer {
+  padding: 10px 20px;
+  background: #1e293b;
+  border-top: 1px solid #334155;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.fp-footer-meta {
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.fp-footer-actions {
+  display: flex;
+  gap: 10px;
+}
+
+/* Residential Workflow Drawer & Comparison Modal */
+.res-drawer-backdrop, .res-comparison-backdrop {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(15, 23, 42, 0.85);
+  backdrop-filter: blur(4px);
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color: #f1f5f9;
+}
+
+.res-drawer-panel {
+  width: 90vw;
+  max-width: 780px;
+  max-height: 90vh;
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+}
+
+.res-drawer-header, .res-comparison-header {
+  padding: 14px 20px;
+  background: #1e293b;
+  border-bottom: 1px solid #334155;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.res-header-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.res-header-title h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.res-drawer-body {
+  padding: 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.res-drawer-footer, .res-comparison-footer {
+  padding: 12px 20px;
+  background: #1e293b;
+  border-top: 1px solid #334155;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.res-card {
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  padding: 16px;
+}
+
+.res-card-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 12px;
+}
+
+.res-grid-3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 12px;
+}
+
+.res-label {
+  display: block;
+  font-size: 11px;
+  color: #64748b;
+  margin-bottom: 2px;
+}
+
+.res-val {
+  font-size: 14px;
+  font-weight: 600;
+  color: #f1f5f9;
+}
+
+.res-meta-line {
+  margin-top: 10px;
+  font-size: 11px;
+  color: #64748b;
+  font-family: monospace;
+}
+
+.res-advisory-box {
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid #f59e0b;
+  border-radius: 8px;
+  padding: 14px;
+  color: #fde68a;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.res-advisory-header {
+  font-weight: 700;
+  margin-bottom: 6px;
+  color: #fbbf24;
+}
+
+.res-advisory-box p {
+  margin: 0 0 6px 0;
+}
+
+.res-advisory-box p:last-child { margin-bottom: 0; }
+
+.res-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.res-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.res-field label {
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.res-checkbox-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  color: #cbd5e1;
+}
+
+.res-checkbox-grid label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+/* Comparison Dialog */
+.res-comparison-dialog {
+  width: 95vw;
+  height: 90vh;
+  max-width: 1450px;
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+}
+
+.res-comparison-body {
+  flex: 1;
+  padding: 20px;
+  overflow-y: auto;
+}
+
+.res-options-container {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 16px;
+  height: 100%;
+}
+
+.res-option-card {
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 10px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  transition: all 0.2s;
+}
+
+.res-option-card:hover {
+  border-color: #64748b;
+}
+
+.res-option-card.active-opt {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.3);
+}
+
+.res-opt-header {
+  margin-bottom: 12px;
+}
+
+.res-opt-badge {
+  display: inline-block;
+  background: #334155;
+  color: #94a3b8;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  margin-bottom: 6px;
+}
+
+.res-opt-header h4 {
+  margin: 0 0 4px 0;
+  font-size: 17px;
+  color: #f1f5f9;
+}
+
+.res-opt-tagline {
+  margin: 0;
+  font-size: 12px;
+  color: #94a3b8;
+  line-height: 1.3;
+}
+
+.res-opt-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.res-chk-tag {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 3px 6px;
+  border-radius: 4px;
+}
+
+.res-chk-tag.pass {
+  background: rgba(16, 185, 129, 0.15);
+  color: #6ee7b7;
+  border: 1px solid #10b981;
+}
+
+.res-chk-tag.fail {
+  background: rgba(239, 68, 68, 0.15);
+  color: #fca5a5;
+  border: 1px solid #ef4444;
+}
+
+.res-opt-metrics {
+  background: #0f172a;
+  border-radius: 6px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.res-metric-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+}
+
+.res-metric-row span {
+  color: #94a3b8;
+}
+
+.res-metric-row strong {
+  color: #f1f5f9;
+}
+
+.res-opt-notes {
+  flex: 1;
+  margin-bottom: 14px;
+}
+
+.res-notes-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #10b981;
+  margin-bottom: 4px;
+}
+
+.res-notes-list {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 11px;
+  color: #cbd5e1;
+  line-height: 1.4;
+}
+
+.res-tradeoff-text {
+  font-size: 11px;
+  color: #fde68a;
+  line-height: 1.3;
+}
+
+.res-opt-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.res-btn-activate {
+  background: #334155;
+  color: #f1f5f9;
+  border: 1px solid #475569;
+  border-radius: 6px;
+  padding: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.res-btn-activate:hover { background: #475569; }
+.res-btn-activate.active {
+  background: #0284c7;
+  border-color: #0284c7;
+  color: #ffffff;
+}
+
+.res-btn-plan {
+  background: #047857;
+  color: #ffffff;
+  border: none;
+  border-radius: 6px;
+  padding: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.res-btn-plan:hover { background: #059669; }
+
+.res-export-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+

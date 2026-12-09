@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
+globalThis.self=globalThis;vm.runInThisContext(fs.readFileSync(new URL('../web/vendor/clipper.js',import.meta.url),'utf8'));
+const P=await import('../web/js/poly.js'),{createBuilding}=await import('../web/js/building.js'),{roofFrame,roofRise,roofElevation,buildingParts,bodyHeight}=await import('../web/js/parametric.js'),{newProject,upgrade}=await import('../web/js/model.js'),{computeDesign}=await import('../web/js/metrics.js'),{transformBuilding}=await import('../web/js/curves.js'),{toIFC}=await import('../web/js/exports.js'),{inspectIFC}=await import('../web/js/ifc-validate.js');
+const m=createBuilding([[10,10],[50,10],[50,30],[10,30]],{use:'residential',floors:3,ftf:3});Object.assign(m.details,{roof:'shed',roof_angle:25,roof_lights:true,roof_aperture_style:'gable_dormer'});
+const close=(a,b)=>assert.ok(Math.abs(a-b)<.002,`${a} != ${b}`),f=roofFrame(m),at=y=>P.rot([f.c[0],f.c[1]+y],f.c,f.angle),low=at(-f.d/2),high=at(f.d/2),rise=roofRise(m),top=m.base+bodyHeight(m);
+close(roofElevation(m,low),top);close(roofElevation(m,high),top+rise);m.details.roof_flip=true;close(roofElevation(m,low),top+rise);close(roofElevation(m,high),top);
+const p=newProject('Roof direction'),a={id:'a',masses:[m]};p.alternatives=[a];const before=computeDesign(p,a);m.details.roof_axis_cross=true;close(roofFrame(m).d,f.w);close(roofRise(m),rise*f.w/f.d);const after=computeDesign(p,a);close(after.gfa,before.gfa);assert.ok(after.height>before.height);
+assert.ok(buildingParts(m).roofLights.length>0);assert.equal(inspectIFC(toIFC(p,after,'Roof direction')).errors.length,0);
+const point=buildingParts(m).roofLights[0].glass[0],angle=.3;transformBuilding(m,q=>P.rot(q,[0,0],angle));const transformed=buildingParts(m).roofLights[0].glass[0],expected=P.rot(point.slice(0,2),[0,0],angle);close(transformed[0],expected[0]);close(transformed[1],expected[1]);close(transformed[2],point[2]);
+assert.equal(upgrade(JSON.parse(JSON.stringify(p))).alternatives[0].masses[0].details.roof_flip,true);
+m.details.roof='gable';const g=roofRise(m);m.details.roof_flip=false;close(roofRise(m),g);m.details.roof='flat';assert.equal(roofFrame(m),null);
+console.log('Roof direction: shed reversal, cross-axis rise/height, unchanged floor quantities, dormers, rotation, IFC, persistence and flat/gable behavior passed.');

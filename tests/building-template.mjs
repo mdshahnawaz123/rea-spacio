@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
+globalThis.self=globalThis;vm.runInThisContext(fs.readFileSync(new URL('../web/vendor/clipper.js',import.meta.url),'utf8'));
+const {saveBuildingTemplate,placeBuildingTemplate}=await import('../web/js/building-template.js');
+const {newProject,upgrade}=await import('../web/js/model.js');
+const source={id:'source',typeId:'shared',name:'Original',floors:4,base:3,details:{roof:'flat'},shapes:[{outer:[[10,10],[30,10],[30,20],[10,20]],holes:[]}],floorOverrides:{2:{height:4,color:'#123456'}},corePlan:{cores:[{id:'core',x:20,y:15,width:3,depth:4,angle:0}],routes:[]},doorPlan:{doors:[{id:'door',floor:0,facade:0,distance:4,width:1,height:2}]},entryDoorId:'door'};
+const before=JSON.stringify(source),t=saveBuildingTemplate(source,'template',' Test ');
+assert.equal(t.name,'Test');assert.equal(t.building.id,undefined);assert.equal(t.building.typeId,undefined);
+const copy=placeBuildingTemplate(t,[100,200],'copy');
+assert.equal(copy.corePlan.cores[0].x,100);assert.equal(copy.corePlan.cores[0].y,200);
+assert.deepEqual(copy.shapes[0].outer[0],[90,195]);assert.deepEqual(copy.doorPlan,source.doorPlan);
+assert.equal(copy.entryDoorId,'door');assert.equal(copy.base,3);assert.deepEqual(copy.floorOverrides,source.floorOverrides);
+copy.details.roof='gable';assert.equal(t.building.details.roof,'flat');assert.equal(JSON.stringify(source),before);
+const p=newProject('Templates');p.buildingTemplates.push(t);assert.deepEqual(upgrade(JSON.parse(JSON.stringify(p))).buildingTemplates,[t]);
+assert.throws(()=>saveBuildingTemplate(source,'template',' '),/name/);
+console.log('Complete templates: centered placement, full settings, independent copies, shared-type detachment and project persistence passed.');

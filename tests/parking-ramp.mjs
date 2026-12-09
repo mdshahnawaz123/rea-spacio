@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
+globalThis.self=globalThis;vm.runInThisContext(fs.readFileSync(new URL('../web/vendor/clipper.js',import.meta.url),'utf8'));
+const P=await import('../web/js/poly.js');const {rampDimensions}=await import('../web/js/parking-ramp.js');const {basementLayout}=await import('../web/js/parking.js');const {newProject,upgrade}=await import('../web/js/model.js');const {computeDesign}=await import('../web/js/metrics.js');const {buildSheets,sheetSVG}=await import('../web/js/drawings.js');
+const p=newProject('Ramp section');Object.assign(p.parking,{ramp_design:true,ramp_width:7,ramp_ratio:7,ramp_landing:3});
+const d=rampDimensions(p.parking);assert.ok(Math.abs(d.run-23.8)<1e-8);assert.ok(Math.abs(d.length-29.8)<1e-8);assert.ok(Math.abs(d.grade-100/7)<1e-8);assert.equal(d.profile.at(-1)[1],-3.4);
+const area=P.rect(0,0,60,60),opts={angle:0};const L=basementLayout(p,area,[],[30,0],opts);assert.equal(L.rampInfo.valid,true);assert.ok(Math.abs(P.regionArea(L.ramp)-d.width*d.length)<.01);for(const bay of L.bays)assert.ok(P.regionArea(P.intersect([bay],L.ramp))<.02);
+const small=basementLayout(p,P.rect(0,0,20,20),[],[10,0],opts);assert.equal(small.rampInfo.valid,false);assert.equal(small.perLevel,0);assert.match(small.rampInfo.issue,/full ramp/);
+const blocked=basementLayout(p,area,P.rect(27,5,31,10),[30,0],opts);assert.equal(blocked.perLevel,0);assert.match(blocked.rampInfo.issue,/core/);
+const noRoad=basementLayout(p,area,[],null,opts);assert.equal(noRoad.perLevel,0);assert.match(noRoad.rampInfo.issue,/road/);
+const surface=basementLayout(p,area,[],[30,0],{...opts,surface:true});assert.equal(surface.rampInfo,null);assert.equal(surface.ramp.length,0);
+p.site.plot=area[0].outer;const D=computeDesign(p,{masses:[]});assert.ok(buildSheets(p,D).some(s=>s.num==='A-103'));assert.ok(buildSheets(p,D).map(sheetSVG).join('').includes('Inclination 1:7'));assert.ok(D.checks.some(c=>c.rule==='Basement ramp fit'&&c.ok));
+assert.equal(upgrade(JSON.parse(JSON.stringify(p))).parking.ramp_ratio,7);assert.throws(()=>rampDimensions({...p.parking,ramp_ratio:0}),/positive/);
+p.parking.ramp_design=false;assert.equal(basementLayout(p,area,[],[30,0],opts).rampInfo,null);
+console.log('Parking ramp: slope/run/drop/landings, full-fit and core rejection, no-road handling, surface isolation, drawings, checks, persistence and legacy preservation passed.');
