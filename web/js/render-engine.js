@@ -8,7 +8,8 @@
 import * as THREE from 'three';
 import { WebGLPathTracer, ProceduralEquirectTexture } from 'three-gpu-pathtracer';
 import { sunVector, setSunSite } from './sim/sun.js';
-import { extractSpacioRenderScene, MAX_RENDER_TRIANGLES } from './render-materials.js';
+import { extractSpacioRenderScene, MAX_RENDER_TRIANGLES, frameRenderCamera } from './render-materials.js';
+import { createDenoiser, denoiseStrength } from './render-denoise.js';
 
 /**
  * Compute sun direction and physical sky parameters using REA Spacio's own NOAA/Meeus sun.js.
@@ -28,8 +29,8 @@ export function computeSpacioSunLighting({
 
   let sunColor = new THREE.Color(0xfff6e8);
   let sunIntensity = 4.2;
-  let zenithColor = new THREE.Color(0x2866b8);
-  let horizonColor = new THREE.Color(0xd8e8f8);
+  let zenithColor = new THREE.Color(0x3a72c2);
+  let horizonColor = new THREE.Color(0xc4d8ee);
   let groundColor = new THREE.Color(0xbdb4a6);
 
   if (skyPreset === 'golden' || (elevDeg > 0 && elevDeg < 18)) {
@@ -91,6 +92,10 @@ export function startSpacioPathTrace({
   maxTriangles = MAX_RENDER_TRIANGLES,
   outputCanvas,
   onProgress,
+  cameraMode = 'auto',
+  denoise = true,
+  streetTrees = [],
+  prepareScene = null,
 }) {
   let cancelled = false;
   let rafId = null;
@@ -101,6 +106,7 @@ export function startSpacioPathTrace({
   let renderer = null;
   let pathTracer = null;
   let glCanvas = null;
+  let denoiser = null;
 
   function cleanup() {
     if (disposed) return;
@@ -109,6 +115,8 @@ export function startSpacioPathTrace({
       cancelAnimationFrame(rafId);
       rafId = null;
     }
+    try { denoiser?.dispose?.(); } catch (_) {}
+    denoiser = null;
     try { pathTracer?.dispose?.(); } catch (_) {}
     try { envTex?.dispose?.(); } catch (_) {}
     try { extracted?.dispose?.(); } catch (_) {}
@@ -170,7 +178,17 @@ export function startSpacioPathTrace({
 
     try {
       emit('extracting', 0, { message: 'Extracting scene geometry…' });
-      extracted = extractSpacioRenderScene({ scene3d, masses, maxTriangles });
+      // the app may switch on facade detail just for the picture; it is put back straight after
+      let restoreScene = null;
+      const buildingBox = new THREE.Box3();
+      try {
+        restoreScene = typeof prepareScene === 'function' ? prepareScene() : null;
+        extracted = extractSpacioRenderScene({ scene3d, masses, maxTriangles, streetTrees });
+        scene3d?.gMass?.updateMatrixWorld?.(true);
+        scene3d?.gMass?.traverse?.((o) => { if (o.isMesh && o.visible && o.geometry) buildingBox.expandByObject(o); });
+      } finally {
+        try { restoreScene?.(); } catch (_) {}
+      }
       const extractMs = performance.now() - t0;
 
       if (cancelled) {
@@ -188,16 +206,32 @@ export function startSpacioPathTrace({
       sunLight.position.copy(lighting.sunDir).multiplyScalar(500);
       extracted.renderScene.add(sunLight);
 
-      // Clone active camera preserving exact FOV, position, rotation, and target aspect ratio
+      // Render camera: the viewport camera, or its angle framed on the buildings, or a sunny three-quarter view
       const srcCam = scene3d.cam;
+      const aspect = width / Math.max(1, height);
       const cam = new THREE.PerspectiveCamera(
         srcCam.fov || 38,
-        width / Math.max(1, height),
+        aspect,
         Math.max(0.2, srcCam.near || 0.5),
         Math.min(50000, srcCam.far || 20000),
       );
-      cam.position.copy(srcCam.position);
-      cam.quaternion.copy(srcCam.quaternion);
+      if (cameraMode === 'view' || buildingBox.isEmpty()) {
+        cam.position.copy(srcCam.position);
+        cam.quaternion.copy(srcCam.quaternion);
+      } else {
+        const framed = frameRenderCamera({
+          mode: cameraMode,
+          box: buildingBox,
+          camPosition: srcCam.position,
+          camDirection: srcCam.getWorldDirection(new THREE.Vector3()),
+          fovDeg: srcCam.fov || 38,
+          aspect,
+          sunDir: lighting.sunDir,
+        });
+        cam.position.copy(framed.position);
+        cam.lookAt(framed.target);
+        cam.near = Math.max(0.2, framed.position.distanceTo(framed.target) / 2000);
+      }
       cam.updateMatrixWorld(true);
       cam.updateProjectionMatrix();
 
@@ -274,6 +308,19 @@ export function startSpacioPathTrace({
             message: `Rendering sample ${Math.min(done, targetSamples)} / ${targetSamples}…`,
           });
           if (done >= targetSamples) {
+            // final picture: clean up the grain (guided by normals, depth and surface colour) and tone-map
+            try {
+              emit('rendering', done, { triangleCount: extracted.triangleCount, message: denoise ? 'Cleaning up grain…' : 'Finishing…' });
+              denoiser = createDenoiser(renderer, width, height);
+              if (denoise) denoiser.renderGuides(extracted.renderScene, cam);
+              denoiser.denoiseToCanvas(pathTracer.target.texture, { ...denoiseStrength(done), exposure: 0.82, denoise });
+              if (ctx2d && glCanvas) {
+                ctx2d.clearRect(0, 0, width, height);
+                ctx2d.drawImage(glCanvas, 0, 0, width, height);
+              }
+            } catch (err) {
+              console.warn('Render clean-up skipped:', err);
+            }
             const renderMs = performance.now() - tRender;
             const totalMs = performance.now() - t0;
             const summary = {
@@ -287,6 +334,8 @@ export function startSpacioPathTrace({
               bvhMs: Math.round(bvhMs),
               renderMs: Math.round(renderMs),
               totalMs: Math.round(totalMs),
+              denoised: !!denoise,
+              cameraMode,
             };
             emit('done', done, { triangleCount: extracted.triangleCount, message: `Done (${done} samples in ${(totalMs / 1000).toFixed(1)}s)` });
             cleanup();

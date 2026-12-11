@@ -674,7 +674,7 @@ def _write_onboarding(data):
 
 def _build_demo_project():
     """Synthetic demo project for new hosted users (free of credits, deletable, zero real-client data)."""
-    return {
+    demo = {
         "name": "Sample project, sample figures",
         "is_demo": True,
         "sample_notice": "Sample project, sample figures",
@@ -713,17 +713,6 @@ def _build_demo_project():
             "bay_w": 2.5, "bay_l": 5.5, "aisle_w": 6.0, "basement_h": 3.4,
             "surface_enabled": True, "surface_primary_enabled": True,
         },
-        "landscape": {
-            "zones": [
-                {"id": "lz_lawn", "kind": "lawn", "name": "Central Courtyard Garden", "outer": [[22, 42], [78, 42], [78, 68], [22, 68]]},
-                {"id": "lz_plaza", "kind": "plaza", "name": "Entry Plaza", "outer": [[35, 4], [65, 4], [65, 13], [35, 13]]},
-            ],
-            "trees": [
-                {"id": "tr_1", "species": "ghaf", "x": 30, "y": 54, "canopy": 6},
-                {"id": "tr_2", "species": "date_palm", "x": 50, "y": 55, "canopy": 5},
-                {"id": "tr_3", "species": "ghaf", "x": 70, "y": 54, "canopy": 6},
-            ],
-        },
         "alternatives": [
             {
                 "id": "demo_opt_a",
@@ -755,6 +744,30 @@ def _build_demo_project():
         ],
         "activeAlt": "demo_opt_a",
     }
+    # Landscape in the form the app reads (zones with "ring", per design option), so it shows in the
+    # 3D view, the figures and the photo render. Kept at project level too for older readers.
+    land = {
+        "zones": [
+            {"id": "lz_lawn", "kind": "lawn", "name": "Central Courtyard Garden", "level": "ground",
+             "ring": [[22, 42], [78, 42], [78, 68], [22, 68]]},
+            {"id": "lz_plaza", "kind": "paving", "name": "Entry Plaza", "level": "ground",
+             "ring": [[35, 4], [65, 4], [65, 13], [35, 13]]},
+            {"id": "lz_beds", "kind": "planting", "name": "Garden Beds", "level": "ground",
+             "ring": [[8, 42], [20, 42], [20, 72], [8, 72]]},
+        ],
+        "trees": [
+            {"id": f"tr_{i + 1}", "species": sp, "x": x, "y": y, "canopy": c}
+            for i, (sp, x, y, c) in enumerate([
+                ("ghaf", 30, 54, 6), ("date_palm", 50, 55, 5), ("ghaf", 70, 54, 6),
+                ("ghaf", 26, 64, 5), ("ghaf", 74, 64, 5), ("date_palm", 38, 8, 4), ("date_palm", 62, 8, 4),
+                ("ghaf", 14, 48, 5), ("ghaf", 14, 66, 5), ("date_palm", 92, 50, 4), ("date_palm", 92, 66, 4),
+            ])
+        ],
+    }
+    demo["landscape"] = json.loads(json.dumps(land))
+    for alt in demo["alternatives"]:
+        alt["landscape"] = json.loads(json.dumps(land))
+    return demo
 
 
 def _is_comfyui_online():

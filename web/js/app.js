@@ -23,7 +23,7 @@ import { PIN_METRICS, cleanPins, pinValue, scheduleLevels, buildingSchedule, sch
 import { SHAPE_PRESETS, presetFootprint, applyShapePreset, shapeIcon } from './shape-presets.js';
 import { editableOutline, edgePath, setOutline, transformBuilding, splitOutlineEdge, extrudeOutlineSegment, facadePaths } from './curves.js';
 import { DETAIL_DEFAULTS, DETAIL_FIELDS, buildingParts, roofFrame, detailsOf, validateDetails, syncBuildingTypes, floorUse, floorBase, storeyHeight, floorIndex, floorLayout, setFloorOverrides, innerRegion, bodyHeight } from './parametric.js';
-import { ORIENTATIONS, ORIENTATION_LABELS, evaluateFacadeStudy } from './facade-study.js';
+import { ORIENTATIONS, ORIENTATION_LABELS, evaluateFacadeStudy, hasFacadeStudy } from './facade-study.js';
 import { AL_SAFAT_RULES, AL_SAFAT_LABEL, evaluateAlSafatScreen } from './al-safat.js';
 import { createBuilding, rectangularSize, resizeRectangle } from './building.js';
 import { FEASIBILITY_FIELDS, SALE_RATE_TYPES, INVESTMENT_DISCLAIMER } from './feasibility.js';
@@ -93,6 +93,7 @@ import { fitDesign, applyFit } from './floor-plan-fit.js';
 import { setupPlanFit } from './plan-fit-panel.js';
 import { setupShowcase, showcaseFigures } from './showcase.js';
 import { setupRenderPanel } from './render-panel.js';
+import { streetTreePositions } from './render-materials.js';
 import { setupAtelier } from './atelier-ui.js';
 import { parsePlanPrompt, planOptions, planSvg } from './floor-plan-prompt.js';
 import * as MT from './mt-bridge.js';
@@ -3365,7 +3366,28 @@ const planFitPanel = setupPlanFit({
   setRuleSet: (k) => { if (!S.project || !RULE_PRESETS[k]) return; Object.assign(S.project.rules, RULE_PRESETS[k], { preset: k }); delete S.project.rules.label; markDirty(); refresh(); },
 });
 // Showcase mode (showcase.js): full-screen presentation of the design options. Nothing in the project is changed.
-setupRenderPanel({ scene, getProject: () => S.project, getMasses: masses });
+// Photo render: facade detail is switched on for the picture only and put back straight after;
+// street trees are drawn in the picture only (never part of the design or its figures).
+function prepareRenderScene() {
+  const changed = [];
+  for (const m of masses()) if (!m.details && !hasFacadeStudy(m)) { m.details = { ...DETAIL_DEFAULTS, ground_height: m.ftf }; changed.push(m); }
+  const prevSel = scene.sel, prevOverlay = scene.overlayOn;
+  scene.sel = null; scene.overlayOn = false;
+  scene.rebuild();
+  return () => { for (const m of changed) delete m.details; scene.sel = prevSel; scene.overlayOn = prevOverlay; scene.rebuild(); };
+}
+function renderStreetTrees() {
+  const site = S.project?.site || {}, ctx = site.context || {};
+  if (site.terrain) return []; // trees sit at platform level; on sloping ground they would float
+  const plot = S.D?.plot?.[0]?.outer || site.plot;
+  return streetTreePositions({
+    plot,
+    blockers: [...(ctx.buildings || []).map((b) => b.outer), ...masses().flatMap((m) => (m.shapes || []).map((sh) => sh.outer))],
+    roads: ctx.roads || [],
+    existing: (S.D?.landscape?.treeList || []).map((t) => [t.x, t.y]),
+  });
+}
+setupRenderPanel({ scene, getProject: () => S.project, getMasses: masses, prepareScene: prepareRenderScene, getStreetTrees: renderStreetTrees });
 const showcaseDesigns = new Map();
 const showcase = setupShowcase({
   scene,
@@ -5004,6 +5026,14 @@ async function runAiViewportRender() {
   const style = document.getElementById('ai-render-style')?.value || 'photoreal_daylight';
   const prompt = document.getElementById('ai-render-prompt')?.value || 'Photorealistic architectural visualization, crisp facade glazing, landscaped courtyard';
   const provider = document.getElementById('ai-provider')?.value || 'comfyui';
+
+  // The web version has no AI image service: make the photo render in the browser instead.
+  const hosted = await hostedInfo().then((h) => !!h?.hosted).catch(() => false);
+  if (hosted && window.__spacioRender?.start) {
+    toast('AI rendering is in the desktop version. Making a photo render in your browser instead (0 credits).');
+    window.__spacioRender.start({ camera: 'auto' }).catch(() => {});
+    return null;
+  }
 
   const btn = document.getElementById('btn-ai-render-view');
   if (btn) { btn.disabled = true; btn.textContent = '🎨 Rendering 3D Viewport with AI...'; }

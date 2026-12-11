@@ -25,7 +25,7 @@ function resolveSize(sizeKey, srcCanvas, custom) {
   };
 }
 
-export function setupRenderPanel({ scene, getProject, getMasses }) {
+export function setupRenderPanel({ scene, getProject, getMasses, prepareScene, getStreetTrees }) {
   if (document.getElementById('spacio-render-panel')) return;
 
   const style = document.createElement('style');
@@ -115,6 +115,17 @@ export function setupRenderPanel({ scene, getProject, getMasses }) {
         <label>Date
           <input type="date" id="rp-date" value="2026-06-21" />
         </label>
+        <label>Camera
+          <select id="rp-camera">
+            <option value="auto" selected>Three-quarter view from the sunny side</option>
+            <option value="framed">Your view, framed on the buildings</option>
+            <option value="view">Exactly your current view</option>
+          </select>
+        </label>
+        <div style="display:flex;flex-direction:column;gap:6px;justify-content:flex-end;">
+          <label style="flex-direction:row;align-items:center;gap:6px;color:#cbd5e1;"><input type="checkbox" id="rp-denoise" checked /> Clean up grain</label>
+          <label style="flex-direction:row;align-items:center;gap:6px;color:#cbd5e1;" title="Trees along the plot edge in the picture only. They are not added to the design or its figures."><input type="checkbox" id="rp-trees" checked /> Street trees (picture only)</label>
+        </div>
       </div>
       <label>
         <span style="display:flex;justify-content:space-between;"><span>Sun time (solar)</span><b id="rp-sun-val" style="color:#38bdf8;">10:30</b></span>
@@ -201,6 +212,11 @@ export function setupRenderPanel({ scene, getProject, getMasses }) {
       const { width, height } = resolveSize($('rp-size').value || 'viewport', scene.canvas, overrides);
       const skyPreset = overrides.skyPreset || $('rp-sky').value || 'clear';
       const solarHour = overrides.solarHour ?? Number(sunSlider.value || 10.5);
+      const cameraMode = overrides.camera || $('rp-camera').value || 'auto';
+      const denoise = overrides.denoise ?? $('rp-denoise').checked;
+      const wantTrees = overrides.streetTrees ?? $('rp-trees').checked;
+      let streetTrees = [];
+      if (wantTrees) { try { streetTrees = getStreetTrees?.() || []; } catch (_) { streetTrees = []; } }
 
       const job = engine.startSpacioPathTrace({
         scene3d: scene,
@@ -214,6 +230,10 @@ export function setupRenderPanel({ scene, getProject, getMasses }) {
         day,
         solarHour,
         skyPreset,
+        cameraMode,
+        denoise,
+        streetTrees,
+        prepareScene,
         maxTriangles: overrides.maxTriangles,
         outputCanvas: canvas,
         onProgress(p) {
@@ -259,6 +279,7 @@ export function setupRenderPanel({ scene, getProject, getMasses }) {
 
   const api = {
     open: openPanel,
+    start: (opts) => { openPanel(); return runRender(opts); },
     close: closePanel,
     render: (opts) => runRender(opts),
     cancel: () => cancelRender('Render cancelled.'),

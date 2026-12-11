@@ -118,8 +118,8 @@ export const RENDER_MATERIALS = Object.freeze({
     transmission: 0.0,
     ior: 1.5,
     thickness: 0.0,
-    fallbackColor: 0xd9d5cc,
-    preserveColor: true,
+    fallbackColor: 0xd3ccbf,
+    preserveColor: false,
   }),
   terrain: Object.freeze({
     key: 'terrain',
@@ -129,8 +129,19 @@ export const RENDER_MATERIALS = Object.freeze({
     transmission: 0.0,
     ior: 1.5,
     thickness: 0.0,
-    fallbackColor: 0xe2dcd0,
-    preserveColor: true,
+    fallbackColor: 0xbdb3a0,
+    preserveColor: false,
+  }),
+  road: Object.freeze({
+    key: 'road',
+    label: 'Road (Asphalt)',
+    roughness: 0.9,
+    metalness: 0.0,
+    transmission: 0.0,
+    ior: 1.5,
+    thickness: 0.0,
+    fallbackColor: 0x74777c,
+    preserveColor: false,
   }),
   context: Object.freeze({
     key: 'context',
@@ -180,7 +191,8 @@ export function classifyRenderMaterial(mesh, massById = new Map(), groupRole = '
   if (groupRole === 'context') {
     const hex = mat?.color?.getHex ? mat.color.getHex() : null;
     if (hex === 0xbcd9a8) return 'landscape';
-    if (hex === 0xc9cdd3 || hex === 0xf4f6f2) return 'paving';
+    if (hex === 0xc9cdd3) return 'road';
+    if (hex === 0xf4f6f2) return 'paving';
     return 'terrain';
   }
 
@@ -260,6 +272,7 @@ export function extractSpacioRenderScene({
   scene3d,
   masses = [],
   maxTriangles = MAX_RENDER_TRIANGLES,
+  streetTrees = [],
 }) {
   const renderScene = new THREE.Scene();
   const massById = new Map();
@@ -333,6 +346,21 @@ export function extractSpacioRenderScene({
     });
   }
 
+  // Picture-only street trees (never part of the design or its figures)
+  if (streetTrees && streetTrees.length) {
+    const tree = streetTreeMeshes(streetTrees);
+    if (totalTriangles + tree.triangleCount > maxTriangles) {
+      tree.dispose();
+      for (const g of createdGeos) g.dispose();
+      for (const m of createdMats) m.dispose();
+      throw new TooManyTrianglesError(totalTriangles + tree.triangleCount, maxTriangles);
+    }
+    totalTriangles += tree.triangleCount;
+    for (const mesh of tree.meshes) { renderScene.add(mesh); meshCount += 1; }
+    createdGeos.push(...tree.geometries);
+    createdMats.push(...tree.materials);
+  }
+
   return {
     renderScene,
     triangleCount: totalTriangles,
@@ -348,5 +376,145 @@ export function extractSpacioRenderScene({
       createdMats.length = 0;
       matCache.clear();
     },
+  };
+}
+
+
+// ---------------------------------------------------------------- render camera framing
+
+const UP = new THREE.Vector3(0, 1, 0);
+
+/**
+ * Distance along `dir` (unit, target → camera) at which every box corner fits the frame.
+ * Exact for a perspective camera: corner (x, y right/up, z toward the camera) at depth d - z.
+ */
+export function fitDistance(box, target, dir, fovDeg, aspect, margin = 0.86) {
+  const f = dir.clone().negate();
+  let right = new THREE.Vector3().crossVectors(f, UP);
+  if (right.lengthSq() < 1e-8) right = new THREE.Vector3(1, 0, 0);
+  right.normalize();
+  const up = new THREE.Vector3().crossVectors(right, f).normalize();
+  const tanV = Math.tan((fovDeg * Math.PI) / 360) * margin;
+  const tanH = tanV * Math.max(0.1, aspect);
+  let d = 0;
+  const rel = new THREE.Vector3();
+  for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
+    rel.set(x, y, z).sub(target);
+    const cx = Math.abs(rel.dot(right)), cy = Math.abs(rel.dot(up)), cz = rel.dot(dir);
+    d = Math.max(d, cz + cx / tanH, cz + cy / tanV);
+  }
+  return d;
+}
+
+/**
+ * Where the render camera goes.
+ *  mode 'view'   — exactly the viewport camera.
+ *  mode 'framed' — the viewport's viewing angle, moved so the buildings fill the frame.
+ *  mode 'auto'   — a three-quarter view from the sunny side, buildings filling the frame.
+ * box: THREE.Box3 of the buildings (world). Returns { position, target, fov } (THREE.Vector3s).
+ */
+export function frameRenderCamera({ mode = 'framed', box, camPosition, camDirection, fovDeg = 38, aspect = 16 / 9, sunDir = null, margin = 0.86 }) {
+  const pos = camPosition.clone();
+  const look = camDirection.clone().normalize();
+  if (mode === 'view' || !box || box.isEmpty()) {
+    return { position: pos, target: pos.clone().add(look.multiplyScalar(100)), fov: fovDeg };
+  }
+  const target = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
+  target.y = box.min.y + size.y * 0.42;
+  let dir;
+  if (mode === 'auto') {
+    let az;
+    const sunFlat = sunDir ? new THREE.Vector2(sunDir.x, sunDir.z) : null;
+    if (sunFlat && sunFlat.length() > 0.2 * Math.max(1e-6, sunDir.length())) az = Math.atan2(sunFlat.y, sunFlat.x);
+    else az = Math.atan2(-look.z, -look.x);
+    // offset from the sun's bearing so two facades show: one in full sun, one in raking light
+    const camSide = Math.atan2(-look.z, -look.x);
+    const delta = Math.atan2(Math.sin(camSide - az), Math.cos(camSide - az));
+    az += (delta >= 0 ? 1 : -1) * (40 * Math.PI) / 180;
+    const el = (15 * Math.PI) / 180;
+    dir = new THREE.Vector3(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el));
+  } else {
+    dir = look.clone().negate();
+    // keep a readable angle: not below 8° above the horizon
+    const minY = Math.sin((8 * Math.PI) / 180);
+    if (dir.y < minY) { dir.y = minY; const flat = Math.hypot(dir.x, dir.z) || 1; const k = Math.sqrt(1 - minY * minY) / flat; dir.x *= k; dir.z *= k; }
+    dir.normalize();
+  }
+  const d = fitDistance(box, target, dir, fovDeg, aspect, margin);
+  return { position: target.clone().add(dir.clone().multiplyScalar(Math.max(d, 1))), target, fov: fovDeg };
+}
+
+// ---------------------------------------------------------------- picture-only street trees
+
+function ringArea(r) { let a = 0; for (let i = 0; i < r.length; i++) { const p = r[i], q = r[(i + 1) % r.length]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; }
+function inRing(pt, r) {
+  let c = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const a = r[i], b = r[j];
+    if ((a[1] > pt[1]) !== (b[1] > pt[1]) && pt[0] < ((b[0] - a[0]) * (pt[1] - a[1])) / (b[1] - a[1]) + a[0]) c = !c;
+  }
+  return c;
+}
+function segDist(p, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy;
+  const t = L ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L)) : 0;
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+}
+
+/**
+ * Plan positions [x, y] for picture-only street trees in a row just outside the plot edge.
+ * Skips spots inside the plot, inside blocker rings (buildings), on roads, or near existing trees.
+ */
+export function streetTreePositions({ plot, blockers = [], roads = [], existing = [], offset = 3.5, spacing = 9, max = 90 } = {}) {
+  if (!Array.isArray(plot) || plot.length < 3) return [];
+  const sign = ringArea(plot) >= 0 ? 1 : -1; // CCW → outward normal is to the right of each edge
+  const out = [];
+  for (let i = 0; i < plot.length && out.length < max; i++) {
+    const a = plot[i], b = plot[(i + 1) % plot.length];
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (L < spacing * 0.8) continue;
+    const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
+    const nx = uy * sign, ny = -ux * sign;
+    const n = Math.max(1, Math.floor(L / spacing));
+    const step = L / n;
+    for (let k = 0; k < n && out.length < max; k++) {
+      const t = step * (k + 0.5);
+      const p = [a[0] + ux * t + nx * offset, a[1] + uy * t + ny * offset];
+      if (inRing(p, plot)) continue;
+      if (blockers.some((r) => Array.isArray(r) && r.length >= 3 && inRing(p, r))) continue;
+      if (roads.some((rd) => { const pts = rd?.pts || []; const half = (rd?.width || 7) / 2 + 1; for (let j = 0; j + 1 < pts.length; j++) if (segDist(p, pts[j], pts[j + 1]) < half) return true; return false; })) continue;
+      if (existing.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < spacing * 0.6)) continue;
+      if (out.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < spacing * 0.6)) continue;
+      out.push(p);
+    }
+  }
+  return out;
+}
+
+/** Meshes for picture-only street trees (deterministic heights). Plan [x, y] → world (x, h, -y). */
+export function streetTreeMeshes(positions) {
+  const trunkGeo0 = new THREE.CylinderGeometry(0.16, 0.24, 1, 8);
+  const crownGeo0 = new THREE.IcosahedronGeometry(1, 2);
+  const trunkMat = buildPhysicalMaterial('landscape', { color: new THREE.Color(0x6b4f35) });
+  const crownMat = buildPhysicalMaterial('landscape', { color: new THREE.Color(0x56803f) });
+  const meshes = [], geometries = [];
+  let tris = 0;
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3();
+  positions.forEach(([x, y], i) => {
+    const r = 2.4 + ((i * 37) % 10) / 10;           // crown radius 2.4–3.3 m
+    const trunkH = 2.6 + ((i * 53) % 7) / 10;
+    M.compose(V.set(x, trunkH / 2, -y), Q, S.set(1, trunkH, 1));
+    const tg = trunkGeo0.index ? trunkGeo0.toNonIndexed() : trunkGeo0.clone(); tg.applyMatrix4(M);
+    M.compose(V.set(x, trunkH + r * 0.75, -y), Q, S.set(r, r * 0.85, r));
+    const cg = crownGeo0.index ? crownGeo0.toNonIndexed() : crownGeo0.clone(); cg.applyMatrix4(M);
+    for (const [g, m] of [[tg, trunkMat], [cg, crownMat]]) {
+      geometries.push(g); meshes.push(new THREE.Mesh(g, m)); tris += g.attributes.position.count / 3;
+    }
+  });
+  trunkGeo0.dispose(); crownGeo0.dispose();
+  return {
+    meshes, geometries, materials: [trunkMat, crownMat], triangleCount: tris,
+    dispose() { geometries.forEach((g) => g.dispose()); trunkMat.dispose(); crownMat.dispose(); },
   };
 }
