@@ -225,7 +225,8 @@ export async function requestRevitPair({
 }
 
 /**
- * T-040: Pair via /rea/pair, charge credit ONLY AFTER Revit returns 200 with a session key, and start live sync.
+ * T-040: Pre-check canUseCredit before pairing, pair via /rea/pair, charge credit ONLY AFTER Revit returns 200
+ * with a session key, and start live sync.
  */
 export async function pairAndGoLive({
   baseUrl,
@@ -233,11 +234,17 @@ export async function pairAndGoLive({
   code,
   handoff,
   liveLink = null,
+  canUseCredit = async () => true,
   useCredit = async () => true,
   timeoutMs = 90000,
   signal = null,
   fetchImpl = globalThis.fetch,
 } = {}) {
+  // Pre-check credit availability before sending the scheme to Revit (never charges here)
+  const canRun = await canUseCredit('export revit');
+  if (!canRun) {
+    return { ok: false, status: 402, creditDenied: true, message: 'Credit required to go live with Revit.' };
+  }
   const res = await requestRevitPair({ baseUrl, code, handoff, timeoutMs, signal, fetchImpl });
   if (!res.ok) return res;
   const sess = res.body && typeof res.body.session === 'string' ? res.body.session : '';
@@ -1058,6 +1065,7 @@ export function openLiveLinkPanel({
   D,
   altName = '',
   getHandoff = null,
+  canUseCredit = async () => true,
   useCredit = async () => true,
   ports = REVIT_PORTS,
   pollMs = 3000,
@@ -1272,6 +1280,7 @@ export function openLiveLinkPanel({
       code: activeCode,
       handoff,
       liveLink,
+      canUseCredit,
       useCredit,
       timeoutMs: pairTimeoutMs,
       signal: pairAbort ? pairAbort.signal : null,

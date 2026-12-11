@@ -44,6 +44,22 @@ export function hostedInfo(refresh = false) {
   return hostedP;
 }
 
+/** Check whether the signed-in hosted account currently has credits or an active subscription without charging.
+ *  Always true on the desktop app. Shows the subscribe dialog when credits are exhausted. */
+export async function canUseCredit() {
+  const h = await hostedInfo(true);
+  if (!h.hosted) return true;
+  const st = h.status || {};
+  const blocked = st.can_run === false || (!st.subscription?.active && st.credits != null && Number(st.credits) <= 0);
+  if (!blocked) return true;
+  const subUrl = st.subscribe_url || (h.account_url ? `${h.account_url.replace(/\/$/, '')}/subscribe` : '');
+  const go = await modal('Keep using REA', `<p style="margin-top:0">${H(st.message || 'Your free credits are used up.')}</p>
+    <p class="muted small">One monthly subscription covers REA Spacio and Masterplan Twin. Payment is handled securely by Paddle; your card details never reach REA. Cancel any time.</p>`,
+    [{ label: 'Not now', value: null }, { label: 'Subscribe', value: 'sub', primary: true }]);
+  if (go === 'sub' && subUrl) window.open(subUrl, '_blank', 'noopener');
+  return false;
+}
+
 /** One credit for a heavy action (generate, analyse, export). Always true on the desktop app.
  *  On the web: true when allowed (credit used, or covered by the subscription); otherwise offers the subscription. */
 export async function useCredit(action) {

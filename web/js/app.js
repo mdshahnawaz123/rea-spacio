@@ -43,7 +43,7 @@ try {
   localStorage.removeItem('claude_api_key');
   localStorage.removeItem('spacio_ai_key');
 } catch (_) {}
-import { H, N, $, $$, api, debounce, throttle, toast, modal, promptText, icon, download, slug, me, setMyName, colorFor, useCredit, hostedInfo } from './util.js';
+import { H, N, $, $$, api, debounce, throttle, toast, modal, promptText, icon, download, slug, me, setMyName, colorFor, canUseCredit, useCredit, hostedInfo } from './util.js';
 import { USES, UNIT_TYPES, BRIEF_FIELDS, UNIT_FIELDS, PARKING_FIELDS, RULE_FIELDS, RULE_PRESETS, upgrade, uid, massTop, newProject } from './model.js';
 import { buildable, plotArea, edgeRoles } from './sitecalc.js';
 import { generateAll } from './generate.js';
@@ -2309,7 +2309,7 @@ function bindExport() {
       openLiveLinkPanel({
         project: S.project, D: S.D, altName: alt()?.name || '',
         getHandoff: () => buildRevitHandoff(S.project, S.D, { altName: alt()?.name || '' }),
-        useCredit, liveLink: revitLive,
+        canUseCredit, useCredit, liveLink: revitLive,
       });
       return;
     }
@@ -2999,6 +2999,7 @@ async function setupI18nAndGuide() {
     D: S.D,
     altName: alt()?.name || '',
     getHandoff: () => (S.project && S.D ? buildRevitHandoff(S.project, S.D, { altName: alt()?.name || '' }) : null),
+    canUseCredit,
     useCredit,
     liveLink: revitLive,
     ...opts,
