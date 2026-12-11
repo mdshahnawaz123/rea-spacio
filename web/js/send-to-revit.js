@@ -419,8 +419,11 @@ export class RevitLiveLink {
     isDocumentHidden = () => (typeof document !== 'undefined' && !!document.hidden),
     onChange = () => {},
     onEnded = () => {},
+    onRevitChanges = () => {},
   } = {}) {
     this.getHandoff = getHandoff;
+    this.onRevitChanges = onRevitChanges;
+    this.lastRevitChangeCount = 0;
     this.debounceMs = debounceMs;
     this.pollIntervalMs = pollIntervalMs;
     this.maxFailures = maxFailures;
@@ -666,6 +669,42 @@ export class RevitLiveLink {
     return result;
   }
 
+  /** How many changes made in Revit are waiting (from the last /rea/status). */
+  get revitChangeCount() {
+    return Number(this.lastStatus?.changes) || 0;
+  }
+
+  /** Revit → REA Spacio: the changes made in Revit to REA elements (GET /rea/changes). */
+  async fetchRevitChanges() {
+    if (!this.isLinked()) return { ok: false, changes: [], message: 'Go live with Revit first.' };
+    try {
+      const res = await this.fetchImpl(`${this.baseUrl}/rea/changes`, { method: 'GET', headers: { 'X-REA-Session': this.#session } });
+      if (res.status === 401) { this.endLink(REVIT_MESSAGES.LINK_ENDED); return { ok: false, changes: [], message: REVIT_MESSAGES.LINK_ENDED }; }
+      if (!res.ok) return { ok: false, changes: [], message: `Revit did not answer (HTTP ${res.status}).` };
+      const body = await res.json();
+      return { ok: true, changes: Array.isArray(body?.changes) ? body.changes : [] };
+    } catch {
+      return { ok: false, changes: [], message: 'Revit could not be reached. Check that Revit is open.' };
+    }
+  }
+
+  /** "Keep REA version": Revit puts these elements back as REA has them (POST /rea/changes/restore). */
+  async restoreRevitChanges(ids) {
+    if (!this.isLinked()) return { ok: false, message: 'Go live with Revit first.' };
+    try {
+      const res = await this.fetchImpl(`${this.baseUrl}/rea/changes/restore`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-REA-Session': this.#session },
+        body: JSON.stringify({ ids }),
+      });
+      if (res.status === 401) { this.endLink(REVIT_MESSAGES.LINK_ENDED); return { ok: false, message: REVIT_MESSAGES.LINK_ENDED }; }
+      if (res.status === 404) return { ok: false, message: 'That change is no longer waiting in Revit.' };
+      return res.ok ? { ok: true } : { ok: false, message: `Revit did not accept it (HTTP ${res.status}).` };
+    } catch {
+      return { ok: false, message: 'Revit could not be reached. Check that Revit is open.' };
+    }
+  }
+
   async pollStatus() {
     if (!this.isLinked()) return null;
     if (this.isDocumentHidden()) return null;
@@ -690,6 +729,11 @@ export class RevitLiveLink {
         try { parsed = await res.json(); } catch { /* ignore */ }
         this.consecutiveFailures = 0;
         this.lastStatus = parsed;
+        const changes = Number(parsed?.changes) || 0;
+        if (changes !== this.lastRevitChangeCount) {
+          this.lastRevitChangeCount = changes;
+          try { this.onRevitChanges(changes); } catch { /* the panel is optional */ }
+        }
         this.onChange(this.getChipState());
         return parsed;
       }

@@ -32,6 +32,7 @@ import { DEFAULT_MODULES, OBJECTIVES, fitModules, modulePlanOf } from './module-
 import { ELEMENT_RATE_FIELDS, costPlan, costPlanCSV, dataSheetCSV, projectDataSheet } from './submission.js';
 import { buildRevitHandoff } from './revit-handoff.js';
 import { openSendToRevitDialog, openLiveLinkPanel, sendHandoffToRevit, probeRevitListener, RevitLiveLink, mountRevitLiveChip, mountLiveLinkButton } from './send-to-revit.js';
+import { openRevitChangesPanel, applyRevitChange } from './revit-changes.js';
 import { validateAiModifications, validateNewDesignBuildings } from './ai-action.js';
 // Siteform – application controller: project state, panels, editing, analysis, saving.
 import * as THREE from 'three';
@@ -190,6 +191,7 @@ function analysisSummary() {
 // ================================================================== recompute
 let siteDirty = true;
 let revitLive = null;
+let revitChangesBtn = null;
 let revitLiveChip = null;
 let revitLiveBtn = null;
 function compute() {
@@ -3012,10 +3014,39 @@ async function setupI18nAndGuide() {
       revitLiveBtn?.sync(st);
     },
     onEnded: (reason) => toast(reason, 5000),
+    onRevitChanges: (n) => {
+      if (revitChangesBtn) {
+        revitChangesBtn.hidden = n <= 0;
+        revitChangesBtn.textContent = `Changes from Revit (${n})`;
+      }
+      if (n > 0) toast(n === 1 ? 'A change was made in Revit. Open "Changes from Revit" to use it or keep REA’s version.' : `${n} changes were made in Revit. Open "Changes from Revit" to review them.`, 6000);
+    },
   });
+  // Revit → REA Spacio: accept a change made in Revit into this design (one undo step), or keep REA's version
+  const acceptRevitChange = (change) => {
+    if (!requireAlt()) throw new Error('This is a preview. Use "Add as design" first.');
+    pushUndo();
+    try {
+      const msg = applyRevitChange(alt().masses, change);
+      commit();
+      return msg;
+    } catch (e) {
+      S.undo.pop();
+      throw e;
+    }
+  };
+  const openRevitChanges = () => openRevitChangesPanel({ liveLink: revitLive, accept: acceptRevitChange, toast });
   if (topBar) {
     revitLiveBtn = mountLiveLinkButton(topBar, revitLive, { onClick: () => openLivePanel() });
     revitLiveChip = mountRevitLiveChip(topBar, revitLive, { onPairAgain: () => openLivePanel() });
+    revitChangesBtn = document.createElement('button');
+    revitChangesBtn.type = 'button';
+    revitChangesBtn.className = 'btn sm';
+    revitChangesBtn.id = 'revitChangesBtn';
+    revitChangesBtn.hidden = true;
+    revitChangesBtn.title = 'Changes made in Revit to the REA design: use them in this design or keep REA’s version';
+    revitChangesBtn.onclick = openRevitChanges;
+    topBar.appendChild(revitChangesBtn);
   }
 
   window.__spacioRevit = {
@@ -3024,6 +3055,7 @@ async function setupI18nAndGuide() {
     sendHandoffToRevit,
     probeRevitListener,
     liveLink: revitLive,
+    openRevitChanges,
     getProject: () => S.project,
     refresh: () => refresh(),
   };
