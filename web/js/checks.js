@@ -128,11 +128,17 @@ export function runChecks(project, D) {
   const worst = occ.reduce((t, x) => Math.max(t, x.layout.maxTravel || 0), 0);
   add('Fire & escape', 'Travel distance to a stair', `≤ ${fmt(r.max_travel, 0)} m`, occ.length ? `${fmt(worst)} m` : '–', occ.length ? worst <= r.max_travel + 1e-6 : null, 'Homes: walked along the corridor from the home\'s door to the nearest stair. Homes with no corridor beside them, and open office floors, are measured in a straight line to the nearest stair');
   const offCorr = occ.filter((x) => Number.isFinite(x.layout.homesOffCorridor)), offWorst = offCorr.reduce((t, x) => Math.max(t, x.layout.homesOffCorridor), 0);
-  add('Fire & escape', 'Every home has its door on the corridor', 'all homes', offCorr.length ? (offWorst ? `${offWorst} home${offWorst > 1 ? 's' : ''} on a floor without` : 'all homes') : '–', offCorr.length ? offWorst === 0 : null, 'A home that does not touch the corridor has no escape route from its door; concept plans of point towers can leave corner homes like this');
+  const flaggedHomes = offCorr.flatMap((x) => (x.layout.homesWithoutCorridorDoor || []).map((h) => `${x.m?.name || 'Building'} #${h.id}`));
+  add('Fire & escape', 'Every home has its door on the corridor', 'all homes',
+    offCorr.length ? (offWorst ? `${offWorst} home${offWorst > 1 ? 's' : ''} on a floor without` : 'all homes') : '–',
+    offCorr.length ? offWorst === 0 : null,
+    flaggedHomes.length
+      ? `Flagged homes without a corridor or lobby door: ${flaggedHomes.slice(0, 8).join(', ')}${flaggedHomes.length > 8 ? ` (+${flaggedHomes.length - 8} more)` : ''}.`
+      : 'Every home touches the corridor or lobby for a direct escape route from its door.');
   // dead ends and stair separation (layout.js: escape)
   const deadWorst = occ.reduce((t, x) => Math.max(t, Number.isFinite(x.layout.deadEnd) ? x.layout.deadEnd : 0), 0), deadLimit = r.max_dead_end ?? 15;
   const withCorr = occ.filter((x) => x.layout.corridor?.length && x.layout.cores?.length);
-  add('Fire & escape', 'Dead-end corridor', `≤ ${fmt(deadLimit, 1)} m`, withCorr.length ? `${fmt(deadWorst)} m` : '–', withCorr.length ? deadWorst <= deadLimit + 0.5 : null, 'Longest corridor stretch with only one way to a stair; straight line to the edge of the core zone');
+  add('Fire & escape', 'Dead-end corridor', `≤ ${fmt(deadLimit, 1)} m`, withCorr.length ? `${fmt(deadWorst)} m` : '–', withCorr.length ? deadWorst <= deadLimit + 0.5 : null, 'Longest corridor stretch walked along the corridor graph with only one way to a stair (to a two-way branch point or stair core)');
   const seps = occ.filter((x) => x.layout.exitSep).map((x) => x.layout.exitSep), sepWorst = seps.reduce((t, e) => (!t || e.dist / e.need < t.dist / t.need ? e : t), null);
   add('Fire & escape', 'Distance between stairs', '≥ 1/3 of the floor diagonal', sepWorst ? `${fmt(sepWorst.dist)} m (needs ${fmt(sepWorst.need)} m)` : '–', sepWorst ? sepWorst.dist >= sepWorst.need - 0.5 : null, 'Exits of a sprinklered floor at least a third of its diagonal apart (IBC 1007.1.1; UAE fire code Table 3.15.a). With one core, its stairs are taken at the two ends of the core zone; point towers whose core is too short get their stairs at opposite corners of the core-and-corridor zone. Concept screening.');
   const highNoCore = new Set(occ.filter(x=>x.m.floors>1&&(!x.layout.cores.length||(x.m.corePlan&&!(x.layout.core?.stairs>0)))).map(x=>x.m.id)).size;
@@ -150,10 +156,17 @@ export function runChecks(project, D) {
   const AR = accessibleRoutes(project, D);
   if (AR.routes.length) {
     const bad = AR.routes.filter((x) => !x.passed), edge = AR.routes.filter((x) => x.entrance === 'building edge').length;
-    const far = AR.routes.reduce((t, x) => Math.max(t, x.length || 0), 0);
-    add('Accessibility', 'Accessible bays have a clear route to an entrance', 'no building, parked bay or unprotected aisle in the way',
+    const noRouteCount = AR.routes.filter((x) => x.noRoute).length;
+    const totalCrossings = AR.routes.reduce((t, x) => t + (x.aisleCrossings || 0), 0);
+    const far = AR.routes.reduce((t, x) => Math.max(t, Number.isFinite(x.length) ? x.length : 0), 0);
+    add('Accessibility', 'Accessible bays have a clear route to an entrance',
+      AR.distanceLimit ? `clear walked route ≤ ${fmt(AR.distanceLimit.max)} m (${AR.distanceLimit.clause})` : 'clear walked route avoiding buildings, bays and unprotected aisles',
       bad.length ? `${bad.length} of ${AR.routes.length} routes: ${[...new Set(bad.flatMap((x) => x.issues))].join('; ')}` : `${AR.routes.length} clear · longest ${fmt(far)} m`,
-      !bad.length, AR.method + (edge ? ` ${edge} route(s) end at the building edge because no entrance door is drawn.` : ''));
+      !bad.length,
+      AR.method +
+        (noRouteCount ? ` ${noRouteCount} accessible bay(s) have no walkable route.` : '') +
+        (totalCrossings ? ` ${totalCrossings} driving-aisle crossing(s) detected.` : '') +
+        (edge ? ` ${edge} route(s) end at the building edge because no entrance door is drawn.` : ''));
   }
   if (AR.lifts.length) {
     const no = AR.lifts.filter((x) => !x.ok);

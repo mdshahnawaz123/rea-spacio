@@ -59,6 +59,10 @@ export function toIFC(project, D, altName, opts = {}) {
     const solids=[solid,...frames.map(b=>e(`IFCEXTRUDEDAREASOLID(${profile({outer:b.outer,holes:[]})},${e(`IFCAXIS2PLACEMENT3D(${pt3(0,0,b.bottom)},$,$)`)},${Z},${f(b.height)})`))];
     return e(`IFCPRODUCTDEFINITIONSHAPE($,$,(${e(`IFCSHAPEREPRESENTATION(${body},'Body','SweptSolid',(${solids.join(',')}))`)}))`);
   };
+  const extrudeMany = (profs, z, depth) => {
+    const solids = profs.map((prof) => e(`IFCEXTRUDEDAREASOLID(${prof},${e(`IFCAXIS2PLACEMENT3D(${pt3(0, 0, z)},$,$)`)},${Z},${f(depth)})`));
+    return e(`IFCPRODUCTDEFINITIONSHAPE($,$,(${e(`IFCSHAPEREPRESENTATION(${body},'Body','SweptSolid',(${solids.join(',')}))`)}))`);
+  };
   const localPl = (st) => e(`IFCLOCALPLACEMENT(${st.pl},${e(`IFCAXIS2PLACEMENT3D(${O},$,$)`)})`);
   const faceShape=(faces,level,closed=false)=>{
     const points=faces.flat(),coords=e(`IFCCARTESIANPOINTLIST3D((${points.map(p=>`(${f(p[0])},${f(p[1])},${f(p[2]-level)})`).join(',')}),$)`);
@@ -151,22 +155,29 @@ export function toIFC(project, D, altName, opts = {}) {
           st.items.push(win);e(`IFCRELFILLSELEMENT('${guid()}',${oh},$,$,${opening},${win})`);
           pset(win,'REA_Concept'+kind,{Building:m.name||'Building',Floor:k,Facade:facade.index+1,Width:w.width,Height:w.height,NominalOpeningArea:w.width*w.height,WallThickness:facade.thickness,CurvedFacade:facade.curved,Courtyard:facade.courtyard,ConceptOnly:true});
         }
+        for (const [fi, fn] of (facade.fins || []).entries()) {
+          const sh = e(`IFCSHADINGDEVICE('${guid()}',${oh},${q(`Shading fin (${fn.kind} ${fn.ori}) L${k} F${facade.index+1}-${fi+1}`)},$,$,${localPl({pl})},${extrude(profile({outer:fn.outer,holes:[]}),fn.bottom,fn.height)},$,.SUNSCREEN.)`);
+          st.items.push(sh);
+          material('Shading fin (concept)', sh);
+          pset(sh, 'REA_ConceptFacade', { Orientation: fn.ori, FinKind: fn.kind, FinDepth: r1(fn.finDepth), FinSpacing: r1(fn.finSpacing), ConceptOnly: true });
+        }
       }
       // spaces: homes, cores, corridors
       const L2 = floorLayout(x,k);
       for (const [uIdx, u] of L2.units.entries()) {
         const unitId = `${tag}-L${String(k).padStart(2, '0')}-U${String(uIdx + 1).padStart(3, '0')}`;
-        for (const s of u.shape) {
-          const sp = e(`IFCSPACE('${guid()}',${oh},${q(`${unitLabel(u.type)} ${u.id}`)},$,$,${localPl(st)},${extrude(profile(s), slabT, storeyHeight(m,k) - slabT)},${q(unitLabel(u.type))},.ELEMENT.,.INTERNAL.,$)`);
+        if (u.shape && u.shape.length) {
+          const sp = e(`IFCSPACE('${guid()}',${oh},${q(`${unitLabel(u.type)} ${u.id}`)},$,$,${localPl(st)},${extrudeMany(u.shape.map(profile), slabT, storeyHeight(m,k) - slabT)},${q(unitLabel(u.type))},.ELEMENT.,.INTERNAL.,$)`);
           st.spaces.push(sp);
           const intArea = r1(u.areas ? u.areas.internal : u.area);
+          const grossPolyArea = r1(u.shape.reduce((acc, s) => acc + P.shapeArea(s), 0));
           // the same measured areas as the viewer, figures and schedules (see FloorPlanGenerator.MEASUREMENT)
           pset(sp, 'Siteform_Unit', u.areas ? { UnitId: unitId, Building: rawBldName, BuildingTag: tag, UnitType: unitLabel(u.type), GrossArea: r1(u.areas.gross), WallAllowance: r1(u.areas.walls), BalconyArea: r1(u.areas.balcony),
             InternalArea: intArea, PartitionArea: r1(u.areas.partitions), RoomArea: r1(u.areas.rooms), UnallocatedArea: r1(u.areas.unallocated), NetArea: r1(u.areas.net),
             Rooms: (u.rooms || []).map((r) => `${r.name} ${r1(r.area)}`).join('; '), AreaBasis: 'schematic floor model: gross = walls + balcony + partitions + rooms + unallocated', Use: use, Level: hs.indexOf(h) }
             : { UnitId: unitId, Building: rawBldName, BuildingTag: tag, UnitType: unitLabel(u.type), GrossArea: r1(u.area), InternalArea: intArea, NetArea: r1(u.area), AreaBasis: 'unit polygon (general layout engine, no wall allowance)', Use: use, Level: hs.indexOf(h) });
           pset(sp, 'Pset_SpaceCommon', { Reference: unitId, Category: unitLabel(u.type), IsExternal: false, NetFloorArea: intArea });
-          qto(sp, 'Qto_SpaceBaseQuantities', { Height: r1(storeyHeight(m,k) - slabT), NetFloorArea: intArea, GrossFloorArea: r1(P.shapeArea(s)) });
+          qto(sp, 'Qto_SpaceBaseQuantities', { Height: r1(storeyHeight(m,k) - slabT), NetFloorArea: intArea, GrossFloorArea: grossPolyArea });
         }
         for (const s of u.balcony || []) {
           const sp = e(`IFCSPACE('${guid()}',${oh},${q(`Balcony ${u.id}`)},$,$,${localPl(st)},${extrude(profile(s), slabT, storeyHeight(m,k) - slabT)},'Balcony',.ELEMENT.,.EXTERNAL.,$)`);

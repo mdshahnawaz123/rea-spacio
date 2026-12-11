@@ -4,6 +4,7 @@ import { roofSpace } from './roof-space.js';
 import * as THREE from 'three';
 import * as P from './poly.js';
 import { detailsOf, floorAppearance, roofAccessRegion, buildingParts, floorBase, storeyHeight, innerRegion, bodyHeight } from './parametric.js';
+import { hasFacadeStudy } from './facade-study.js';
 
 const shapeOf = (s) => {
   const shape=new THREE.Shape(s.outer.map(p=>new THREE.Vector2(...p)));
@@ -22,7 +23,7 @@ export function detailedBuilding(m,layout,clip=null,selected=false) {
   };
   const stairs=Array.isArray(layout)?buildingStairs(m,layout).filter(s=>s.valid):[];
   const stairMat=material('#b5bec4');
-  const paths=m.outline||m.doorPlan?facadePaths(m):null;
+  const paths=m.outline||m.doorPlan||hasFacadeStudy(m)?facadePaths(m):null;
   for(let k=0;k<m.floors;k++) {
     const base=floorBase(m,k),fh=storeyHeight(m,k),floorWallMat=material(floorAppearance(m,k).color);
     const L=Array.isArray(layout)?layout[k]?.layout:layout;
@@ -71,7 +72,7 @@ export function detailedBuilding(m,layout,clip=null,selected=false) {
     boxes.forEach((b,i)=>{q.setFromAxisAngle(axis,b.angle);matrix.compose(new THREE.Vector3(b.x,b.z,-b.y),q,new THREE.Vector3(b.w,b.h,b.d));mesh.setMatrixAt(i,matrix);});
     mesh.instanceMatrix.needsUpdate=true;group.add(mesh);
   };
-  addBoxes(parts.doors,material('#8b7057'));addBoxes(parts.frames,material(d.window_frame_color));addBoxes(parts.windows,glassMat);addBoxes(parts.balconies,slabMat);addBoxes(parts.rails,railMat);for(const color of new Set(parts.cornices.map(b=>b.color||d.color)))addBoxes(parts.cornices.filter(b=>(b.color||d.color)===color),material(color));
+  addBoxes(parts.doors,material('#8b7057'));addBoxes(parts.frames,material(d.window_frame_color));addBoxes(parts.windows,glassMat);addBoxes(parts.balconies,slabMat);addBoxes(parts.rails,railMat);addBoxes(parts.fins||[],material('#64748b'));for(const color of new Set(parts.cornices.map(b=>b.color||d.color)))addBoxes(parts.cornices.filter(b=>(b.color||d.color)===color),material(color));
   const addFaces=(faces,mat)=>{
     if(!faces.length)return;
     const vertices=[];

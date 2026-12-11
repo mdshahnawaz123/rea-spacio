@@ -12,7 +12,8 @@
 // when its own rate is entered (feasibility.rate_* in AED); otherwise it shows the quantity alone.
 import * as P from './poly.js';
 import { UNIT_TYPES, RULE_PRESETS } from './model.js';
-import { bodyHeight } from './parametric.js';
+import { bodyHeight, buildingParts, detailsOf } from './parametric.js';
+import { hasFacadeStudy, evaluateFacadeStudy } from './facade-study.js';
 
 const r1 = (v, d = 1) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 10 ** d) / 10 ** d);
 
@@ -90,17 +91,26 @@ function perimeter(R) {
 export function costPlan(project, D) {
   const f = project.feasibility || {};
   const wwr = Math.max(0, Math.min(100, Number(project.units?.wwr) || 0)) / 100;
-  let footprint = 0, roof = 0, facade = 0;
+  let footprint = 0, roof = 0, facade = 0, glazingArea = 0, usedPerOrientation = false;
   for (const x of D.masses || []) {
     if (!x.m || x.m.use === 'parking') continue;
     const a = P.regionArea(x.m.shapes || []);
     if ((x.m.base || 0) < 0.5) footprint += a;
     roof += a; // a building's own roof: its plate (concept volumes: the top plate equals the footprint)
-    facade += perimeter(x.m.shapes) * bodyHeight(x.m);
+    const fArea = perimeter(x.m.shapes) * bodyHeight(x.m);
+    facade += fArea;
+    if (hasFacadeStudy(x.m)) {
+      const fs = evaluateFacadeStudy(x.m, project, { buildingPartsFn: buildingParts, detailsOfFn: detailsOf, bodyHeightFn: bodyHeight });
+      glazingArea += Math.min(fArea, fs.totalGlazedArea);
+      usedPerOrientation = true;
+    } else {
+      glazingArea += fArea * wwr;
+    }
   }
+  const solidWallArea = Math.max(0, facade - glazingArea);
   const basement = D.feasibility?.basementArea || 0;
   const q = {
-    substructure: footprint + basement, frame: D.gfa || 0, roof, external_walls: facade * (1 - wwr), windows: facade * wwr,
+    substructure: footprint + basement, frame: D.gfa || 0, roof, external_walls: solidWallArea, windows: glazingArea,
     internal: D.gfa || 0, finishes: D.nia || 0, services: D.gfa || 0,
     external_works: (D.feasibility?.surfaceParkingCost || 0) + (D.feasibility?.landscapeCost || 0),
   };
@@ -119,7 +129,8 @@ export function costPlan(project, D) {
     rows, priced: elemental.filter((r) => r.amount != null).length, of: elemental.length,
     elementalTotal, singleRateTotal: r1(singleRate, 0),
     difference: elementalTotal != null && singleRate ? r1(elementalTotal - singleRate, 0) : null,
-    facadeArea: r1(facade), wwr: Math.round(wwr * 100),
+    facadeArea: r1(facade), wwr: facade > 0.01 ? Math.round((100 * glazingArea) / facade) : Math.round(wwr * 100),
+    usedPerOrientationGlazing: usedPerOrientation,
     method: 'Quantities from the concept volumes, in RICS NRM1 element order. An element is priced only with its own rate; the feasibility\'s single construction rate is not split by assumed shares.',
   };
 }

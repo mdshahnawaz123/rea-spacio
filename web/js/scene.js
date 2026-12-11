@@ -1,6 +1,7 @@
 import { pathFootprint, applyBuildingPath } from './building-path.js';
 import { editableOutline, edgePath, setOutline, transformBuilding } from './curves.js';
 import { detailedBuilding } from './building-view.js';
+import { hasFacadeStudy } from './facade-study.js';
 import { floorBase, bodyHeight } from './parametric.js';
 // 3D viewport: site context, building volumes, direct editing (push / pull / move / draw),
 // sun light and shadows, analysis overlays. Plan (x, y) maps to world (x, height, -y).
@@ -258,7 +259,7 @@ export class Scene3D {
       const clip = this.clipH != null ? [new THREE.Plane(new THREE.Vector3(0, -1, 0), this.clipH)] : null;
       mat.clippingPlanes = clip; mat.side = clip ? THREE.DoubleSide : THREE.FrontSide;
       const h = bodyHeight(m);
-      if(m.details) {
+      if(m.details || hasFacadeStudy(m)) {
         mat.dispose();
         const x=this.design?.masses.find(x=>x.m.id===m.id);
         g.add(detailedBuilding(m,x?.floorData||x?.layout,clip,isSel));

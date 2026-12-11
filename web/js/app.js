@@ -22,11 +22,16 @@ import { ifcFacadeSummary } from './ifc-facades.js';
 import { PIN_METRICS, cleanPins, pinValue, scheduleLevels, buildingSchedule, scheduleMatrix, scheduleCSV, spreadsheetText } from './schedule.js';
 import { SHAPE_PRESETS, presetFootprint, applyShapePreset, shapeIcon } from './shape-presets.js';
 import { editableOutline, edgePath, setOutline, transformBuilding, splitOutlineEdge, extrudeOutlineSegment, facadePaths } from './curves.js';
-import { DETAIL_DEFAULTS, DETAIL_FIELDS, buildingParts, roofFrame, detailsOf, validateDetails, syncBuildingTypes, floorUse, floorBase, storeyHeight, floorIndex, floorLayout, setFloorOverrides, innerRegion } from './parametric.js';
+import { DETAIL_DEFAULTS, DETAIL_FIELDS, buildingParts, roofFrame, detailsOf, validateDetails, syncBuildingTypes, floorUse, floorBase, storeyHeight, floorIndex, floorLayout, setFloorOverrides, innerRegion, bodyHeight } from './parametric.js';
+import { ORIENTATIONS, ORIENTATION_LABELS, evaluateFacadeStudy } from './facade-study.js';
+import { AL_SAFAT_RULES, AL_SAFAT_LABEL, evaluateAlSafatScreen } from './al-safat.js';
 import { createBuilding, rectangularSize, resizeRectangle } from './building.js';
-import { FEASIBILITY_FIELDS } from './feasibility.js';
+import { FEASIBILITY_FIELDS, SALE_RATE_TYPES, INVESTMENT_DISCLAIMER } from './feasibility.js';
+import { compareInvestmentOptions, renderInvestmentComparisonHTML, buildInvestmentComparisonXLSX } from './investment-compare.js';
 import { DEFAULT_MODULES, OBJECTIVES, fitModules, modulePlanOf } from './module-fit.js';
 import { ELEMENT_RATE_FIELDS, costPlan, costPlanCSV, dataSheetCSV, projectDataSheet } from './submission.js';
+import { buildRevitHandoff } from './revit-handoff.js';
+import { openSendToRevitDialog, openLiveLinkPanel, sendHandoffToRevit, probeRevitListener, RevitLiveLink, mountRevitLiveChip, mountLiveLinkButton } from './send-to-revit.js';
 import { validateAiModifications, validateNewDesignBuildings } from './ai-action.js';
 // Siteform – application controller: project state, panels, editing, analysis, saving.
 import * as THREE from 'three';
@@ -55,20 +60,38 @@ import * as A from './sim/analysis.js';
 import { sunVector, sunriseSunset, setSunSite, clockFromSolar } from './sim/sun.js';
 import { loadClimate, windRose, exceed } from './sim/climate.js';
 import { simulate, ENERGY_DEFAULTS, ENERGY_FIELDS } from './sim/energy.js';
-import { buildSheets, sheetSVG, sheetsDXF, levels } from './drawings.js';
+import { buildSheets, sheetSVG, sheetsDXF, levels, paperConfig } from './drawings.js';
 import { toIFC, toOBJ, toDXF3D, toDotBIM, toXLSX, toRhino } from './exports.js';
 import { CadInspector } from './cad-inspector.js';
 import { ResidentialWorkflow } from './residential-workflow.js';
 import { FloorPlanGenerator } from './floor-plans.js';
 import { setupWhatIf } from './what-if-panel.js';
 import { setupLandscape } from './landscape-panel.js';
-import { setupConfidential } from './confidential.js';
+import { setupConfidential, isConfidential } from './confidential.js';
+import {
+  computeHomeScorecard, createLandmark, createTier, buildTierMassingOverlay,
+  buildScorecardXLSX, renderScorecardHTML, parsePremiumPct, formatPremiumPct,
+  TIER_PALETTE, VIEWS_VALUE_LABEL,
+} from './views-value.js';
+import { analyzeDesignRooms, DBC_ROOM_RULES, DBC_UNVERIFIED_CLAUSES } from './furniture.js';
+import {
+  buildOptionBoard, renderOptionBoardHTML, exportOptionBoardPDF, exportOptionBoardPNG,
+} from './option-board.js';
+import { buildFlythroughPath, recordOptionFlythrough, DEFAULT_FLYTHROUGH_SEC } from './flythrough.js';
+import {
+  initI18n, mountLangToggle, setLocale, getLocale, isRTL, t as i18nT,
+  formatNumber as i18nFormatNumber, formatDate as i18nFormatDate, onLocaleChange,
+} from './i18n.js';
+import {
+  openFirstRunGuide, readGuideDismissed, saveGuideDismissed, GUIDE_STEPS,
+} from './onboarding-guide.js';
 import { parseRequirements, massingFromRequirements } from './requirements-massing.js';
 import { setupRequirements } from './requirements-panel.js';
 import { proposeTowers } from './tower-proposal.js';
 import { fitDesign, applyFit } from './floor-plan-fit.js';
 import { setupPlanFit } from './plan-fit-panel.js';
 import { setupShowcase, showcaseFigures } from './showcase.js';
+import { setupRenderPanel } from './render-panel.js';
 import { setupAtelier } from './atelier-ui.js';
 import { parsePlanPrompt, planOptions, planSvg } from './floor-plan-prompt.js';
 import * as MT from './mt-bridge.js';
@@ -166,6 +189,9 @@ function analysisSummary() {
 
 // ================================================================== recompute
 let siteDirty = true;
+let revitLive = null;
+let revitLiveChip = null;
+let revitLiveBtn = null;
 function compute() {
   if(S.editing) updateSelectedType();
   syncBuildingTypes(S.project);
@@ -187,6 +213,7 @@ function compute() {
   scene.scopeSelection=!!S.scope;
   scene.design = S.D;
   if (S.project.site.platformLevel !== S.D.platform) { S.project.site.platformLevel = S.D.platform; siteDirty = true; }
+  revitLive?.notifyDesignChanged();
 }
 
 function badIds() {
@@ -961,7 +988,21 @@ function paneBrief() {
       <div class="muted" style="margin-top:8px">Daylight, noise and basement values in this rule set are concept values, not code values. Full table and sources: docs/CODE_RULES_IBC_DBC.md.</div></div></details>`;
   }
   for (const [title, list] of RULE_FIELDS) h += `<div style="margin-top:10px" class="small muted"><b>${title}</b></div><div class="fields" style="margin-top:4px">${list.map(([k, l, u, st]) => num('rules.' + k, l, u, st, p.rules[k])).join('')}</div>`;
-  h += `<div class="sec"><h3>Area and feasibility assumptions</h3><div class="note">AED concept estimates. GIA deducts external walls from gross area. GFA uses the parking inclusion below. Basements are costed separately.</div><div class="fields">${FEASIBILITY_FIELDS.map(([k,l,u,st]) => num('feasibility.' + k,l,u,st,p.feasibility[k])).join('')}</div></div><div class="sec"><h3>Elemental rates (optional)</h3><div class="note">For the elemental cost plan (Export → Elemental cost plan), in RICS NRM1 element order. An element is priced only when its rate is entered here; the single construction rate above is never split by assumed shares.</div><div class="fields">${ELEMENT_RATE_FIELDS.map(([k,l,u,st]) => num('feasibility.' + k,l,u,st,p.feasibility[k])).join('')}</div></div><div class="sec"><h3>Authority reference</h3><label class="field">Plot approval / code edition<input id="authorityRef" value="${H(p.compliance.reference)}"></label><div class="note">Dubai Municipality concept checks use editable assumptions. Authority review is required.</div></div>`;
+  const saleRates = p.feasibility?.sale_rates || {};
+  const saleRateRows = SALE_RATE_TYPES.map((st) => {
+    const cur = saleRates[st.key];
+    const rVal = cur && typeof cur === 'object' ? (cur.rate ?? '') : (cur ?? '');
+    const basis = cur && typeof cur === 'object' && (cur.basis === 'per_unit' || cur.basis === 'per_m2') ? cur.basis : st.defaultBasis;
+    return `<div style="display:grid;grid-template-columns:1fr 110px 96px;gap:6px;align-items:center;margin-bottom:6px;">
+      <span class="small">${H(st.label)}</span>
+      <input type="number" min="0" step="100" placeholder="not set" data-sale-rate="${st.key}" value="${rVal === null || rVal === undefined ? '' : H(String(rVal))}" style="width:100%;">
+      <select data-sale-basis="${st.key}" style="width:100%;">
+        <option value="per_unit" ${basis === 'per_unit' ? 'selected' : ''}>AED/unit</option>
+        <option value="per_m2" ${basis === 'per_m2' ? 'selected' : ''}>AED/m²</option>
+      </select>
+    </div>`;
+  }).join('');
+  h += `<div class="sec"><h3>Area and feasibility assumptions</h3><div class="note">${H(INVESTMENT_DISCLAIMER)} GIA deducts external walls from gross area. GFA uses the parking inclusion below. Basements are costed separately. Clear Fallback sale value to treat unrated types as "rate not set".</div><div class="fields">${FEASIBILITY_FIELDS.map(([k,l,u,st]) => num('feasibility.' + k,l,u,st,p.feasibility[k] ?? '')).join('')}</div></div><div class="sec"><h3>Sale rates by unit type (optional)</h3><div class="note">Enter rates in AED per unit or AED per m² from your own assumptions. Blank rates fall back to the single sale value above, or show "rate not set" (never zero) when both are blank.</div><div id="saleRateEditor">${saleRateRows}</div></div><div class="sec"><h3>Elemental rates (optional)</h3><div class="note">For the elemental cost plan (Export → Elemental cost plan) and investment comparison, in RICS NRM1 element order. An element is priced only when its rate is entered here; the single construction rate above is never split by assumed shares.</div><div class="fields">${ELEMENT_RATE_FIELDS.map(([k,l,u,st]) => num('feasibility.' + k,l,u,st,p.feasibility[k])).join('')}</div></div><div class="sec"><h3>Authority reference</h3><label class="field">Plot approval / code edition<input id="authorityRef" value="${H(p.compliance.reference)}"></label><div class="note">Dubai Municipality concept checks use editable assumptions. Authority review is required.</div></div>`;
   return h + '</div>';
 }
 function bindBrief() {
@@ -976,15 +1017,38 @@ function bindBrief() {
   $('#authorityRef').onchange = (e) => { S.project.compliance.reference = e.target.value.trim(); markDirty(); refresh({ keepLeft: true }); };
   const apply = debounce(() => { S.analysis = Object.fromEntries(Object.entries(S.analysis)); markDirty(); refresh({ keepLeft: true }); }, 200);
   $$('#left [data-k]').forEach((inp) => (inp.oninput = () => {
-    const v = parseFloat(inp.value); if (!isFinite(v)) return;
-    if (v < 0 || (/bay_w|bay_l|aisle_w|typical_ftf|podium_ftf|unit_depth|office_depth|corridor_w|bar_depth|tower_floorplate|basement_h/.test(inp.dataset.k) && v <= 0) || (/wall_pct|parking_gfa_pct/.test(inp.dataset.k) && v > 100)) { toast('Use positive dimensions and percentages from 0 to 100.'); return; }
     const k = inp.dataset.k.split('.');
     const p = S.project;
+    if (inp.value.trim() === '' && (inp.dataset.k === 'feasibility.sale_price' || inp.dataset.k.startsWith('feasibility.rate_'))) {
+      p[k[0]][k[1]] = null;
+      apply();
+      return;
+    }
+    const v = parseFloat(inp.value); if (!isFinite(v)) return;
+    if (v < 0 || (/bay_w|bay_l|aisle_w|typical_ftf|podium_ftf|unit_depth|office_depth|corridor_w|bar_depth|tower_floorplate|basement_h/.test(inp.dataset.k) && v <= 0) || (/wall_pct|parking_gfa_pct/.test(inp.dataset.k) && v > 100)) { toast('Use positive dimensions and percentages from 0 to 100.'); return; }
     if (['max_floors', 'podium_floors', 'min_stairs_high', 'max_basements'].includes(k[1]) && !Number.isInteger(v)) { toast('Enter a whole number of floors, stairs or basements.'); return; }
     p[k[0]][k[1]] = v; if (k[0] === 'rules') { p.rules.preset = 'custom'; }
     if (k[0] === 'brief' && k[1].startsWith('setback')) siteDirty = true;
     apply();
   }));
+  const syncSaleRate = (typeKey) => {
+    const rInp = $(`#left [data-sale-rate="${typeKey}"]`);
+    const bSel = $(`#left [data-sale-basis="${typeKey}"]`);
+    if (!rInp || !bSel) return;
+    if (!S.project.feasibility.sale_rates) S.project.feasibility.sale_rates = {};
+    const raw = rInp.value.trim();
+    if (raw === '') {
+      delete S.project.feasibility.sale_rates[typeKey];
+      apply();
+      return;
+    }
+    const v = parseFloat(raw);
+    if (!isFinite(v) || v < 0) { toast('Enter a positive AED rate or leave blank for "rate not set".'); return; }
+    S.project.feasibility.sale_rates[typeKey] = { rate: v, basis: bSel.value === 'per_m2' ? 'per_m2' : 'per_unit' };
+    apply();
+  };
+  $$('#left [data-sale-rate]').forEach((inp) => (inp.oninput = () => syncSaleRate(inp.dataset.saleRate)));
+  $$('#left [data-sale-basis]').forEach((sel) => (sel.onchange = () => syncSaleRate(sel.dataset.saleBasis)));
   $('#preset').onchange = (e) => { const k = e.target.value; Object.assign(S.project.rules, RULE_PRESETS[k], { preset: k }); delete S.project.rules.label; markDirty(); refresh(); };
 }
 
@@ -1226,7 +1290,71 @@ function paneAnalyse() {
         ${k === 'energy' && r && S.overlay === 'energy' ? energyTable(r) : ''}
         ${k === 'views' && S.overlay === 'views' ? `<div class="row" style="margin-top:6px">${['green', 'water', 'open'].map((m) => `<button class="btn sm ${S.overlayMode === m ? 'on' : ''}" data-vm="${m}">${m === 'open' ? 'Openness' : m[0].toUpperCase() + m.slice(1)}</button>`).join('')}</div>` : ''}
         ${r && !r.stale && k !== 'shadow' ? `<button class="btn sm ghost" data-rerun="${k}" style="margin-top:4px">Run again</button>` : ''}</div>`;
-    }).join('')}</div>`;
+    }).join('')}</div>
+    ${viewsValuePane()}`;
+}
+function viewsValuePane() {
+  const lms = S.project.site.landmarks || [];
+  const tiers = S.project.valueTiers || [];
+  const sc = S.scorecard && S.scorecard.alt === S.altId && S.scorecard.hash === S.hash ? S.scorecard.data : null;
+  const conf = isConfidential(S.project);
+  return `<div class="sec" style="margin-top:14px;border-top:1px solid #e2e8f0;padding-top:12px;">
+    <div class="row"><h3 class="grow" style="margin:0;">Views &amp; Value per Home</h3><span class="pill">${H(VIEWS_VALUE_LABEL)}</span></div>
+    <div class="small muted" style="margin-top:3px;">Named landmarks, per-home view/sun/noise scorecard and user-defined premium tiers (linked to Investment Comparison).</div>
+
+    <div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap;">
+      <button class="btn sm primary" id="vvCompute">${sc ? 'Refresh scorecard' : 'Run scorecard'}</button>
+      <button class="btn sm" id="vvOpenTable" ${sc ? '' : 'disabled'}>Open scorecard</button>
+      <button class="btn sm ${S.overlay === 'tiers' ? 'on' : ''}" id="vvShowTiers" ${sc ? '' : 'disabled'}>${S.overlay === 'tiers' ? 'Hide 3D tiers' : '3D massing tiers'}</button>
+    </div>
+    <label class="chk" style="margin-top:6px;"><input type="checkbox" id="vvPlanTiers" ${S.tierColorFloorPlan ? 'checked' : ''}> Colour floor plans by tier</label>
+
+    ${sc ? `<div class="card" style="margin-top:8px;">
+      <div class="small"><b>${sc.homes.length} homes scored</b> · ${sc.tierCounts.map((t) => `<span style="display:inline-flex;align-items:center;gap:3px;margin-right:6px;"><i style="width:8px;height:8px;border-radius:2px;background:${H(t.color)};display:inline-block;"></i>${H(t.name)} ${t.count}</span>`).join('')}</div>
+    </div>` : ''}
+
+    <details style="margin-top:8px;" open>
+      <summary class="small" style="cursor:pointer;font-weight:600;">Landmarks (${lms.length})</summary>
+      <div style="margin-top:6px;display:flex;flex-direction:column;gap:5px;">
+        ${lms.map((lm, i) => `<div class="row" style="font-size:11.5px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:4px 7px;">
+          <span class="grow"><b>${H(lm.name)}</b> (${N(lm.x, 0)}, ${N(lm.y, 0)}) · W ${N(lm.width, 0)}m · H ${N(lm.height, 0)}m</span>
+          <button class="btn sm ghost" data-rm-lm="${i}" title="Remove">×</button>
+        </div>`).join('') || '<div class="small muted">No landmarks placed yet.</div>'}
+        <div class="fields" style="margin-top:4px;">
+          <label class="field">Name<input type="text" id="vvLmName" placeholder="e.g. Sea / Park"></label>
+          <label class="field">X (m)<input type="number" id="vvLmX" value="60"></label>
+          <label class="field">Y (m)<input type="number" id="vvLmY" value="180"></label>
+          <label class="field">Width (m)<input type="number" id="vvLmW" value="40"></label>
+          <label class="field">Height (m)<input type="number" id="vvLmH" value="45"></label>
+        </div>
+        <button class="btn sm" id="vvAddLm">+ Add landmark</button>
+      </div>
+    </details>
+
+    <details style="margin-top:8px;" open>
+      <summary class="small" style="cursor:pointer;font-weight:600;">Premium tiers (${tiers.length})</summary>
+      <div class="small muted" style="margin-top:3px;">First matching tier wins; blank premium % = 0% (labelled "premium not set").</div>
+      <div style="margin-top:6px;display:flex;flex-direction:column;gap:5px;">
+        ${tiers.map((t, i) => `<div style="font-size:11.5px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:5px 7px;">
+          <div class="row">
+            <span style="width:10px;height:10px;border-radius:3px;background:${H(t.color)};display:inline-block;margin-right:4px;"></span>
+            <b class="grow">${H(t.name)}</b>
+            <input type="number" step="0.5" placeholder="not set" value="${t.premiumPct ?? ''}" data-tier-prem="${i}" style="width:68px;font-size:11px;" title="Premium % (blank = premium not set)" ${conf && S.scorecardHideFin ? 'disabled' : ''}>
+            <span class="small muted">%</span>
+            <button class="btn sm ghost" data-rm-tier="${i}" title="Remove">×</button>
+          </div>
+          <div class="small muted" style="margin-top:2px;">${(t.rules || []).map((r) => `${r.field} ${r.op}${r.op === 'visible' || r.op === 'not_visible' ? '' : ' ' + r.value}`).join(' AND ') || 'No rules'} · ${H(formatPremiumPct(t.premiumPct))}</div>
+        </div>`).join('') || '<div class="small muted">No tiers defined (all homes are Standard).</div>'}
+        <div class="fields" style="margin-top:4px;">
+          <label class="field">Tier name<input type="text" id="vvTierName" placeholder="e.g. Landmark View"></label>
+          <label class="field">Premium %<input type="number" step="0.5" id="vvTierPrem" placeholder="blank = not set"></label>
+          <label class="field">Min floor<input type="number" min="1" id="vvTierFloor" placeholder="optional"></label>
+          ${lms.length ? `<label class="field">Landmark<select id="vvTierLm"><option value="">(any)</option>${lms.map((lm) => `<option value="${H(lm.id)}">${H(lm.name)} visible</option>`).join('')}</select></label>` : ''}
+        </div>
+        <button class="btn sm" id="vvAddTier">+ Add tier</button>
+      </div>
+    </details>
+  </div>`;
 }
 function energyEditor() {
   const e = { ...ENERGY_DEFAULTS, ...(S.project.energy || {}) };
@@ -1265,6 +1393,93 @@ function bindAnalyse() {
   }));
   $$('[data-rerun]').forEach((b) => (b.onclick = () => runAnalysis(b.dataset.rerun)));
   $$('[data-vm]').forEach((b) => (b.onclick = () => { S.overlayMode = b.dataset.vm; showOverlay('views'); renderLeft(); }));
+  bindViewsValue();
+}
+async function runScorecard(quiet = false) {
+  if (!masses().length) { if (!quiet) toast('Add a building first.'); return null; }
+  if (!quiet) setBusy('Views & Value scorecard…', 0.2);
+  try {
+    const { bvh } = analysisCtx();
+    const data = await computeHomeScorecard(S.project, S.D, { bvh, terrainMesh: S.project.site.terrain ? scene.terrainMesh : null });
+    S.scorecard = { alt: S.altId, hash: S.hash, data };
+    if (!quiet) setBusy(null);
+    if (S.overlay === 'tiers') showOverlay('tiers');
+    if (S.cut != null && S.tierColorFloorPlan) applyCut();
+    if (S.panel === 'analyse') renderLeft();
+    return data;
+  } catch (e) {
+    if (!quiet) { setBusy(null); toast(`Scorecard failed: ${e.message}`); }
+    throw e;
+  }
+}
+function bindViewsValue() {
+  const compBtn = $('#vvCompute');
+  if (compBtn) compBtn.onclick = () => runScorecard(false);
+  const openBtn = $('#vvOpenTable');
+  if (openBtn) openBtn.onclick = async () => {
+    if (!S.scorecard || S.scorecard.alt !== S.altId || S.scorecard.hash !== S.hash) await runScorecard(false);
+    if (S.scorecard?.data) showOver('scorecard');
+  };
+  const showBtn = $('#vvShowTiers');
+  if (showBtn) showBtn.onclick = async () => {
+    if (S.overlay === 'tiers') { clearOverlay(); renderLeft(); return; }
+    if (!S.scorecard || S.scorecard.alt !== S.altId || S.scorecard.hash !== S.hash) await runScorecard(false);
+    if (S.scorecard?.data) showOverlay('tiers');
+  };
+  const planCb = $('#vvPlanTiers');
+  if (planCb) planCb.onchange = (e) => {
+    S.tierColorFloorPlan = !!e.target.checked;
+    if (S.cut != null) applyCut();
+  };
+  const addLm = $('#vvAddLm');
+  if (addLm) addLm.onclick = () => {
+    const name = ($('#vvLmName')?.value || '').trim() || `Landmark ${(S.project.site.landmarks?.length || 0) + 1}`;
+    const x = parseFloat($('#vvLmX')?.value ?? 60);
+    const y = parseFloat($('#vvLmY')?.value ?? 180);
+    const width = parseFloat($('#vvLmW')?.value ?? 40);
+    const height = parseFloat($('#vvLmH')?.value ?? 45);
+    S.project.site.landmarks = [...(S.project.site.landmarks || []), createLandmark({ name, x, y, width, height })];
+    S.scorecard = null;
+    markDirty();
+    renderLeft();
+  };
+  $$('[data-rm-lm]').forEach((b) => (b.onclick = () => {
+    S.project.site.landmarks.splice(+b.dataset.rmLm, 1);
+    S.scorecard = null;
+    markDirty();
+    renderLeft();
+  }));
+  const addTier = $('#vvAddTier');
+  if (addTier) addTier.onclick = () => {
+    const name = ($('#vvTierName')?.value || '').trim() || `Tier ${(S.project.valueTiers?.length || 0) + 1}`;
+    const premiumPct = parsePremiumPct($('#vvTierPrem')?.value);
+    const floorVal = parseFloat($('#vvTierFloor')?.value);
+    const lmId = $('#vvTierLm')?.value || '';
+    const rules = [];
+    if (lmId) rules.push({ field: `landmark:${lmId}`, op: 'visible', value: true });
+    if (Number.isFinite(floorVal) && floorVal >= 1) rules.push({ field: 'floor', op: '>=', value: floorVal });
+    if (!rules.length) rules.push({ field: 'floor', op: '>=', value: 1 });
+    const idx = (S.project.valueTiers || []).length;
+    S.project.valueTiers = [...(S.project.valueTiers || []), createTier({ name, color: TIER_PALETTE[idx % TIER_PALETTE.length], premiumPct, rules })];
+    S.scorecard = null;
+    markDirty();
+    renderLeft();
+  };
+  $$('[data-rm-tier]').forEach((b) => (b.onclick = () => {
+    S.project.valueTiers.splice(+b.dataset.rmTier, 1);
+    S.scorecard = null;
+    markDirty();
+    renderLeft();
+  }));
+  $$('[data-tier-prem]').forEach((inp) => (inp.onchange = () => {
+    const idx = +inp.dataset.tierPrem;
+    if (S.project.valueTiers?.[idx]) {
+      S.project.valueTiers[idx].premiumPct = parsePremiumPct(inp.value);
+      S.scorecard = null;
+      markDirty();
+      renderLeft();
+    }
+  }));
 }
 // the sun's declination uses the plot's longitude when it has a map location (Dubai otherwise)
 const lat = () => { setSunSite({ lon: S.project.site.origin?.lon ?? 55.27 }); return S.project.site.origin?.lat ?? 25; };
@@ -1486,6 +1701,21 @@ function windMesh(g) {
   return plane;
 }
 function showOverlay(k) {
+  if (k === 'tiers') {
+    const sc = S.scorecard?.data;
+    if (!sc) return;
+    S.overlay = 'tiers';
+    const obj = buildTierMassingOverlay(S.D, sc);
+    const leg = {
+      title: `Premium tiers (${VIEWS_VALUE_LABEL})`,
+      classes: sc.tierCounts.map((t) => [t.color, `${t.name} (${t.count}) · ${isConfidential(S.project) && S.scorecardHideFin ? 'Confidential' : t.premiumLabel}`]),
+      note: 'Blank premiums are 0% ("premium not set").',
+    };
+    scene.setOverlay(obj);
+    renderLegend(leg);
+    if (S.panel === 'analyse') renderLeft();
+    return;
+  }
   const st = S.analysis[k]; if (!st) return;
   const r = st.result;
   S.overlay = k;
@@ -1522,8 +1752,99 @@ function paneChecks() {
   return `<h2>Checks</h2><div class="sub">Live checks against the brief and the <b>${H(RULE_PRESETS[S.project.rules.preset]?.label || 'custom')}</b> rule set. Change the values in Brief.</div>
     ${Object.entries(groups).map(([g, list]) => `<div class="sec"><h3>${H(g)}</h3>${list.map((c) => `<div class="check"><div><b>${H(c.rule)}</b><div class="lim">${H(c.limit)}</div>${c.note ? `<div class="lim">${H(c.note)}</div>` : ''}</div>
       <div style="text-align:right">${pill(c)}<div class="val">${H(c.value)}</div></div></div>`).join('')}</div>`).join('')}
+    ${roomCheckSection()}
+    ${alSafatSection()}
     ${approvedSection()}
     <div class="note warn" style="margin-top:12px">Early-design checks only. They do not replace a code review by the authority or a qualified consultant.</div>`;
+}
+function roomCheckSection() {
+  const rep = analyzeDesignRooms(S.D, S.project);
+  const t = rep.totals;
+  return `<div class="sec" id="roomCheckSec">
+    <div class="row"><h3 class="grow" style="margin:0;">Room check (DBC 2021 &amp; furniture fit)</h3>
+      <button class="btn sm" id="rcOpenUnitPlans">View furnished plans</button>
+    </div>
+    <div class="small muted" style="margin-top:3px;">Checks rooms against primary-read Dubai Building Code 2021 Part B Table B.3 thresholds plus standard furniture &amp; clearance fit. Unverified rules remain <b>not set</b> (<b>not checked</b>).</div>
+    ${t.units ? `<div class="card" style="margin-top:6px;">
+      <div class="small"><b>${t.rooms} rooms</b> across ${t.units} homes · <span style="color:#15803d;font-weight:600;">${t.pass} pass</span> · <span style="color:${t.fail ? '#b91c1c' : '#64748b'};font-weight:600;">${t.fail} fail</span> · ${t.notChecked} not checked${t.furnitureFail ? ` · <b style="color:#b91c1c;">${t.furnitureFail} furniture does not fit</b>` : ''}</div>
+      <table class="t" style="margin-top:6px;font-size:11.5px;">
+        <tr><th>Unit type</th><th class="n">Homes</th><th class="n">Pass</th><th class="n">Fail</th><th class="n">Not checked</th><th class="n">Fit fail</th></tr>
+        ${rep.byType.map((b) => `<tr><td>${H(b.label)}</td><td class="n">${b.units}</td><td class="n">${b.roomsPass}</td><td class="n" style="${b.roomsFail ? 'color:#b91c1c;font-weight:700;' : ''}">${b.roomsFail}</td><td class="n">${b.roomsNotChecked}</td><td class="n" style="${b.furnitureFail ? 'color:#b91c1c;font-weight:700;' : ''}">${b.furnitureFail}</td></tr>`).join('')}
+      </table>
+    </div>` : '<div class="small muted" style="margin-top:6px;">No residential homes to check yet.</div>'}
+    <details style="margin-top:6px;"><summary class="small" style="cursor:pointer;">Sourced DBC 2021 room rules &amp; unverified clauses</summary>
+      <div class="small muted" style="margin-top:4px;line-height:1.45;">
+        <div><b>Living / Bedroom:</b> ≥ ${DBC_ROOM_RULES.bedroom.minArea} m², ≥ ${DBC_ROOM_RULES.bedroom.minWidth} m wide — ${H(DBC_ROOM_RULES.bedroom.source)}</div>
+        <div><b>Studio:</b> ≥ ${DBC_ROOM_RULES.studio.minArea} m² total — ${H(DBC_ROOM_RULES.studio.source)}</div>
+        <div><b>Enclosed kitchen:</b> ≥ ${DBC_ROOM_RULES.kitchen.minArea} m², ≥ ${DBC_ROOM_RULES.kitchen.minWidth} m wide — ${H(DBC_ROOM_RULES.kitchen.source)}</div>
+        <div><b>Bathroom / clearances:</b> <i>not set (not checked)</i> — ${H(DBC_UNVERIFIED_CLAUSES.join('; '))}</div>
+      </div>
+    </details>
+  </div>`;
+}
+window.__spacioRooms = {
+  analyze: () => analyzeDesignRooms(S.D, S.project),
+  openFurnishedUnitPlan: () => {
+    openDrawings();
+    const idx = (sheets || []).findIndex((sh) => sh.num && sh.num.startsWith('A-400'));
+    if (idx >= 0) {
+      const btn = document.querySelector(`#drSheetList button[data-s="${idx}"]`);
+      if (btn) btn.click();
+    }
+  },
+};
+function alSafatSection() {
+  const screen = evaluateAlSafatScreen(S.project, S.D);
+  const gb = S.project.greenBuilding || {};
+  const badge = (st) => st === 'pass' ? '<span class="pill ok">Pass</span>' : st === 'fail' ? '<span class="pill fail">Fail</span>' : '<span class="pill na">Not checked</span>';
+  return `<div class="sec" id="alSafatSec"><h3>Al Sa'fat green-building screen (Dubai Municipality)</h3>
+    <div class="note" style="margin-bottom:8px"><b>${H(AL_SAFAT_LABEL)}</b> Thresholds ship as <b>not set</b> until entered from your official Al Sa'fat edition with clause reference. Blank thresholds return <b>not checked</b>.</div>
+    <div class="fields" style="margin-bottom:8px">
+      <label class="field">Roof SRI (input)<input type="number" id="gbRoofSri" step="1" min="0" max="120" value="${gb.roof_sri ?? ''}" placeholder="not set"></label>
+      <label class="field">Cycle parking spaces (input)<input type="number" id="gbCycleSpaces" step="1" min="0" value="${gb.cycle_spaces ?? ''}" placeholder="not set"></label>
+    </div>
+    ${screen.items.map((it) => `<div class="check" data-alsafat="${H(it.key)}">
+      <div style="flex:1;padding-right:8px;">
+        <b>${H(it.label)}</b>
+        <div class="lim">Measured: <b>${H(it.measuredDisplay)}</b> · Threshold: ${H(it.thresholdDisplay)}</div>
+        <div class="lim">${H(it.clause)}</div>
+        <div style="display:flex;gap:4px;margin-top:4px;">
+          <input type="number" step="any" data-gb-thr="${H(it.key)}" value="${it.threshold ?? ''}" placeholder="threshold (not set)" style="width:110px;font-size:11px;padding:2px 4px;">
+          <input type="text" data-gb-clause="${H(it.key)}" value="${H((gb.clauses?.[it.key]?.clause) || '')}" placeholder="official Al Sa'fat clause" style="flex:1;font-size:11px;padding:2px 4px;">
+        </div>
+      </div>
+      <div style="text-align:right">${badge(it.status)}</div>
+    </div>`).join('')}
+  </div>`;
+}
+function bindAlSafat() {
+  const rcBtn = $('#rcOpenUnitPlans');
+  if (rcBtn) rcBtn.onclick = () => window.__spacioRooms.openFurnishedUnitPlan();
+  if (!$('#alSafatSec')) return;
+  const save = () => {
+    if (!S.project.greenBuilding) S.project.greenBuilding = { thresholds: {}, clauses: {} };
+    const gb = S.project.greenBuilding;
+    if (!gb.thresholds) gb.thresholds = {};
+    if (!gb.clauses) gb.clauses = {};
+    const sri = $('#gbRoofSri').value.trim();
+    gb.roof_sri = sri === '' ? null : Number(sri);
+    const cyc = $('#gbCycleSpaces').value.trim();
+    gb.cycle_spaces = cyc === '' ? null : Number(cyc);
+    $$('[data-gb-thr]').forEach((el) => {
+      const v = el.value.trim();
+      gb.thresholds[el.dataset.gbThr] = v === '' ? null : Number(v);
+    });
+    $$('[data-gb-clause]').forEach((el) => {
+      const v = el.value.trim();
+      if (v) gb.clauses[el.dataset.gbClause] = { ...(gb.clauses[el.dataset.gbClause] || {}), clause: v };
+      else delete gb.clauses[el.dataset.gbClause];
+    });
+    markDirty(); renderLeft();
+  };
+  $('#gbRoofSri').onchange = save;
+  $('#gbCycleSpaces').onchange = save;
+  $$('[data-gb-thr]').forEach((el) => (el.onchange = save));
+  $$('[data-gb-clause]').forEach((el) => (el.onchange = save));
 }
 // this design's figures next to the figures an authority approved (entered by the user, kept with the design)
 function approvedSection() {
@@ -1560,48 +1881,142 @@ function bindApproved() {
   });
 }
 const pill = (c) => `<span class="pill ${c.status}">${{ ok: 'OK', fail: 'Fails', na: 'Not run', stale: 'Out of date', unverified: 'Unverified' }[c.status] || H(c.status)}</span>`;
-function bindChecks() { bindApproved(); }
+function bindChecks() { bindAlSafat(); bindApproved(); }
 
 // ---------------------------------------------------------------- drawings
-let sheets = null, sheetIdx = 0;
+let sheets = null, sheetIdx = 0, drPaper = 'A3', drSnapshot = null;
 function paneDrawings() {
-  return `<h2>Drawings</h2><div class="sub">Automatic A3 sheets for the current design: site plan, basement parking, floor plans, elevations and sections.</div>
+  return `<h2>Drawings</h2><div class="sub">Submission-standard A1 / A3 drawing set: cover, sheet list, area schedule, site plan, parking, floor plans, elevations, sections and typical unit plans.</div>
     <button class="btn primary" style="width:100%" id="openDr">${icon('drawings')}Open drawings</button>
-    <div class="note" style="margin-top:10px">Sheets are numbered A-000 (cover), A-100 (site), A-11x (plans), A-20x (elevations) and A-300 (sections). Print to PDF from the drawing view, or download DXF in real-world metres.</div>`;
+    <div class="note" style="margin-top:10px">Includes A-000 (cover), A-010 (sheet list), A-020 (area schedule), A-100 (site), A-11x (floor plans with dimensions &amp; tags), A-20x (elevations), A-300 (sections), and A-400 (typical unit plans). Export multi-page vector PDF, print to PDF, or download DXF in metres (DWG is not supported — no free DWG writer; DXF opens in AutoCAD).</div>`;
 }
 function bindDrawings() { $('#openDr').onclick = openDrawings; }
+function rebuildDrawings(paperOverride = null) {
+  if (paperOverride) drPaper = paperOverride === 'A1' ? 'A1' : 'A3';
+  const tb = S.project.titleBlock || {};
+  sheets = buildSheets(S.project, S.D, {
+    altName: alt()?.name || '',
+    image: drSnapshot,
+    paper: drPaper,
+    titleBlock: tb,
+    unitTierColors: S.tierColorFloorPlan ? S.scorecard?.data?.unitTierMap : null,
+  });
+  sheetIdx = Math.min(sheetIdx, Math.max(0, sheets.length - 1));
+  return sheets;
+}
 function openDrawings() {
   if (!masses().length) { toast('Add a building first.'); return; }
-  const img = scene.snapshot(1200, 790);
-  sheets = buildSheets(S.project, S.D, { altName: alt()?.name || '', image: img });
-  sheetIdx = Math.min(sheetIdx, sheets.length - 1);
+  drSnapshot = scene.snapshot(1200, 790);
+  drPaper = S.project.titleBlock?.paper === 'A1' ? 'A1' : (drPaper || 'A3');
+  rebuildDrawings(drPaper);
   showOver('drawings');
 }
+window.__spacioDrawings = {
+  open: openDrawings,
+  getSheets: () => sheets || [],
+  setPaper: (p) => { drPaper = p === 'A1' ? 'A1' : 'A3'; if ($('#over')) { rebuildDrawings(drPaper); showOver('drawings'); } },
+};
 function showOver(kind) {
   closeOver();
   document.querySelector('.main').classList.add('wide');
   const o = document.createElement('div'); o.className = 'over'; o.id = 'over';
   if (kind === 'drawings') {
-    o.innerHTML = `<div class="over-h"><h2>Drawings · ${H(alt()?.name || '')}</h2>
-      <button class="btn" id="drPdf">${icon('print')}Print / save PDF</button><button class="btn" id="drDxf">${icon('export')}DXF</button><button class="btn" id="drSvg">SVG</button>
-      <button class="btn ghost" id="overClose">${icon('close')}</button></div>
-      <div class="over-b"><div class="sheets"><div class="sheetlist">${sheets.map((s, i) => `<button data-s="${i}" class="${i === sheetIdx ? 'on' : ''}"><b>${s.num}</b>${H(s.title)}</button>`).join('')}</div><div class="sheetview" id="sheetView"></div></div></div>`;
-    vp.appendChild(o);
-    const show = () => { $('#sheetView').innerHTML = sheetSVG(sheets[sheetIdx]); $$('[data-s]').forEach((b) => b.classList.toggle('on', +b.dataset.s === sheetIdx)); };
-    $$('[data-s]', o).forEach((b) => (b.onclick = () => { sheetIdx = +b.dataset.s; show(); }));
+    o.style.position = 'fixed';
+    o.style.inset = '52px 0 0 0';
+    o.style.zIndex = '120';
+    const tb = S.project.titleBlock || {};
+    o.innerHTML = `<div class="over-h" style="flex-wrap:wrap;gap:6px;height:auto;padding:8px 14px;">
+      <h2 style="margin-right:auto;">Drawings · ${H(alt()?.name || '')}</h2>
+      <label class="small" style="display:flex;align-items:center;gap:4px;">Paper
+        <select id="drPaper" style="padding:3px 6px;border:1px solid #cbd5e1;border-radius:6px;">
+          <option value="A3" ${drPaper === 'A3' ? 'selected' : ''}>A3 (420×297 mm)</option>
+          <option value="A1" ${drPaper === 'A1' ? 'selected' : ''}>A1 (841×594 mm)</option>
+        </select>
+      </label>
+      <input id="drRev" type="text" placeholder="Rev (blank)" value="${H(tb.revision ?? '')}" style="width:76px;padding:3px 6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" title="Title block revision (leave blank if none)"/>
+      <input id="drDrawnBy" type="text" placeholder="Drawn by (blank)" value="${H(tb.drawnBy ?? '')}" style="width:116px;padding:3px 6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" title="Title block drawn-by (leave blank if none)"/>
+      <input id="drStatus" type="text" placeholder="Status" value="${H(tb.status !== undefined ? tb.status : 'Concept, not for construction')}" style="width:168px;padding:3px 6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" title="Title block status"/>
+      <button class="btn primary" id="drVecPdf">${icon('export')}Download PDF</button>
+      <button class="btn" id="drPdf">${icon('print')}Print PDF</button>
+      <button class="btn" id="drDxf">${icon('export')}DXF</button>
+      <button class="btn" id="drSvg">SVG</button>
+      <button class="btn ghost" id="overClose">${icon('close')}</button>
+    </div>
+      <div class="over-b" style="display:flex;flex-direction:column;">
+        <div class="small muted" style="padding:4px 14px;background:#f8fafc;border-bottom:1px solid #e2e8f0;">One-click vector PDF exports all ${sheets.length} ${H(drPaper)} sheets. DXF exports in real-world metres (layer A-DIMS) and opens in AutoCAD — DWG is not supported (no free DWG writer).</div>
+        <div class="sheets" style="flex:1;min-height:0;"><div class="sheetlist" id="drSheetList">${sheets.map((s, i) => `<button data-s="${i}" class="${i === sheetIdx ? 'on' : ''}"><b>${s.num}</b>${H(s.title)}</button>`).join('')}</div><div class="sheetview" id="sheetView"></div></div>
+      </div>`;
+    (document.getElementById('vpExtra') || document.body).appendChild(o);
+    const bindSheetButtons = () => {
+      $$('[data-s]', o).forEach((b) => (b.onclick = () => { sheetIdx = +b.dataset.s; show(); }));
+    };
+    const show = () => {
+      $('#sheetView', o).innerHTML = sheetSVG(sheets[sheetIdx]);
+      $$('[data-s]', o).forEach((b) => b.classList.toggle('on', +b.dataset.s === sheetIdx));
+    };
+    const refreshSet = () => {
+      if (!S.project.titleBlock) S.project.titleBlock = {};
+      S.project.titleBlock.paper = drPaper;
+      S.project.titleBlock.revision = $('#drRev', o).value.trim();
+      S.project.titleBlock.drawnBy = $('#drDrawnBy', o).value.trim();
+      S.project.titleBlock.status = $('#drStatus', o).value;
+      markDirty();
+      rebuildDrawings(drPaper);
+      $('#drSheetList', o).innerHTML = sheets.map((s, i) => `<button data-s="${i}" class="${i === sheetIdx ? 'on' : ''}"><b>${s.num}</b>${H(s.title)}</button>`).join('');
+      bindSheetButtons();
+      show();
+    };
+    bindSheetButtons();
     show();
-    $('#drSvg').onclick = async () => (await useCredit('export drawings svg')) && download(`${slug(S.project.name)}_${sheets[sheetIdx].num}.svg`, sheetSVG(sheets[sheetIdx]), 'image/svg+xml');
-    $('#drDxf').onclick = async () => (await useCredit('export drawings dxf')) && download(`${slug(S.project.name)}_${slug(alt()?.name)}_drawings.dxf`, sheetsDXF(sheets), 'application/dxf');
-    $('#drPdf').onclick = () => {
+    $('#drPaper', o).onchange = (e) => { drPaper = e.target.value; refreshSet(); };
+    $('#drRev', o).onchange = refreshSet;
+    $('#drDrawnBy', o).onchange = refreshSet;
+    $('#drStatus', o).onchange = refreshSet;
+    $('#drSvg', o).onclick = async () => (await useCredit('export drawings svg')) && download(`${slug(S.project.name)}_${sheets[sheetIdx].num}_${drPaper}.svg`, sheetSVG(sheets[sheetIdx]), 'image/svg+xml');
+    $('#drDxf', o).onclick = async () => (await useCredit('export drawings dxf')) && download(`${slug(S.project.name)}_${slug(alt()?.name)}_drawings.dxf`, sheetsDXF(sheets), 'application/dxf');
+    $('#drVecPdf', o).onclick = async () => {
+      if (!(await useCredit('export drawings pdf'))) return;
+      const btn = $('#drVecPdf', o);
+      btn.disabled = true;
+      toast(`Generating ${sheets.length}-page ${drPaper} vector PDF…`);
+      try {
+        const { exportSheetsPDF } = await import('./drawings-pdf.js');
+        const bytes = await exportSheetsPDF(sheets);
+        download(`${slug(S.project.name)}_${slug(alt()?.name)}_${drPaper}_drawings.pdf`, new Blob([bytes], { type: 'application/pdf' }));
+        toast(`Downloaded ${sheets.length}-page ${drPaper} vector PDF.`);
+      } catch (err) {
+        toast(`PDF export failed: ${err?.message || err}`);
+      } finally {
+        btn.disabled = false;
+      }
+    };
+    $('#drPdf', o).onclick = () => {
+      const p = paperConfig(drPaper);
       const pa = $('#printArea');
-      pa.innerHTML = `<style>@page{size:A3 landscape;margin:0}.print-area svg{width:420mm;height:297mm;display:block;page-break-after:always}</style>` + sheets.map(sheetSVG).join('');
+      pa.innerHTML = `<style>@page{size:${p.name} landscape;margin:0}.print-area svg{width:${p.w}mm;height:${p.h}mm;display:block;page-break-after:always}</style>` + sheets.map(sheetSVG).join('');
       setTimeout(() => { window.print(); pa.innerHTML = ''; }, 100);
     };
+  } else if (kind === 'scorecard') {
+    o.style.position = 'fixed';
+    o.style.inset = '52px 0 0 0';
+    o.style.zIndex = '120';
+    o.innerHTML = `<div class="over-h"><h2>Views &amp; Value — Home Scorecard</h2><button class="btn ghost" id="overClose">${icon('close')}</button></div><div class="over-b" id="scBody" style="padding:16px 24px 48px;overflow:auto;"></div>`;
+    (document.getElementById('vpExtra') || document.body).appendChild(o);
+    renderScorecardOverlay(o);
+  } else if (kind === 'board') {
+    o.style.position = 'fixed';
+    o.style.inset = '52px 0 0 0';
+    o.style.zIndex = '120';
+    o.innerHTML = `<div class="over-h"><h2>Client Option Board &amp; Flythrough</h2><button class="btn ghost" id="overClose">${icon('close')}</button></div><div class="over-b" id="obBody" style="padding:16px 24px 48px;overflow:auto;"></div>`;
+    (document.getElementById('vpExtra') || document.body).appendChild(o);
+    renderOptionBoardOverlay(o);
   } else {
-    o.innerHTML = `<div class="over-h"><h2>Compare designs</h2><button class="btn ghost" id="overClose">${icon('close')}</button></div><div class="over-b" id="cmpBody"></div>`;
-    vp.appendChild(o);
-    $('#cmpBody').innerHTML = compareTable();
-    $$('[data-open]', o).forEach((b) => (b.onclick = () => { closeOver(); switchAlt(b.dataset.open); }));
+    o.style.position = 'fixed';
+    o.style.inset = '52px 0 0 0';
+    o.style.zIndex = '120';
+    o.innerHTML = `<div class="over-h"><h2>Compare designs &amp; investment</h2><button class="btn ghost" id="overClose">${icon('close')}</button></div><div class="over-b" id="cmpBody" style="padding:16px 24px 48px;overflow:auto;"></div>`;
+    (document.getElementById('vpExtra') || document.body).appendChild(o);
+    renderCompareOverlay(o);
   }
   $('#overClose').onclick = () => { closeOver(); if (S.panel === 'drawings' || S.panel === 'compare') { S.panel = 'design'; renderLeft(); } };
 }
@@ -1609,21 +2024,233 @@ function closeOver() { $('#over')?.remove(); document.querySelector('.main').cla
 
 // ---------------------------------------------------------------- compare
 function paneCompare() {
-  return `<h2>Compare</h2><div class="sub">All designs of this project side by side.</div>
+  return `<h2>Compare</h2><div class="sub">All designs of this project side by side (investment &amp; planning).</div>
     <button class="btn primary" style="width:100%" id="openCmp">${icon('compare')}Open comparison</button>
+    <button class="btn" style="width:100%;margin-top:6px" id="openBoard">Client Option Board &amp; Flythrough</button>
     <div class="list" style="margin-top:10px">${S.project.alternatives.map((a) => `<div class="card"><b>${H(a.name)}</b><div class="small muted">${a.masses.length} volumes${a.kpi ? ` · ${N(a.kpi.gfa)} m² · ${N(a.kpi.units)} homes` : ''}</div></div>`).join('')}</div>`;
 }
-function bindCompare() { $('#openCmp').onclick = openCompare; }
+function bindCompare() {
+  $('#openCmp').onclick = openCompare;
+  if ($('#openBoard')) $('#openBoard').onclick = openOptionBoard;
+}
+function captureOptionThumbs(rows) {
+  const prevAltId = S.altId;
+  const savedMasses = masses();
+  const savedD = S.D;
+  try {
+    for (const r of rows) {
+      if (r.alt.renderUrl || r.alt.thumb) continue;
+      scene.setMasses(r.D.masses.map((x) => x.m), null, { preview: true });
+      scene.fit();
+      scene.r.render(scene.scene, scene.cam);
+      r.alt.thumb = scene.snapshot(960, 600, 'image/png');
+    }
+  } finally {
+    scene.setMasses(savedMasses, S.sel, {});
+    if (savedD) scene.design = savedD;
+    scene.need = true;
+    S.altId = prevAltId;
+  }
+}
+function openOptionBoard() {
+  if (!S.project.alternatives.length) { toast('There are no designs yet.'); return; }
+  showOver('board');
+}
+function renderOptionBoardOverlay(o) {
+  const rows = computeAllOptions();
+  captureOptionThumbs(rows);
+  const allAlts = S.project.alternatives || [];
+  if (!Array.isArray(S.boardSelectedIds) || !S.boardSelectedIds.length) {
+    S.boardSelectedIds = allAlts.slice(0, 3).map((a) => a.id);
+  }
+  const hideFinance = S.boardHideFinance !== undefined ? !!S.boardHideFinance : isConfidential(S.project);
+  const board = buildOptionBoard(S.project, rows, { selectedIds: S.boardSelectedIds, hideFinance });
+  $('#obBody', o).innerHTML = renderOptionBoardHTML(board, allAlts);
+
+  const hideCb = $('#obHideFin', o);
+  if (hideCb) hideCb.onchange = (e) => { S.boardHideFinance = !!e.target.checked; renderOptionBoardOverlay(o); };
+
+  $$('[data-ob-alt]', o).forEach((cb) => (cb.onchange = () => {
+    const checked = [...$$('[data-ob-alt]', o)].filter((el) => el.checked).map((el) => el.dataset.obAlt);
+    if (!checked.length) { cb.checked = true; return; }
+    if (checked.length > 3) { cb.checked = false; toast('Pick at most 3 options for one board.'); return; }
+    S.boardSelectedIds = checked;
+    renderOptionBoardOverlay(o);
+  }));
+
+  const pngBtn = $('#obExportPng', o);
+  if (pngBtn) pngBtn.onclick = async () => {
+    if (!(await useCredit('export option_board_png'))) return;
+    const blob = await exportOptionBoardPNG(board);
+    download(`${slug(S.project.name)}_option_board.png`, blob);
+    toast('Exported Client Option Board (.png).');
+  };
+
+  const pdfBtn = $('#obExportPdf', o);
+  if (pdfBtn) pdfBtn.onclick = async () => {
+    if (!(await useCredit('export option_board_pdf'))) return;
+    const bytes = await exportOptionBoardPDF(board);
+    download(`${slug(S.project.name)}_option_board.pdf`, new Blob([bytes], { type: 'application/pdf' }));
+    toast('Exported 1-page landscape Client Option Board (.pdf).');
+  };
+
+  $$('[data-ob-fly]', o).forEach((btn) => (btn.onclick = async () => {
+    if (!(await useCredit('export flythrough'))) return;
+    const targetId = btn.dataset.obFly;
+    const row = rows.find((r) => r.alt.id === targetId);
+    if (!row) return;
+    closeOver();
+    await recordAndDownloadFlythrough(row, DEFAULT_FLYTHROUGH_SEC);
+  }));
+}
+async function recordAndDownloadFlythrough(row, durationSec = DEFAULT_FLYTHROUGH_SEC) {
+  const prevAltId = S.altId;
+  try {
+    if (row.alt.id !== S.altId) switchAlt(row.alt.id);
+    const path = buildFlythroughPath(S.project, row.D, { durationSec });
+    setBusy(`Recording ${path.durationSec}s flythrough (${row.alt.name})…`, 0.02);
+    const res = await recordOptionFlythrough(scene, path, {
+      fps: 24,
+      onProgress: (p) => setBusy(`Recording ${path.durationSec}s flythrough (${row.alt.name})…`, p),
+    });
+    setBusy(null);
+    download(`${slug(S.project.name)}_${slug(row.alt.name)}_flythrough.webm`, res.blob);
+    toast(`Recorded ${res.durationSec}s flythrough (${Math.round(res.blob.size / 1024)} KB).`);
+    return res;
+  } catch (e) {
+    setBusy(null);
+    toast(`Flythrough recording failed: ${e.message}`);
+    throw e;
+  } finally {
+    if (prevAltId && prevAltId !== S.altId) switchAlt(prevAltId);
+  }
+}
+window.__spacioBoard = {
+  open: openOptionBoard,
+  getBoard: (opts = {}) => {
+    const rows = computeAllOptions();
+    captureOptionThumbs(rows);
+    return buildOptionBoard(S.project, rows, opts);
+  },
+  exportPNG: async (opts = {}) => {
+    const board = window.__spacioBoard.getBoard(opts);
+    const blob = await exportOptionBoardPNG(board);
+    return { size: blob.size, type: blob.type };
+  },
+  exportPDF: async (opts = {}) => {
+    const board = window.__spacioBoard.getBoard(opts);
+    const bytes = await exportOptionBoardPDF(board);
+    return { size: bytes.byteLength, header: new TextDecoder().decode(bytes.slice(0, 5)) };
+  },
+  recordFlythrough: async (altId, durationSec = 20) => {
+    const rows = computeAllOptions();
+    const row = rows.find((r) => r.alt.id === altId) || rows[0];
+    const path = buildFlythroughPath(S.project, row.D, { durationSec });
+    const res = await recordOptionFlythrough(scene, path, { fps: 15 });
+    const buf = new Uint8Array(await res.blob.arrayBuffer());
+    return { size: buf.byteLength, mimeType: res.mimeType, durationSec: res.durationSec, frames: res.frames, ebmlMagic: Array.from(buf.slice(0, 4)) };
+  },
+};
 function openCompare() {
   if (!S.project.alternatives.length) { toast('There are no designs yet.'); return; }
   showOver('compare');
 }
-function compareTable() {
-  const rows = S.project.alternatives.map((a) => {
+function computeAllOptions() {
+  return S.project.alternatives.map((a) => {
     const ms = JSON.parse(JSON.stringify(a.masses)); settleBases(ms);
     const D = computeDesign(S.project, { ...a, masses: ms }, {});
-    return { a, D };
+    return { a, alt: a, D };
   });
+}
+function renderScorecardOverlay(o) {
+  const sc = S.scorecard?.data;
+  if (!sc) { $('#scBody', o).innerHTML = '<div class="note">No scorecard computed yet.</div>'; return; }
+  S.scorecardFilter = S.scorecardFilter || { sortBy: 'floor', sortDir: 'asc' };
+  const conf = isConfidential(S.project);
+  const hideFinance = conf && !!S.scorecardHideFin;
+  $('#scBody', o).innerHTML = renderScorecardHTML(sc, S.scorecardFilter, { confidential: conf, hideFinance });
+  $$('[data-sc-sort]', o).forEach((th) => (th.onclick = () => {
+    const col = th.dataset.scSort;
+    if (S.scorecardFilter.sortBy === col) S.scorecardFilter.sortDir = S.scorecardFilter.sortDir === 'asc' ? 'desc' : 'asc';
+    else { S.scorecardFilter.sortBy = col; S.scorecardFilter.sortDir = 'desc'; }
+    renderScorecardOverlay(o);
+  }));
+  const bindVal = (sel, key) => {
+    const el = $(sel, o);
+    if (el) el.onchange = (e) => { S.scorecardFilter[key] = e.target.value; renderScorecardOverlay(o); };
+  };
+  bindVal('#scFilterBuilding', 'building');
+  bindVal('#scFilterType', 'type');
+  bindVal('#scFilterTier', 'tierId');
+  bindVal('#scFilterLm', 'landmarkId');
+  bindVal('#scMinFloor', 'minFloor');
+  bindVal('#scMaxFloor', 'maxFloor');
+  const hideCb = $('#scHideFin', o);
+  if (hideCb) hideCb.onchange = (e) => { S.scorecardHideFin = !!e.target.checked; renderScorecardOverlay(o); };
+  const massBtn = $('#scShowMassing', o);
+  if (massBtn) massBtn.onclick = () => { closeOver(); showOverlay('tiers'); };
+  const xlBtn = $('#scExportXlsx', o);
+  if (xlBtn) xlBtn.onclick = async () => {
+    if (!(await useCredit('export scorecard'))) return;
+    if (!window.XLSX) { toast('The Excel export library has not loaded.'); return; }
+    const bytes = buildScorecardXLSX(sc, S.project, window.XLSX, { hideFinance });
+    download(`${slug(S.project.name)}_views_scorecard.xlsx`, new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    toast('Exported per-home views & value scorecard (.xlsx).');
+  };
+}
+window.__spacioViewsValue = {
+  compute: () => runScorecard(true),
+  openScorecard: async () => { if (!S.scorecard?.data) await runScorecard(true); showOver('scorecard'); },
+  showMassingTiers: async () => { if (!S.scorecard?.data) await runScorecard(true); showOverlay('tiers'); },
+  getScorecard: () => S.scorecard?.data || null,
+  setFloorPlanTierColor: (on) => { S.tierColorFloorPlan = !!on; if (S.cut != null) applyCut(); },
+};
+function renderCompareOverlay(o) {
+  const rows = computeAllOptions();
+  const hasTiers = Boolean((S.project.valueTiers || []).length);
+  const paint = (optRows) => {
+    const rankBy = S.compareRankBy || 'surplus';
+    const hideFinance = !!S.compareHideFinance;
+    const report = compareInvestmentOptions(S.project, optRows, { rankBy });
+    const invHtml = renderInvestmentComparisonHTML(report, { hideFinance });
+    const techHtml = `<details style="margin-top:16px;"><summary style="cursor:pointer;font-weight:700;font-size:13px;padding:6px 0;">Full planning &amp; technical metrics table</summary><div style="margin-top:8px;">${compareTable(optRows)}</div></details>`;
+    $('#cmpBody', o).innerHTML = invHtml + techHtml;
+    $$('[data-open]', o).forEach((b) => (b.onclick = () => { closeOver(); switchAlt(b.dataset.open); }));
+    const rankSel = $('#invRankMeasure', o);
+    if (rankSel) {
+      rankSel.onchange = (e) => { S.compareRankBy = e.target.value; paint(optRows); };
+    }
+    const hideCb = $('#invHideFinance', o);
+    if (hideCb) {
+      hideCb.onchange = (e) => { S.compareHideFinance = !!e.target.checked; paint(optRows); };
+    }
+    const xlBtn = $('#invExportXlsx', o);
+    if (xlBtn) {
+      xlBtn.onclick = async () => {
+        if (!(await useCredit('export investment_compare'))) return;
+        if (!window.XLSX) { toast('The Excel export library has not loaded.'); return; }
+        const bytes = buildInvestmentComparisonXLSX(report, window.XLSX, { hideFinance });
+        download(`${slug(S.project.name)}_investment_comparison.xlsx`, new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+        toast('Exported investment comparison Excel (.xlsx).');
+      };
+    }
+  };
+  paint(rows);
+  if (hasTiers) {
+    Promise.all(rows.map(async (r) => {
+      const sc = await computeHomeScorecard(S.project, r.D);
+      return { ...r, scorecard: sc };
+    })).then((enriched) => {
+      if (document.body.contains(o)) paint(enriched);
+    }).catch(() => {});
+  }
+}
+window.__spacioCompare = {
+  open: openCompare,
+  getReport: (rankBy) => compareInvestmentOptions(S.project, computeAllOptions(), { rankBy: rankBy || S.compareRankBy || 'surplus' }),
+};
+function compareTable(precomputed) {
+  const rows = precomputed || computeAllOptions();
   const lines = [
     ['GFA (m²)', (D) => D.gfa, 0, 'target'], ['GIA estimate (m²)', (D) => D.gia, 0, null], ['Cost (AED)', (D) => D.feasibility.totalCost, 0, 'min'], ['Surplus (AED)', (D) => D.feasibility.profit, 0, 'max'], ['NIA (m²)', (D) => D.nia, 0, 'max'], ['Efficiency (%)', (D) => 100 * D.efficiency, 1, 'max'], ['FAR', (D) => D.far, 2, null],
     ['Site coverage (%)', (D) => D.coverage, 1, null], ['Height (m)', (D) => D.height, 1, null], ['Storeys', (D) => D.storeys, 0, null], ['Homes', (D) => D.units, 0, 'max'],
@@ -1654,11 +2281,14 @@ function paneExport() {
       <button class="card click" data-x="ifc" style="text-align:left"><b>IFC 4</b><div class="small muted">Storeys, slabs, facade windows/doors and flush roof skylights with linked openings, roofs and generated spaces. Concept panels; no detailed frames, door swings or stair assemblies.</div><div class="note" id="ifcExportSummary" style="margin-top:8px">${H(ifcInfo)}</div></button>
       <button class="card click" data-x="xlsx" style="text-align:left"><b>Excel</b><div class="small muted">Figures, buildings, levels, unit mix and schedule, checks and analysis results.</div></button>
       <button class="card click" data-x="dxf" style="text-align:left"><b>DXF 3D</b><div class="small muted">Plot, setbacks, context and volumes as 3D faces, by layer.</div></button>
+      <button class="card click" data-x="drawings-dxf" style="text-align:left"><b>Drawing set (2D CAD .dxf)</b><div class="small muted">Dimensioned floor plans, elevations, sections, unit plans, sheet register and area schedule in real-world metres for AutoCAD/Revit drafting views.</div></button>
       <button class="card click" data-x="3dm" style="text-align:left"><b>Rhino (.3dm)</b><div class="small muted">Volumes as closed solids on layers per use, floor outlines, plot, setback and context, with data on each object.</div></button>
       <button class="card click" data-x="png" style="text-align:left"><b>Image</b><div class="small muted">High-resolution picture of the current 3D view, with sun and shadows, for presentations and offers.</div></button>
       <button class="card click" data-x="obj" style="text-align:left"><b>OBJ</b><div class="small muted">Mesh of the volumes for Rhino, SketchUp, Blender and rendering tools.</div></button>
       <button class="card click" data-x="bim" style="text-align:left"><b>dotBIM</b><div class="small muted">Open mesh format with element data (.bim).</div></button>
       <button class="card click" data-x="concept" style="text-align:left"><b>Concept package for Masterplan Twin</b><div class="small muted">This design option as a verifiable .concept.json: buildings, storeys, homes with IDs, parking, landscape and your figures. Import it in Masterplan Twin (Project ▾ → Concepts).</div><div class="small" style="margin-top:4px">${S.project.site?.origin ? '📍 Map location included: Masterplan Twin places it on the site automatically.' : '⚠ No map location (plot drawn by hand or from CAD): pick the plot on the map first, or place it by hand in Masterplan Twin.'}</div></button>
+      <button class="card click" data-x="revit" style="text-align:left"><b>Revit native handoff (revit-handoff.json)</b><div class="small muted">Versioned JSON for native Revit Levels, Grids, Walls (centrelines + assumed thickness), Floors, Cores, Rooms, and T-031 facade openings/fins in local metres.</div></button>
+      <button class="card click" data-x="send-revit" style="text-align:left"><b>Send to Revit</b><div class="small muted">Send this design straight to the B-Lab REA Import add-in on this PC using its 6-digit pairing code.</div></button>
       <button class="card click" data-x="datasheet" style="text-align:left"><b>Planning data sheet (CSV)</b><div class="small muted">Plot, areas, FAR, coverage, height, storeys, homes by type and parking, each with its source (computed, brief or not set), to copy into the authority's own data sheet.</div></button>
       <button class="card click" data-x="costplan" style="text-align:left"><b>Elemental cost plan (CSV)</b><div class="small muted">Quantities by building element in RICS NRM1 order, priced where you entered elemental rates (Brief → Elemental rates), with the matching Masterplan Twin BOQ sections.</div></button>
       <button class="card click" data-x="json" style="text-align:left"><b>Project file</b><div class="small muted">The whole project (site, brief, all designs) as JSON, to back up or move to another PC.</div></button>
@@ -1674,9 +2304,24 @@ function bindExport() {
   const base = `${slug(S.project.name)}_${slug(alt()?.name)}`;
   $$('[data-x]').forEach((b) => (b.onclick = async () => {
     const k = b.dataset.x;
+    if (k === 'send-revit') {
+      if (!masses().length) { toast('The design has no buildings.'); return; }
+      openLiveLinkPanel({
+        project: S.project, D: S.D, altName: alt()?.name || '',
+        getHandoff: () => buildRevitHandoff(S.project, S.D, { altName: alt()?.name || '' }),
+        useCredit, liveLink: revitLive,
+      });
+      return;
+    }
     if (!(await useCredit(`export ${k}`))) return;                  // web version: 1 credit per export
     if (k === '3dm') { if (!masses().length) { toast('The design has no buildings.'); return; } toast('Preparing the Rhino file…'); try { download(`${base}.3dm`, new Blob([await toRhino(S.project, S.D, alt()?.name)], { type: 'application/octet-stream' })); } catch (e) { toast(`Rhino export failed: ${e.message}`); } return; }
     if (k === 'png') { saveImage(); return; }
+    if (k === 'drawings-dxf') {
+      if (!masses().length) { toast('The design has no buildings.'); return; }
+      const dxfSheets = buildSheets(S.project, S.D, { altName: alt()?.name || '' });
+      download(`${base}_drawings_2d.dxf`, sheetsDXF(dxfSheets), 'application/dxf');
+      return;
+    }
     if (k === 'concept') {
       if (!masses().length) { toast('The design has no buildings.'); return; }
       try {
@@ -1686,6 +2331,13 @@ function bindExport() {
         a.lastPackageId = pkg.package_id; markDirty(); // the next export of this option names this one as its parent
         toast('Concept package saved. Import it in Masterplan Twin: Project ▾ → Concepts.');
       } catch (e) { toast(e.message); }
+      return;
+    }
+    if (k === 'revit') {
+      if (!masses().length) { toast('The design has no buildings.'); return; }
+      const handoff = buildRevitHandoff(S.project, S.D, { altName: alt()?.name || '' });
+      download(`${base}_revit-handoff.json`, JSON.stringify(handoff, null, 2), 'application/json');
+      toast('Exported Revit native handoff JSON (revit-handoff.json).');
       return;
     }
     if (k !== 'json' && !masses().length) { toast('The design has no buildings.'); return; }
@@ -1730,7 +2382,10 @@ function renderRight() {
       ${D.earth ? k('Earthworks', `${N(D.earth.cut + D.earth.fill)} m³`, `cut ${N(D.earth.cut)} · fill ${N(D.earth.fill)} · platform ${N(D.earth.platform, 1)} m`) + k('Excavation', `${N(D.earth.excavation)} m³`, 'for basements') : ''}
     </div>`;
   const F = D.feasibility;
-  h += `<div class="sec"><h3>Feasibility · AED</h3><div class="kpis">${k('Development cost', N(F.totalCost), 'construction + soft costs + contingency + land')}${k('Sales estimate', N(F.revenue), 'non-parking NIA × assumed rate')}${k('Surplus / deficit', N(F.profit), `${N(F.margin,1)}% margin`, F.profit < 0)}${k('Break-even', N(F.breakEven), 'AED/m² NIA')}</div><div class="small muted">Assumptions in Brief. Excludes finance, tax, phasing and transaction costs.</div></div>`;
+  const revLabel = F.revenue == null ? 'rate not set' : N(F.revenue);
+  const profLabel = F.profit == null ? (F.revenue == null ? 'rate not set' : '—') : N(F.profit);
+  const margLabel = F.margin == null ? (F.revenue == null ? 'rate not set' : '—') : `${N(F.margin, 1)}% margin`;
+  h += `<div class="sec"><h3>Feasibility · AED</h3><div class="kpis">${k('Development cost', N(F.totalCost), H(F.costMethod || 'single construction rate'))}${k('Sales estimate', revLabel, H(F.revenueMethod || 'estimate from your assumptions'))}${k('Surplus / deficit', profLabel, margLabel, F.profit != null && F.profit < 0)}${k('Break-even', N(F.breakEven), 'AED/m² NIA')}</div><div class="small muted">${H(INVESTMENT_DISCLAIMER)}</div></div>`;
   if (mixTot) {
     h += `<div class="sec" style="margin-top:10px;padding-top:10px"><h3>Unit mix <span class="muted small">${N(mixTot)} homes</span></h3>
       <div class="mixbar">${UNIT_TYPES.map((t) => `<i style="width:${(100 * (D.mix[t.key] || 0)) / mixTot}%;background:${t.css}"></i>`).join('')}</div>
@@ -1967,10 +2622,45 @@ function parametricInspector(m) {
   h+=`<div class="sec">${toggle('spaces','Generate spaces')}${m.corePlan?'':toggle('cores','Generate cores')+toggle('custom_cores','Use custom core dimensions and spacing')}${toggle('windows','Generate windows')}${toggle('balconies','Generate balconies')}${toggle('cornices','Generate cornices')}${toggle('roof_lights','Generate roof lights (pitched rectangle)')}${toggle('roof_spaces','Generate candidate roof space')}${d.roof_spaces?toggle('roof_rooms','Generate concept roof rooms'):''}</div>`;
   h+=`<div class="fields">${toggle('roof_axis_cross','Turn roof axis 90°')}${toggle('roof_flip','Reverse roof slope direction')}</div><div class="note">Axis controls apply to rectangular pitched roofs. Reversing a symmetric gable preserves its silhouette. Roof lights follow the roof frame.</div>`;
   for(const [title,fields] of DETAIL_FIELDS) {if(title==='Cores'&&m.corePlan)continue;h+=`<details class="sec"><summary style="cursor:pointer;font-weight:600">${title}</summary><div class="fields" style="margin-top:8px">${fields.map(([k,l,u,lo,hi,step])=>`<label class="field">${l} ${u?'('+u+')':''}<input type="number" data-detail="${k}" min="${lo}" max="${hi}" step="${step}" value="${d[k]}"></label>`).join('')}</div></details>`;}
+  h += facadeStudySection(m);
   const roofCandidate=S.D.masses.find(x=>x.m.id===m.id)?.roofSpace;if(roofCandidate)h+=`<div class="sec" id="roofSpaceStatus"><h3>Roof-space candidate</h3><div class="note">${roofCandidate.valid?`${N(roofCandidate.area,1)} m² candidate area · ${N(roofCandidate.coreArea,1)} m² projected cores excluded · ${N(roofCandidate.volume,1)} m³ clear envelope · floor +${N(roofCandidate.base,2)} m · minimum headroom ${N(roofCandidate.minimum,2)} m`:H(roofCandidate.issue)}</div><div class="row"><button class="btn sm" id="roofSpacePlan">Open roof-space plan</button><button class="btn sm" id="roofSpaceSchedule">Roof-space CSV</button></div><div class="note">Candidate areas are separate from GFA/GIA/NIA, homes, parking and feasibility. Projected cores reserve ground only; stairs, access, fire strategy and habitable use are unverified. Dormer gains are not included.</div></div>`;
   if(roofCandidate?.layout){const l=roofCandidate.layout;h+=`<div class="sec" id="roofRoomStatus"><h3>Concept roof rooms</h3><div class="note">${l.valid?`${l.rooms.length} rooms · ${N(l.roomArea,1)} m² net · ${N(l.corridorArea,1)} m² circulation · ${N(l.wallArea,1)} m² partitions · ${N(l.unusedArea,1)} m² unallocated · ${l.connectedRooms}/${l.rooms.length} plan-connected to projected cores`:H(l.issue)}</div><button class="btn sm" id="roofRoomSchedule">Roof-room CSV</button><div class="note">Rectangular rooms and 0.9 m door gaps within the headroom region. Fit assumptions: 2.4 m minimum net width/depth and 9 m² minimum net area. Corridor frontage may touch a projected core reservation; this does not prove stair access, egress, daylight or habitable use. Rooms are not counted as homes or NIA.</div></div>`;}
   if(d.roof_lights)h+=`<div class="note" id="roofLightInfo">${roofFrame(m)?buildingParts(m).roofLights.length+(d.roof_aperture_style!=='flush'?' dormers.':' roof lights.')+' Small roof slopes may not fit the requested size.':'Roof lights are inactive: use a rectangular gable or shed roof.'} Flush lights, flat-top or gabled concept dormers. Dormer height and roof slab thickness determine uphill depth. Roof-space candidates have a separate headroom plan; concept room layouts are optional; habitable use remains unverified.</div>`;
   return h+'<div class="note">GIA uses the inward facade offset. Internal walls reduce unit areas. Balconies and pitched roof volume are excluded from GFA. Check local measurement rules.</div>';
+}
+function facadeStudySection(m) {
+  const fs = evaluateFacadeStudy(m, S.project, { buildingPartsFn: buildingParts, detailsOfFn: detailsOf, bodyHeightFn: bodyHeight });
+  const raw = m.facadeStudy || {};
+  const inp = (ori, field, ph, step = 0.1, min = 0, max = 100) => {
+    const v = raw[ori]?.[field];
+    return `<input type="number" step="${step}" min="${min}" max="${max}" data-fs-ori="${ori}" data-fs-key="${field}" value="${v ?? ''}" placeholder="${ph}" style="width:100%;font-size:11px;padding:2px 4px;">`;
+  };
+  return `<details class="sec" id="facadeStudySec" open><summary style="cursor:pointer;font-weight:700">Facade study (N / E / S / W &amp; shading fins)</summary>
+    <div class="small muted" style="margin:6px 0;"><b>${H(fs.label)}</b> Blank fields inherit building/project defaults.</div>
+    <div style="overflow-x:auto;">
+      <table class="t" style="width:100%;font-size:11px;">
+        <tr><th>Ori</th><th>WWR %</th><th>Mod (m)</th><th>H-Fin D/S</th><th>V-Fin D/S</th></tr>
+        ${ORIENTATIONS.map((ori) => `<tr>
+          <td><b>${ori}</b></td>
+          <td>${inp(ori, 'wwr', String(S.project.units?.wwr ?? 40), 1, 0, 90)}</td>
+          <td>${inp(ori, 'window_spacing', '3', 0.1, 0.8, 12)}</td>
+          <td><div style="display:flex;gap:2px;">${inp(ori, 'hFinDepth', '0', 0.1, 0, 4)}${inp(ori, 'hFinSpacing', 'fl', 0.2, 0, 10)}</div></td>
+          <td><div style="display:flex;gap:2px;">${inp(ori, 'vFinDepth', '0', 0.1, 0, 4)}${inp(ori, 'vFinSpacing', 'mod', 0.2, 0, 12)}</div></td>
+        </tr>`).join('')}
+      </table>
+    </div>
+    <table class="t" style="width:100%;font-size:11px;margin-top:6px;">
+      <tr><th>Ori</th><th>Glazed</th><th>WWR</th><th>Solar Δ</th><th>ADF (Δ)</th></tr>
+      ${fs.orientations.map((r) => `<tr>
+        <td><b>${r.ori}</b></td>
+        <td>${N(r.glazedArea, 1)} m²</td>
+        <td>${N(r.achievedWwr, 1)}%</td>
+        <td>${r.solarCurrentKwh} (${r.solarDeltaPct >= 0 ? '+' : ''}${N(r.solarDeltaPct, 1)}%)</td>
+        <td>${N(r.adfCurrent, 2)}% (${r.adfDeltaPct >= 0 ? '+' : ''}${N(r.adfDeltaPct, 1)}%)</td>
+      </tr>`).join('')}
+    </table>
+    <div class="small muted" style="margin-top:4px;">Building total glazed: <b>${N(fs.totalGlazedArea, 1)} m²</b> (${N(fs.overallWwr, 1)}% WWR) · Solar ${fs.avgSolarCurrentKwh} kWh/m²·yr (${fs.solarDeltaPct >= 0 ? '+' : ''}${N(fs.solarDeltaPct, 1)}%).</div>
+  </details>`;
 }
 
 function miniPlan(x) {
@@ -1987,6 +2677,18 @@ function miniPlan(x) {
   return `<svg class="miniplan" viewBox="${vb.join(' ')}" preserveAspectRatio="xMidYMid meet">${g}</svg><div class="small muted">L${k} · ${USES[floorUse(x.m,k)].label}${L.units.length ? `: ${Object.entries(L.mix).map(([k, n]) => `${n}× ${unitLabel(k)}`).join(', ')}` : ''}</div>`;
 }
 function bindInspector() {
+  $$('[data-fs-ori]').forEach((el) => (el.onchange = () => {
+    const m = selected(); if (!m || !requireAlt()) return;
+    const ori = el.dataset.fsOri, key = el.dataset.fsKey, v = el.value.trim();
+    pushUndo();
+    if (!m.facadeStudy) m.facadeStudy = {};
+    if (!m.facadeStudy[ori]) m.facadeStudy[ori] = {};
+    if (v === '') delete m.facadeStudy[ori][key];
+    else m.facadeStudy[ori][key] = Number(v);
+    if (!Object.keys(m.facadeStudy[ori]).length) delete m.facadeStudy[ori];
+    if (!Object.keys(m.facadeStudy).length) delete m.facadeStudy;
+    commit();
+  }));
   $('#connectDoorEntry')?.addEventListener('click',connectDoorEntry);
   $('#clearDoorEntry')?.addEventListener('click',()=>{if(!selected()||!requireAlt())return;pushUndo();delete selected().entryDoorId;commit();});
   $('#doorSelect')?.addEventListener('change',e=>{S.doorEditId=e.target.value;renderRight();});
@@ -2143,7 +2845,7 @@ function applyCut() {
     const add=(shape,color,kind,key,elevation=h)=>{const target=scope(kind,key),exact=scopeKey(target)===scopeKey(S.scope),floorSelected=S.scope?.kind==='floor'&&S.scope.massId===x.m.id&&S.scope.floor===k;items.push({shape,h:elevation,color,scope:target,selected:exact&&kind!=='floor',highlight:exact||floorSelected});};
     if(!layout.units.length)x.m.shapes.forEach(s=>add(s,new THREE.Color(USES[floorUse(x.m,k)].css).getHex(),'floor'));
     layout.corridor.forEach((s,i)=>add(s,0xdddddd,'corridor',i,h+.01));
-    layout.units.forEach(u=>u.shape.forEach(s=>add(s,new THREE.Color(UNIT_TYPES.find(t=>t.key===u.type)?.css||'#cccccc').getHex(),'space',u.id,h+.01)));
+    layout.units.forEach(u=>{const tierCol=S.tierColorFloorPlan?S.scorecard?.data?.unitTierMap?.get(`${x.m.id}|${k}|${u.id}`):null;u.shape.forEach(s=>add(s,new THREE.Color(tierCol||UNIT_TYPES.find(t=>t.key===u.type)?.css||'#cccccc').getHex(),'space',u.id,h+.01));});
     layout.cores.forEach((s,i)=>add(s,0x555555,'core',i,h+.02));
   }
   scene.setUnits(items);
@@ -2207,12 +2909,143 @@ async function start() {
   setupWhatIf({ toast }); // "What if?" panel (Change Impact Ledger)
   setupLandscape({ toast }); // Landscape panel: zones, trees, figures
   setupConfidential({ toast }); // Confidential switch: never send this project to cloud AI
+  setupI18nAndGuide();
   scene.fit();
   setSave('Saved');
   setHint();
   poll(); setInterval(poll, 1500);
   window.addEventListener('beforeunload', (e) => { if (S.dirty) { save(); e.preventDefault(); e.returnValue = ''; } });
   if (S.panel === 'site' && !S.project.site.origin) setTimeout(() => toast('Start by finding the site: search the address, then draw the plot on the map.', 5000), 400);
+}
+async function setupI18nAndGuide() {
+  const h = await hostedInfo().catch(() => ({ hosted: false }));
+  const hosted = !!h.hosted;
+  let serverLang = null;
+  if (hosted) {
+    try {
+      const ob = await api('/api/onboarding');
+      if (ob?.lang === 'ar' || ob?.lang === 'en') serverLang = ob.lang;
+    } catch { /* ignore */ }
+  }
+  await initI18n({ defaultLang: serverLang });
+
+  const applyShellLabels = () => {
+    const railMap = {
+      stats: 'nav.stats', ai: 'nav.aiChat', plot: 'nav.plot', inspect: 'nav.inspect',
+      export: 'nav.export', map: 'nav.map', assets: 'nav.assets', studio: 'nav.studio',
+      design: 'nav.design', brief: 'nav.brief', analyse: 'nav.analyse', checks: 'nav.checks',
+      drawings: 'nav.drawings', compare: 'nav.compare',
+    };
+    document.querySelectorAll('.spacio-left-rail button, #rail button').forEach((btn) => {
+      const lbl = btn.querySelector('.rail-label, span:last-child');
+      const key = btn.dataset.k || btn.dataset.panel || (btn.id || '').replace(/^rail-/, '');
+      if (lbl && railMap[key]) lbl.textContent = i18nT(railMap[key]);
+    });
+    const topMap = [
+      ['#btn-landscape', 'top.landscape'],
+      ['#btn-what-if', 'top.whatIf'],
+      ['#btn-board-deck', 'top.boardDeck'],
+      ['#btn-res-workflow', 'top.resWorkflow'],
+      ['#btn-render-panel', 'top.render'],
+      ['#btn-cutaway', 'top.cutaway'],
+      ['#spacio-guide-btn', 'top.guide'],
+    ];
+    for (const [sel, k] of topMap) {
+      const el = document.querySelector(sel);
+      if (el) el.textContent = i18nT(k);
+    }
+    const sampleEl = document.getElementById('spacio-sample-badge');
+    if (sampleEl) sampleEl.textContent = i18nT('top.sampleBadge');
+  };
+
+  const topBar = document.getElementById('spacio-top-bar');
+  if (topBar) {
+    if (S.project?.is_demo && !document.getElementById('spacio-sample-badge')) {
+      const badge = document.createElement('span');
+      badge.id = 'spacio-sample-badge';
+      badge.style.cssText = 'padding:3px 9px;border-radius:999px;background:#dbeafe;color:#1e40af;border:1px solid #93c5fd;font-size:11px;font-weight:700;white-space:nowrap;';
+      badge.textContent = i18nT('top.sampleBadge');
+      const ps = document.getElementById('project-selector');
+      if (ps) ps.after(badge); else topBar.appendChild(badge);
+    }
+    if (!document.getElementById('spacio-guide-btn')) {
+      const gbtn = document.createElement('button');
+      gbtn.id = 'spacio-guide-btn';
+      gbtn.type = 'button';
+      gbtn.className = 'btn sm';
+      gbtn.style.cssText = 'padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;';
+      gbtn.textContent = i18nT('top.guide');
+      gbtn.onclick = () => openFirstRunGuide({ hosted });
+      topBar.appendChild(gbtn);
+    }
+    mountLangToggle(topBar, {
+      onAfterChange: (next) => {
+        applyShellLabels();
+        if (hosted) {
+          fetch('/api/onboarding/guide', {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ dismissed: false, lang: next }),
+          }).catch(() => {});
+        }
+      },
+    });
+  }
+  onLocaleChange(applyShellLabels);
+  applyShellLabels();
+
+  const openLivePanel = (opts = {}) => openLiveLinkPanel({
+    project: S.project,
+    D: S.D,
+    altName: alt()?.name || '',
+    getHandoff: () => (S.project && S.D ? buildRevitHandoff(S.project, S.D, { altName: alt()?.name || '' }) : null),
+    useCredit,
+    liveLink: revitLive,
+    ...opts,
+  });
+
+  revitLive = new RevitLiveLink({
+    getHandoff: () => (S.project && S.D ? buildRevitHandoff(S.project, S.D, { altName: alt()?.name || '' }) : null),
+    onChange: (st) => {
+      revitLiveChip?.update(st);
+      revitLiveBtn?.sync(st);
+    },
+    onEnded: (reason) => toast(reason, 5000),
+  });
+  if (topBar) {
+    revitLiveBtn = mountLiveLinkButton(topBar, revitLive, { onClick: () => openLivePanel() });
+    revitLiveChip = mountRevitLiveChip(topBar, revitLive, { onPairAgain: () => openLivePanel() });
+  }
+
+  window.__spacioRevit = {
+    openLivePanel,
+    openDialog: (opts = {}) => openSendToRevitDialog({ project: S.project, D: S.D, altName: alt()?.name || '', useCredit, liveLink: revitLive, ...opts }),
+    sendHandoffToRevit,
+    probeRevitListener,
+    liveLink: revitLive,
+    getProject: () => S.project,
+    refresh: () => refresh(),
+  };
+  window.__spacioI18n = {
+    setLocale: (l) => setLocale(l, { persist: true }),
+    getLocale,
+    isRTL,
+    t: i18nT,
+    formatNumber: i18nFormatNumber,
+    formatDate: i18nFormatDate,
+    openGuide: (step = 0) => openFirstRunGuide({ hosted, startStep: step }),
+    readGuideDismissed: () => readGuideDismissed({ hosted }),
+    saveGuideDismissed: (v) => saveGuideDismissed(v, { hosted }),
+    stepsCount: GUIDE_STEPS.length,
+  };
+
+  // Auto-open the 7-step first-run guide unless dismissed (never auto-pop if user suppressed or welcome modal active in tests)
+  const dismissed = await readGuideDismissed({ hosted });
+  if (!dismissed && !document.getElementById('spacio-first-run-guide') && !new URLSearchParams(location.search).has('noguide')) {
+    if (S.project?.is_demo || hosted) {
+      openFirstRunGuide({ hosted });
+    }
+  }
 }
 start();
 
@@ -2499,6 +3332,7 @@ const planFitPanel = setupPlanFit({
   setRuleSet: (k) => { if (!S.project || !RULE_PRESETS[k]) return; Object.assign(S.project.rules, RULE_PRESETS[k], { preset: k }); delete S.project.rules.label; markDirty(); refresh(); },
 });
 // Showcase mode (showcase.js): full-screen presentation of the design options. Nothing in the project is changed.
+setupRenderPanel({ scene, getProject: () => S.project, getMasses: masses });
 const showcaseDesigns = new Map();
 const showcase = setupShowcase({
   scene,
@@ -2633,6 +3467,7 @@ const mtPanel = setupMtPanel({
   connect: (body) => api('/api/bridge/settings', { method: 'POST', body: JSON.stringify(body) }),
   clear: () => api('/api/bridge/settings', { method: 'POST', body: JSON.stringify({ clear: true }) }),
   models: () => api('/api/bridge/models'),
+  markups: (projectId) => api(`/api/bridge/markups${projectId ? `?project_id=${encodeURIComponent(projectId)}` : ''}`),
   // rooms and homes are asked for: measured room shapes are worth more here than anything generated
   outline: (id, cachedOnly) => api(`/api/bridge/outline?model_id=${id}&spaces=1&units=1${cachedOnly ? '&cached=1' : ''}`),
   plotPoints: () => S.project?.site?.plot || [],

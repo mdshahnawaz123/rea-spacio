@@ -7,6 +7,7 @@ import { vehicleClearance } from './vehicle-clearance.js';
 import { entryDoor,doorAccessReport } from './door-access.js';
 import { innerRegion, roofAccessRegion, detailsOf, floorUse, floorBase, storeyHeight } from './parametric.js';
 import { feasibility, FEASIBILITY_DEFAULTS } from './feasibility.js';
+import { costPlan } from './submission.js';
 // Live figures for one design (alternative): areas, homes, parking and the code checks.
 import * as P from './poly.js';
 import { buildable, plotRegion, plotArea, edgeRoles } from './sitecalc.js';
@@ -233,6 +234,10 @@ export function computeDesign(project, alt, analysis) {
   D.unitProgram=unitProgramReport(D,project.units.mix);
   D.landscape = landscapeFigures(project, alt, D); // zones, trees, canopy, cost (landscape.js)
   D.feasibility = feasibility(project, D);
+  if (project.feasibility && Object.keys(project.feasibility).some((k) => k.startsWith('rate_') && Number(project.feasibility[k]) > 0)) {
+    const cp = costPlan(project, D);
+    D.feasibility = feasibility(project, D, { costPlanResult: cp });
+  }
   D.checks = runChecks(project, D);
   return D;
 }

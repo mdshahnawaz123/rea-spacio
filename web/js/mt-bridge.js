@@ -160,3 +160,38 @@ export function outlineSummary(outline) {
     skipped: rep.skipped || [], skippedTotal: rep.skipped_total || 0,
   };
 }
+
+const escHtml = (s) => String(s ?? '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;');
+
+/**
+ * Render review markups fetched from Masterplan Twin (/api/bridge/markups) into safe HTML cards.
+ */
+export function formatBridgeMarkupsHTML(markups) {
+  if (!Array.isArray(markups) || !markups.length) {
+    return '<div style="color:#64748b;font-size:12px;margin-top:4px;">No review markups found in Masterplan Twin yet.</div>';
+  }
+  return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin-top:6px;">${markups
+    .map((m, idx) => {
+      const snap = typeof m.snapshot_png_base64 === 'string' && m.snapshot_png_base64.startsWith('data:image/')
+        ? `<img src="${escHtml(m.snapshot_png_base64)}" alt="${escHtml(m.title)}" style="width:100%;height:96px;object-fit:cover;border-radius:6px;background:#0f172a;display:block;margin-bottom:6px;"/>`
+        : '';
+      const optBadge = m.concept_option_name
+        ? `<span style="padding:1px 6px;border-radius:999px;background:#f3e8ff;color:#6b21a8;font-size:10.5px;font-weight:600;">${escHtml(m.concept_option_name)}</span>`
+        : '';
+      const kindBadge = m.is_sheet_markup
+        ? '<span style="padding:1px 6px;border-radius:999px;background:#e0f2fe;color:#0369a1;font-size:10.5px;font-weight:600;">2D Sheet</span>'
+        : `<span style="padding:1px 6px;border-radius:999px;background:#eff6ff;color:#1d4ed8;font-size:10.5px;font-weight:600;">3D (${Number(m.markup_shape_count) || 0})</span>`;
+      const dateStr = m.creation_date ? String(m.creation_date).slice(0, 10) : '';
+      return `<button type="button" data-mt-markup="${idx}" style="text-align:left;padding:8px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;color:#0f172a;cursor:pointer;display:flex;flex-direction:column;gap:3px;">
+        ${snap}
+        <div style="font-weight:700;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(m.title)}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;">${kindBadge}${optBadge}</div>
+        <div style="font-size:11px;color:#475569;">${escHtml(m.project_name || '')}${m.creation_author ? ` · ${escHtml(m.creation_author)}` : ''}${dateStr ? ` · ${escHtml(dateStr)}` : ''}</div>
+      </button>`;
+    })
+    .join('')}</div>`;
+}

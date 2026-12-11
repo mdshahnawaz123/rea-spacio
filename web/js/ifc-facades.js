@@ -5,10 +5,11 @@ import { buildingParts,detailsOf,floorBase,storeyHeight } from './parametric.js'
 
 // Profiles use the host facade's chord frame; Z is relative to the wall above its floor slab.
 export function ifcFacades(m) {
-  const rows=[],parts=buildingParts(m),windows=[...parts.windows,...parts.doors],groups=new Map(),d=detailsOf(m),thickness=m.details?d.wall:.3,slab=m.details?d.slab:.3;
+  const rows=[],parts=buildingParts(m),windows=[...parts.windows,...parts.doors],groups=new Map(),finGroups=new Map(),d=detailsOf(m),thickness=m.details?d.wall:.3,slab=m.details?d.slab:.3;
   const state=doorPlanState(m,facadePaths(m),Array.from({length:m.floors},(_,k)=>storeyHeight(m,k)),slab);
   if(state.issues.length)throw new Error(state.issues.join(' '));
   for(const w of windows){const key=`${w.floor}:${w.facade}`;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(w);}
+  for(const fn of parts.fins||[]){const key=`${fn.floor}:${fn.facade}`;if(!finGroups.has(key))finGroups.set(key,[]);finGroups.get(key).push(fn);}
   for(const [index,path] of facadePaths(m).entries()) {
     const dx=path.b[0]-path.a[0],dy=path.b[1]-path.a[1],length=Math.hypot(dx,dy),axis=[dx/length,dy/length];
     const local=p=>{const x=p[0]-path.a[0],y=p[1]-path.a[1];return [x*axis[0]+y*axis[1],-x*axis[1]+y*axis[0]];};
@@ -29,7 +30,12 @@ export function ifcFacades(m) {
         const frames=(w.frames||[]).map(b=>{const axis=[Math.cos(b.angle),Math.sin(b.angle)],normal=[Math.sin(b.angle),-Math.cos(b.angle)];return {outer:[[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>local([b.x+axis[0]*u*b.w/2+normal[0]*v*b.d/2,b.y+axis[1]*u*b.w/2+normal[1]*v*b.d/2])),bottom:b.z-b.h/2-floorBase(m,k)-slab,height:b.h};});
         return {opening,glass,frames,width:w.w,height:w.h,bottom:w.z-w.h/2-floorBase(m,k)-slab,source:w};
       });
-      rows.push({floor:k,index,origin:path.a,axis,wall,height:storeyHeight(m,k)-slab,base:floorBase(m,k)+slab,thickness,courtyard:!!path.courtyard,curved:Math.abs(path.bow)>.0001,windows:openings.filter(w=>!w.source.doorId),doors:openings.filter(w=>w.source.doorId)});
+      const fins=(finGroups.get(`${k}:${index}`)||[]).map(b=>{
+        const tan=[Math.cos(b.angle),Math.sin(b.angle)],nrm=[Math.sin(b.angle),-Math.cos(b.angle)];
+        const outer=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>local([b.x+tan[0]*u*b.w/2+nrm[0]*v*b.d/2,b.y+tan[1]*u*b.w/2+nrm[1]*v*b.d/2]));
+        return {outer,bottom:b.z-b.h/2-floorBase(m,k)-slab,height:b.h,width:b.w,depth:b.d,ori:b.ori||'',kind:b.kind||'horizontal',finDepth:b.finDepth||b.d,finSpacing:b.finSpacing||0};
+      });
+      rows.push({floor:k,index,origin:path.a,axis,wall,height:storeyHeight(m,k)-slab,base:floorBase(m,k)+slab,thickness,courtyard:!!path.courtyard,curved:Math.abs(path.bow)>.0001,windows:openings.filter(w=>!w.source.doorId),doors:openings.filter(w=>w.source.doorId),fins});
     }
   }
   return rows;

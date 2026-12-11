@@ -1,0 +1,119 @@
+/* T-029: RTL layout support for REA Spacio using logical CSS properties.
+ * CRITICAL: Never mirror the 3D viewport, plan canvas, north arrow, drawing sheets, or maps. */
+
+html[dir="rtl"] body {
+  direction: rtl;
+  text-align: start;
+}
+
+/* Keep 3D viewport, CAD annotations, Leaflet map, drawing sheets & north arrows strictly LTR and unmirrored */
+html[dir="rtl"] #vp,
+html[dir="rtl"] #vp canvas,
+html[dir="rtl"] .spacio-vp-canvas,
+html[dir="rtl"] #cad-annotations-overlay,
+html[dir="rtl"] .leaflet-container,
+html[dir="rtl"] #sheetView,
+html[dir="rtl"] #sheetView svg,
+html[dir="rtl"] .sheetview,
+html[dir="rtl"] .sheetview svg,
+html[dir="rtl"] #client-option-board svg {
+  direction: ltr !important;
+  transform: none;
+}
+
+/* Logical alignment for floating rails and panels in RTL */
+html[dir="rtl"] .spacio-top-bar {
+  direction: rtl;
+  max-width: 100vw;
+  box-sizing: border-box;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+html[dir="rtl"] .spacio-top-bar::-webkit-scrollbar {
+  display: none;
+}
+
+html[dir="rtl"] .spacio-left-rail,
+html[dir="rtl"] .rail {
+  inset-inline-start: 12px;
+  inset-inline-end: auto;
+  left: auto !important;
+  right: 12px !important;
+}
+
+html[dir="rtl"] .spacio-right-rail {
+  inset-inline-end: 12px;
+  inset-inline-start: auto;
+  right: auto !important;
+  left: 12px !important;
+}
+
+html[dir="rtl"] #left,
+html[dir="rtl"] .spacio-left-panel {
+  inset-inline-start: 72px;
+  inset-inline-end: auto;
+  left: auto !important;
+  right: 72px !important;
+}
+
+html[dir="rtl"] .over,
+html[dir="rtl"] .over-h,
+html[dir="rtl"] .over-b {
+  direction: rtl;
+  text-align: start;
+}
+
+html[dir="rtl"] table th,
+html[dir="rtl"] table td {
+  text-align: start;
+}
+html[dir="rtl"] table th.n,
+html[dir="rtl"] table td.n {
+  text-align: end;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+/* Prevent horizontal overflow across both desktop (1440x900) and mobile (390x844) viewports */
+html,
+body {
+  max-width: 100vw;
+  overflow-x: hidden;
+}
+
+@media (max-width: 640px) {
+  .spacio-top-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 6px;
+    padding-inline: 8px;
+  }
+  .spacio-left-rail,
+  .spacio-right-rail {
+    max-height: calc(100vh - 120px);
+    overflow-y: auto;
+  }
+  #left,
+  .spacio-left-panel {
+    max-width: calc(100vw - 84px);
+    box-sizing: border-box;
+  }
+  .spacio-guide-card {
+    width: calc(100vw - 24px) !important;
+    max-width: calc(100vw - 24px) !important;
+    margin: 12px !important;
+  }
+  .spacio-dash-nav {
+    flex-wrap: wrap;
+    height: auto !important;
+    padding: 10px 12px !important;
+    gap: 8px !important;
+  }
+  .dash-container,
+  .projects-grid {
+    max-width: 100vw !important;
+    box-sizing: border-box !important;
+    padding-inline: 12px !important;
+  }
+}

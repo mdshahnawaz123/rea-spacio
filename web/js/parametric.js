@@ -1,6 +1,7 @@
 import { roofPanels } from './roof-lights.js';
 import { doorPlanState } from './doors.js';
 import { facadePaths } from './curves.js';
+import { orientationFromNormal, hasFacadeStudy, resolveOrientationSpec } from './facade-study.js';
 // Deterministic building definition. Legacy masses have no details and retain their old geometry.
 import * as P from './poly.js';
 
@@ -89,24 +90,35 @@ export function roofElevation(m,p) {
 }
 
 /** Shared descriptions consumed by viewer and mesh exports. Boxes use plan centre, elevation, axis angle. */
-export function buildingParts(m) {
-  if (!m.details) return { windows:[], frames:[], doors:[], balconies:[], rails:[], cornices:[], roof:[],roofLights:[] };
-  const d=detailsOf(m), out={ windows:[],frames:[],doors:[],balconies:[],rails:[],cornices:[],roof:[],roofLights:[] };
+export function buildingParts(m, project = null) {
+  const studyActive = hasFacadeStudy(m);
+  if (!m.details && !studyActive) return { windows:[], frames:[], doors:[], balconies:[], rails:[], cornices:[], fins:[], roof:[], roofLights:[] };
+  const d=detailsOf(m), out={ windows:[],frames:[],doors:[],balconies:[],rails:[],cornices:[],fins:[],roof:[],roofLights:[] };
+  const projectWwr = Number(project?.units?.wwr) || 40;
   const paths=facadePaths(m),doors=doorPlanState(m,paths,Array.from({length:m.floors},(_,k)=>storeyHeight(m,k)),d.slab).doors;
   for (const [facade,path] of paths.entries()) {
       const length=path.length;
       if (length < 1) continue;
-      const count=Math.min(200,Math.max(0,Math.floor(length/Math.max(d.window_spacing,d.window_w+.5))));
-      const box=(t,offset,z,w,depth,h)=>{const {p,n,angle}=path.at(t);return {x:p[0]+n[0]*offset,y:p[1]+n[1]*offset,z,w,d:depth,h,angle};};
+      const midSample = path.at(length / 2);
+      const ori = orientationFromNormal(midSample.n[0], midSample.n[1]);
+      const box=(t,offset,z,w,depth,h)=>{const {p,n,angle}=path.at(t);return {x:p[0]+n[0]*offset,y:p[1]+n[1]*offset,z,w,d:depth,h,angle,ori};};
       for (let k=0;k<m.floors;k++) {
-        const appearance=floorAppearance(m,k),base=floorBase(m,k),fh=storeyHeight(m,k),wh=Math.min(d.window_h,fh-d.slab-d.sill-.15);
+        const appearance=floorAppearance(m,k),base=floorBase(m,k),fh=storeyHeight(m,k);
+        const os = studyActive ? resolveOrientationSpec(m, ori, d, projectWwr, fh) : null;
+        const winSpacing = os ? os.window_spacing : d.window_spacing;
+        const winWSpec = os ? os.window_w : d.window_w;
+        const winHSpec = os ? os.window_h : d.window_h;
+        const sillSpec = os ? os.sill : d.sill;
+        const count=Math.min(200,Math.max(0,Math.floor(length/Math.max(winSpacing, Math.max(0.3, winWSpec) + (os ? 0.1 : 0.5)))));
+        const wh=Math.min(winHSpec,fh-d.slab-sillSpec-.15);
         const entries=doors.filter(v=>v.floor===k&&v.facade===facade);
         for(const v of entries)out.doors.push({...box(v.distance,.025,base+d.slab+v.height/2,v.width,.05,v.height),floor:k,facade,distance:v.distance,doorId:v.id});
-        if ((d.windows || d.balconies) && wh>.2) for (let j=0;j<count;j++) {
+        if ((d.windows || d.balconies) && wh>.2 && winWSpec > 0.05) for (let j=0;j<count;j++) {
           const t=length*(j+.5)/count;
-          if(d.windows&&!entries.some(v=>Math.abs(t-v.distance)<(v.width+Math.min(d.window_w,length/(count||1)-.2))/2+.05)) {
+          const actualW = Math.min(winWSpec, length/(count||1) - (os ? 0.1 : 0.2));
+          if(d.windows&&actualW>0.1&&!entries.some(v=>Math.abs(t-v.distance)<(v.width+actualW)/2+.05)) {
             const offset=apertureConfigured(m)?-.04-(d.wall-.08)*d.window_depth:.025;
-            const w={...box(t,offset,base+d.slab+d.sill+wh/2,Math.min(d.window_w,length/(count||1)-.2),apertureConfigured(m)?.04:.08,wh),floor:k,facade,distance:t,frames:[]};
+            const w={...box(t,offset,base+d.slab+sillSpec+wh/2,actualW,apertureConfigured(m)?.04:.08,wh),floor:k,facade,distance:t,frames:[]};
             if(apertureConfigured(m)) {
               const r=Math.min(.06,w.w/4,w.h/4),axis=[Math.cos(w.angle),Math.sin(w.angle)];
               for(const side of [-1,1]) {
@@ -121,6 +133,58 @@ export function buildingParts(m) {
             out.balconies.push(box(t,d.balcony_d/2,base+d.balcony_slab/2,d.balcony_w,d.balcony_d,d.balcony_slab));
             out.rails.push(box(t,d.balcony_d-.035,base+d.balcony_slab+.55,d.balcony_w,.07,1.1));
             for(const side of [-1,1]) out.rails.push(box(t+side*(d.balcony_w/2-.035),d.balcony_d/2,base+d.balcony_slab+.55,.07,d.balcony_d,1.1));
+          }
+        }
+        // Horizontal and vertical shading fins per orientation (T-031)
+        if (os && !path.courtyard) {
+          const finThick = 0.08;
+          if (os.hFinDepth > 0.02) {
+            const zTop = base + d.slab + sillSpec + Math.max(0.4, wh);
+            const stepZ = os.hFinSpacing > 0.15 ? os.hFinSpacing : fh;
+            const zLevels = [];
+            if (os.hFinSpacing > 0.15) {
+              for (let z = zTop; z >= base + d.slab + sillSpec + 0.2; z -= stepZ) zLevels.push(z);
+            } else {
+              zLevels.push(zTop);
+            }
+            for (const zf of zLevels) {
+              for (let j = 0; j < path.dist.length - 1; j++) {
+                const a = path.pts[j], b = path.pts[j + 1], segL = Math.hypot(b[0] - a[0], b[1] - a[1]);
+                if (segL < 0.2) continue;
+                const ang = Math.atan2(b[1] - a[1], b[0] - a[0]), nn = [Math.sin(ang), -Math.cos(ang)];
+                out.fins.push({
+                  x: (a[0] + b[0]) / 2 + nn[0] * (os.hFinDepth / 2),
+                  y: (a[1] + b[1]) / 2 + nn[1] * (os.hFinDepth / 2),
+                  z: zf,
+                  w: segL,
+                  d: os.hFinDepth,
+                  h: finThick,
+                  angle: ang,
+                  floor: k,
+                  facade,
+                  ori,
+                  kind: 'horizontal',
+                  finDepth: os.hFinDepth,
+                  finSpacing: os.hFinSpacing || fh,
+                });
+              }
+            }
+          }
+          if (os.vFinDepth > 0.02) {
+            const vStep = os.vFinSpacing > 0.2 ? os.vFinSpacing : winSpacing;
+            const vCount = Math.min(200, Math.max(1, Math.floor(length / vStep)));
+            for (let j = 0; j <= vCount; j++) {
+              const t = Math.min(length - 0.05, Math.max(0.05, (length * j) / vCount));
+              out.fins.push({
+                ...box(t, os.vFinDepth / 2, base + fh / 2, finThick, os.vFinDepth, fh - d.slab),
+                floor: k,
+                facade,
+                ori,
+                kind: 'vertical',
+                finDepth: os.vFinDepth,
+                finSpacing: vStep,
+              });
+            }
           }
         }
         if(appearance.facade==='panels')for(let j=1;j<count;j++)out.cornices.push({...box(length*j/count,.06,base+fh/2,.08,.12,fh),color:appearance.color,floor:k});

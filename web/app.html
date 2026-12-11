@@ -9,7 +9,8 @@
 <link rel="stylesheet" href="/css/app.css">
 <link rel="stylesheet" href="/css/spacio.css">
 <link rel="stylesheet" href="/css/cad-inspector.css">
-<script type="importmap">{ "imports": { "three": "/vendor/three.module.js", "three-mesh-bvh": "/vendor/three-mesh-bvh.module.js" } }</script>
+<link rel="stylesheet" href="/css/rtl.css">
+<script type="importmap">{ "imports": { "three": "/vendor/three.module.js", "three-mesh-bvh": "/vendor/three-mesh-bvh.module.js", "three-gpu-pathtracer": "/vendor/three-gpu-pathtracer.module.js", "three/examples/jsm/postprocessing/Pass.js": "/vendor/three-pass.module.js" } }</script>
 <script src="/vendor/clipper.js"></script>
 <script src="/vendor/leaflet/leaflet.js"></script>
 <script src="/vendor/xlsx.full.min.js" defer></script>
@@ -156,6 +157,7 @@
       <button class="btn-upgrade" id="btn-mt" data-open-mt title="Masterplan Twin: bring in a real IFC model it has already read" style="background:#0f172a;color:#7dd3fc;font-weight:700;margin-left:4px;border:1px solid #7dd3fc;">⇄ Model</button>
       <button class="btn-upgrade" id="btn-atelier" data-open-atelier title="Atelier: a canvas of connected blocks for briefs, views and generated images" style="background:#f4f1ea;color:#0f172a;font-weight:700;margin-left:4px;border:1px solid #b8862f;">✦ Atelier</button>
       <button class="btn-upgrade" id="btn-showcase" data-open-showcase title="Showcase: present the design options full screen, with the building rising, a sun sweep and the headline figures" style="background:#0f172a;color:#e8b86b;font-weight:700;margin-left:4px;border:1px solid #e8b86b;">▶ Showcase</button>
+      <button class="btn-upgrade" id="btn-render" title="Photo-quality still render of the massing (in-browser path tracer, 0 credits)" style="background:#0f172a;color:#38bdf8;font-weight:700;margin-left:4px;border:1px solid #38bdf8;">🎨 Render</button>
       <button class="btn-upgrade" id="btn-top-cutaway" title="Toggle 3D Floorplate, Corridor & Stair/Lift Core Cutaway" style="background:#4f46e5;color:#fff;font-weight:700;margin-left:4px;">🔪 3D Cutaway</button>
       
       <div class="action-icon-group">

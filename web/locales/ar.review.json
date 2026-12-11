@@ -1,0 +1,453 @@
+{
+  "_meta": {
+    "note": "Every Arabic string starts with reviewed=false for native UAE AEC reviewer sign-off before production launch.",
+    "total_strings": 89
+  },
+  "strings": {
+    "app.title": {
+      "en": "REA Spacio — Architectural Feasibility Workspace",
+      "ar": "ريا سباسيو — مساحة عمل دراسات الجدوى المعمارية",
+      "reviewed": false
+    },
+    "app.projectsTitle": {
+      "en": "Projects · REA Spacio",
+      "ar": "المشاريع · ريا سباسيو",
+      "reviewed": false
+    },
+    "lang.toggle": {
+      "en": "العربية",
+      "ar": "English",
+      "reviewed": false
+    },
+    "lang.en": {
+      "en": "English",
+      "ar": "English",
+      "reviewed": false
+    },
+    "lang.ar": {
+      "en": "العربية",
+      "ar": "العربية",
+      "reviewed": false
+    },
+    "nav.stats": {
+      "en": "Stats",
+      "ar": "الإحصاءات",
+      "reviewed": false
+    },
+    "nav.aiChat": {
+      "en": "AI Chat",
+      "ar": "المساعد الذكي",
+      "reviewed": false
+    },
+    "nav.plot": {
+      "en": "Plot",
+      "ar": "الأرض",
+      "reviewed": false
+    },
+    "nav.inspect": {
+      "en": "Inspect",
+      "ar": "الفحص",
+      "reviewed": false
+    },
+    "nav.export": {
+      "en": "Export",
+      "ar": "التصدير",
+      "reviewed": false
+    },
+    "nav.map": {
+      "en": "Map",
+      "ar": "الخريطة",
+      "reviewed": false
+    },
+    "nav.assets": {
+      "en": "Assets",
+      "ar": "العناصر",
+      "reviewed": false
+    },
+    "nav.studio": {
+      "en": "Studio",
+      "ar": "الاستوديو",
+      "reviewed": false
+    },
+    "nav.design": {
+      "en": "Design",
+      "ar": "التصميم",
+      "reviewed": false
+    },
+    "nav.brief": {
+      "en": "Brief",
+      "ar": "الموجز",
+      "reviewed": false
+    },
+    "nav.analyse": {
+      "en": "Analyse",
+      "ar": "التحليل",
+      "reviewed": false
+    },
+    "nav.checks": {
+      "en": "Checks",
+      "ar": "التحقق",
+      "reviewed": false
+    },
+    "nav.drawings": {
+      "en": "Drawings",
+      "ar": "المخططات",
+      "reviewed": false
+    },
+    "nav.compare": {
+      "en": "Compare",
+      "ar": "المقارنة",
+      "reviewed": false
+    },
+    "top.landscape": {
+      "en": "Landscape",
+      "ar": "تنسيق الموقع",
+      "reviewed": false
+    },
+    "top.whatIf": {
+      "en": "What if?",
+      "ar": "ماذا لو؟",
+      "reviewed": false
+    },
+    "top.boardDeck": {
+      "en": "Board Deck",
+      "ar": "عرض الإدارة",
+      "reviewed": false
+    },
+    "top.resWorkflow": {
+      "en": "Residential Workflow",
+      "ar": "مسار السكني",
+      "reviewed": false
+    },
+    "top.model": {
+      "en": "Model",
+      "ar": "النموذج",
+      "reviewed": false
+    },
+    "top.atelier": {
+      "en": "Atelier",
+      "ar": "أتيليه",
+      "reviewed": false
+    },
+    "top.showcase": {
+      "en": "Showcase",
+      "ar": "العرض التقديمي",
+      "reviewed": false
+    },
+    "top.render": {
+      "en": "Render",
+      "ar": "الإظهار",
+      "reviewed": false
+    },
+    "top.cutaway": {
+      "en": "3D Cutaway",
+      "ar": "مقطع ثلاثي الأبعاد",
+      "reviewed": false
+    },
+    "top.viewMode": {
+      "en": "View Mode",
+      "ar": "وضع العرض",
+      "reviewed": false
+    },
+    "top.saved": {
+      "en": "Saved",
+      "ar": "تم الحفظ",
+      "reviewed": false
+    },
+    "top.saving": {
+      "en": "Saving…",
+      "ar": "جارٍ الحفظ…",
+      "reviewed": false
+    },
+    "top.guide": {
+      "en": "Guide",
+      "ar": "الدليل",
+      "reviewed": false
+    },
+    "top.sampleBadge": {
+      "en": "Sample project, sample figures",
+      "ar": "مشروع تجريبي، أرقام تجريبية",
+      "reviewed": false
+    },
+    "metrics.gfa": {
+      "en": "GFA",
+      "ar": "المساحة الطابقية الإجمالية",
+      "reviewed": false
+    },
+    "metrics.gia": {
+      "en": "GIA",
+      "ar": "المساحة الداخلية الإجمالية",
+      "reviewed": false
+    },
+    "metrics.nia": {
+      "en": "NIA",
+      "ar": "المساحة الداخلية الصافية",
+      "reviewed": false
+    },
+    "metrics.homes": {
+      "en": "Homes",
+      "ar": "الوحدات السكنية",
+      "reviewed": false
+    },
+    "metrics.parking": {
+      "en": "Parking",
+      "ar": "مواقف السيارات",
+      "reviewed": false
+    },
+    "metrics.far": {
+      "en": "FAR",
+      "ar": "معامل البناء",
+      "reviewed": false
+    },
+    "metrics.coverage": {
+      "en": "Site coverage",
+      "ar": "نسبة البناء",
+      "reviewed": false
+    },
+    "metrics.height": {
+      "en": "Height",
+      "ar": "الارتفاع",
+      "reviewed": false
+    },
+    "metrics.storeys": {
+      "en": "Storeys",
+      "ar": "الطوابق",
+      "reviewed": false
+    },
+    "metrics.openSpace": {
+      "en": "Open space",
+      "ar": "المساحة المفتوحة",
+      "reviewed": false
+    },
+    "metrics.unitSqm": {
+      "en": "m²",
+      "ar": "م²",
+      "reviewed": false
+    },
+    "metrics.unitM": {
+      "en": "m",
+      "ar": "م",
+      "reviewed": false
+    },
+    "metrics.unitAed": {
+      "en": "AED",
+      "ar": "درهم",
+      "reviewed": false
+    },
+    "dashboard.projects": {
+      "en": "Projects",
+      "ar": "المشاريع",
+      "reviewed": false
+    },
+    "dashboard.newProject": {
+      "en": "New project",
+      "ar": "مشروع جديد",
+      "reviewed": false
+    },
+    "dashboard.searchPlaceholder": {
+      "en": "Search projects…",
+      "ar": "ابحث في المشاريع…",
+      "reviewed": false
+    },
+    "dashboard.emptyTitle": {
+      "en": "No projects yet",
+      "ar": "لا توجد مشاريع بعد",
+      "reviewed": false
+    },
+    "dashboard.emptyBody": {
+      "en": "Create a new feasibility project or load the sample project to explore massing, floor plans and exports.",
+      "ar": "أنشئ مشروع جدوى جديداً أو افتح المشروع التجريبي لاستعراض الكتل والمخططات والتصدير.",
+      "reviewed": false
+    },
+    "dashboard.openDemo": {
+      "en": "Open sample project",
+      "ar": "فتح المشروع التجريبي",
+      "reviewed": false
+    },
+    "dashboard.sampleTag": {
+      "en": "Sample project, sample figures",
+      "ar": "مشروع تجريبي، أرقام تجريبية",
+      "reviewed": false
+    },
+    "dashboard.freeBadge": {
+      "en": "Free",
+      "ar": "مجاني",
+      "reviewed": false
+    },
+    "dashboard.delete": {
+      "en": "Delete",
+      "ar": "حذف",
+      "reviewed": false
+    },
+    "dashboard.open": {
+      "en": "Open",
+      "ar": "فتح",
+      "reviewed": false
+    },
+    "guide.title": {
+      "en": "Welcome to REA Spacio",
+      "ar": "مرحباً بك في ريا سباسيو",
+      "reviewed": false
+    },
+    "guide.subtitle": {
+      "en": "Quick 7-step tour of the feasibility workspace",
+      "ar": "جولة سريعة من 7 خطوات في مساحة عمل الجدوى المعمارية",
+      "reviewed": false
+    },
+    "guide.stepOf": {
+      "en": "Step {step} of {total}",
+      "ar": "الخطوة {step} من {total}",
+      "reviewed": false
+    },
+    "guide.prev": {
+      "en": "Back",
+      "ar": "السابق",
+      "reviewed": false
+    },
+    "guide.next": {
+      "en": "Next",
+      "ar": "التالي",
+      "reviewed": false
+    },
+    "guide.done": {
+      "en": "Get started",
+      "ar": "ابدأ الآن",
+      "reviewed": false
+    },
+    "guide.skip": {
+      "en": "Close",
+      "ar": "إغلاق",
+      "reviewed": false
+    },
+    "guide.dontShowAgain": {
+      "en": "Don't show again",
+      "ar": "عدم الإظهار مجدداً",
+      "reviewed": false
+    },
+    "guide.reopen": {
+      "en": "First-run guide",
+      "ar": "دليل البدء السريع",
+      "reviewed": false
+    },
+    "guide.step1.title": {
+      "en": "1. Draw or import a plot",
+      "ar": "1. ارسم قطعة الأرض أو استوردها",
+      "reviewed": false
+    },
+    "guide.step1.body": {
+      "en": "Start on the Map or Plot panel to pick a real site location, import a DXF/GeoJSON boundary, or draw your plot polygon directly.",
+      "ar": "ابدأ من لوحة الخريطة أو الأرض لاختيار موقع فعلي أو استيراد حدود DXF/GeoJSON أو رسم مضلع الأرض مباشرة.",
+      "reviewed": false
+    },
+    "guide.step2.title": {
+      "en": "2. Create massing options",
+      "ar": "2. أنشئ بدائل الكتل المعمارية",
+      "reviewed": false
+    },
+    "guide.step2.body": {
+      "en": "Use Design to generate concept massing options or sketch footprints and push/pull storeys. Keep multiple alternatives side by side.",
+      "ar": "استخدم التصميم لتوليد خيارات الكتل أو ارسم المساقط وعدّل عدد الطوابق، واحتفظ بعدة بدائل للمقارنة.",
+      "reviewed": false
+    },
+    "guide.step3.title": {
+      "en": "3. Check live KPIs & compliance",
+      "ar": "3. راجع المؤشرات والامتثال مباشرة",
+      "reviewed": false
+    },
+    "guide.step3.body": {
+      "en": "Watch GFA, NIA, FAR, coverage, homes and parking update live in the top bar and verify planning and code checks in the Checks panel.",
+      "ar": "تابع المساحات ومعامل البناء ونسبة التغطية والوحدات والمواقف فورياً في الشريط العلوي وتحقق من الاشتراطات في لوحة التحقق.",
+      "reviewed": false
+    },
+    "guide.step4.title": {
+      "en": "4. Inspect floor plans & rooms",
+      "ar": "4. افحص المخططات وتوزيع الغرف",
+      "reviewed": false
+    },
+    "guide.step4.body": {
+      "en": "Slice the building with 3D Cutaway or open Drawings for dimensioned A1/A3 floor plans, area schedules and furnished unit plans.",
+      "ar": "استخدم المقطع ثلاثي الأبعاد أو افتح المخططات لعرض المساقط ذات الأبعاد وجداول المساحات والوحدات المفروشة بمقاس A1/A3.",
+      "reviewed": false
+    },
+    "guide.step5.title": {
+      "en": "5. Run daylight, sun & views",
+      "ar": "5. شغّل دراسات الإضاءة والشمس والإطلالات",
+      "reviewed": false
+    },
+    "guide.step5.body": {
+      "en": "Open Analyse to run fast early-design studies for sun hours, daylight (VSC/ADF), landmark views, traffic noise and wind comfort.",
+      "ar": "افتح التحليل لتشغيل تقديرات أولية سريعة لساعات الشمس وضوء النهار وإطلالات المعالم وضوضاء الطرق وراحة الرياح.",
+      "reviewed": false
+    },
+    "guide.step6.title": {
+      "en": "6. Export your deliverables (1 credit)",
+      "ar": "6. صدّر المخرجات (رصيد واحد)",
+      "reviewed": false
+    },
+    "guide.step6.body": {
+      "en": "Export IFC 4, DXF, Excel schedules, vector PDF drawing sets, Revit handoff JSON or Concept packages for Masterplan Twin (1 credit per export in hosted mode).",
+      "ar": "صدّر ملفات IFC 4 وDXF وجداول إكسل ومخططات PDF المتجهة وملف تسليم Revit أو حزمة الفكرة لـ Masterplan Twin (رصيد واحد للتصدير في النسخة السحابية).",
+      "reviewed": false
+    },
+    "guide.step7.title": {
+      "en": "7. Photo-quality still renders",
+      "ar": "7. لقطات إظهار واقعية عالية الجودة",
+      "reviewed": false
+    },
+    "guide.step7.body": {
+      "en": "Open Render to produce a physically based path-traced still image of your massing right in the browser — ready for client boards and reviews.",
+      "ar": "افتح الإظهار لإنتاج صورة واقعية بتتبع الأشعة لكتلة المشروع مباشرة في المتصفح وجاهزة لعروض العملاء.",
+      "reviewed": false
+    },
+    "common.close": {
+      "en": "Close",
+      "ar": "إغلاق",
+      "reviewed": false
+    },
+    "common.cancel": {
+      "en": "Cancel",
+      "ar": "إلغاء",
+      "reviewed": false
+    },
+    "common.save": {
+      "en": "Save",
+      "ar": "حفظ",
+      "reviewed": false
+    },
+    "common.export": {
+      "en": "Export",
+      "ar": "تصدير",
+      "reviewed": false
+    },
+    "common.loading": {
+      "en": "Loading…",
+      "ar": "جارٍ التحميل…",
+      "reviewed": false
+    },
+    "common.notSet": {
+      "en": "not set",
+      "ar": "غير محدد",
+      "reviewed": false
+    },
+    "common.notChecked": {
+      "en": "not checked",
+      "ar": "لم يتم التحقق",
+      "reviewed": false
+    },
+    "common.earlyEstimate": {
+      "en": "Early-design estimate",
+      "ar": "تقدير أولي للتصميم",
+      "reviewed": false
+    },
+    "common.confidential": {
+      "en": "Confidential",
+      "ar": "سري",
+      "reviewed": false
+    },
+    "common.notConfidential": {
+      "en": "Not confidential",
+      "ar": "غير سري",
+      "reviewed": false
+    }
+  }
+}

@@ -73,7 +73,7 @@ export function newProject(name = 'Untitled project') {
     name,
     site: {
       address: '', origin: null, plot: [[0, 0], [110, 0], [110, 80], [0, 80]], frontEdges: [0],
-      context: { buildings: [], roads: [], greens: [], waters: [] }, imported: null,
+      context: { buildings: [], roads: [], greens: [], waters: [] }, landmarks: [], imported: null,
       terrain: null, platform: null, underlay: null,
     },
     brief: {
@@ -95,6 +95,7 @@ export function newProject(name = 'Untitled project') {
     display: { metricPins: ['gfa','gia','nia'] },
     buildingTypes: [],
     buildingTemplates: [],
+    valueTiers: [],
     alternatives: [],
     activeAlt: null,
   };
@@ -143,6 +144,8 @@ export function upgrade(p) {
   }
   p.buildingTypes = p.buildingTypes || [];
   p.buildingTemplates = p.buildingTemplates || [];
+  p.site.landmarks = Array.isArray(p.site.landmarks) ? p.site.landmarks : [];
+  p.valueTiers = Array.isArray(p.valueTiers) ? p.valueTiers : [];
   return p;
 }
 

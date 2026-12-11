@@ -637,7 +637,124 @@ def _summary(doc):
     alts = p.get("alternatives") or []
     return {"id": doc["id"], "name": p.get("name") or "Untitled", "address": site.get("address") or "",
             "updated": doc.get("updated"), "created": doc.get("created"), "version": doc.get("version", 0),
-            "alternatives": len(alts), "thumb": p.get("thumb") or ""}
+            "alternatives": len(alts), "thumb": p.get("thumb") or "", "is_demo": bool(p.get("is_demo"))}
+
+
+def _onboarding_path():
+    return os.path.join(os.path.dirname(_proj()), "onboarding.json")
+
+
+def _read_onboarding():
+    p = _onboarding_path()
+    if not os.path.exists(p):
+        return {"demo_seeded": False, "demo_project_id": None, "guide_dismissed": False, "lang": None}
+    try:
+        with open(p, encoding="utf-8") as fh:
+            d = json.load(fh)
+            if isinstance(d, dict):
+                return {
+                    "demo_seeded": bool(d.get("demo_seeded")),
+                    "demo_project_id": d.get("demo_project_id"),
+                    "guide_dismissed": bool(d.get("guide_dismissed")),
+                    "lang": d.get("lang") if d.get("lang") in ("en", "ar") else None,
+                }
+    except Exception:
+        pass
+    return {"demo_seeded": False, "demo_project_id": None, "guide_dismissed": False, "lang": None}
+
+
+def _write_onboarding(data):
+    p = _onboarding_path()
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, ensure_ascii=False)
+    os.replace(tmp, p)
+
+
+def _build_demo_project():
+    """Synthetic demo project for new hosted users (free of credits, deletable, zero real-client data)."""
+    return {
+        "name": "Sample project, sample figures",
+        "is_demo": True,
+        "sample_notice": "Sample project, sample figures",
+        "site": {
+            "address": "Sample Plot, Dubai (Synthetic Demo)",
+            "origin": {"lat": 25.2048, "lon": 55.2708},
+            "plot": [[0, 0], [100, 0], [100, 80], [0, 80]],
+            "frontEdges": [0],
+            "context": {"buildings": [], "roads": [], "greens": [], "waters": []},
+            "landmarks": [],
+            "imported": None,
+            "terrain": None,
+            "platform": None,
+            "underlay": None,
+        },
+        "brief": {
+            "target_gfa": 18000, "max_far": 3.5, "max_coverage": 50, "max_height": 50, "max_floors": 15,
+            "setback_front": 6, "setback_side": 4, "setback_rear": 6,
+            "res_share": 90, "office_share": 0, "retail_share": 10,
+            "typical_ftf": 3.2, "podium_ftf": 4.2, "podium_floors": 1,
+            "tower_floorplate": 850, "bar_depth": 20, "bar_spacing": 24,
+        },
+        "units": {
+            "mix": {
+                "studio": {"share": 15, "area": 40},
+                "b1": {"share": 40, "area": 64},
+                "b2": {"share": 35, "area": 98},
+                "b3": {"share": 10, "area": 132},
+                "b4": {"share": 0, "area": 170},
+            },
+            "unit_depth": 9.0, "office_depth": 12.0, "corridor_w": 1.8, "wwr": 40,
+        },
+        "parking": {
+            "studio": 0.5, "b1": 1.0, "b2": 1.5, "b3": 2.0, "b4": 2.5,
+            "visitor_pct": 10, "office_m2_per_bay": 50, "retail_m2_per_bay": 40, "hotel_keys_per_bay": 4,
+            "bay_w": 2.5, "bay_l": 5.5, "aisle_w": 6.0, "basement_h": 3.4,
+            "surface_enabled": True, "surface_primary_enabled": True,
+        },
+        "landscape": {
+            "zones": [
+                {"id": "lz_lawn", "kind": "lawn", "name": "Central Courtyard Garden", "outer": [[22, 42], [78, 42], [78, 68], [22, 68]]},
+                {"id": "lz_plaza", "kind": "plaza", "name": "Entry Plaza", "outer": [[35, 4], [65, 4], [65, 13], [35, 13]]},
+            ],
+            "trees": [
+                {"id": "tr_1", "species": "ghaf", "x": 30, "y": 54, "canopy": 6},
+                {"id": "tr_2", "species": "date_palm", "x": 50, "y": 55, "canopy": 5},
+                {"id": "tr_3", "species": "ghaf", "x": 70, "y": 54, "canopy": 6},
+            ],
+        },
+        "alternatives": [
+            {
+                "id": "demo_opt_a",
+                "name": "Option A — Courtyard Mid-Rise",
+                "masses": [
+                    {
+                        "id": "demo_m1", "name": "South Residential Wing", "use": "residential",
+                        "floors": 5, "ftf": 3.2, "base": 0,
+                        "shapes": [{"outer": [[14, 14], [86, 14], [86, 34], [14, 34]], "holes": []}],
+                    },
+                ],
+            },
+            {
+                "id": "demo_opt_b",
+                "name": "Option B — Twin Towers",
+                "masses": [
+                    {
+                        "id": "demo_m2", "name": "West Tower", "use": "residential",
+                        "floors": 9, "ftf": 3.2, "base": 0,
+                        "shapes": [{"outer": [[14, 14], [46, 14], [46, 36], [14, 36]], "holes": []}],
+                    },
+                    {
+                        "id": "demo_m3", "name": "East Tower", "use": "residential",
+                        "floors": 9, "ftf": 3.2, "base": 0,
+                        "shapes": [{"outer": [[54, 14], [86, 14], [86, 36], [54, 36]], "holes": []}],
+                    },
+                ],
+            },
+        ],
+        "activeAlt": "demo_opt_a",
+    }
 
 
 def _is_comfyui_online():
@@ -922,6 +1039,11 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/hosted":
             return self._json(200, {"hosted": HOSTED, "account_url": ACCOUNT_URL or None, "status": getattr(_ctx, "status", None),
                                     "storage": "cloud" if HOSTED else "server"})
+        if path == "/api/onboarding":
+            if HOSTED:
+                st = _read_onboarding()
+                return self._json(200, {"hosted": True, **st})
+            return self._json(200, {"hosted": False, "demo_seeded": False, "demo_project_id": None, "guide_dismissed": False, "lang": None})
         if path in ("/api/geocode", "/api/climate") and not self._hosted_rate_ok():
             return
         if path == "/api/ai/status":
@@ -1096,6 +1218,20 @@ class Handler(SimpleHTTPRequestHandler):
             if err:
                 return self._json(200, {"ok": False, "error": err, "offline": True, "cached": _bridge_cache_list()})
             return self._json(200, {"ok": True, "models": data, "cached": _bridge_cache_list()})
+        if path == "/api/bridge/markups":
+            qs = []
+            for key in ("project_id", "concept_version_id"):
+                val = (q.get(key) or [""])[0].strip()
+                if val:
+                    try:
+                        qs.append(f"{key}={int(val)}")
+                    except ValueError:
+                        return self._err(400, f"{key} must be a whole number.")
+            target = "/api/bridge/markups" + ("?" + "&".join(qs) if qs else "")
+            code, data, err = _bridge_call(target)
+            if err:
+                return self._json(200, {"ok": False, "error": err, "markups": []})
+            return self._json(200, {"ok": True, "markups": data if isinstance(data, list) else []})
         if path == "/api/bridge/cache":
             return self._json(200, {"ok": True, "cached": _bridge_cache_list()})
         if path == "/api/bridge/outline":
@@ -1198,6 +1334,35 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(200, {"allowed": True, "local": True})
             code, out = _account_call("/internal/usage", {"token": _ctx.token, "app": "spacio", "action": action, "request_id": rid})
             return self._json(code, out)
+        if path == "/api/onboarding/demo":
+            # Free of credits; in hosted mode seeds the synthetic sample project at most once per user.
+            with _lock:
+                st = _read_onboarding()
+                if HOSTED and st.get("demo_seeded"):
+                    return self._json(200, {"created": False, "demo_seeded": True, "project_id": st.get("demo_project_id")})
+                pid = uuid.uuid4().hex[:12]
+                now = time.time()
+                proj = _build_demo_project()
+                doc = {"id": pid, "version": 1, "created": now, "updated": now, "by": "sample", "project": proj}
+                _write(pid, doc)
+                if HOSTED:
+                    st["demo_seeded"] = True
+                    st["demo_project_id"] = pid
+                    _write_onboarding(st)
+            return self._json(201, {"created": True, "demo_seeded": True, "project_id": pid, "project": _summary(doc)})
+        if path == "/api/onboarding/guide":
+            dismissed = bool(body.get("dismissed", True))
+            lang = body.get("lang")
+            if not HOSTED:
+                # Local version stores guide dismissal in localStorage only (T-029)
+                return self._json(200, {"ok": True, "local": True, "guide_dismissed": dismissed})
+            with _lock:
+                st = _read_onboarding()
+                st["guide_dismissed"] = dismissed
+                if lang in ("en", "ar"):
+                    st["lang"] = lang
+                _write_onboarding(st)
+            return self._json(200, {"ok": True, "hosted": True, **st})
         if path == "/internal/delete-user" and HOSTED:
             # called by the account service when someone deletes their account: their cloud projects go too
             uid = str(body.get("user_id") or "")

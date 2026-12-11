@@ -348,18 +348,185 @@ function tileLocal(I, unitZone, d, mix, cores) {
 /** Half the length of a core zone: escape distances are measured to the edge of the core, not its centre. */
 const CORE_HALF = STAIR_LEN / 2;
 /**
- * Dead end: the longest stretch of corridor from which there is only one way to a stair (straight line, to the edge of
- * the core zone). A corridor point has two ways out when a second core lies in roughly the opposite direction.
+ * Build an 8-neighbour corridor walk graph on sampled corridor points `pts`.
+ * Uses a spatial hash so construction is O(N).
  */
-export function deadEndLength(pts, cores) {
+function buildCorridorGraph(pts, stepHint = null) {
+  const n = pts.length;
+  const adj = Array.from({ length: n }, () => []);
+  if (n < 2) return { adj, step: stepHint || 0.9 };
+  let step = stepHint;
+  if (!step) {
+    let minD = Infinity;
+    const lim = Math.min(n, 200);
+    for (let i = 0; i < lim; i++) {
+      for (let j = i + 1; j < lim; j++) {
+        const d = Math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1]);
+        if (d > 1e-4 && d < minD) minD = d;
+      }
+    }
+    step = Number.isFinite(minD) ? minD : 0.9;
+  }
+  const maxEdge = step * Math.SQRT2 + Math.max(0.05, step * 0.08);
+  const cell = Math.max(0.5, maxEdge);
+  const hash = new Map();
+  const hk = (ix, iy) => `${ix},${iy}`;
+  for (let i = 0; i < n; i++) {
+    const ix = Math.floor(pts[i][0] / cell), iy = Math.floor(pts[i][1] / cell);
+    const k = hk(ix, iy);
+    let bucket = hash.get(k);
+    if (!bucket) { bucket = []; hash.set(k, bucket); }
+    bucket.push(i);
+  }
+  for (let i = 0; i < n; i++) {
+    const p = pts[i];
+    const ix = Math.floor(p[0] / cell), iy = Math.floor(p[1] / cell);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        const bucket = hash.get(hk(ix + dx, iy + dy));
+        if (!bucket) continue;
+        for (const j of bucket) {
+          if (j <= i) continue;
+          const w = Math.hypot(p[0] - pts[j][0], p[1] - pts[j][1]);
+          if (w > 1e-4 && w <= maxEdge) {
+            adj[i].push([j, w]);
+            adj[j].push([i, w]);
+          }
+        }
+      }
+    }
+  }
+  return { adj, step };
+}
+
+function dijkstraMulti(adj, initDist) {
+  const n = adj.length;
+  const dist = initDist.slice();
+  const done = new Uint8Array(n);
+  for (;;) {
+    let u = -1;
+    for (let i = 0; i < n; i++) if (!done[i] && dist[i] < Infinity && (u < 0 || dist[i] < dist[u])) u = i;
+    if (u < 0) break;
+    done[u] = 1;
+    for (const [v, w] of adj[u]) {
+      if (!done[v] && dist[u] + w < dist[v]) dist[v] = dist[u] + w;
+    }
+  }
+  return dist;
+}
+
+const pointToRegionDist = (p, R) => Math.min(...R.map((s) => (
+  P.inShape(p, s) ? 0 : Math.min(P.ringDist(p, s.outer), ...(s.holes || []).map((h) => P.ringDist(p, h)))
+)));
+
+/**
+ * Dead end measured ALONG THE CORRIDOR WALK: the longest walked corridor distance from any corridor point
+ * back to a point with two independent ways to different stairs (or to the sole stair when only one is reachable).
+ *
+ * Uses the same corridor walk graph as escape distance (`buildCorridorGraph`).
+ * For two reachable stairs a, b, the dead-end stub length of point u before joining the corridor between a and b is
+ *   stub(u, a, b) = max(0, (d(u, a) + d(u, b) - d(a, b)) / 2),
+ * which measures exact walked distance even when a dead end bends 90°/180° around corners.
+ * When `cores` are passed as point centres (without `opts.stairShapes`), CORE_HALF is subtracted when the stub
+ * terminates directly at a core centre.
+ */
+export function deadEndLength(pts, cores, opts = {}) {
   if (!cores.length) return Infinity;
+  if (!pts.length) return 0;
+  const { adj, step } = buildCorridorGraph(pts, opts.step || null);
+  const stairShapes = opts.stairShapes || null;
+  const kCount = cores.length;
+
+  // Shortest corridor walk distance from every corridor point to each stair/core
+  const distTo = [];
+  const seeds = [];
+  for (let c = 0; c < kCount; c++) {
+    const init = new Array(pts.length).fill(Infinity);
+    const seedList = [];
+    if (stairShapes && stairShapes[c]) {
+      const sh = [stairShapes[c]];
+      for (let i = 0; i < pts.length; i++) {
+        const d = pointToRegionDist(pts[i], sh);
+        if (d <= Math.max(1.2, step * 1.4)) {
+          init[i] = d;
+          seedList.push(i);
+        }
+      }
+    }
+    if (!seedList.length) {
+      let bestI = 0, bestD = Infinity;
+      for (let i = 0; i < pts.length; i++) {
+        const d = Math.hypot(pts[i][0] - cores[c][0], pts[i][1] - cores[c][1]);
+        if (d < bestD) { bestD = d; bestI = i; }
+      }
+      init[bestI] = bestD;
+      seedList.push(bestI);
+    }
+    seeds.push(seedList);
+    distTo.push(dijkstraMulti(adj, init));
+  }
+
+  // Pairwise corridor walk distance between stairs a and b
+  const pairDist = Array.from({ length: kCount }, () => new Array(kCount).fill(Infinity));
+  for (let a = 0; a < kCount; a++) {
+    pairDist[a][a] = 0;
+    for (let b = a + 1; b < kCount; b++) {
+      let best = Infinity;
+      for (const sb of seeds[b]) {
+        if (distTo[a][sb] < best) best = distTo[a][sb];
+      }
+      // Fallback if seeds are slightly offset: minimum sum over any bridge point u
+      if (!Number.isFinite(best)) {
+        for (let u = 0; u < pts.length; u++) {
+          const s = distTo[a][u] + distTo[b][u];
+          if (s < best) best = s;
+        }
+      }
+      pairDist[a][b] = best;
+      pairDist[b][a] = best;
+    }
+  }
+
+  const subtractHalf = !stairShapes;
   let worst = 0;
-  for (const p of pts) {
-    let near = Infinity, ni = -1;
-    cores.forEach((c, i) => { const d = Math.hypot(c[0] - p[0], c[1] - p[1]); if (d < near) { near = d; ni = i; } });
-    const ax = cores[ni][0] - p[0], ay = cores[ni][1] - p[1];
-    const two = cores.some((c, i) => i !== ni && (c[0] - p[0]) * ax + (c[1] - p[1]) * ay < 0);
-    if (!two) worst = Math.max(worst, Math.max(0, near - CORE_HALF));
+  for (let u = 0; u < pts.length; u++) {
+    // Collect stairs reachable along the corridor from u
+    const reach = [];
+    for (let c = 0; c < kCount; c++) {
+      if (Number.isFinite(distTo[c][u])) reach.push(c);
+    }
+    if (!reach.length) {
+      // Disconnected corridor fragment: fall back to nearest core distance
+      const near = Math.min(...cores.map((c) => Math.hypot(c[0] - pts[u][0], c[1] - pts[u][1])));
+      worst = Math.max(worst, Math.max(0, subtractHalf ? near - CORE_HALF : near));
+      continue;
+    }
+    reach.sort((a, b) => distTo[a][u] - distTo[b][u]);
+    const nearC = reach[0];
+    const dNear = distTo[nearC][u];
+    if (reach.length === 1) {
+      worst = Math.max(worst, Math.max(0, subtractHalf ? dNear - CORE_HALF : dNear));
+      continue;
+    }
+    // With >= 2 reachable stairs, find the shortest dead-end stub back to any corridor path between two stairs
+    let bestStub = dNear;
+    let endsAtCore = true;
+    for (let ia = 0; ia < reach.length; ia++) {
+      for (let ib = ia + 1; ib < reach.length; ib++) {
+        const a = reach[ia], b = reach[ib];
+        const dab = pairDist[a][b];
+        if (!Number.isFinite(dab)) continue;
+        const stub = Math.max(0, (distTo[a][u] + distTo[b][u] - dab) / 2);
+        if (stub < bestStub - 1e-6) {
+          bestStub = stub;
+          endsAtCore = Math.abs(Math.min(distTo[a][u], distTo[b][u]) - stub) <= step * 0.85;
+        }
+      }
+    }
+    // Corridor grid cells along a 2-cell-wide ribbon between stairs have tiny transverse offset (<= step)
+    if (!endsAtCore && bestStub <= step * 1.15) bestStub = 0;
+    const adjusted = subtractHalf && endsAtCore ? Math.max(0, bestStub - CORE_HALF) : bestStub;
+    worst = Math.max(worst, adjusted);
   }
   return worst;
 }
@@ -642,12 +809,25 @@ export function layoutMass(m, project, floor=0) {
     return out;
   }
 
-  // ---- homes: double-loaded plates are tiled from the corridor (one entrance per home, equal widths,
-  //      corner homes take the corners); other plates fall back to filling each facade strip
-  // (central-core towers keep the facade-strip method: their homes wrap the core, there is no corridor to walk)
-  const towerLike = central && (() => { const mr = P.mrr(P.regionPts(F)); return gross / Math.max(1, P.ringArea(P.convexHull(P.regionPts(F)))) > 0.85 && mr.w / Math.max(1, mr.d) < 2.2; })();
-  let units = (!singleAspect && !towerLike && !explicitAccess && I.length && (kind === 'residential' || kind === 'hotel'))
-    ? tileFromCorridor(I, unitZone, d, mix, cores) : null;
+  // point towers: when two stairs are needed and the single central core puts them too close together, split the
+  // stairs into opposite corners of I BEFORE laying out homes so the floor generator tiles from the actual walkable
+  // corridor and every corner home gets a door onto the corridor.
+  let earlySplit = null;
+  if (central && esc.twoWays && !explicitAccess && cores === R) {
+    earlySplit = splitTowerStairs(I, R, F, [], corridor);
+    if (earlySplit) {
+      cores = [...P.difference(R, earlySplit.shapes), ...earlySplit.shapes];
+      corridor = P.difference(I, P.union(R, earlySplit.shapes));
+      out.cores = cores; out.corridor = corridor; out.stairs = earlySplit;
+    }
+  }
+
+  // ---- homes: tile directly from the walkable corridor (including central-core point towers with a corridor ring)
+  //      so every home — including corner homes — gets a front door on the corridor; fall back to facade strips only
+  //      when the corridor cannot tile the plate.
+  const corrForTiling = corridor.length ? corridor : I;
+  let units = (!singleAspect && !explicitAccess && corrForTiling.length && (kind === 'residential' || kind === 'hotel'))
+    ? tileFromCorridor(corrForTiling, unitZone, d, mix, cores) : null;
   const tiled = !!units;
   if (!units) {
     // ---- homes along the facade
@@ -761,22 +941,39 @@ export function layoutMass(m, project, floor=0) {
     if (bj >= 0 && bd < 0.3) { units[bj].shape = P.union(units[bj].shape, units[i].shape); units[bj].area = P.regionArea(units[bj].shape); units.splice(i, 1); }
   }
   if(out.access?.automatic)out.access.unitMerges=repairUnitAccess(units,[...cores,...corridor],mix);
-  // point towers: two stairs needed but one compact core puts them too close together. The stairs move to opposite
-  // corners of the core-and-corridor zone (lifts stay in the central core). Done after the homes are laid out (the
-  // homes do not change: the stairs stay inside that zone), so the placement that keeps every home's door on the
-  // corridor can be chosen.
-  if (central && esc.twoWays && !explicitAccess && out.cores === R) {
-    const split = splitTowerStairs(I, R, F, units, corridor);
-    if (split) {
-      cores = [...P.difference(R, split.shapes), ...split.shapes];
-      corridor = P.difference(I, P.union(R, split.shapes));
-      out.cores = cores; out.corridor = corridor; out.stairs = split;
-    } else if (R.length === 1) {
-      // the central core keeps both stairs: they are taken at its two ends (as the stair-separation check assumes),
-      // so the escape walk is measured to a stair, not to the nearest face of the lift core
-      const k = P.mrr(R[0].outer), w = Math.min(STAIR_W, k.w / 2), dep = Math.min(STAIR_LEN, k.d);
-      const ends = [1, -1].map((sg) => P.rot([k.c[0] + sg * (k.w / 2 - w / 2), k.c[1]], k.c, k.angle));
-      out.stairs = { centres: ends, shapes: ends.map((c) => P.orientedRect(c, w, dep, k.angle)), split: false, assumed: true };
+  // point towers: if stairs were not split earlier (e.g. central core kept both stairs), record assumed stair ends
+  // so escape walk and dead-end checks measure to the stairs, not just the lift lobby face.
+  if (central && esc.twoWays && !explicitAccess && !earlySplit && out.cores === R && R.length === 1) {
+    const k = P.mrr(R[0].outer), w = Math.min(STAIR_W, k.w / 2), dep = Math.min(STAIR_LEN, k.d);
+    const ends = [1, -1].map((sg) => P.rot([k.c[0] + sg * (k.w / 2 - w / 2), k.c[1]], k.c, k.angle));
+    out.stairs = { centres: ends, shapes: ends.map((c) => P.orientedRect(c, w, dep, k.angle)), split: false, assumed: true };
+  }
+  // Ensure every home on a corridor plate touches the corridor/lobby (repair stranded corner homes when possible,
+  // or flag any remaining home without a corridor door explicitly).
+  if (corridor.length && !explicitAccess && units.length > 1) {
+    const maxTargetArea = Math.max(...Object.values(mix).filter((v) => v.share > 0 && v.area > 0).map((v) => v.area), 120);
+    let merged = true;
+    while (merged) {
+      merged = false;
+      for (let i = units.length - 1; i >= 0; i--) {
+        if (P.regionDistance(units[i].shape, corridor) < 0.3) continue;
+        // Find adjacent neighbour that DOES have a corridor door and can absorb this trapped corner home
+        let bj = -1, bestArea = Infinity;
+        for (let j = 0; j < units.length; j++) {
+          if (j === i) continue;
+          if (P.regionDistance(units[j].shape, corridor) >= 0.3) continue;
+          if (P.regionDistance(units[i].shape, units[j].shape) > 0.3) continue;
+          const comb = units[i].area + units[j].area;
+          if (comb <= 2.2 * maxTargetArea && comb < bestArea) { bestArea = comb; bj = j; }
+        }
+        if (bj >= 0) {
+          units[bj].shape = P.union(units[bj].shape, units[i].shape);
+          units[bj].area = P.regionArea(units[bj].shape);
+          units.splice(i, 1);
+          merged = true;
+          break;
+        }
+      }
     }
   }
   // keep the planned type unless the home ended up clearly the size of another type
@@ -802,7 +999,8 @@ export function layoutMass(m, project, floor=0) {
  * With one core, its two stairs are taken to stand at the two ends of the core zone.
  */
 function escape(L, F) {
-  if (!L.cores.length) return { deadEnd: Infinity, exitSep: null };
+  if (!L.cores.length) return { deadEnd: Infinity, deadEndMethod: 'no core', exitSep: null };
+  const stairShapes = L.stairs ? L.stairs.shapes : L.cores;
   const centres = L.stairs ? L.stairs.centres : L.cores.map((s) => P.centroid(s.outer));
   const pts = L.corridor.length ? gridIn(L.corridor, 0.9) : [];
   const fr = P.mrr(P.regionPts(F)), need = Math.hypot(fr.w, fr.d) / 3;
@@ -810,7 +1008,12 @@ function escape(L, F) {
   if (centres.length > 1) { for (let i = 0; i < centres.length; i++) for (let j = i + 1; j < centres.length; j++) dist = Math.max(dist, Math.hypot(centres[i][0] - centres[j][0], centres[i][1] - centres[j][1])); }
   else { const cr = P.mrr(L.cores[0].outer); dist = Math.max(0, Math.max(cr.w, cr.d) - 2); }
   if (L.stairs && L.stairs.split) dist = Math.hypot(centres[0][0] - centres[1][0], centres[0][1] - centres[1][1]);
-  return { deadEnd: pts.length ? deadEndLength(pts, centres) : 0, exitSep: (L.core?.stairs ?? 0) >= 2 ? { dist, need } : null };
+  const deadEnd = pts.length ? deadEndLength(pts, centres, { step: 0.9, stairShapes }) : 0;
+  return {
+    deadEnd,
+    deadEndMethod: pts.length ? 'along the corridor walk' : 'no corridor',
+    exitSep: (L.core?.stairs ?? 0) >= 2 ? { dist, need } : null,
+  };
 }
 
 /** Longest straight-line distance from any work place to the nearest core (offices and shops: open floors). */
@@ -872,42 +1075,41 @@ function walkTravel(L, F) {
   const STEP = 0.9, pts = L.corridor.length ? gridIn(L.corridor, STEP) : [];
   let dist = null;
   if (pts.length) {
-    const p0 = pts[0], key = (p) => `${Math.round((p[0] - p0[0]) / STEP)},${Math.round((p[1] - p0[1]) / STEP)}`;
-    const idx = new Map(pts.map((p, i) => [key(p), i]));
-    dist = pts.map((p) => { const d = shapeDist(p, stairShapes); return d <= 1.2 ? d : Infinity; });
-    // Dijkstra (small graphs: a plain scan for the next node is fast enough)
-    const done = new Uint8Array(pts.length);
-    for (;;) {
-      let u = -1;
-      for (let i = 0; i < pts.length; i++) if (!done[i] && dist[i] < Infinity && (u < 0 || dist[i] < dist[u])) u = i;
-      if (u < 0) break;
-      done[u] = 1;
-      const [ix, iy] = key(pts[u]).split(',').map(Number);
-      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-        if (!dx && !dy) continue;
-        const v = idx.get(`${ix + dx},${iy + dy}`);
-        if (v == null || done[v]) continue;
-        const w = dist[u] + STEP * Math.hypot(dx, dy);
-        if (w < dist[v]) dist[v] = w;
-      }
-    }
+    const { adj } = buildCorridorGraph(pts, STEP);
+    const init = pts.map((p) => { const d = shapeDist(p, stairShapes); return d <= 1.2 ? d : Infinity; });
+    dist = dijkstraMulti(adj, init);
   }
   let worst = 0, walked = 0, fallback = 0, noDoor = 0;
   const per = [];
+  const homesWithoutCorridorDoor = [];
   for (const u of L.units) {
     // the door is not drawn at concept stage: it is taken at the middle of the home's frontage on the corridor
     let best = Infinity;
+    let doorPt = null;
     if (dist) {
-      const adj = [];
-      for (let i = 0; i < pts.length; i++) if (shapeDist(pts[i], u.shape) <= 1.2) adj.push(i);
-      if (adj.length) {
-        const m = adj.reduce((t, i) => [t[0] + pts[i][0] / adj.length, t[1] + pts[i][1] / adj.length], [0, 0]);
-        const door = adj.reduce((b, i) => (Math.hypot(pts[i][0] - m[0], pts[i][1] - m[1]) < Math.hypot(pts[b][0] - m[0], pts[b][1] - m[1]) ? i : b), adj[0]);
+      const adjPts = [];
+      for (let i = 0; i < pts.length; i++) if (shapeDist(pts[i], u.shape) <= 1.2) adjPts.push(i);
+      if (adjPts.length) {
+        const m = adjPts.reduce((t, i) => [t[0] + pts[i][0] / adjPts.length, t[1] + pts[i][1] / adjPts.length], [0, 0]);
+        const door = adjPts.reduce((b, i) => (Math.hypot(pts[i][0] - m[0], pts[i][1] - m[1]) < Math.hypot(pts[b][0] - m[0], pts[b][1] - m[1]) ? i : b), adjPts[0]);
         best = dist[door];
+        doorPt = pts[door];
       }
     }
+    const lacksDoor = L.corridor.length > 0 && P.regionDistance(u.shape, L.corridor) >= 0.3;
+    if (lacksDoor) {
+      noDoor++;
+      u.corridorDoor = false;
+      u.noCorridorDoor = true;
+      u.doorIssue = 'No door onto corridor or lobby';
+      homesWithoutCorridorDoor.push({ id: u.id, type: u.type, area: Math.round(u.area * 10) / 10, issue: u.doorIssue });
+    } else {
+      u.corridorDoor = true;
+      u.noCorridorDoor = false;
+      u.doorIssue = null;
+      if (doorPt) u.doorPoint = doorPt;
+    }
     let t;
-    if (L.corridor.length && P.regionDistance(u.shape, L.corridor) >= 0.3) noDoor++;
     if (best < Infinity) { t = best; walked++; }
     else if (P.regionDistance(u.shape, stairShapes) < 0.5) { t = 0; walked++; }   // opens straight onto a stair core
     else { t = straight(P.regionCentroid(u.shape)); fallback++; }
@@ -915,7 +1117,8 @@ function walkTravel(L, F) {
     worst = Math.max(worst, t);
   }
   return { maxTravel: worst, travelMethod: fallback ? (walked ? 'along the corridor (some homes straight line)' : 'straight line') : 'along the corridor', travelByHome: per.map((t) => Math.round(t * 10) / 10),
-    homesOffCorridor: L.corridor.length ? noDoor : null };
+    homesOffCorridor: L.corridor.length ? noDoor : null,
+    homesWithoutCorridorDoor };
 }
 
 export const unitLabel = (k) => (UNIT_TYPES.find((t) => t.key === k) || { label: k === 'key' ? 'Key' : k }).label;

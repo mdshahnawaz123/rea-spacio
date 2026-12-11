@@ -1,3 +1,5 @@
+import { formatBridgeMarkupsHTML } from './mt-bridge.js';
+
 // "Masterplan Twin" panel: connect to it, pick a model it has already read, and bring its outline in here.
 // The key is typed once and kept by this computer's REA Spacio server, never by the browser.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -24,6 +26,7 @@ export function setupMtPanel(api) {
       <div style="color:#475569">Masterplan Twin holds the IFC files and has already read them. This brings over what early design needs: storeys, their footprints, and the rooms and homes on them.</div>
       <section id="mt-conn" style="border-top:1px solid #e2e8f0;padding-top:10px"></section>
       <section id="mt-list" style="border-top:1px solid #e2e8f0;padding-top:10px"></section>
+      <section id="mt-markups" style="border-top:1px solid #e2e8f0;padding-top:10px"></section>
       <section id="mt-use" aria-live="polite"></section>
       <div id="mt-note" style="color:#475569;font-size:12px"></div>`;
     document.body.appendChild(el);
@@ -77,6 +80,46 @@ export function setupMtPanel(api) {
     l.querySelectorAll('[data-mt-cached]').forEach((b) => (b.onclick = () => read(+b.dataset.mtCached, true)));
   }
 
+  async function drawMarkups() {
+    const box = $('#mt-markups');
+    if (!box || typeof api.markups !== 'function') return;
+    try {
+      const r = await api.markups();
+      const list = Array.isArray(r?.markups) ? r.markups : [];
+      box.innerHTML = `<b>✏️ Review markups from Masterplan Twin${list.length ? ` (${list.length})` : ''}</b>${
+        r?.ok === false
+          ? `<div style="color:#64748b;font-size:12px;margin-top:4px;">Connect to Masterplan Twin to view stakeholder review markups.</div>`
+          : formatBridgeMarkupsHTML(list)
+      }`;
+      box.querySelectorAll('[data-mt-markup]').forEach((btn) => {
+        btn.onclick = () => {
+          const mk = list[Number(btn.dataset.mtMarkup)];
+          if (!mk) return;
+          document.getElementById('mt-markup-lightbox')?.remove();
+          const lb = document.createElement('div');
+          lb.id = 'mt-markup-lightbox';
+          lb.style.cssText = 'position:fixed;inset:0;z-index:4900;background:rgba(15,23,42,.72);display:flex;align-items:center;justify-content:center;padding:16px;';
+          lb.innerHTML = `<div style="max-width:780px;width:96vw;background:#fff;color:#0f172a;border-radius:12px;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.4);">
+            <div style="background:#0f172a;color:#fff;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;">
+              <b>${esc(mk.title)}</b>
+              <button type="button" id="mt-mk-close" style="background:none;border:0;color:#fff;font-size:18px;cursor:pointer;">×</button>
+            </div>
+            <div style="padding:14px;display:flex;flex-direction:column;gap:8px;">
+              ${mk.snapshot_png_base64 ? `<img src="${esc(mk.snapshot_png_base64)}" style="max-width:100%;max-height:65vh;object-fit:contain;border-radius:8px;border:1px solid #cbd5e1;background:#0f172a;"/>` : ''}
+              <div style="font-size:12.5px;color:#334155;">${esc(mk.description || 'No description')}</div>
+              <div style="font-size:11.5px;color:#64748b;">Project: ${esc(mk.project_name)} · Status: ${esc(mk.status)} · By ${esc(mk.creation_author)}${mk.concept_option_name ? ` · Option: ${esc(mk.concept_option_name)}` : ''}</div>
+            </div>
+          </div>`;
+          document.body.appendChild(lb);
+          lb.querySelector('#mt-mk-close').onclick = () => lb.remove();
+          lb.onclick = (e) => { if (e.target === lb) lb.remove(); };
+        };
+      });
+    } catch {
+      box.innerHTML = '';
+    }
+  }
+
   async function read(id, fromCache) {
     if (busy) return;
     busy = true;
@@ -121,7 +164,7 @@ export function setupMtPanel(api) {
     $('#mt-context').onclick = () => { const r = api.addContext(current, place); if (r) { note(''); close(); } };
   }
 
-  async function refresh() { await drawConnection(); await drawModels(); drawUse(); }
+  async function refresh() { await drawConnection(); await drawModels(); await drawMarkups(); drawUse(); }
   async function open() {
     if (!el) build();
     el.style.display = 'flex';

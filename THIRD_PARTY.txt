@@ -1,10 +1,14 @@
 Siteform bundles these open-source libraries in web/vendor (unchanged):
 - three.js r160 (MIT) - https://threejs.org
+- three.js r160 examples/jsm/postprocessing/Pass.js (MIT) - https://threejs.org
 - three-mesh-bvh 0.7.8 (MIT) - https://github.com/gkjohnson/three-mesh-bvh
+- three-gpu-pathtracer 0.0.23 (MIT) - https://github.com/gkjohnson/three-gpu-pathtracer
 - Leaflet 1.9.4 (BSD-2-Clause) - https://leafletjs.com
 - Clipper (JavaScript port) 6.4.2 (Boost Software License 1.0) - https://sourceforge.net/projects/jsclipper/
 - SheetJS Community Edition 0.20.3 (Apache-2.0) - https://sheetjs.com
 - rhino3dm 8.4.0 (MIT) - https://github.com/mcneel/rhino3dm
+- jsPDF 4.2.1 (MIT) - https://github.com/parallax/jsPDF
+- svg2pdf.js 2.9.0 (MIT) - https://github.com/yWorks/svg2pdf.js
 Map data and tiles: (c) OpenStreetMap contributors (ODbL). Address search: Nominatim. Map data download: Overpass API.
 Terrain: Open-Meteo elevation API (Copernicus DEM GLO-90). Weather: Open-Meteo historical weather API (ERA5, CC BY 4.0).
 Please respect the OpenStreetMap tile and Nominatim usage policies (light, interactive use).
