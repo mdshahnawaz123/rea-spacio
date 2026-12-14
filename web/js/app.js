@@ -47,6 +47,7 @@ try {
 import { H, N, $, $$, api, debounce, throttle, toast, modal, promptText, icon, download, slug, me, setMyName, colorFor, canUseCredit, useCredit, hostedInfo } from './util.js';
 import { USES, UNIT_TYPES, BRIEF_FIELDS, UNIT_FIELDS, PARKING_FIELDS, RULE_FIELDS, RULE_PRESETS, upgrade, uid, massTop, newProject } from './model.js';
 import { buildable, plotArea, edgeRoles } from './sitecalc.js';
+import { plotRing, edgeLength, setPlotEdgeLength, addPlotCorner, deletePlotCorner, frontEdgeAngle, plotFromDimensions, PLOT_SHAPES } from './plot-edit.js';
 import { generateAll } from './generate.js';
 import { computeDesign, settleBases, designHash, standsOn } from './metrics.js';
 import { failCount } from './checks.js';
@@ -505,6 +506,9 @@ const scene = new Scene3D(vp, {
   selectScope: selectObject,
   selectContext: (ctxIdx) => selectContextBuilding(ctxIdx),
   selectPlot: (active) => selectPlotBoundary(active),
+  plotForEdit: () => plotForEdit(),
+  plotFronts: () => (S.project.site.frontEdges || [0]).slice(),
+  plotEdited: (ring, fronts, label) => applyPlotEdit(ring, fronts, label),
   hoverContext: (info) => hoverContextBuilding(info),
   onRender: () => updateCadAnnotations(),
   controlEdge: (i) => { if(i!=null){S.curveEdge=i;renderRight();} },
@@ -564,11 +568,11 @@ function addPreset(kind) {
   let m;
   if (kind === 'tower') {
     const d = Math.sqrt(p.tower_floorplate / 1.4), w = p.tower_floorplate / d;
-    m = { use: 'residential', floors: 15, ftf: p.typical_ftf, base: 0, autoBase: true, shapes: [P.orientedRect(c, w, d, 0)] };
+    m = { use: 'residential', floors: 15, ftf: p.typical_ftf, base: 0, autoBase: true, shapes: [P.orientedRect(c, w, d, roadAngle())] };
   } else if (kind === 'podium') {
     m = { use: 'retail', floors: p.podium_floors || 2, ftf: p.podium_ftf, base: 0, autoBase: false, shapes: P.clean(B.length ? B : S.D.plot) };
   } else {
-    m = { use: 'residential', floors: 6, ftf: p.typical_ftf, base: 0, autoBase: true, shapes: [P.orientedRect(c, 50, p.bar_depth, 0)] };
+    m = { use: 'residential', floors: 6, ftf: p.typical_ftf, base: 0, autoBase: true, shapes: [P.orientedRect(c, 50, p.bar_depth, roadAngle())] };
   }
   m.id = uid(); m.shapes = m.shapes.map(P.norm);
   alt().masses.push(m); S.sel = m.id; commit();
@@ -760,9 +764,7 @@ function paneSite() {
       ${s.terrain ? terrainInfo() : `<div class="small muted">Import ground levels to see slopes, set the building platform and get cut and fill volumes.</div>`}
       <div class="row" style="margin-top:8px"><button class="btn" id="importTer" ${s.origin ? '' : 'disabled'}>${s.terrain ? 'Re-import terrain' : 'Import terrain'}</button>${s.terrain ? `<button class="btn ${S.overlay === 'earth' ? 'on' : ''}" id="showCF">${S.overlay === 'earth' ? 'Hide' : 'Show'} cut / fill</button><button class="btn ghost danger" id="flatTer">Flat</button>` : ''}</div></div>
     <div class="sec"><h3>Plot <span class="muted small">${N(A0)} m² · buildable ${N(P.regionArea(S.D.buildable))} m²</span></h3>
-      <table class="t"><tr><th>Edge</th><th class="n">Length</th><th>Side</th><th>Road</th></tr>
-      ${ring.map((a, i) => { const b = ring[(i + 1) % ring.length]; return `<tr><td>${i + 1}</td><td class="n">${N(Math.hypot(b[0] - a[0], b[1] - a[1]), 1)} m</td><td>${roles[i]}</td><td><input type="checkbox" data-edge="${i}" ${roles[i] === 'front' ? 'checked' : ''}></td></tr>`; }).join('')}</table>
-      <div class="small muted" style="margin-top:6px">Road edges use the front setback; edges facing away use the rear setback.</div></div>
+      ${plotEditHTML()}</div>
     <div class="sec"><h3>Site image <span class="muted small">plan, survey or masterplan under the model</span></h3>
       ${s.underlay ? `<div class="fields">
         <label class="field">Width on site (m)<input type="number" step="1" data-ul="w" value="${s.underlay.w}"></label>
@@ -773,8 +775,79 @@ function paneSite() {
         <div class="row" style="margin-top:6px"><button class="btn sm danger" id="ulDel">Remove image</button></div>`
         : `<label class="btn">Add image<input type="file" id="ulIn" accept="image/png,image/jpeg,image/webp" hidden></label>`}</div>
     <div class="sec"><h3>Other ways to set the plot</h3>
-      <div class="fields"><label class="field">Width (m)<input type="number" id="rw" value="110"></label><label class="field">Depth (m)<input type="number" id="rd" value="80"></label></div>
-      <div class="row" style="margin-top:8px"><button class="btn" id="useRect">Use a rectangle</button><label class="btn">Import CAD plot<input type="file" id="dxfIn" accept=".dxf" hidden></label><label class="btn">Import GIS plot<input type="file" id="gisIn" accept=".geojson,.json,.kml" hidden></label></div><label class="field" style="margin-top:8px">DXF drawing units<select id="cadUnits"><option value="">Read DXF header</option><option value="m">Metres</option><option value="mm">Millimetres</option><option value="cm">Centimetres</option><option value="feet">Feet</option><option value="inches">Inches</option></select></label><div class="note">ASCII DXF closed straight polylines. DWG: export to DXF first. Select a detected boundary before applying.</div><div class="note">GIS plot: GeoJSON or KML in WGS 84, Dubai Local TM (EPSG:3997) or UTM 39N / 40N. FAR, GFA, height, storeys (e.g. G+12), coverage and setbacks in the plot's attributes fill the brief.</div>${gisInfo()}</div>`;
+      <div class="row" style="margin-top:8px"><label class="btn">Import CAD plot<input type="file" id="dxfIn" accept=".dxf" hidden></label><label class="btn">Import GIS plot<input type="file" id="gisIn" accept=".geojson,.json,.kml" hidden></label></div><label class="field" style="margin-top:8px">DXF drawing units<select id="cadUnits"><option value="">Read DXF header</option><option value="m">Metres</option><option value="mm">Millimetres</option><option value="cm">Centimetres</option><option value="feet">Feet</option><option value="inches">Inches</option></select></label><div class="note">ASCII DXF closed straight polylines. DWG: export to DXF first. Select a detected boundary before applying.</div><div class="note">GIS plot: GeoJSON or KML in WGS 84, Dubai Local TM (EPSG:3997) or UTM 39N / 40N. FAR, GFA, height, storeys (e.g. G+12), coverage and setbacks in the plot's attributes fill the brief.</div>${gisInfo()}</div>`;
+}
+let plotShapeKind = 'rectangle';
+const plotShapeDims = { w: 110, d: 80, w2: 70, s: null, cw: 40, cd: 30, c: 20 };
+const PLOT_SHAPE_FIELDS = {
+  rectangle: [['w', 'Width'], ['d', 'Depth']],
+  trapezoid: [['w', 'Front width'], ['w2', 'Rear width'], ['d', 'Depth'], ['s', 'Rear shift (blank = centred)']],
+  l: [['w', 'Width'], ['d', 'Depth'], ['cw', 'Notch width'], ['cd', 'Notch depth']],
+  u: [['w', 'Width'], ['d', 'Depth'], ['cw', 'Notch width'], ['cd', 'Notch depth']],
+  corner: [['w', 'Width'], ['d', 'Depth'], ['c', 'Corner cut']],
+  triangle: [['w', 'Front width'], ['d', 'Depth'], ['s', 'Apex from left (blank = centred)']],
+};
+/** Plot edges (length, road, add / delete corner) and a plot shape by dimensions. Used in the Site pane and the Plot drawer. */
+function plotEditHTML() {
+  const s = S.project.site;
+  if (!Array.isArray(s.plot) || s.plot.length < 3) return '';
+  const { roles } = edgeRoles(s), ring = plotRing(s.plot), n = ring.length;
+  // edge indices below are those of the counter-clockwise ring; a clockwise plot is turned round on the first edit
+  return `<table class="t plot-edges"><tr><th>Edge</th><th class="n">Length (m)</th><th>Side</th><th>Road</th><th title="Add or delete a corner">Corner</th></tr>
+    ${ring.map((a, i) => { const b = ring[(i + 1) % n]; return `<tr><td>${i + 1}</td><td class="n"><input type="number" step="0.01" min="0.5" data-edge-len="${i}" value="${Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) * 100) / 100}" aria-label="Length of edge ${i + 1} in metres" style="width:70px"></td><td>${roles[i] || ''}</td><td><input type="checkbox" data-edge="${i}" ${roles[i] === 'front' ? 'checked' : ''} aria-label="Edge ${i + 1} is on a road"></td><td style="white-space:nowrap"><button class="btn sm ghost" data-edge-split="${i}" title="Add a corner in the middle of edge ${i + 1}" aria-label="Add a corner in the middle of edge ${i + 1}">+</button>${n > 3 ? `<button class="btn sm ghost danger" data-corner-del="${(i + 1) % n}" title="Delete the corner at the end of edge ${i + 1}" aria-label="Delete the corner at the end of edge ${i + 1}">−</button>` : ''}</td></tr>`; }).join('')}</table>
+    <div class="small muted" style="margin-top:6px">Road edges use the front setback; edges facing away use the rear setback. A new length moves the end corner of that edge.</div>
+    <div class="note" style="margin-top:6px">In 3D, click the plot: drag a white corner to move it, drag or click a green dot to add a corner, Alt+click a corner to delete it. Ctrl+Z undoes.</div>
+    <div class="fields" style="margin-top:8px"><label class="field full">New plot by dimensions<select data-plot-shape-kind>${PLOT_SHAPES.map(([k, l]) => `<option value="${k}" ${plotShapeKind === k ? 'selected' : ''}>${H(l)}</option>`).join('')}</select></label>
+    ${plotShapeFields()}</div>
+    <div class="small muted" style="margin-top:4px">The road runs along the bottom edge. Replaces the current plot; Ctrl+Z undoes.</div>
+    <div class="row" style="margin-top:6px"><button class="btn" data-plot-shape-apply>Use this plot shape</button></div>`;
+}
+function bindPlotEdit(root) {
+  const s = S.project.site, q = (sel) => [...root.querySelectorAll(sel)];
+  const fixOrientation = () => plotForEdit();   // edge numbers in the table are counter-clockwise
+  q('[data-edge]').forEach((c) => (c.onchange = () => {
+    fixOrientation();
+    s.frontEdges = q('[data-edge]').filter((x) => x.checked).map((x) => +x.dataset.edge);
+    if (!s.frontEdges.length) { s.frontEdges = [0]; toast('At least one edge must be on a road. Edge 1 is used.'); }
+    pushUndo(); markDirty(); siteDirty = true; refresh();
+  }));
+  q('[data-edge-len]').forEach((inp) => (inp.onchange = () => {
+    const ring = plotForEdit(); if (!ring) return;
+    const i = +inp.dataset.edgeLen, v = parseFloat(inp.value);
+    try { applyPlotEdit(setPlotEdgeLength(ring, i, v), s.frontEdges, `Edge ${i + 1} set to ${N(v, 2)} m`); }
+    catch (err) { toast(err.message); inp.value = Math.round(edgeLength(ring, i) * 100) / 100; }
+  }));
+  q('[data-edge-split]').forEach((b) => (b.onclick = () => {
+    const ring = plotForEdit(); if (!ring) return;
+    const i = +b.dataset.edgeSplit;
+    try { const out = addPlotCorner(ring, i, s.frontEdges || [0]); applyPlotEdit(out.ring, out.frontEdges, `Corner added on edge ${i + 1}`); } catch (err) { toast(err.message); }
+  }));
+  q('[data-corner-del]').forEach((b) => (b.onclick = () => {
+    const ring = plotForEdit(); if (!ring) return;
+    const i = +b.dataset.cornerDel;
+    try { const out = deletePlotCorner(ring, i, s.frontEdges || [0]); applyPlotEdit(out.ring, out.frontEdges, `Corner ${i + 1} deleted`); } catch (err) { toast(err.message); }
+  }));
+  q('[data-plot-shape-kind]').forEach((sel) => (sel.onchange = (e) => { plotShapeKind = e.target.value; renderPlotEditors(); }));
+  q('[data-plot-dim]').forEach((inp) => (inp.onchange = () => { const v = inp.value === '' ? null : parseFloat(inp.value); plotShapeDims[inp.dataset.plotDim] = Number.isFinite(v) ? v : null; }));
+  q('[data-plot-shape-apply]').forEach((b) => (b.onclick = () => {
+    try { setPlot(null, plotFromDimensions(plotShapeKind, plotShapeDims), (PLOT_SHAPES.find(([k]) => k === plotShapeKind) || [0, 'Plot'])[1]); }
+    catch (err) { toast(err.message); }
+  }));
+}
+/** Re-draw the plot editor wherever it is shown (Site pane, Plot drawer), unless someone is typing in it. */
+function renderPlotEditors() {
+  renderPlotEditCard(true);
+  if (S.panel === 'site') renderLeft();
+}
+/** Plot drawer card: redrawn only when its content changes, so a click on it is never swallowed by a redraw. */
+function renderPlotEditCard(force) {
+  const card = document.getElementById('plot-edit-card'); if (!card) return;
+  const html = `<div class="drawer-card-title" style="margin-bottom:6px;"><span>PLOT SHAPE AND EDGES</span></div>${plotEditHTML()}`;
+  if (!force && card.dataset.sig === html) return;
+  card.innerHTML = html; card.dataset.sig = html; bindPlotEdit(card);
+}
+function plotShapeFields() {
+  return (PLOT_SHAPE_FIELDS[plotShapeKind] || []).map(([k, l]) => `<label class="field">${H(l)} (m)<input type="number" step="0.5" data-plot-dim="${k}" value="${plotShapeDims[k] ?? ''}"></label>`).join('');
 }
 function terrainInfo() {
   const e = S.D.earth; if (!e) return '';
@@ -816,19 +889,13 @@ function bindSite() {
   $('#addrGo').onclick = search; $('#addr').onkeydown = (e) => { if (e.key === 'Enter') search(); };
   $('#openMap').onclick = openMap;
   $('#importCtx').onclick = () => importContext(+$('#radius').value);
-  $$('[data-edge]').forEach((c) => (c.onchange = () => {
-    const { ring } = edgeRoles(s);
-    // edge indices are of the CCW ring; site.plot is kept CCW
-    s.frontEdges = $$('[data-edge]').filter((x) => x.checked).map((x) => +x.dataset.edge);
-    void ring; markDirty(); siteDirty = true; refresh();
-  }));
-  $('#useRect').onclick = () => setPlot(null, [[0, 0], [+$('#rw').value || 100, 0], [+$('#rw').value || 100, +$('#rd').value || 80], [0, +$('#rd').value || 80]], 'Rectangle');
+  bindPlotEdit(document.getElementById('left') || document);
   $('#gisIn') && ($('#gisIn').onchange = (e) => importGisPlot(e.target.files[0]));
   $('#dxfIn').onchange = async (e) => {
     const f0 = e.target.files[0]; if (!f0) return;
     try {
       if (f0.size > 20 * 1024 * 1024) throw new Error('DXF limit is 20 MB. Export only the site boundary.');
-      const result = detectDXFPlots(await f0.text(), $('#cadUnits').value || null);
+      const result = detectDXFPlots(await f0.text(), $('#cadUnits').value || null, { allowCurved: true });
       let cadCandidateIndex = 0;
       const onCandidate = (e) => { if (e.target.id === 'cadCandidate') cadCandidateIndex = +e.target.value; };
       document.addEventListener('change', onCandidate);
@@ -1089,7 +1156,7 @@ function bindBuilding() {
   $$('[data-shape]').forEach(b=>b.onclick=()=>{buildingSettings.shape=b.dataset.shape;renderLeft();});
   $('#placeShape').onclick=()=>{
     if(!requireAlt())return;
-    const center=P.regionCentroid(S.D.buildable.length?S.D.buildable:S.D.plot),spec={kind:buildingSettings.shape,width:buildingSettings.width,depth:buildingSettings.depth,wing:buildingSettings.wing,center,angle:0};
+    const center=P.regionCentroid(S.D.buildable.length?S.D.buildable:S.D.plot),spec={kind:buildingSettings.shape,width:buildingSettings.width,depth:buildingSettings.depth,wing:buildingSettings.wing,center,angle:roadAngle()};
     try{const shapes=presetFootprint(spec);addMass(shapes[0].outer,null,spec);scene.fit();}catch(e){toast(e.message);}
   };
   $('#newBuildingType').onchange=e=>{buildingSettings.typeId=e.target.value;renderLeft();};
@@ -1106,12 +1173,12 @@ function bindBuilding() {
   $('#placeBuilding').onclick = () => {
     if (!requireAlt()) return;
     const c = P.regionCentroid(S.D.buildable.length ? S.D.buildable : S.D.plot);
-    addMass(P.orientedRect(c,buildingSettings.width,buildingSettings.depth,0).outer);
+    addMass(P.orientedRect(c,buildingSettings.width,buildingSettings.depth,roadAngle()).outer);
     scene.fit();
   };
   $('#placeCurvedBuilding').onclick=()=>{
     if(!requireAlt())return;
-    const c=P.regionCentroid(S.D.buildable.length?S.D.buildable:S.D.plot),points=P.orientedRect(c,buildingSettings.width,buildingSettings.depth,0).outer;
+    const c=P.regionCentroid(S.D.buildable.length?S.D.buildable:S.D.plot),points=P.orientedRect(c,buildingSettings.width,buildingSettings.depth,roadAngle()).outer;
     addMass(points,{points,bows:[buildingSettings.width*.15,0,0,0]});scene.fit();
   };
   $$('[data-building-mode]').forEach((b) => b.onclick = () => { if (requireAlt()) setTool(b.dataset.buildingMode); });
@@ -3085,11 +3152,36 @@ start();
 
 
 // ================================================================== Spacio AI UI Bridge
+/** Keep the stored plot counter-clockwise (edge i = corner i to i + 1) before editing, remapping road edges. */
+/** Angle of the road edge, so new buildings sit square to it. */
+function roadAngle() { const s = S.project.site; return frontEdgeAngle(s.plot, s.frontEdges); }
+function plotForEdit() {
+  const s = S.project.site;
+  if (!Array.isArray(s.plot) || s.plot.length < 3) return null;
+  if (P.area2(s.plot) < 0) {
+    const n = s.plot.length;
+    s.frontEdges = (s.frontEdges?.length ? s.frontEdges : [0]).map((i) => (n - 2 - i + n) % n);
+    s.plot = plotRing(s.plot);
+  }
+  return s.plot.map((q) => [q[0], q[1]]);
+}
+function applyPlotEdit(ring, fronts, label) {
+  const s = S.project.site;
+  pushUndo();
+  s.plot = ring.map((q) => [q[0], q[1]]);
+  s.frontEdges = (fronts && fronts.length ? fronts : [0]).filter((i) => i >= 0 && i < ring.length);
+  if (!s.frontEdges.length) s.frontEdges = [0];
+  delete s.cad; delete s.gis;
+  siteDirty = true; S.analysis = {}; markDirty(); commit();
+  S.selPlot = true; scene.setSelectedPlot?.(true);
+  if (label) toast(`${label} · plot ${N(P.ringArea(s.plot))} m²`);
+}
 function savePlotBoundary(ring) {
   plotDrawing = false;
   if (!ring || ring.length < 3) return false;
   pushUndo();
-  S.project.site.plot = ring.map(p => [p[0], p[1]]);
+  S.project.site.plot = plotRing(ring.map(p => [p[0], p[1]]));
+  S.project.site.frontEdges = [0];
   siteDirty = true;
   setTool('select');
   commit();
@@ -6028,6 +6120,7 @@ function updateSpacioUI() {
       setVal('plot-shape-badge', `Selected Parcel: ${cbd.name || 'Blue Block'}`);
     } else {
       setVal('plot-area-m2', `${N(D.plotArea)} m²`);
+      renderPlotEditCard(false);
       if (S.activeCurvedPreset) {
         setVal('plot-shape-badge', `Curved (${S.activeCurvedPreset})`);
       }

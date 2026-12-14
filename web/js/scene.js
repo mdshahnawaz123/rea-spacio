@@ -3,6 +3,7 @@ import { editableOutline, edgePath, setOutline, transformBuilding } from './curv
 import { detailedBuilding } from './building-view.js';
 import { hasFacadeStudy } from './facade-study.js';
 import { floorBase, bodyHeight } from './parametric.js';
+import { movePlotCorner, addPlotCorner, deletePlotCorner } from './plot-edit.js';
 // 3D viewport: site context, building volumes, direct editing (push / pull / move / draw),
 // sun light and shadows, analysis overlays. Plan (x, y) maps to world (x, height, -y).
 import * as THREE from 'three';
@@ -58,6 +59,7 @@ export class Scene3D {
     g.clear();
     const site = project.site, ctx = site.context || {};
     const pts = site.plot;
+    this.plotRing = Array.isArray(pts) ? pts.map((q) => [q[0], q[1]]) : null;
     const b = P.bbox(pts);
     this.extent = b; this.span = Math.max(b.w, b.h, 30);
     const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
@@ -158,6 +160,7 @@ export class Scene3D {
   }
   setSelectedPlot(active) {
     this.selPlot = !!active;
+    this.buildHandles();
     if (this.plotMeshes) {
       this.plotMeshes.forEach(m => m.material.color.setHex(this.selPlot ? 0xdbeafe : 0xf4f6f2));
     }
@@ -327,6 +330,7 @@ export class Scene3D {
     const g = this.gHandles; g.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); g.clear();
     if(this.scopeSelection)return;
     const m = this.masses.find((x) => x.id === this.sel);
+    if (!m && this.selPlot && this.tool === 'select' && !this.preview && this.plotRing?.length >= 3) { this.buildPlotHandles(); return; }
     if (!m || this.tool !== 'select' || this.preview) return;
     const sz = Math.max(1.3, Math.min(4.5, this.span * 0.02));
     this.hs = sz;
@@ -504,6 +508,11 @@ export class Scene3D {
       if (ev.button === 0 && !ev.shiftKey && !this.preview) {
         const ray = this.rayAt(ev);
         const hh = this.pickHandle(ray);
+        if (hh && hh.object.userData.h.kind.startsWith('plot')) {
+          drag = { ...st, kind: hh.object.userData.h.kind === 'plotmid' ? 'plotmid' : 'plotcorner', h: hh.object.userData.h };
+          if (!this.beginPlotEdit(drag, ev)) drag = null;
+          return;
+        }
         if (hh) {
           if (hh.object.userData.h.kind === 'face' && this.faceRangeActive()) { drag = { ...st, kind: 'facerange', h: hh.object.userData.h, p0: hh.point.clone(), dist: 0 }; this.showFaceHover(null); return; }
           drag = { ...st, kind: hh.object.userData.h.kind, h: hh.object.userData.h, p0: hh.point.clone() }; this.begin(drag); return;
@@ -564,6 +573,7 @@ export class Scene3D {
       else if (drag.kind === 'pathwidth') this.dragPathWidth(ev,drag);
       else if (drag.kind === 'curve') this.dragCurve(ev, drag);
       else if (drag.kind === 'vertex') this.dragVertex(ev, drag);
+      else if (drag.kind === 'plotcorner' || drag.kind === 'plotmid') this.dragPlotCorner(ev, drag);
       else if (drag.kind === 'move') this.dragMove(ev, drag);
     });
     el.addEventListener('pointerup', (ev) => {
@@ -574,7 +584,8 @@ export class Scene3D {
         const pts = this.draft; this.draft = []; this.renderDraft();
         if (pts.length === 4 && Math.abs(P.area2(pts)) > 8) { this.cb.addShape?.(P.ccw(pts.map((q) => [q[0], q[1]]))); }
         this.hint = ''; this.cb.hint?.();
-      } else if(d.kind==='scopepick'&&!d.moved){this.cb.selectScope?.(d.scope);}
+      } else if (d.kind === 'plotcorner' || d.kind === 'plotmid') this.endPlotEdit(d);
+      else if(d.kind==='scopepick'&&!d.moved){this.cb.selectScope?.(d.scope);}
       else if (d.kind === 'pick' && !d.moved) { this.cb.selectPlot?.(false); this.cb.selectContext?.(null); this.cb.select?.(d.id); }
       else if (d.kind === 'ctxpick' && !d.moved) { this.cb.selectPlot?.(false); this.cb.select?.(null); this.cb.selectContext?.(d.ctxIdx); }
       else if (d.kind === 'plotpick' && !d.moved) { this.cb.select?.(null); this.cb.selectContext?.(null); this.cb.selectPlot?.(true); }
@@ -594,6 +605,55 @@ export class Scene3D {
       this.orbit.r = Math.max(6, Math.min(8000, this.orbit.r * k)); this.place();
     }, { passive: false });
     el.addEventListener('dblclick', () => { if (['draw','path'].includes(this.tool)) this.finishDraft(); });
+  }
+
+  /** Plot corners (drag to move, Alt+click to delete) and edge middles (drag or click to add a corner). */
+  buildPlotHandles() {
+    const g = this.gHandles, r = this.plotRing;
+    const sz = Math.max(1.1, Math.min(4, this.span * 0.016));
+    this.hs = sz;
+    const ccw = P.area2(r) >= 0, n = r.length;
+    r.forEach((p, i) => {
+      const s = new THREE.Mesh(new THREE.SphereGeometry(sz * 0.6, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false }));
+      s.position.copy(W(p[0], p[1], 0.3)); s.renderOrder = 22; s.userData.h = { kind: 'plotcorner', i: ccw ? i : (n - 1 - i), base: 0xffffff };
+      g.add(s);
+    });
+    for (let i = 0; i < n; i++) {
+      const a = r[i], b = r[(i + 1) % n];
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 3) continue;
+      const s = new THREE.Mesh(new THREE.SphereGeometry(sz * 0.42, 12, 8), new THREE.MeshBasicMaterial({ color: 0x22a06b, depthTest: false }));
+      s.position.copy(W((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0.3)); s.renderOrder = 21;
+      s.userData.h = { kind: 'plotmid', edge: ccw ? i : ((n - 2 - i + n) % n), base: 0x22a06b };
+      g.add(s);
+    }
+    this.need = true;
+  }
+  beginPlotEdit(d, ev) {
+    const ring = this.cb.plotForEdit?.(); if (!ring) return false;
+    d.origPlot = ring; d.fronts = this.cb.plotFronts?.() || [];
+    if (d.h.kind === 'plotcorner' && (ev.altKey || ev.ctrlKey || ev.metaKey)) {
+      try { const out = deletePlotCorner(ring, d.h.i, d.fronts); this.cb.plotEdited?.(out.ring, out.frontEdges, `Corner ${d.h.i + 1} deleted`); }
+      catch (e) { this.live(e.message); }
+      return false;
+    }
+    if (d.h.kind === 'plotmid') {
+      try { const out = addPlotCorner(ring, d.h.edge, d.fronts); d.plot = out.ring; d.newFronts = out.frontEdges; d.i = d.h.edge + 1; d.changed = true; }
+      catch (e) { this.live(e.message); return false; }
+    } else { d.plot = ring; d.newFronts = d.fronts; d.i = d.h.i; }
+    this.draft = d.plot.map((q) => q.slice()); this.renderDraft(true);
+    return true;
+  }
+  dragPlotCorner(ev, d) {
+    const p = this.planeHit(ev, 0); if (!p) return;
+    const s = this.snapPoint(toPlan(p));
+    try { d.plot = movePlotCorner(d.plot, d.i, [s[0], s[1]]); } catch (e) { this.live(e.message); return; }
+    d.changed = true;
+    this.draft = d.plot.map((q) => q.slice()); this.renderDraft(true);
+    this.live(`Corner ${d.i + 1} at ${s[0].toFixed(2)}, ${s[1].toFixed(2)} m · plot ${Math.round(P.ringArea(d.plot))} m²${s[2] ? ' (snapped)' : ''}`);
+  }
+  endPlotEdit(d) {
+    this.draft = []; this.renderDraft(); this.hint = ''; this.cb.hint?.();
+    if (d.changed) this.cb.plotEdited?.(d.plot, d.newFronts, d.h.kind === 'plotmid' ? `Corner added on edge ${d.h.edge + 1}` : `Corner ${d.i + 1} moved`);
   }
 
   pickHandle(ray) {
