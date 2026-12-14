@@ -100,6 +100,24 @@ export function frontEdgeAngle(plot, frontEdges = [0]) {
   return Math.abs(ang) < 1e-9 ? 0 : ang;
 }
 
+/**
+ * Direction (radians) of the longest road edge on the counter-clockwise plot, unreduced: turning the
+ * plot by minus this angle puts the road along the bottom with the plot above it. Null without a plot.
+ */
+export function roadFrameAngle(plot, frontEdges = [0]) {
+  if (!Array.isArray(plot) || plot.length < 3) return null;
+  const flipped = P.area2(plot) < 0;
+  const r = plotRing(plot), n = r.length;
+  const idx = (i) => (flipped ? (n - 2 - i + n) % n : i);
+  const fe = Array.isArray(frontEdges) && frontEdges.length ? frontEdges : [0];
+  let best = -1, ang = null;
+  for (const f of fe) {
+    const i = idx(((f % n) + n) % n), a = r[i], b = r[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (L > best) { best = L; ang = Math.atan2(b[1] - a[1], b[0] - a[0]); }
+  }
+  return ang;
+}
+
 export const PLOT_SHAPES = [
   ['rectangle', 'Rectangle'],
   ['trapezoid', 'Trapezoid'],

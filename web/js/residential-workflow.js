@@ -214,7 +214,8 @@ export class ResidentialWorkflow {
         utilityWidth: Number.isFinite(+rawUtilW) ? Math.max(0, +rawUtilW) : 0,
         parkingRatio: Number.isFinite(+rawParkingRatio) ? Math.max(0, +rawParkingRatio) : 1.2,
         amenities,
-        exclusions: this.currentParcel.exclusions || []
+        exclusions: this.currentParcel.exclusions || [],
+        frontEdges: Array.isArray(this.currentParcel.frontEdges) ? this.currentParcel.frontEdges : null
       };
 
       drawer.remove();

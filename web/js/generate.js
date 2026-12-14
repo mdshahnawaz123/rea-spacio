@@ -12,12 +12,33 @@ export const TYPOLOGIES = [
   ['slabs', 'Parallel slabs'],
 ];
 
-function frame(B) {
-  const m = P.mrr(P.regionPts(B));
-  const c = m.c, a = m.angle;
+/**
+ * Local frame for the typologies. With `roadAngle` (direction of the road edge on a counter-clockwise
+ * plot) the road lies along the bottom of the local frame, so towers, bars and U / L openings are set
+ * square to the road; without it, the frame of the minimum rotated rectangle is used.
+ */
+function frame(B, roadAngle) {
+  let c, a;
+  if (Number.isFinite(roadAngle)) { c = P.regionCentroid(B); a = roadAngle; }
+  else { const m = P.mrr(P.regionPts(B)); c = m.c; a = m.angle; }
   const toL = (R) => P.mapRegion(R, (p) => P.rot(p, c, -a));
   const toW = (R) => P.mapRegion(R, (p) => P.rot(p, c, a));
   return { c, a, toL, toW };
+}
+/** Region R swept along vector v (Minkowski sum with the segment 0→v). */
+export function sweepRegion(R, v) {
+  if (!P.regionArea(R)) return [];
+  const pieces = [R, P.mapRegion(R, (p) => [p[0] + v[0], p[1] + v[1]])];
+  for (const sh of R) {
+    for (const ring of [sh.outer, ...(sh.holes || [])]) {
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i], b = ring[(i + 1) % ring.length];
+        const q = [a, b, [b[0] + v[0], b[1] + v[1]], [a[0] + v[0], a[1] + v[1]]];
+        if (Math.abs(P.area2(q)) > 1e-6) pieces.push([{ outer: P.ccw(q), holes: [] }]);
+      }
+    }
+  }
+  return P.unionAll(pieces);
 }
 const contains = (outer, inner) => P.regionArea(P.difference(inner, outer)) < 0.05;
 
@@ -54,7 +75,7 @@ export function buildTypology(kind, ctx) {
   const notes = [];
   const target = Math.min(p.target_gfa, p.max_far * plotArea * 0.995);
   const capCov = (p.max_coverage / 100) * plotArea;
-  const F = frame(B), L = F.toL(B), lb = P.bbox(P.regionPts(L)), lc = [(lb.x0 + lb.x1) / 2, (lb.y0 + lb.y1) / 2];
+  const F = frame(B, ctx.roadAngle), L = F.toL(B), lb = P.bbox(P.regionPts(L)), lc = [(lb.x0 + lb.x1) / 2, (lb.y0 + lb.y1) / 2];
   const res = p.office_share > p.res_share ? 'office' : 'residential';
   const upFtf = p.typical_ftf, podFtf = p.podium_ftf;
   const podH = p.podium_floors * podFtf;
@@ -130,11 +151,16 @@ export function buildTypology(kind, ctx) {
   } else if (kind === 'courtyard' || kind === 'u_block' || kind === 'l_block') {
     const d = p.bar_depth;
     const outline = P.clean(L, 0.3);
-    const cut = (ring) => {
+    const cut = (ring, hole) => {
       if (kind === 'courtyard') return ring;
-      const b = P.bbox(P.regionPts(ring));
-      if (kind === 'u_block') return P.difference(ring, P.rect(b.x0 + d, b.y1 - d - 0.01, b.x1 - d, b.y1 + 1));     // open to the rear
-      return P.difference(ring, P.rect(b.x0 + d, b.y0 + d, b.x1 + 1, b.y1 + 1));                                   // two wings
+      const b = P.bbox(P.regionPts(ring)), far = (b.w + b.h) * 2;
+      if (P.regionArea(hole)) {
+        // open the courtyard by sweeping it out of the block: the arms keep the plot's own outline
+        if (kind === 'u_block') return P.difference(ring, sweepRegion(hole, [0, far]));                       // open to the rear
+        return P.difference(ring, sweepRegion(sweepRegion(hole, [far, 0]), [0, far]));                       // two wings, along the road and one side
+      }
+      if (kind === 'u_block') return P.difference(ring, P.rect(b.x0 + d, b.y1 - d - 0.01, b.x1 - d, b.y1 + 1));
+      return P.difference(ring, P.rect(b.x0 + d, b.y0 + d, b.x1 + 1, b.y1 + 1));
     };
     const at = (t) => {
       // pull the block in from the setback line (wing depth stays d) as t falls
@@ -143,7 +169,7 @@ export function buildTypology(kind, ctx) {
       const o = inset > 0 ? P.offset(outline, -inset) : outline;
       if (!P.regionArea(o)) return [];
       const hole = P.offset(o, -d);
-      return cut(P.regionArea(hole) ? P.difference(o, hole) : o);
+      return cut(P.regionArea(hole) ? P.difference(o, hole) : o, hole);
     };
     if (!P.regionArea(P.offset(outline, -d))) notes.push('The plot is too narrow for a courtyard; this became a solid block.');
     linear(at, wantRetail);

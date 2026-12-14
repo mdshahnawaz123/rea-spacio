@@ -63,7 +63,7 @@ export class ResidentialGenerator {
     const usable = utilityKnown ? P.difference(envelope, utility) : envelope;
 
     // 4. Determine Principal Orientation Frame (u, v)
-    const frame = this.computeOrientationFrame(plotRing);
+    const frame = this.computeOrientationFrame(plotRing, options.frontEdges);
     const { origin, u, v } = frame;
     const xy = (s, t) => [origin[0] + s * u[0] + t * v[0], origin[1] + s * u[1] + t * v[1]];
     const rect = (s, t, w, h) => R([xy(s, t), xy(s + w, t), xy(s + w, t + h), xy(s, t + h)]);
@@ -96,10 +96,14 @@ export class ResidentialGenerator {
     };
   }
 
-  static computeOrientationFrame(ring) {
+  /** Frame along the road edge (the longest of `frontEdges`, indices into `ring`), else along the longest edge. */
+  static computeOrientationFrame(ring, frontEdges = null) {
     let maxLen = -1;
     let bestStart = ring[0], bestEnd = ring[1];
-    for (let i = 0; i < ring.length; i++) {
+    const n = ring.length;
+    const roads = Array.isArray(frontEdges) ? frontEdges.filter((i) => Number.isInteger(i) && i >= 0 && i < n) : [];
+    for (let i = 0; i < n; i++) {
+      if (roads.length && !roads.includes(i)) continue;
       const p1 = ring[i];
       const p2 = ring[(i + 1) % ring.length];
       const L = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);

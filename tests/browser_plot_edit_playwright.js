@@ -102,7 +102,28 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     check(angle !== null, 'a tower was added from the Design pane');
     check([30, -60, 120, -150].some((a) => Math.abs(angle - a) < 0.5), 'tower lined up with the road edge: ' + angle);
 
-    // 9. Saved
+    // 9. AI redraw (built-in fallback here, no AI key) keeps every building inside the buildable area of the turned plot
+    await page.evaluate(() => document.getElementById('btn-ai-redraw-exec')?.click());
+    await page.waitForFunction(() => !document.getElementById('btn-ai-redraw-exec')?.disabled, null, { timeout: 30000 });
+    await page.waitForTimeout(500);
+    const redraw = await page.evaluate(async () => {
+      const P = await import('/js/poly.js');
+      const ms = window.S.project.alternatives.find((a) => a.id === window.S.altId).masses;
+      return { n: ms.length, outside: ms.reduce((t, m) => t + P.regionArea(P.difference(m.shapes, window.S.D.buildable)), 0) };
+    });
+    check(redraw.n >= 1 && redraw.outside < 0.5, 'AI redraw stays inside the buildable area: ' + JSON.stringify(redraw));
+
+    // 10. A generated point tower on the turned plot is square to the road
+    await page.evaluate(() => document.querySelector('[data-gen-typology="point_tower"]')?.click());
+    await page.waitForTimeout(800);
+    const towerAngle = await page.evaluate(() => {
+      const ms = window.S.project.alternatives.find((a) => a.id === window.S.altId).masses.filter((m) => m.base > 0);
+      if (!ms.length) return null;
+      const r = ms[0].shapes[0].outer; return Math.atan2(r[1][1] - r[0][1], r[1][0] - r[0][0]) * 180 / Math.PI;
+    });
+    check(towerAngle !== null && [30, -60, 120, -150].some((a) => Math.abs(towerAngle - a) < 0.5), 'generated tower square to the road: ' + towerAngle);
+
+    // 11. Saved
     for (let i = 0; i < 40 && !ok; i++) {
       const saved = JSON.parse((await get(`${base}/api/projects/${created.id}`)).data || '{}');
       ok = (saved.project || saved)?.site?.plot?.length === 4;

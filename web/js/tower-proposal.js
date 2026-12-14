@@ -3,10 +3,11 @@
 import * as P from './poly.js';
 import { uid } from './model.js';
 
-// same local frame as generate.js: the minimum rectangle of the region becomes axis-aligned
-function frame(B) {
-  const m = P.mrr(P.regionPts(B));
-  const c = m.c, a = m.angle;
+// same local frame as generate.js: square to the road when its angle is given, else the minimum rectangle
+function frame(B, roadAngle) {
+  let c, a;
+  if (Number.isFinite(roadAngle)) { c = P.regionCentroid(B); a = roadAngle; }
+  else { const m = P.mrr(P.regionPts(B)); c = m.c; a = m.angle; }
   const toL = (R) => P.mapRegion(R, (p) => P.rot(p, c, -a));
   const toW = (R) => P.mapRegion(R, (p) => P.rot(p, c, a));
   return { c, a, toL, toW };
@@ -58,7 +59,7 @@ function plan(ctx, opts) {
   const out = { sep, maxT, podium, use, plate, arr: [], notes: [], F: null, pod: null };
   if (!ctx.B || !ctx.B.length || !P.regionArea(ctx.B) || !(plate > 0)) return out;
   const capCov = (p.max_coverage / 100) * ctx.plotArea;
-  const F = out.F = frame(ctx.B), L = F.toL(ctx.B), lb = P.bbox(P.regionPts(L)), lc = [(lb.x0 + lb.x1) / 2, (lb.y0 + lb.y1) / 2];
+  const F = out.F = frame(ctx.B, ctx.roadAngle), L = F.toL(ctx.B), lb = P.bbox(P.regionPts(L)), lc = [(lb.x0 + lb.x1) / 2, (lb.y0 + lb.y1) / 2];
   let pod = null;
   if (podium) {
     pod = L;

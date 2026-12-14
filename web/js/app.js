@@ -47,7 +47,7 @@ try {
 import { H, N, $, $$, api, debounce, throttle, toast, modal, promptText, icon, download, slug, me, setMyName, colorFor, canUseCredit, useCredit, hostedInfo } from './util.js';
 import { USES, UNIT_TYPES, BRIEF_FIELDS, UNIT_FIELDS, PARKING_FIELDS, RULE_FIELDS, RULE_PRESETS, upgrade, uid, massTop, newProject } from './model.js';
 import { buildable, plotArea, edgeRoles } from './sitecalc.js';
-import { plotRing, edgeLength, setPlotEdgeLength, addPlotCorner, deletePlotCorner, frontEdgeAngle, plotFromDimensions, PLOT_SHAPES } from './plot-edit.js';
+import { plotRing, edgeLength, setPlotEdgeLength, addPlotCorner, deletePlotCorner, frontEdgeAngle, roadFrameAngle, plotFromDimensions, PLOT_SHAPES } from './plot-edit.js';
 import { generateAll } from './generate.js';
 import { computeDesign, settleBases, designHash, standsOn } from './metrics.js';
 import { failCount } from './checks.js';
@@ -1295,7 +1295,7 @@ async function generateOptions(kinds) {
   const p = S.project;
   const { region: B } = buildable(p.site, p.brief);
   if (!P.regionArea(B)) { toast('Nothing is left to build on after the setbacks.'); return; }
-  const opts = generateAll({ B, plotArea: plotArea(p.site), brief: p.brief }, kinds);
+  const opts = generateAll({ B, plotArea: plotArea(p.site), brief: p.brief, roadAngle: roadFrame() }, kinds);
   S.options = opts;
   const keepSel = S.sel; S.sel = null;
   for (let i = 0; i < opts.length; i++) {
@@ -3155,6 +3155,8 @@ start();
 /** Keep the stored plot counter-clockwise (edge i = corner i to i + 1) before editing, remapping road edges. */
 /** Angle of the road edge, so new buildings sit square to it. */
 function roadAngle() { const s = S.project.site; return frontEdgeAngle(s.plot, s.frontEdges); }
+/** Frame for generated options: road along the bottom (see generate.js frame). */
+function roadFrame() { const s = S.project.site, a = roadFrameAngle(s.plot, s.frontEdges); return a == null ? undefined : a; }
 function plotForEdit() {
   const s = S.project.site;
   if (!Array.isArray(s.plot) || s.plot.length < 3) return null;
@@ -3301,7 +3303,8 @@ function applyGenerativeTypology(kind, silent = false) {
     plot: S.D.plot,
     B: S.D.buildable?.length ? S.D.buildable : S.D.plot,
     plotArea: S.D.plotArea,
-    brief: S.project.brief
+    brief: S.project.brief,
+    roadAngle: roadFrame()
   };
   const results = generateAll(ctx, [kind]);
   const res = results[0];
@@ -3337,7 +3340,7 @@ function previewRequirements(text) {
   const req = parseRequirements(text, p.brief, p.units);
   const brief = { ...p.brief, ...req.brief };
   const { region: B } = buildable(p.site, brief);
-  return { req, result: massingFromRequirements(req, { B, plotArea: plotArea(p.site), brief: p.brief }) };
+  return { req, result: massingFromRequirements(req, { B, plotArea: plotArea(p.site), brief: p.brief, roadAngle: roadFrame() }) };
 }
 function createFromRequirements(pv) {
   const { req, result } = pv || {};
@@ -3368,7 +3371,7 @@ function towerProposal({ separation, plate }) {
   if (!p) return { error: 'Open a project first.' };
   const { region: B } = buildable(p.site, p.brief);
   if (!P.regionArea(B)) return { error: 'Nothing is left to build on after the setbacks.' };
-  return proposeTowers({ B, plotArea: plotArea(p.site), brief: p.brief }, { separation, plate });
+  return proposeTowers({ B, plotArea: plotArea(p.site), brief: p.brief, roadAngle: roadFrame() }, { separation, plate });
 }
 function createTowerOption(o) {
   if (!S.project || !o?.masses?.length) return false;
@@ -3635,7 +3638,8 @@ function generateAllTypologySketches() {
     plot: S.D.plot,
     B: S.D.buildable?.length ? S.D.buildable : S.D.plot,
     plotArea: S.D.plotArea,
-    brief: S.project.brief
+    brief: S.project.brief,
+    roadAngle: roadFrame()
   };
   const all = generateAll(ctx).filter(o => o.masses.length > 0);
   if (!all.length) {
@@ -4803,7 +4807,8 @@ function analyzePlotAndEvaluateCandidates() {
           plot: S.D.plot,
           B: trialB?.region && trialB.region.length ? trialB.region : (trialB?.length ? trialB : S.D.plot),
           plotArea: pArea,
-          brief: trialBrief
+          brief: trialBrief,
+          roadAngle: roadFrame()
         };
         const gen = generateAll(ctx, [kind])[0];
         if (!gen || !gen.masses.length) continue;
@@ -5193,7 +5198,11 @@ async function runAiRedrawPlot() {
 
   const plotRing = S.project.site.plot || [[0, 0], [110, 0], [110, 80], [0, 80]];
   const bRing = S.D.buildable?.[0]?.outer || plotRing;
-  const bx = P.bbox(bRing);
+  const bRegion = S.D.buildable?.length ? S.D.buildable : [{ outer: P.ccw(plotRing), holes: [] }];
+  // the built-in redraw works square to the road: road along the bottom of a local frame, mapped back after
+  const frameAngle = roadFrame() ?? 0, frameC = P.regionCentroid(bRegion);
+  const toFrame = (q) => P.rot(q, frameC, -frameAngle), fromFrame = (q) => P.rot(q, frameC, frameAngle);
+  const bx = P.bbox(P.regionPts(bRegion).map(toFrame));
 
   let redrawResult = null;
   let sourceLabel = 'Semantic CAD Redraw Engine';
@@ -5224,6 +5233,7 @@ async function runAiRedrawPlot() {
     const x0 = bx.x0, y0 = bx.y0, w = bx.w, h = bx.h;
     if (low.includes('diagonal') || low.includes('superblock') || low.includes('boulevard')) {
       redrawResult = {
+        local: true,
         concept_name: 'Diagonal Green Superblock',
         architectural_summary: `Generated two sculpted perimeter courtyard blocks bisected by a diagonal landscaped pedestrian boulevard across the ${Math.round(w)}×${Math.round(h)}m buildable envelope.`,
         buildings: [
@@ -5252,6 +5262,7 @@ async function runAiRedrawPlot() {
     } else if (low.includes('staggered') || low.includes('solar') || low.includes('terrace') || low.includes('slab')) {
       const barD = Math.min(16, h * 0.22);
       redrawResult = {
+        local: true,
         concept_name: 'Staggered Solar Terraces',
         architectural_summary: `Generated 3 staggered south-oriented residential slabs (8F, 11F, and 14F) with 55% solar glazing and terraced pocket parks between bars.`,
         buildings: [
@@ -5292,6 +5303,7 @@ async function runAiRedrawPlot() {
       const twW = Math.min(28, w * 0.30);
       const twD = Math.min(24, h * 0.36);
       redrawResult = {
+        local: true,
         concept_name: 'Stepped Mixed-Use Campus',
         architectural_summary: `Redrew plot with a 3-storey commercial/retail podium along the south frontage, two 14-storey residential point towers on the north corners, and a central landscaped public plaza.`,
         buildings: [
@@ -5328,6 +5340,31 @@ async function runAiRedrawPlot() {
     }
   }
 
+  if (redrawResult.local) {
+    // built-in layouts were drawn in the road frame: map them back onto the plot
+    redrawResult.buildings = (redrawResult.buildings || []).map((b) => ({ ...b, outer: b.outer.map(fromFrame) }));
+    redrawResult.greens = (redrawResult.greens || []).map((g) => g.map(fromFrame));
+  }
+  // every building is cut to the buildable area; pieces under 20 m² and invalid outlines are dropped
+  const okRing = (r) => Array.isArray(r) && r.length >= 3 && r.every((q) => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1]));
+  let clipped = 0, dropped = 0;
+  redrawResult.buildings = (redrawResult.buildings || []).flatMap((b) => {
+    if (!okRing(b.outer)) { dropped++; return []; }
+    const raw = [{ outer: P.ccw(b.outer.map((q) => [q[0], q[1]])), holes: [] }];
+    let inside;
+    try { inside = P.clean(P.intersect(raw, bRegion)).filter((sh) => P.shapeArea(sh) >= 20); } catch { inside = []; }
+    if (!inside.length) { dropped++; return []; }
+    if (P.regionArea(inside) < P.regionArea(raw) - 0.5) clipped++;
+    return [{ ...b, shapes: inside }];
+  });
+  const plotRegion = [{ outer: P.ccw(plotRing), holes: [] }];
+  redrawResult.greens = (redrawResult.greens || []).filter(okRing).flatMap((g) => { try { return P.intersect([{ outer: P.ccw(g), holes: [] }], plotRegion).map((sh) => sh.outer); } catch { return []; } });
+  if (!redrawResult.buildings.length) {
+    if (btn) { btn.disabled = false; btn.textContent = '✏️ AI Redraw Buildings & Landscape on Plot'; }
+    toast('No redrawn building fits inside the buildable area. The design was not changed.');
+    return null;
+  }
+
   pushUndo();
   const useMap = { res: 'residential', residential: 'residential', office: 'office', retail: 'retail', hotel: 'hotel', parking: 'parking' };
   const newMasses = (redrawResult.buildings || []).map((b, i) => ({
@@ -5337,7 +5374,7 @@ async function runAiRedrawPlot() {
     floors: Math.max(1, Math.min(80, Number(b.floors) || 8)),
     ftf: Number(b.ftf) || 3.2,
     base: 0,
-    shapes: [{ outer: b.outer, holes: [] }],
+    shapes: b.shapes,
     details: {
       ...DETAIL_DEFAULTS,
       ground_height: Number(b.ftf) || 3.8,
@@ -5358,6 +5395,7 @@ async function runAiRedrawPlot() {
   }
   commit();
   scene.fit();
+  if (clipped || dropped) toast(`${clipped ? `${clipped} building${clipped > 1 ? 's were' : ' was'} trimmed to the buildable area. ` : ''}${dropped ? `${dropped} outside it ${dropped > 1 ? 'were' : 'was'} left out.` : ''}`.trim(), 6000);
 
   const repEl = document.getElementById('ai-redraw-report');
   if (repEl) {
@@ -6619,7 +6657,8 @@ function setupSpacioControls() {
         area: Math.round(P.ringArea(plot) * 100) / 100,
         dimensions: { width: Math.round((b.x1 - b.x0) * 10) / 10, depth: Math.round((b.y1 - b.y0) * 10) / 10 },
         offset: S.project.site.cadReference?.sourceOrigin || [0, 0],
-        exclusions: S.project.site.exclusions || []
+        exclusions: S.project.site.exclusions || [],
+        frontEdges: (S.project.site.frontEdges || [0]).slice()
       });
     } else {
       cadInspector.show();
