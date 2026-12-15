@@ -10,13 +10,13 @@ import { feasibility, FEASIBILITY_DEFAULTS } from './feasibility.js';
 import { costPlan } from './submission.js';
 // Live figures for one design (alternative): areas, homes, parking and the code checks.
 import * as P from './poly.js';
-import { buildable, plotRegion, plotArea, edgeRoles } from './sitecalc.js';
+import { buildable, plotRegion, plotArea, plotHolesArea, plotNetArea, edgeRoles } from './sitecalc.js';
 import { layoutMass } from './layout.js';
 import { basementLayout, parkingBoundary } from './parking.js';
 import { revalidateStoredParking } from './parking-access.js';
 import { runChecks } from './checks.js';
 import { massTop } from './model.js';
-import { cutFill, balancedLevel } from './terrain.js';
+import { cutFill, balancedLevel, padCutFill, applyGradingPads } from './terrain.js';
 import { unitProgramReport } from './unit-program.js';
 import { coreCoordination, coreShaftContinuity } from './core-plan.js';
 import { landscapeFigures } from './landscape.js';
@@ -114,7 +114,7 @@ export function settleBases(masses) {
 
 export function computeDesign(project, alt, analysis) {
   const site = project.site, brief = project.brief;
-  const plot = plotRegion(site), A = plotArea(site);
+  const plot = plotRegion(site), A = plotArea(site), holesArea = plotHolesArea(site), netPlotArea = plotNetArea(site);
   const { region: B } = buildable(site, brief);
   const masses = (alt?.masses || []).filter((m) => P.regionArea(m.shapes) > 0.5);
   const f = { ...FEASIBILITY_DEFAULTS, ...project.feasibility };
@@ -207,23 +207,25 @@ export function computeDesign(project, alt, analysis) {
   const basements = basement.perLevel ? Math.ceil(stillNeed / basement.perLevel) : (stillNeed ? Infinity : 0);
   const provided = aboveGround + surfaceBays + (isFinite(basements) ? basements * basement.perLevel : 0);
 
-  // terrain and earthworks
-  let earth = null, platform = 0;
+  // terrain and earthworks (respects site.gradingPads when present)
+  let earth = null, platform = 0, gradedTerrain = site.terrain || null;
   if (site.terrain) {
     platform = site.platform != null && isFinite(site.platform) ? site.platform : balancedLevel(site.terrain, plot);
-    const cf = cutFill(site.terrain, plot, platform);
+    const pads = Array.isArray(site.gradingPads) ? site.gradingPads.filter((gp) => gp && Array.isArray(gp.ring) && gp.ring.length >= 3 && isFinite(gp.elevation)) : [];
+    const cf = pads.length ? padCutFill(site.terrain, pads, plot) : cutFill(site.terrain, plot, platform);
+    gradedTerrain = cf.gradedTerrain || applyGradingPads(site.terrain, pads);
     const bl = isFinite(basements) ? basements : 0;
     const excavation = P.regionArea(basement.region) * bl * (project.parking.basement_h || 3.4);
-    earth = { ...cf, platform, excavation, auto: site.platform == null };
+    earth = { ...cf, platform, excavation, auto: site.platform == null, hasPads: pads.length > 0 };
   }
   const height = per.reduce((t, x) => Math.max(t, x.top), 0);
   const storeys = per.reduce((t, x) => Math.max(t, x.storeys), 0);
   const D = {
-    plot, plotArea: A, buildable: B, masses: per, footprintRegion: fpU,
+    plot, plotArea: A, plotHolesArea: holesArea, plotNetArea: netPlotArea, buildable: B, masses: per, footprintRegion: fpU,
     gross, gia, gfa, gfaByUse, nia, efficiency: gfa ? nia / gfa : 0, footprint, coverage: A ? (100 * footprint) / A : 0,
     far: A ? gfa / A : 0, height, storeys, units, keys, mix, avgUnit: units ? resNia / units : 0,
     parking: { required: req, aboveGround, surfaceBays, surfaceStatus, surfaceStalls, surfaceAccess, surface, surfaceLots, perLevel: basement.perLevel, basements, provided, layout: basement },
-    earth, platform,
+    earth, platform, gradedTerrain,
     openSpace: A ? 100 * (1 - footprint / A) : 0,
     openRegion: P.difference(plot, fpU),
     analysis: analysis || {},

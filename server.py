@@ -33,6 +33,158 @@ from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
+
+
+def _load_dotenv_file(path=None):
+    """Load KEY=VALUE pairs from .env without overriding existing process env vars."""
+    env_path = path or os.path.join(ROOT, ".env")
+    if not os.path.isfile(env_path):
+        return {}
+    loaded = {}
+    try:
+        with open(env_path, "r", encoding="utf-8") as fh:
+            for raw in fh:
+                line = raw.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                k = k.strip()
+                v = v.strip()
+                if len(v) >= 2 and v[0] == v[-1] and v[0] in ('"', "'"):
+                    v = v[1:-1]
+                if k:
+                    loaded[k] = v
+                    if k not in os.environ or not os.environ[k]:
+                        os.environ[k] = v
+    except Exception:
+        pass
+    return loaded
+
+
+_load_dotenv_file()
+
+AI_RENDER_STYLES = {
+    "dubai_golden": "Dubai luxury architectural photography at golden hour sunset, warm sunlight reflecting off low-E curtain wall glass, landscaped palm promenade, travertine podium, realistic sky and atmospheric haze, architectural digest 8k",
+    "daylight_modern": "Crisp midday architectural photography, clear blue sky, realistic concrete, travertine stone and reflective low-E glass facades, lush street trees and pedestrians for scale, ultra-sharp architectural visualization",
+    "dusk_blue_hour": "Architectural twilight photography during blue hour, warm interior apartment lights glowing softly through windows, illuminated landscaped plaza and street lamps, deep indigo dusk sky, photorealistic",
+    "desert_resort": "Contemporary GCC luxury desert villa and resort architecture, warm limestone and sandstone cladding, shaded pergolas, date palms, reflecting pools, soft late afternoon sunlight, photorealistic",
+    "aerial_masterplan": "High-resolution aerial drone architectural photography of a masterplan development, realistic urban context, tree-lined boulevards, shaded courtyards, crisp midday shadows, photorealistic",
+    "night_lighting": "Dramatic night architectural photography, refined facade accent uplighting, warm interior glow, reflections on wet stone paving, dark night sky, ultra-realistic",
+}
+
+AI_GEOMETRY_LOCKS = {
+    "strict": "STRICT GEOMETRY LOCK: Preserve the exact building silhouettes, number of storeys, floor heights, facade proportions, window rhythm, and camera perspective from the input 3D viewport image. Do NOT add or remove floors, towers, or volumes. Only upgrade materials, glass reflections, sky, lighting, shadows, trees, and human scale.",
+    "balanced": "Preserve the overall building massing, storey count, site footprint, and camera angle from the input 3D image while refining facade articulation, balconies, glazing mullions, landscaping, and photorealistic lighting.",
+    "creative": "Use the input 3D massing as the spatial composition guide while elevating the facade design with premium contemporary architectural detailing, shading fins, lush landscaping, and magazine-grade lighting.",
+}
+
+
+def _ai_render_config():
+    """Read Nano Banana / Gemini Image config from env or .env (supports hot-adding a key)."""
+    file_vals = _load_dotenv_file()
+    key = (os.environ.get("GEMINI_API_KEY") or file_vals.get("GEMINI_API_KEY") or "").strip()
+    model = (os.environ.get("GEMINI_IMAGE_MODEL") or file_vals.get("GEMINI_IMAGE_MODEL") or "gemini-2.5-flash-image").strip()
+    try:
+        credit_cost = max(1, int(os.environ.get("AI_RENDER_CREDITS") or file_vals.get("AI_RENDER_CREDITS") or 5))
+    except Exception:
+        credit_cost = 5
+    try:
+        pro_credit_cost = max(1, int(os.environ.get("AI_RENDER_PRO_CREDITS") or file_vals.get("AI_RENDER_PRO_CREDITS") or 15))
+    except Exception:
+        pro_credit_cost = 15
+    return {
+        "configured": bool(key),
+        "api_key": key,
+        "provider": "google-nano-banana",
+        "model": model,
+        "credit_cost": credit_cost,
+        "pro_credit_cost": pro_credit_cost,
+    }
+
+
+def _call_google_nano_banana(image_b64, mime_type, style_key, user_prompt, geometry_lock, quality):
+    cfg = _ai_render_config()
+    if not cfg["configured"]:
+        return 503, {
+            "ok": False,
+            "error": "Google Nano Banana API key is not configured. Copy .env.example to .env and set GEMINI_API_KEY=your_key.",
+            "needs_config": True,
+        }
+    style_desc = AI_RENDER_STYLES.get(style_key) or AI_RENDER_STYLES["dubai_golden"]
+    lock_desc = AI_GEOMETRY_LOCKS.get(geometry_lock) or AI_GEOMETRY_LOCKS["strict"]
+    quality_note = "Render in crisp high-definition photorealistic detail with ultra-clean textures and reflections." if quality == "4k" else "Render as a clean photorealistic architectural visualization."
+    extra = f" Additional user direction: {user_prompt.strip()}" if (user_prompt or "").strip() else ""
+    full_prompt = f"{lock_desc} Style: {style_desc}. {quality_note}{extra}"
+
+    model = cfg["model"]
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{urllib.parse.quote(model, safe='')}:generateContent"
+    payload = {
+        "contents": [{
+            "parts": [
+                {"text": full_prompt},
+                {"inlineData": {"mimeType": mime_type, "data": image_b64}},
+            ]
+        }],
+        "generationConfig": {
+            "responseModalities": ["IMAGE", "TEXT"],
+        },
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "x-goog-api-key": cfg["api_key"],
+            "User-Agent": UA,
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=90) as resp:
+            raw = json.loads(resp.read().decode("utf-8", errors="replace"))
+    except urllib.error.HTTPError as e:
+        err_body = ""
+        try:
+            err_body = e.read().decode("utf-8", errors="replace")[:400]
+        except Exception:
+            pass
+        msg = f"Google Gemini API returned HTTP {e.code}."
+        try:
+            j = json.loads(err_body)
+            if j.get("error", {}).get("message"):
+                msg = f"Google Gemini API error ({e.code}): {j['error']['message']}"
+        except Exception:
+            pass
+        return 502, {"ok": False, "error": msg}
+    except Exception as e:
+        return 502, {"ok": False, "error": f"Could not reach Google Gemini API ({type(e).__name__})."}
+
+    img_out = None
+    out_mime = "image/png"
+    notes = []
+    for cand in raw.get("candidates") or []:
+        for part in (cand.get("content") or {}).get("parts") or []:
+            inl = part.get("inlineData") or part.get("inline_data")
+            if inl and inl.get("data") and not img_out:
+                img_out = inl["data"]
+                out_mime = inl.get("mimeType") or inl.get("mime_type") or "image/png"
+            elif part.get("text"):
+                notes.append(part["text"].strip())
+    if not img_out:
+        return 502, {
+            "ok": False,
+            "error": "Google Gemini did not return an image. Check that GEMINI_IMAGE_MODEL supports image output (e.g. gemini-2.5-flash-image).",
+            "note": " ".join(notes)[:300],
+        }
+    return 200, {
+        "ok": True,
+        "image_base64": img_out,
+        "mime_type": out_mime,
+        "model": model,
+        "style": style_key,
+        "credit_cost": cfg["pro_credit_cost"] if quality == "4k" else cfg["credit_cost"],
+        "note": " ".join(notes)[:300],
+    }
 WEB = os.path.join(ROOT, "web")
 DATA = os.environ.get("SPACIO_DATA_DIR") or os.path.join(ROOT, "data")
 PROJ = os.path.join(DATA, "projects")
@@ -1220,6 +1372,17 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._err(502, f"Weather data is not reachable ({type(e).__name__}). Check the internet connection.")
         if path == "/api/health":
             return self._json(200, {"ok": True, "service": "siteform"})
+        if path == "/api/ai-render/status":
+            cfg = _ai_render_config()
+            return self._json(200, {
+                "configured": cfg["configured"],
+                "provider": cfg["provider"],
+                "model": cfg["model"],
+                "credit_cost": cfg["credit_cost"],
+                "pro_credit_cost": cfg["pro_credit_cost"],
+                "styles": list(AI_RENDER_STYLES.keys()),
+                "env_file": ".env",
+            })
         if path == "/api/bridge/settings":
             cfg = _bridge_load()
             return self._json(200, {"url": cfg.get("url", ""), "configured": bool(cfg.get("token")),
@@ -1337,6 +1500,24 @@ class Handler(SimpleHTTPRequestHandler):
             body = self._body()
         except Exception as e:
             return self._err(400, str(e))
+        if path == "/api/ai-render":
+            raw_img = str(body.get("image_base64") or "").strip()
+            if not raw_img:
+                return self._err(400, "Missing image_base64")
+            mime_type = "image/png"
+            if raw_img.startswith("data:"):
+                m = re.match(r"^data:(image/(?:png|jpeg|webp));base64,(.+)$", raw_img, re.DOTALL)
+                if not m:
+                    return self._err(400, "Invalid image data URL (expected PNG, JPEG, or WebP)")
+                mime_type, raw_img = m.group(1), m.group(2).strip()
+            if len(raw_img) > 14 * 1024 * 1024:
+                return self._err(413, "Image too large (max ~10 MB)")
+            style_key = str(body.get("style") or "dubai_golden")
+            user_prompt = str(body.get("prompt") or "")[:600]
+            geom_lock = str(body.get("geometry_lock") or "strict")
+            quality = "4k" if str(body.get("quality") or "hd") == "4k" else "hd"
+            code, res = _call_google_nano_banana(raw_img, mime_type, style_key, user_prompt, geom_lock, quality)
+            return self._json(code, res)
         if path == "/api/credits/use":
             # a heavy action (generate, analyse, export): one credit, or free with the subscription
             action = str(body.get("action") or "")[:120]

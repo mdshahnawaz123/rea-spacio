@@ -4,6 +4,8 @@
  * Lazily imports ./render-engine.js (and three-gpu-pathtracer) ONLY when Start Render is clicked.
  * Rendering runs locally in the browser and uses 0 credits.
  */
+import { AI_STYLE_PRESETS, AI_GEOMETRY_LOCKS, fetchAiRenderStatus, requestAiRender } from './ai-render.js';
+
 const QUALITY_SAMPLES = { draft: 64, good: 256, best: 1024 };
 
 function formatHour(h) {
@@ -25,7 +27,7 @@ function resolveSize(sizeKey, srcCanvas, custom) {
   };
 }
 
-export function setupRenderPanel({ scene, getProject, getMasses, prepareScene, getStreetTrees }) {
+export function setupRenderPanel({ scene, getProject, getMasses, prepareScene, getStreetTrees, canUseCredit, useCredit, onSaveAiRender }) {
   if (document.getElementById('spacio-render-panel')) return;
 
   const style = document.createElement('style');
@@ -77,6 +79,25 @@ export function setupRenderPanel({ scene, getProject, getMasses, prepareScene, g
       width: 100%; max-height: 240px; object-fit: contain; background: #020617;
       border: 1px solid #334155; border-radius: 8px; display: none;
     }
+    #spacio-render-panel .rp-tabs { display: flex; border-bottom: 1px solid #334155; background: #0b1220; }
+    #spacio-render-panel .rp-tab {
+      flex: 1; padding: 8px 10px; background: none; border: 0; color: #94a3b8;
+      font-size: 12px; font-weight: 600; cursor: pointer; border-bottom: 2px solid transparent;
+    }
+    #spacio-render-panel .rp-tab.active { color: #38bdf8; border-bottom-color: #38bdf8; background: #131c31; }
+    #spacio-render-panel textarea {
+      background: #1e293b; color: #f8fafc; border: 1px solid #475569; border-radius: 6px;
+      padding: 6px 8px; font-size: 12px; font-family: inherit; resize: vertical; min-height: 52px;
+    }
+    .ai-cmp-wrap {
+      position: relative; width: 100%; aspect-ratio: 16/10; overflow: hidden;
+      border-radius: 8px; border: 1px solid #334155; background: #020617; display: none;
+    }
+    .ai-cmp-wrap img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+    .ai-cmp-after { clip-path: inset(0 0 0 50%); }
+    .ai-badge { display: inline-block; padding: 2px 7px; border-radius: 99px; font-size: 10.5px; font-weight: 600; }
+    .ai-badge.ok { background: #14532d; color: #86efac; }
+    .ai-badge.warn { background: #78350f; color: #fde68a; }
   `;
   document.head.appendChild(style);
 
@@ -86,10 +107,14 @@ export function setupRenderPanel({ scene, getProject, getMasses, prepareScene, g
   panel.setAttribute('aria-label', 'Photo-quality still render');
   panel.innerHTML = `
     <div class="rp-head">
-      <span>🎨 Photo Render (In-Browser Path Tracer)</span>
+      <span>🎨 Photo &amp; AI Render Studio</span>
       <button type="button" id="rp-close" style="background:none;border:0;color:#94a3b8;font-size:18px;cursor:pointer;" aria-label="Close">×</button>
     </div>
-    <div class="rp-body">
+    <div class="rp-tabs">
+      <button type="button" class="rp-tab active" id="rp-tab-pt">GPU Path Tracer (Free)</button>
+      <button type="button" class="rp-tab" id="rp-tab-ai">AI Render (Nano Banana)</button>
+    </div>
+    <div class="rp-body" id="rp-pane-pt">
       <div class="rp-grid">
         <label>Quality
           <select id="rp-quality">
@@ -140,6 +165,43 @@ export function setupRenderPanel({ scene, getProject, getMasses, prepareScene, g
       <div id="rp-status" style="color:#94a3b8;min-height:16px;">Ready — renders locally in your browser (0 credits).</div>
       <canvas id="spacio-render-canvas"></canvas>
     </div>
+    <div class="rp-body" id="rp-pane-ai" style="display:none;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <span style="color:#cbd5e1;font-weight:600;">Google Nano Banana AI</span>
+        <span id="ai-key-badge" class="ai-badge warn">Checking .env…</span>
+      </div>
+      <div class="rp-grid">
+        <label>Style Preset
+          <select id="ai-style">${AI_STYLE_PRESETS.map((s) => `<option value="${s.key}">${s.label}</option>`).join('')}</select>
+        </label>
+        <label>Quality / Credits
+          <select id="ai-quality">
+            <option value="hd" selected>Standard HD (5 credits)</option>
+            <option value="4k">Pro 4K Enhance (15 credits)</option>
+          </select>
+        </label>
+      </div>
+      <label>Geometry Lock
+        <select id="ai-geom-lock">${AI_GEOMETRY_LOCKS.map((g) => `<option value="${g.key}">${g.label}</option>`).join('')}</select>
+      </label>
+      <label>Custom Direction (optional)
+        <textarea id="ai-prompt" placeholder="e.g. Add palm boulevard, warm evening reflections, people walking near retail podium..."></textarea>
+      </label>
+      <div class="rp-actions">
+        <button type="button" id="ai-run" class="rp-btn rp-btn-primary" style="flex:1;">Generate AI Render</button>
+        <button type="button" id="ai-save-board" class="rp-btn" disabled>Save to Option</button>
+        <button type="button" id="ai-download" class="rp-btn" disabled>Download PNG</button>
+      </div>
+      <div id="ai-status" style="color:#94a3b8;min-height:16px;">Captures current 3D view and enhances with Google Nano Banana (.env key).</div>
+      <div class="ai-cmp-wrap" id="ai-cmp-wrap">
+        <img id="ai-img-before" alt="3D Viewport">
+        <img id="ai-img-after" class="ai-cmp-after" alt="AI Render">
+      </div>
+      <label id="ai-slider-row" style="display:none;">
+        <span style="display:flex;justify-content:space-between;"><span>Before (3D)</span><span>After (Nano Banana AI)</span></span>
+        <input type="range" id="ai-compare-range" min="0" max="100" value="50" style="width:100%;" />
+      </label>
+    </div>
   `;
   document.body.appendChild(panel);
 
@@ -170,7 +232,117 @@ export function setupRenderPanel({ scene, getProject, getMasses, prepareScene, g
 
   function openPanel() {
     panel.style.display = 'flex';
+    refreshAiStatus();
   }
+
+  let aiBusy = false;
+  let aiResultUrl = null;
+  const tabPt = $('rp-tab-pt');
+  const tabAi = $('rp-tab-ai');
+  const panePt = $('rp-pane-pt');
+  const paneAi = $('rp-pane-ai');
+  const aiStatusEl = $('ai-status');
+  const aiKeyBadge = $('ai-key-badge');
+  const aiRunBtn = $('ai-run');
+  const aiSaveBtn = $('ai-save-board');
+  const aiDlBtn = $('ai-download');
+  const aiCmpWrap = $('ai-cmp-wrap');
+  const aiSliderRow = $('ai-slider-row');
+  const aiCmpRange = $('ai-compare-range');
+  const aiImgBefore = $('ai-img-before');
+  const aiImgAfter = $('ai-img-after');
+
+  function switchTab(which) {
+    const isAi = which === 'ai';
+    tabPt.classList.toggle('active', !isAi);
+    tabAi.classList.toggle('active', isAi);
+    panePt.style.display = isAi ? 'none' : 'flex';
+    paneAi.style.display = isAi ? 'flex' : 'none';
+    if (isAi) refreshAiStatus();
+  }
+  tabPt.addEventListener('click', () => switchTab('pt'));
+  tabAi.addEventListener('click', () => switchTab('ai'));
+
+  async function refreshAiStatus() {
+    const st = await fetchAiRenderStatus();
+    if (st.configured) {
+      aiKeyBadge.className = 'ai-badge ok';
+      aiKeyBadge.textContent = `Ready · ${st.model || 'Nano Banana'}`;
+    } else {
+      aiKeyBadge.className = 'ai-badge warn';
+      aiKeyBadge.textContent = 'Add GEMINI_API_KEY in .env';
+    }
+  }
+
+  aiCmpRange.addEventListener('input', () => {
+    const pct = Number(aiCmpRange.value);
+    aiImgAfter.style.clipPath = `inset(0 0 0 ${100 - pct}%)`;
+  });
+
+  aiRunBtn.addEventListener('click', async () => {
+    if (aiBusy) return;
+    aiBusy = true;
+    aiRunBtn.disabled = true;
+    aiStatusEl.style.color = '#94a3b8';
+    aiStatusEl.textContent = 'Capturing 3D viewport and sending to Google Nano Banana…';
+    try {
+      const beforeUrl = hasResult
+        ? canvas.toDataURL('image/png')
+        : scene.snapshot(1280, 800, 'image/png');
+      const res = await requestAiRender({
+        imageDataUrl: beforeUrl,
+        style: $('ai-style').value,
+        prompt: $('ai-prompt').value,
+        geometryLock: $('ai-geom-lock').value,
+        quality: $('ai-quality').value,
+        canUseCreditFn: canUseCredit,
+        useCreditFn: useCredit,
+      });
+      if (!res.ok) {
+        aiStatusEl.style.color = '#fca5a5';
+        aiStatusEl.textContent = res.error;
+        if (res.needsConfig) refreshAiStatus();
+        return;
+      }
+      aiResultUrl = res.dataUrl;
+      aiImgBefore.src = beforeUrl;
+      aiImgAfter.src = res.dataUrl;
+      aiImgAfter.style.clipPath = 'inset(0 0 0 50%)';
+      aiCmpRange.value = '50';
+      aiCmpWrap.style.display = 'block';
+      aiSliderRow.style.display = 'flex';
+      aiDlBtn.disabled = false;
+      aiSaveBtn.disabled = false;
+      aiStatusEl.style.color = '#86efac';
+      aiStatusEl.textContent = `AI Render ready (${res.model || 'Nano Banana'}). Drag slider to compare.`;
+    } catch (err) {
+      aiStatusEl.style.color = '#fca5a5';
+      aiStatusEl.textContent = err?.message || 'AI Render failed.';
+    } finally {
+      aiBusy = false;
+      aiRunBtn.disabled = false;
+    }
+  });
+
+  aiDlBtn.addEventListener('click', () => {
+    if (!aiResultUrl) return;
+    const a = document.createElement('a');
+    a.href = aiResultUrl;
+    const slugName = String(getProject?.()?.name || 'spacio').replace(/[^a-z0-9_-]+/gi, '_');
+    a.download = `${slugName}_ai_render.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  });
+
+  aiSaveBtn.addEventListener('click', () => {
+    if (!aiResultUrl) return;
+    if (typeof onSaveAiRender === 'function') {
+      onSaveAiRender(aiResultUrl);
+      aiStatusEl.style.color = '#86efac';
+      aiStatusEl.textContent = 'Saved AI Render to current design option & Client Option Board.';
+    }
+  });
 
   function closePanel() {
     if (rendering) cancelRender('Render cancelled (panel closed).');

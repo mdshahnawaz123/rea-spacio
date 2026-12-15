@@ -2,6 +2,7 @@ import { exportBuildingGeometry } from './building-view.js';
 import { floorBase, bodyHeight, storeyHeight, detailsOf, floorAppearance, roofAccessRegion, buildingParts, floorUse, floorLayout, floorIndex } from './parametric.js';
 // Model exports: IFC4 (storeys, slabs, walls, roofs, spaces with unit data), DXF 3D, OBJ, dotBIM, Excel.
 import * as THREE from 'three';
+import { computeCarbonScorecard } from './carbon-scorecard.js';
 import * as P from './poly.js';
 import { USES, UNIT_TYPES, massTop } from './model.js';
 import { unitLabel } from './layout.js';
@@ -45,10 +46,17 @@ export function toIFC(project, D, altName, opts = {}) {
   const o = project.site.origin;
   const sitePl = e(`IFCLOCALPLACEMENT($,${ax0})`);
   const siteName = (project.site?.address && String(project.site.address).trim()) || ((project.name && String(project.name).trim() && String(project.name).trim().toLowerCase() !== 'site') ? `${String(project.name).trim()} Site` : 'Masterplan Site');
-  const site = e(`IFCSITE('${guid()}',${oh},${q(siteName)},${q(project.site.address || '')},$,${sitePl},$,$,.ELEMENT.,${o ? dms(o.lat) : '$'},${o ? dms(o.lon) : '$'},${f(D.platform || 0)},$,$)`);
-  e(`IFCRELAGGREGATES('${guid()}',${oh},$,$,${proj},(${site}))`);
-
   const poly2 = (ring) => { const pts = ring.map((p) => pt2(p[0], p[1])); return e(`IFCPOLYLINE((${[...pts, pts[0]].join(',')}))`); };
+  const siteCurves = [];
+  for (const s of D.plot || []) {
+    if (s.outer?.length >= 3) siteCurves.push(poly2(P.ccw(s.outer)));
+    for (const h of s.holes || []) if (h?.length >= 3) siteCurves.push(poly2(P.cw(h)));
+  }
+  const siteRep = siteCurves.length
+    ? e(`IFCPRODUCTDEFINITIONSHAPE($,$,(${e(`IFCSHAPEREPRESENTATION(${body},'FootPrint','GeometricCurveSet',(${e(`IFCGEOMETRICCURVESET((${siteCurves.join(',')}))`)}))`)}))`)
+    : '$';
+  const site = e(`IFCSITE('${guid()}',${oh},${q(siteName)},${q(project.site.address || '')},$,${sitePl},${siteRep},$,.ELEMENT.,${o ? dms(o.lat) : '$'},${o ? dms(o.lon) : '$'},${f(D.platform || 0)},$,$)`);
+  e(`IFCRELAGGREGATES('${guid()}',${oh},$,$,${proj},(${site}))`);
   const profile = (s) => {
     const outer = poly2(P.ccw(s.outer));
     const holes = (s.holes || []).map((h) => poly2(P.cw(h)));
@@ -286,8 +294,14 @@ export function toOBJ(project, D) {
 
 export function toDXF3D(project, D) {
   const dx = new DXF();
-  for (const s of D.plot) dx.poly(s.outer, true, dx.layer('SITE-PLOT', 1));
-  for (const s of D.buildable) dx.poly(s.outer, true, dx.layer('SITE-SETBACK', 2));
+  for (const s of D.plot) {
+    dx.poly(s.outer, true, dx.layer('SITE-PLOT', 1));
+    for (const h of s.holes || []) dx.poly(h, true, dx.layer('SITE-PLOT', 1));
+  }
+  for (const s of D.buildable) {
+    dx.poly(s.outer, true, dx.layer('SITE-SETBACK', 2));
+    for (const h of s.holes || []) dx.poly(h, true, dx.layer('SITE-SETBACK', 2));
+  }
   for (const b of project.site.context?.buildings || []) dx.poly(b.outer, true, dx.layer('CONTEXT', 8));
   const colors = { residential: 30, office: 5, retail: 6, hotel: 200, parking: 8 };
   for (const { x, pos } of massGeometries(D)) {
@@ -317,7 +331,9 @@ export function toXLSX(project, D, altName, analysis) {
   const r1 = (v, d = 1) => (v == null || !isFinite(v) ? null : Math.round(v * 10 ** d) / 10 ** d);
   const summary = [
     ['Project', project.name], ['Design', altName || ''], ['Address', project.site.address || ''], [],
-    ['Plot area (m²)', r1(D.plotArea)], ['Buildable area after setbacks (m²)', r1(P.regionArea(D.buildable))],
+    ['Plot area (m²)', r1(D.plotArea)],
+    ...(D.plotHolesArea > 0 ? [['Plot area net (m²)', r1(D.plotNetArea)], ['Plot holes area (m²)', r1(D.plotHolesArea)], ['FAR / coverage basis', 'Gross plot area']] : []),
+    ['Buildable area after setbacks (m²)', r1(P.regionArea(D.buildable))],
     ['Gross built area (m²)', r1(D.gross)], ['GIA estimate (m²)', r1(D.gia)], ['Development cost (AED)', r1(D.feasibility?.totalCost)], ['Sales estimate (AED)', r1(D.feasibility?.revenue)], ['Surplus (AED)', r1(D.feasibility?.profit)], ['GFA (m²)', r1(D.gfa)], ['NIA (m²)', r1(D.nia)], ['Efficiency (%)', r1(100 * D.efficiency)], ['FAR', r1(D.far, 2)], ['Site coverage (%)', r1(D.coverage)],
     ['Footprint (m²)', r1(D.footprint)], ['Height (m)', r1(D.height)], ['Storeys', D.storeys], ['Homes', D.units], ['Hotel keys', D.keys], ['Average home (m²)', r1(D.avgUnit)],
     ['Open space (%)', r1(D.openSpace)], ['Parking required', D.parking.required], ['Parking provided', D.parking.provided],
@@ -373,11 +389,26 @@ export function toXLSX(project, D, altName, analysis) {
     if (analysis.views) an.push(['Views', 'Homes with a view to green (%)', r1(analysis.views.greenShare)], ['Views', 'Homes with a view to water (%)', r1(analysis.views.waterShare)], ['Views', 'Average openness (%)', r1(analysis.views.avgOpen)]);
     if (analysis.noise) an.push(['Noise', 'Homes below the limit (%)', r1(analysis.noise.passShare)], ['Noise', 'Loudest home facade (dB(A))', r1(analysis.noise.maxLevel)]);
     if (analysis.wind) an.push(['Wind', 'Open space comfortable for sitting / standing (%)', r1(analysis.wind.comfortShare)]);
+    if (analysis.utci) an.push(['Outdoor comfort (UTCI)', 'Open space in no thermal stress 9–26 °C (%)', r1(analysis.utci.comfortableShare)], ['Outdoor comfort (UTCI)', 'Mean UTCI (°C)', r1(analysis.utci.meanUtci, 1)], ['Outdoor comfort (UTCI)', 'Shaded open space (%)', r1(analysis.utci.shadedShare)], ['Outdoor comfort (UTCI)', 'Shade cooling benefit (°C)', r1(analysis.utci.shadeCooling, 1)]);
     if (analysis.energy) an.push(['Comfort & energy', 'Free-running comfort (% of occupied hours)', r1(analysis.energy.comfort)], ['Comfort & energy', 'Overheating (% of occupied hours)', r1(analysis.energy.overheating)], ['Comfort & energy', 'Cooling need (kWh/m²·yr)', r1(analysis.energy.cooling)], ['Comfort & energy', 'Heating need (kWh/m²·yr)', r1(analysis.energy.heating)], ['Comfort & energy', 'Peak cooling (W/m²)', r1(analysis.energy.peakCooling)]);
     if (analysis.wind) an.push(['Wind', 'Unsafe open area (m²)', r1(analysis.wind.unsafeArea, 0)]);
     if (analysis.radiation) an.push(['Solar radiation', 'Roof average (kWh/m²·yr, clear sky)', r1(analysis.radiation.roofAvg, 0)]);
     X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(an), 'Analysis');
   }
+  const cc = computeCarbonScorecard(project, D, analysis);
+  const ccRows = [
+    ['Section', 'Metric', 'Value', 'Unit', 'Status / Source'],
+    ['Embodied (A1-A3)', 'Structure (RC Frame & Slabs)', r1(cc.embodied.structureTco2), 'tCO2e', `ICE v3.0 (${cc.factors.structureRcKgPerM2Gfa} kg/m2)`],
+    ['Embodied (A1-A3)', 'Glazing & Aluminium Framing', r1(cc.embodied.glazingTco2), 'tCO2e', `ICE v3.0 (${cc.factors.glazingKgPerM2 + cc.factors.aluFrameKgPerM2Glass} kg/m2 glass)`],
+    ['Embodied (A1-A3)', 'Opaque Cladding / Masonry', r1(cc.embodied.opaqueTco2), 'tCO2e', `ICE v3.0 (${cc.factors.opaqueFacadeKgPerM2} kg/m2)`],
+    ['Embodied (A1-A3)', 'Total Upfront Embodied Carbon', r1(cc.embodied.totalTco2), 'tCO2e', 'Screening sum'],
+    ['Embodied (A1-A3)', 'Embodied Intensity', r1(cc.embodied.intensityKgM2), 'kgCO2e/m2 GFA', 'Screening intensity'],
+    ['Operational (B6)', 'Annual Operational Carbon', cc.operational.annualTco2 != null ? r1(cc.operational.annualTco2) : 'not run', 'tCO2e/yr', cc.operational.status],
+    ['Whole-Life', `${cc.wholeLife.studyLifeYears}-Year Total`, cc.wholeLife.totalTco2 != null ? r1(cc.wholeLife.totalTco2) : 'not run', 'tCO2e', cc.wholeLife.totalTco2 != null ? 'Screening total' : 'Requires Energy study'],
+    ['Outdoor Comfort', 'UTCI Comfortable Share', cc.utci.comfortableShare != null ? r1(cc.utci.comfortableShare) : 'not run', '%', cc.utci.status],
+    ['Method Note', cc.methodNote, '', '', ''],
+  ];
+  X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(ccRows), 'Carbon & Green');
   return X.write(wb, { bookType: 'xlsx', type: 'array' });
 }
 
@@ -397,8 +428,14 @@ export async function toRhino(project, D, altName) {
   const curve = (ring, z) => { const pl = new rh.Polyline(ring.length + 1); for (const p of [...ring, ring[0]]) pl.add(p[0], p[1], z); return pl.toNurbsCurve(); };
   const add = (geo, li, name, user = {}) => { const a = new rh.ObjectAttributes(); a.layerIndex = li; a.name = name; for (const [k, v] of Object.entries(user)) a.setUserString(k, String(v)); doc.objects().add(geo, a); };
   const site = layer('Site', [200, 60, 50]), setb = layer('Setback', [210, 160, 40]), ctxL = layer('Context', [160, 160, 160]), floorsL = layer('Floor outlines', [120, 120, 120]);
-  for (const s of D.plot) add(curve(s.outer, 0), site, 'Plot');
-  for (const s of D.buildable) add(curve(s.outer, 0), setb, 'Setback line');
+  for (const s of D.plot) {
+    add(curve(s.outer, 0), site, 'Plot');
+    for (const h of s.holes || []) add(curve(h, 0), site, 'Plot hole');
+  }
+  for (const s of D.buildable) {
+    add(curve(s.outer, 0), setb, 'Setback line');
+    for (const h of s.holes || []) add(curve(h, 0), setb, 'Setback hole');
+  }
   for (const b of project.site.context?.buildings || []) {
     const ex = rh.Extrusion.create(curve(P.ccw(b.outer), 0), b.h || 10, true);
     if (ex) add(ex.toBrep(true), ctxL, b.name || 'Context building', { Height: b.h || 10 });

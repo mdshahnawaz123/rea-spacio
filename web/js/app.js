@@ -14,6 +14,15 @@ import { saveBuildingTemplate, placeBuildingTemplate, linkBuildingTemplate, upda
 import { buildingArray,regenerateBuildingArray,detachBuildingArray } from './building-array.js';
 import { entryDoor,manualDoorEntry } from './door-access.js';
 import { pathFootprint, applyBuildingPath, parsePathPoints } from './building-path.js';
+import { offsetBuildingFootprint, createSteppedUpperMass, buildingClearances } from './building-offset.js';
+import { VILLA_MODES, generateVillasAlongPath, subdivideVillaMasterplan, applyVillaSubdivisionToMasses } from './villa-planner.js';
+import { ENVELOPE_DEFAULTS, buildZoningEnvelope, checkZoningEnvelope } from './zoning-envelope.js';
+import { extractPdfPlainText, parseAffectionPlanText, applyAffectionPlanToBrief } from './affection-plan.js';
+import { OPTIMIZER_DEFAULTS, optimizeMassing } from './massing-optimizer.js';
+import { computeCarbonScorecard, carbonScorecardCSV } from './carbon-scorecard.js';
+import { DEFAULT_TWIN_ENDPOINT, buildTwinPublishBundle, publishBundleToTwin } from './twin-publish.js';
+import { buildInteractiveOptionBoardHTML } from './client-board-html.js';
+import { buildD5Glb, writeGlbToHandle } from './d5-sync.js';
 import { unitBounds, validateUnitMix } from './unit-program.js';
 import { setCorePlan } from './core-plan.js';
 import { doorSource, doorPlanState, setDoorPlan } from './doors.js';
@@ -46,19 +55,22 @@ try {
 } catch (_) {}
 import { H, N, $, $$, api, debounce, throttle, toast, modal, promptText, icon, download, slug, me, setMyName, colorFor, canUseCredit, useCredit, hostedInfo } from './util.js';
 import { USES, UNIT_TYPES, BRIEF_FIELDS, UNIT_FIELDS, PARKING_FIELDS, RULE_FIELDS, RULE_PRESETS, upgrade, uid, massTop, newProject } from './model.js';
-import { buildable, plotArea, edgeRoles } from './sitecalc.js';
-import { plotRing, edgeLength, setPlotEdgeLength, addPlotCorner, deletePlotCorner, frontEdgeAngle, roadFrameAngle, plotFromDimensions, PLOT_SHAPES } from './plot-edit.js';
-import { generateAll } from './generate.js';
+import { buildable, plotArea, plotHolesArea, plotNetArea, validPlotHoles, clipPlotHolesToPlot, edgeRoles } from './sitecalc.js';
+import { plotRing, edgeLength, setPlotEdgeLength, addPlotCorner, deletePlotCorner, reverseEdgeSetbacks, frontEdgeAngle, roadFrameAngle, plotFromDimensions, PLOT_SHAPES } from './plot-edit.js';
+import { generateAll, selectThreeConcepts } from './generate.js';
 import { computeDesign, settleBases, designHash, standsOn } from './metrics.js';
 import { failCount } from './checks.js';
 import { unitLabel } from './layout.js';
 import { Scene3D, W } from './scene.js';
 import { SiteMap, plotFromLatLon } from './sitemap.js';
-import { parseOSM, bboxAround, detectDXFPlots } from './geo.js';
+import { parseOSM, bboxAround, detectDXFPlots, detectCadInnerHoles } from './geo.js';
 import { plotsFromFile, applyPlotLimits, isGeoJSON, CRS as GIS_CRS } from './plot-import.js';
 import { METRICS as VAL_METRICS, TYPE_LABELS as VAL_TYPES, compareToApproved, reportCSV as valCSV } from './validation.js';
-import { gridPoints, makeTerrain, heightAt, balancedLevel, baseOf } from './terrain.js';
+import { gridPoints, makeTerrain, makeSlopedTerrain, heightAt, balancedLevel, balancedPadLevel, baseOf, snapMassBasesToTerrain } from './terrain.js';
+import { normalizeUnderlay, fitUnderlayToPlot, calibrateUnderlayTwoPoints } from './underlay.js';
+import { parseRhino3dm, rhinoToMasses, rhinoToContext, rhinoToPlot, RHINO_UNIT_OPTIONS } from './rhino-import.js';
 import * as A from './sim/analysis.js';
+import { runUtciStudy, UTCI_RAMP } from './sim/utci.js';
 import { sunVector, sunriseSunset, setSunSite, clockFromSolar } from './sim/sun.js';
 import { loadClimate, windRose, exceed } from './sim/climate.js';
 import { simulate, ENERGY_DEFAULTS, ENERGY_FIELDS } from './sim/energy.js';
@@ -103,7 +115,9 @@ import { CODE_BASIS, CODE_REFERENCE, gradeLabel, dbcSideSetback } from './code-r
 import { buildConceptPackage } from './concept-package.js';
 
 const ME = me();
-const buildingSettings = { name: 'Building', use: 'residential', floors: 6, ftf: 3.2, width: 30, depth: 20, shape: 'rectangle', wing: 6, path_width:12, path_side:'center', path_elevation:0, details: {...DETAIL_DEFAULTS} };
+const buildingSettings = { name: 'Building', use: 'residential', floors: 6, ftf: 3.2, width: 30, depth: 20, shape: 'rectangle', wing: 6, path_width:12, path_side:'center', path_offset:0, path_elevation:0, details: {...DETAIL_DEFAULTS} };
+const villaSettings = { mode: 'detached', ...VILLA_MODES.detached, roadWidth: 10, side: 'left', clipToBuildable: true };
+const envelopeSettings = { ...ENVELOPE_DEFAULTS };
 const S = {
   id: new URLSearchParams(location.search).get('p'), version: 0, project: null, altId: null, sel: null,
   undo: [], redo: [], D: null, options: null, preview: null, panel: 'design', analysis: {}, overlay: null, overlayMode: 'green',
@@ -223,12 +237,23 @@ function compute() {
 function badIds() {
   const B = S.D.buildable, out = new Set();
   for (const x of S.D.masses) if (P.regionArea(P.difference(x.m.shapes, P.offset(B, 0.05))) > 0.5) out.add(x.m.id);
+  if (envelopeSettings.enabled && S.project) {
+    const envChk = checkZoningEnvelope(masses(), S.project.site, S.project.brief, envelopeSettings);
+    for (const id of envChk.exceedingIds) out.add(id);
+  }
   return out;
+}
+function syncZoningEnvelope() {
+  if (!S.project || !scene?.setZoningEnvelope) return;
+  if (!envelopeSettings.enabled) { scene.setZoningEnvelope(null, false); return; }
+  const env = buildZoningEnvelope(S.project.site, S.project.brief, envelopeSettings);
+  scene.setZoningEnvelope(env, true);
 }
 function refresh(opts = {}) {
   window.__confidentialRefresh?.();
   compute();
   if (siteDirty || opts.site) { scene.setSite(S.project, S.D); siteDirty = false; }
+  syncZoningEnvelope();
   scene.setMasses(masses(), S.sel, { preview: S.preview != null, bad: badIds() });
   scene.setLandscape?.(S.D?.landscape);
   if (S.cut != null) applyCut();
@@ -260,6 +285,7 @@ function markDirty() {
   setSave('Unsaved…');
   if (!conflictActive) saveSoon();
   thumbSoon();
+  if (S.d5AutoSync && S.d5FileHandle) scheduleD5AutoSync();
 }
 
 function setSave(t) {
@@ -508,7 +534,9 @@ const scene = new Scene3D(vp, {
   selectPlot: (active) => selectPlotBoundary(active),
   plotForEdit: () => plotForEdit(),
   plotFronts: () => (S.project.site.frontEdges || [0]).slice(),
-  plotEdited: (ring, fronts, label) => applyPlotEdit(ring, fronts, label),
+  plotEdgeSetbacks: () => ({ ...(S.project.site.edgeSetbacks || {}) }),
+  plotEdited: (ring, fronts, label, edgeSetbacks) => applyPlotEdit(ring, fronts, label, edgeSetbacks),
+  underlayCalibrate: (ptA, ptB) => openUnderlayCalibrateModal(ptA, ptB),
   hoverContext: (info) => hoverContextBuilding(info),
   onRender: () => updateCadAnnotations(),
   controlEdge: (i) => { if(i!=null){S.curveEdge=i;renderRight();} },
@@ -521,8 +549,10 @@ const scene = new Scene3D(vp, {
   moveCompanions: (m) => groupCompanions(m),
   faceRange: (edge,from,through,depth) => pushFaceOnFloors(edge,from,through,depth),
   addShape: (ring) => window.__landscapeShape ? window.__landscapeShape(ring) : plotDrawing ? savePlotBoundary(ring) : (parkingDrawing ? saveParkingBoundary(ring) : addMass(ring)),
-  pathSettings: ()=>window.__landscapePath?{width:1,alignment:'center',elevation:0,free:true}:parkingEntryDrawing?{width:S.project.parking.aisle_w,alignment:'center',elevation:0}:{width:buildingSettings.path_width,alignment:buildingSettings.path_side,elevation:buildingSettings.path_elevation},
+  pathSettings: ()=>window.__landscapePath?{width:1,alignment:'center',offset:0,elevation:0,free:true}:parkingEntryDrawing?{width:S.project.parking.aisle_w,alignment:'center',offset:0,elevation:0}:{width:buildingSettings.path_width,alignment:buildingSettings.path_side,offset:buildingSettings.path_offset||0,elevation:buildingSettings.path_elevation},
   addPath: (definition,elevation)=>{if(window.__landscapePath)return window.__landscapePath(definition);if(parkingEntryDrawing){const mode=parkingEntryDrawing;if(changeParking(parkingAreaPatch('entry',parkingEntry(definition.points),mode))){setTool('select');return true;}return false;}const shape=pathFootprint(definition);return addMass(shape[0].outer,null,null,definition,elevation);},
+  previewVillaLine: (pts) => generateVillasAlongPath(pts, { ...villaSettings, buildableRegion: S.D?.buildable, plotRegion: S.D?.plot }),
+  addVillaLine: (pts) => placeVillasAlongLine(pts),
   snapSources: () => [...S.D.plot.flatMap((s) => s.outer), ...S.D.buildable.flatMap((s) => s.outer)],
 });
 S.scene = scene;
@@ -760,22 +790,15 @@ function paneSite() {
       <button class="btn" id="importCtx" ${s.origin ? '' : 'disabled'}>Import</button></div>
       <div class="small muted" style="margin-top:6px">${N(c.buildings?.length || 0)} buildings · ${N(c.roads?.length || 0)} roads · ${N(c.greens?.length || 0)} green areas · ${N(c.waters?.length || 0)} water areas${s.imported ? ` · imported ${new Date(s.imported).toLocaleDateString()}` : ''}</div>
       <div class="small muted" style="margin-top:4px"><b>Context source:</b> OpenStreetMap vector data (building heights from OSM tags or levels heuristic; unverified cadastral reference). Survey and legal boundary verification required.</div></div>
-    <div class="sec"><h3>Terrain ${s.terrain ? '' : `<span class="pill na">${s.origin ? 'flat' : 'needs a map location'}</span>`}</h3>
-      ${s.terrain ? terrainInfo() : `<div class="small muted">Import ground levels to see slopes, set the building platform and get cut and fill volumes.</div>`}
-      <div class="row" style="margin-top:8px"><button class="btn" id="importTer" ${s.origin ? '' : 'disabled'}>${s.terrain ? 'Re-import terrain' : 'Import terrain'}</button>${s.terrain ? `<button class="btn ${S.overlay === 'earth' ? 'on' : ''}" id="showCF">${S.overlay === 'earth' ? 'Hide' : 'Show'} cut / fill</button><button class="btn ghost danger" id="flatTer">Flat</button>` : ''}</div></div>
-    <div class="sec"><h3>Plot <span class="muted small">${N(A0)} m² · buildable ${N(P.regionArea(S.D.buildable))} m²</span></h3>
+    <div class="sec"><h3>Terrain ${s.terrain ? '' : `<span class="pill na">${s.origin ? 'flat' : 'flat'}</span>`}</h3>
+      ${s.terrain ? terrainInfo() : `<div class="small muted">Import ground levels from a map location, or create a sloped terrain to grade terraces, pads, cut/fill and stepped buildings.</div>`}
+      <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><button class="btn" id="importTer" ${s.origin ? '' : 'disabled'}>${s.terrain ? 'Re-import terrain' : 'Import terrain'}</button><button class="btn" id="slopeTer">${s.terrain ? 'Edit synthetic slope' : 'Create sloped terrain'}</button>${s.terrain ? `<button class="btn ${S.overlay === 'earth' ? 'on' : ''}" id="showCF">${S.overlay === 'earth' ? 'Hide' : 'Show'} cut / fill</button><button class="btn ghost danger" id="flatTer">Flat</button>` : ''}</div></div>
+    <div class="sec"><h3>Plot <span class="muted small">${plotHolesArea(s) > 0 ? `gross ${N(A0)} m² · net ${N(plotNetArea(s))} m²` : `${N(A0)} m²`} · buildable ${N(P.regionArea(S.D.buildable))} m²</span></h3>
       ${plotEditHTML()}</div>
     <div class="sec"><h3>Site image <span class="muted small">plan, survey or masterplan under the model</span></h3>
-      ${s.underlay ? `<div class="fields">
-        <label class="field">Width on site (m)<input type="number" step="1" data-ul="w" value="${s.underlay.w}"></label>
-        <label class="field">Rotation (°)<input type="number" step="1" data-ul="rot" value="${s.underlay.rot}"></label>
-        <label class="field">Move east (m)<input type="number" step="1" data-ul="x" value="${s.underlay.x}"></label>
-        <label class="field">Move north (m)<input type="number" step="1" data-ul="y" value="${s.underlay.y}"></label>
-        <label class="field full">Opacity<input type="range" min="0.1" max="1" step="0.05" data-ul="opacity" value="${s.underlay.opacity}"></label></div>
-        <div class="row" style="margin-top:6px"><button class="btn sm danger" id="ulDel">Remove image</button></div>`
-        : `<label class="btn">Add image<input type="file" id="ulIn" accept="image/png,image/jpeg,image/webp" hidden></label>`}</div>
+      ${underlayControlsHTML(s.underlay)}</div>
     <div class="sec"><h3>Other ways to set the plot</h3>
-      <div class="row" style="margin-top:8px"><label class="btn">Import CAD plot<input type="file" id="dxfIn" accept=".dxf" hidden></label><label class="btn">Import GIS plot<input type="file" id="gisIn" accept=".geojson,.json,.kml" hidden></label></div><label class="field" style="margin-top:8px">DXF drawing units<select id="cadUnits"><option value="">Read DXF header</option><option value="m">Metres</option><option value="mm">Millimetres</option><option value="cm">Centimetres</option><option value="feet">Feet</option><option value="inches">Inches</option></select></label><div class="note">ASCII DXF closed straight polylines. DWG: export to DXF first. Select a detected boundary before applying.</div><div class="note">GIS plot: GeoJSON or KML in WGS 84, Dubai Local TM (EPSG:3997) or UTM 39N / 40N. FAR, GFA, height, storeys (e.g. G+12), coverage and setbacks in the plot's attributes fill the brief.</div>${gisInfo()}</div>`;
+      <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><label class="btn">Import CAD plot<input type="file" id="dxfIn" accept=".dxf" hidden></label><label class="btn">Import GIS plot<input type="file" id="gisIn" accept=".geojson,.json,.kml" hidden></label><label class="btn">Import Rhino (.3dm)<input type="file" id="rhinoIn" accept=".3dm" hidden></label></div><label class="field" style="margin-top:8px">DXF drawing units<select id="cadUnits"><option value="">Read DXF header</option><option value="m">Metres</option><option value="mm">Millimetres</option><option value="cm">Centimetres</option><option value="feet">Feet</option><option value="inches">Inches</option></select></label><div class="note">ASCII DXF closed straight polylines. DWG: export to DXF first. Select a detected boundary before applying.</div><div class="note">GIS plot: GeoJSON or KML in WGS 84, Dubai Local TM (EPSG:3997) or UTM 39N / 40N. Rhino .3dm: imports extrusions, Breps, meshes, or closed curves as buildings, context, or plot boundary.</div>${gisInfo()}</div>`;
 }
 let plotShapeKind = 'rectangle';
 const plotShapeDims = { w: 110, d: 80, w2: 70, s: null, cw: 40, cd: 30, c: 20 };
@@ -792,10 +815,16 @@ function plotEditHTML() {
   const s = S.project.site;
   if (!Array.isArray(s.plot) || s.plot.length < 3) return '';
   const { roles } = edgeRoles(s), ring = plotRing(s.plot), n = ring.length;
+  const holes = validPlotHoles(s);
+  const holesHTML = holes.length
+    ? `<div style="margin-top:8px"><div class="small" style="font-weight:600;margin-bottom:4px">Plot holes (${holes.length} · ${N(plotHolesArea(s))} m² · net plot ${N(plotNetArea(s))} m²)</div>${holes.map((h, i) => `<div class="row" data-hole-row="${i}" style="justify-content:space-between;align-items:center;padding:3px 0;border-bottom:1px solid var(--line,#e5e7eb)"><span>Hole ${i + 1} · ${N(Math.round(P.ringArea(h)))} m²</span><button class="btn sm ghost danger" data-hole-del="${i}" aria-label="Delete Hole ${i + 1}">Delete</button></div>`).join('')}</div>`
+    : '';
   // edge indices below are those of the counter-clockwise ring; a clockwise plot is turned round on the first edit
-  return `<table class="t plot-edges"><tr><th>Edge</th><th class="n">Length (m)</th><th>Side</th><th>Road</th><th title="Add or delete a corner">Corner</th></tr>
-    ${ring.map((a, i) => { const b = ring[(i + 1) % n]; return `<tr><td>${i + 1}</td><td class="n"><input type="number" step="0.01" min="0.5" data-edge-len="${i}" value="${Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) * 100) / 100}" aria-label="Length of edge ${i + 1} in metres" style="width:70px"></td><td>${roles[i] || ''}</td><td><input type="checkbox" data-edge="${i}" ${roles[i] === 'front' ? 'checked' : ''} aria-label="Edge ${i + 1} is on a road"></td><td style="white-space:nowrap"><button class="btn sm ghost" data-edge-split="${i}" title="Add a corner in the middle of edge ${i + 1}" aria-label="Add a corner in the middle of edge ${i + 1}">+</button>${n > 3 ? `<button class="btn sm ghost danger" data-corner-del="${(i + 1) % n}" title="Delete the corner at the end of edge ${i + 1}" aria-label="Delete the corner at the end of edge ${i + 1}">−</button>` : ''}</td></tr>`; }).join('')}</table>
-    <div class="small muted" style="margin-top:6px">Road edges use the front setback; edges facing away use the rear setback. A new length moves the end corner of that edge.</div>
+  const esb = s.edgeSetbacks || {};
+  return `<table class="t plot-edges"><tr><th>Edge</th><th class="n">Length (m)</th><th>Side</th><th class="n" title="Per-edge setback override (blank = use Front/Side/Rear default; 0 = party wall)">Setback</th><th>Road</th><th title="Add or delete a corner">Corner</th></tr>
+    ${ring.map((a, i) => { const b = ring[(i + 1) % n]; const ov = esb[i] ?? esb[String(i)]; const defSb = { front: S.project.brief.setback_front, rear: S.project.brief.setback_rear, side: S.project.brief.setback_side }[roles[i]] ?? 0; return `<tr><td>${i + 1}</td><td class="n"><input type="number" step="0.01" min="0.5" data-edge-len="${i}" value="${Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) * 100) / 100}" aria-label="Length of edge ${i + 1} in metres" style="width:62px"></td><td>${roles[i] || ''}</td><td class="n"><input type="number" step="0.5" min="0" data-edge-sb="${i}" value="${ov != null && ov !== '' ? ov : ''}" placeholder="${defSb}" aria-label="Setback for edge ${i + 1} in metres" style="width:48px"></td><td><input type="checkbox" data-edge="${i}" ${roles[i] === 'front' ? 'checked' : ''} aria-label="Edge ${i + 1} is on a road"></td><td style="white-space:nowrap"><button class="btn sm ghost" data-edge-split="${i}" title="Add a corner in the middle of edge ${i + 1}" aria-label="Add a corner in the middle of edge ${i + 1}">+</button>${n > 3 ? `<button class="btn sm ghost danger" data-corner-del="${(i + 1) % n}" title="Delete the corner at the end of edge ${i + 1}" aria-label="Delete the corner at the end of edge ${i + 1}">−</button>` : ''}</td></tr>`; }).join('')}</table>
+    ${holesHTML}
+    <div class="small muted" style="margin-top:6px">Road edges use the front setback; leave Setback blank for default or enter 0 for a zero-lot-line / party wall. A new length moves the end corner of that edge.</div>
     <div class="note" style="margin-top:6px">In 3D, click the plot: drag a white corner to move it, drag or click a green dot to add a corner, Alt+click a corner to delete it. Ctrl+Z undoes.</div>
     <div class="fields" style="margin-top:8px"><label class="field full">New plot by dimensions<select data-plot-shape-kind>${PLOT_SHAPES.map(([k, l]) => `<option value="${k}" ${plotShapeKind === k ? 'selected' : ''}>${H(l)}</option>`).join('')}</select></label>
     ${plotShapeFields()}</div>
@@ -817,15 +846,42 @@ function bindPlotEdit(root) {
     try { applyPlotEdit(setPlotEdgeLength(ring, i, v), s.frontEdges, `Edge ${i + 1} set to ${N(v, 2)} m`); }
     catch (err) { toast(err.message); inp.value = Math.round(edgeLength(ring, i) * 100) / 100; }
   }));
+  q('[data-edge-sb]').forEach((inp) => (inp.onchange = () => {
+    fixOrientation();
+    const i = +inp.dataset.edgeSb, raw = inp.value.trim();
+    s.edgeSetbacks = s.edgeSetbacks || {};
+    pushUndo();
+    if (raw === '') {
+      delete s.edgeSetbacks[i];
+      delete s.edgeSetbacks[String(i)];
+      toast(`Edge ${i + 1} setback reset to default.`);
+    } else {
+      const v = parseFloat(raw);
+      if (!isFinite(v) || v < 0 || v > 100) { toast('Setback must be 0–100 m.'); renderPlotEditors(); return; }
+      s.edgeSetbacks[i] = Math.round(v * 100) / 100;
+      toast(`Edge ${i + 1} setback set to ${N(s.edgeSetbacks[i], 1)} m.`);
+    }
+    siteDirty = true; S.analysis = {}; markDirty(); refresh();
+  }));
   q('[data-edge-split]').forEach((b) => (b.onclick = () => {
     const ring = plotForEdit(); if (!ring) return;
     const i = +b.dataset.edgeSplit;
-    try { const out = addPlotCorner(ring, i, s.frontEdges || [0]); applyPlotEdit(out.ring, out.frontEdges, `Corner added on edge ${i + 1}`); } catch (err) { toast(err.message); }
+    try { const out = addPlotCorner(ring, i, s.frontEdges || [0], null, s.edgeSetbacks || {}); applyPlotEdit(out.ring, out.frontEdges, `Corner added on edge ${i + 1}`, out.edgeSetbacks); } catch (err) { toast(err.message); }
   }));
   q('[data-corner-del]').forEach((b) => (b.onclick = () => {
     const ring = plotForEdit(); if (!ring) return;
     const i = +b.dataset.cornerDel;
-    try { const out = deletePlotCorner(ring, i, s.frontEdges || [0]); applyPlotEdit(out.ring, out.frontEdges, `Corner ${i + 1} deleted`); } catch (err) { toast(err.message); }
+    try { const out = deletePlotCorner(ring, i, s.frontEdges || [0], s.edgeSetbacks || {}); applyPlotEdit(out.ring, out.frontEdges, `Corner ${i + 1} deleted`, out.edgeSetbacks); } catch (err) { toast(err.message); }
+  }));
+  q('[data-hole-del]').forEach((b) => (b.onclick = () => {
+    const idx = +b.dataset.holeDel;
+    const current = validPlotHoles(s);
+    if (idx < 0 || idx >= current.length) return;
+    pushUndo();
+    s.plotHoles = current.filter((_, k) => k !== idx);
+    S.analysis = {}; clearOverlay();
+    siteDirty = true; markDirty(); refresh();
+    toast(`Hole ${idx + 1} removed`);
   }));
   q('[data-plot-shape-kind]').forEach((sel) => (sel.onchange = (e) => { plotShapeKind = e.target.value; renderPlotEditors(); }));
   q('[data-plot-dim]').forEach((inp) => (inp.onchange = () => { const v = inp.value === '' ? null : parseFloat(inp.value); plotShapeDims[inp.dataset.plotDim] = Number.isFinite(v) ? v : null; }));
@@ -857,26 +913,277 @@ function terrainInfo() {
     <div class="kpi" style="grid-column:1/-1"><span>Basement excavation</span><b>${N(e.excavation)} m³</b><em>${isFinite(S.D.parking.basements) ? S.D.parking.basements : 0} level(s) × ${S.project.parking.basement_h} m</em></div></div>
     <div class="fields" style="margin-top:8px"><label class="field">Platform level (m above sea level)<input type="number" step="0.05" id="platIn" value="${S.project.site.platform ?? ''}" placeholder="${N(e.platform, 2)} (auto)"></label>
     <div class="field"><span>&nbsp;</span><button class="btn" id="platAuto">Balance cut and fill</button></div></div>
-    <div class="small muted" style="margin-top:4px">${H(S.project.site.terrain.source || '')} · grid ${N(S.project.site.terrain.dx, 1)} m</div>`;
+    <div class="small muted" style="margin-top:4px">${H(S.project.site.terrain.source || '')} · grid ${N(S.project.site.terrain.dx, 1)} m</div>
+    ${gradingPadsHTML()}`;
 }
+function gradingPadsHTML() {
+  const s = S.project.site;
+  const pads = Array.isArray(s.gradingPads) ? s.gradingPads : [];
+  const stats = S.D.earth?.pads || [];
+  const selM = selected();
+  const rows = pads.map((pad, i) => {
+    const st = stats[i] || {};
+    return `<div class="card" style="padding:8px;margin-top:6px" data-pad-row="${i}">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <b>${H(pad.name || `Pad ${i + 1}`)}</b>
+        <span class="small muted">${N(Math.round(st.area || P.ringArea(pad.ring)))} m²</span>
+      </div>
+      <div class="small muted" style="margin:3px 0">Cut ${N(Math.round(st.cut || 0))} m³ · Fill ${N(Math.round(st.fill || 0))} m³ · Max edge Δ ${N(st.maxWall || 0, 1)} m</div>
+      <div class="fields" style="margin-top:4px">
+        <label class="field">Elevation (m ASL)<input type="number" step="0.25" data-pad-elev="${i}" value="${pad.elevation}"></label>
+        <label class="field">Slope batter<select data-pad-batter="${i}">
+          <option value="0" ${!(pad.batter > 0) ? 'selected' : ''}>Retaining wall (vertical)</option>
+          <option value="1" ${pad.batter === 1 ? 'selected' : ''}>1:1 steep batter</option>
+          <option value="2" ${pad.batter === 2 ? 'selected' : ''}>1:2 standard batter</option>
+          <option value="3" ${pad.batter === 3 ? 'selected' : ''}>1:3 gentle batter</option>
+        </select></label>
+      </div>
+      <div class="row" style="margin-top:6px;gap:6px">
+        <button class="btn sm" data-pad-bal="${i}">Balance pad</button>
+        <button class="btn sm ghost danger" data-pad-del="${i}">Delete</button>
+      </div>
+    </div>`;
+  }).join('');
+  return `<div style="margin-top:10px;border-top:1px solid var(--line,#e5e7eb);padding-top:8px">
+    <div class="small" style="font-weight:600;margin-bottom:6px">Grading pads &amp; terraces (${pads.length})</div>
+    <div class="row" style="flex-wrap:wrap;gap:6px">
+      <button class="btn sm primary" id="addTerracePad">+ Add terrace pad</button>
+      <button class="btn sm" id="addBldgPad" ${selM ? '' : 'disabled'}>+ Pad from selected building</button>
+      <button class="btn sm" id="stepBldgsTer" ${masses().length ? '' : 'disabled'}>Step buildings to terrain</button>
+    </div>
+    ${rows || '<div class="small muted" style="margin-top:6px">No grading pads yet. Add a terrace pad or create one around a building to grade stepped elevations.</div>'}
+  </div>`;
+}
+function underlayControlsHTML(u) {
+  if (!u || !u.src) {
+    return `<label class="btn">Add image<input type="file" id="ulIn" accept="image/png,image/jpeg,image/webp" hidden></label>`;
+  }
+  const locked = !!u.locked;
+  const visible = u.visible !== false;
+  const cal = u.calibrated
+    ? `<div class="small" style="color:var(--ok,#15803d);margin-bottom:6px">Calibrated: ${N(u.calibrated.realMeters, 2)} m ref · width ${N(u.w, 1)} m${u.calibrated.alignedTo != null ? ` · aligned ${N(u.calibrated.alignedTo, 1)}°` : ''}</div>`
+    : `<div class="small muted" style="margin-bottom:6px">${H(u.name || 'Site image')} · uncalibrated (click Calibrate scale to match real metres)</div>`;
+  return `${cal}
+    <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:8px">
+      <button class="btn sm primary" data-ul-act="calibrate" ${locked ? 'disabled' : ''}>Calibrate scale (2 pts)</button>
+      <button class="btn sm" data-ul-act="fit" ${locked ? 'disabled' : ''}>Fit to plot</button>
+      <button class="btn sm" data-ul-act="toggle-vis">${visible ? 'Hide' : 'Show'}</button>
+      <button class="btn sm" data-ul-act="toggle-lock">${locked ? 'Unlock' : 'Lock'}</button>
+    </div>
+    <div class="fields">
+      <label class="field">Width on site (m)<input type="number" step="0.5" data-ul="w" value="${u.w}" ${locked ? 'disabled' : ''}></label>
+      <label class="field">Rotation (°)<input type="number" step="0.5" data-ul="rot" value="${u.rot}" ${locked ? 'disabled' : ''}></label>
+      <label class="field">Move east (m)<input type="number" step="0.5" data-ul="x" value="${u.x}" ${locked ? 'disabled' : ''}></label>
+      <label class="field">Move north (m)<input type="number" step="0.5" data-ul="y" value="${u.y}" ${locked ? 'disabled' : ''}></label>
+      <label class="field full">Opacity<input type="range" min="0.05" max="1" step="0.05" data-ul="opacity" value="${u.opacity ?? 0.85}"></label>
+    </div>
+    <div class="row" style="margin-top:6px;gap:6px">
+      <label class="btn sm">Replace<input type="file" data-ul-replace accept="image/png,image/jpeg,image/webp" hidden></label>
+      <button class="btn sm danger" id="ulDel" data-ul-act="delete">Remove image</button>
+    </div>`;
+}
+
+async function loadSiteUnderlayImage(file) {
+  if (!file) return;
+  const s = S.project?.site; if (!s) return;
+  const objUrl = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = objUrl;
+    await img.decode();
+    const k = Math.min(1, 2048 / Math.max(img.width || 1, img.height || 1));
+    const cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(img.width * k));
+    cv.height = Math.max(1, Math.round(img.height * k));
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    const aspect = (img.height || 1) / (img.width || 1);
+    const base = normalizeUnderlay({
+      src: cv.toDataURL('image/jpeg', 0.88),
+      name: file.name,
+      aspect,
+      opacity: 0.85,
+      visible: true,
+      locked: false,
+    }, s.plot);
+    pushUndo();
+    s.underlay = fitUnderlayToPlot(base, s.plot, 1.6);
+    siteDirty = true; markDirty(); refresh(); renderAssetsImageCard(true);
+    toast(`Site image "${file.name}" placed (${N(s.underlay.w, 1)} m wide). Click "Calibrate scale (2 pts)" to set true scale.`);
+  } finally {
+    URL.revokeObjectURL(objUrl);
+  }
+}
+
+function startUnderlayCalibration() {
+  const u = S.project?.site?.underlay;
+  if (!u || !u.src) { toast('Add a site image first.'); return; }
+  if (u.locked) { toast('Unlock the site image before calibrating.'); return; }
+  if (u.visible === false) { u.visible = true; scene.setUnderlay(u); }
+  setTool('calibrate');
+  toast('Click two known points on the site image (e.g. a scale bar or plot edge). Press Esc to cancel.');
+}
+
+function openUnderlayCalibrateModal(ptA, ptB) {
+  setTool('select');
+  const s = S.project?.site;
+  if (!s?.underlay?.src) return;
+  const measured = Math.hypot(ptB[0] - ptA[0], ptB[1] - ptA[1]);
+  const roadRad = roadFrame();
+  const roadDeg = isFinite(roadRad) ? Math.round((roadRad * 180) / Math.PI * 10) / 10 : 0;
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg';
+  bg.innerHTML = `<div class="modal"><h3>Calibrate site image scale</h3><div>
+    <div class="note" style="margin-bottom:10px">Measured distance between your two clicked points: <b>${N(measured, 2)} m</b>. Enter the real-world distance between these two points to rescale the image accurately.</div>
+    <div class="fields">
+      <label class="field full">Real-world distance (m)<input type="number" id="ulCalDist" step="0.01" min="0.1" value="${Math.round(measured * 10) / 10}"></label>
+      <label class="field full">Orientation<select id="ulCalAlign">
+        <option value="keep">Keep current image angle (${N(s.underlay.rot || 0, 1)}°)</option>
+        <option value="0">Align clicked line horizontal (East 0°)</option>
+        <option value="${roadDeg}">Align clicked line to plot road edge (${roadDeg}°)</option>
+      </select></label>
+    </div>
+    <div id="ulCalErr" class="small" style="color:var(--bad,#dc2626);margin-top:6px"></div>
+  </div><div class="acts"><button class="btn" id="ulCalCancel">Cancel</button><button class="btn primary" id="ulCalApply">Apply calibration</button></div></div>`;
+  document.body.appendChild(bg);
+  const distInp = bg.querySelector('#ulCalDist');
+  const alignSel = bg.querySelector('#ulCalAlign');
+  const errEl = bg.querySelector('#ulCalErr');
+  const close = () => bg.remove();
+  const apply = () => {
+    const real = parseFloat(distInp?.value);
+    const alignVal = alignSel?.value;
+    const opts = alignVal === 'keep' ? {} : { alignAngleDeg: parseFloat(alignVal) };
+    const res = calibrateUnderlayTwoPoints(s.underlay, ptA, ptB, real, opts);
+    if (!res.ok) { if (errEl) errEl.textContent = res.error; return; }
+    pushUndo();
+    s.underlay = res.underlay;
+    scene.setUnderlay(s.underlay);
+    markDirty();
+    refresh();
+    renderAssetsImageCard(true);
+    close();
+    toast(`Site image calibrated (×${res.factor.toFixed(3)}) — new width ${N(s.underlay.w, 1)} m.`);
+  };
+  bg.querySelector('#ulCalCancel').onclick = close;
+  bg.querySelector('#ulCalApply').onclick = apply;
+  bg.addEventListener('click', (e) => { if (e.target === bg) close(); });
+  bg.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); if (e.key === 'Enter') apply(); });
+  setTimeout(() => { distInp?.focus(); distInp?.select?.(); }, 20);
+}
+
+function bindUnderlayControls(root) {
+  const s = S.project?.site;
+  if (!s || !root) return;
+  const q = (sel) => [...root.querySelectorAll(sel)];
+  q('#ulIn, [data-ul-replace]').forEach((inp) => {
+    inp.onchange = async (e) => {
+      const f0 = e.target.files?.[0];
+      if (f0) await loadSiteUnderlayImage(f0);
+      e.target.value = '';
+    };
+  });
+  q('[data-ul]').forEach((inp) => {
+    inp.oninput = () => {
+      if (!s.underlay) return;
+      const key = inp.dataset.ul;
+      if (s.underlay.locked && key !== 'opacity') return;
+      const v = parseFloat(inp.value);
+      if (!isFinite(v)) return;
+      s.underlay[key] = v;
+      scene.setUnderlay(s.underlay);
+      markDirty();
+    };
+  });
+  q('[data-ul-act]').forEach((btn) => {
+    btn.onclick = () => {
+      const act = btn.dataset.ulAct;
+      if (!s.underlay) return;
+      if (act === 'calibrate') { startUnderlayCalibration(); return; }
+      if (act === 'fit') {
+        pushUndo();
+        s.underlay = fitUnderlayToPlot(s.underlay, s.plot, 1.6);
+        scene.setUnderlay(s.underlay);
+        markDirty(); refresh(); renderAssetsImageCard(true);
+        toast(`Site image fitted to plot (${N(s.underlay.w, 1)} m wide).`);
+        return;
+      }
+      if (act === 'toggle-vis') {
+        s.underlay.visible = s.underlay.visible === false;
+        scene.setUnderlay(s.underlay);
+        markDirty(); refresh(); renderAssetsImageCard(true);
+        return;
+      }
+      if (act === 'toggle-lock') {
+        s.underlay.locked = !s.underlay.locked;
+        markDirty(); refresh(); renderAssetsImageCard(true);
+        return;
+      }
+      if (act === 'delete') {
+        pushUndo();
+        s.underlay = null;
+        siteDirty = true; markDirty(); refresh(); renderAssetsImageCard(true);
+        toast('Site image removed.');
+      }
+    };
+  });
+}
+
+function renderAssetsImageCard(force) {
+  const card = document.getElementById('assets-image-card');
+  if (!card || !S.project?.site) return;
+  const u = S.project.site.underlay;
+  const html = u && u.src
+    ? `<div class="asset-card-heading" style="display:flex;justify-content:space-between;align-items:center"><span>${H(u.name || 'Site image')}</span><span class="small muted">${u.visible === false ? 'Hidden' : u.locked ? 'Locked' : `${N(u.w, 1)} m`}</span></div>
+       ${underlayControlsHTML(u)}`
+    : `<div class="asset-card-heading">No Images yet</div>
+       <p class="asset-card-desc">Imported Images are shared across all sketches; calibrate to real scale with 2 points or hide with the eye toggle.</p>
+       <button class="btn-asset-primary" id="btn-import-image" style="width: 100%;">+ Import an image</button>`;
+  if (!force && card.dataset.sig === html) return;
+  card.innerHTML = html;
+  card.dataset.sig = html;
+  const btn = card.querySelector('#btn-import-image');
+  if (btn) btn.onclick = () => document.getElementById('spacio-file-img')?.click();
+  bindUnderlayControls(card);
+}
+
 function bindSite() {
   const s = S.project.site;
-  $('#ulIn') && ($('#ulIn').onchange = async (e) => {
-    const f0 = e.target.files[0]; if (!f0) return;
-    const img = new Image(); img.src = URL.createObjectURL(f0); await img.decode();
-    const k = Math.min(1, 2048 / Math.max(img.width, img.height)), cv = document.createElement('canvas');
-    cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k); cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-    const b = P.bbox(s.plot);
-    s.underlay = { src: cv.toDataURL('image/jpeg', 0.85), aspect: img.height / img.width, w: Math.round(Math.max(b.w, b.h) * 2.5), rot: 0, x: Math.round((b.x0 + b.x1) / 2), y: Math.round((b.y0 + b.y1) / 2), opacity: 0.85, name: f0.name };
-    siteDirty = true; markDirty(); refresh(); toast('Image placed under the site. Adjust its width and position to line it up.');
-  });
-  $('#ulDel') && ($('#ulDel').onclick = () => { s.underlay = null; siteDirty = true; markDirty(); refresh(); });
-  $$('[data-ul]').forEach((inp) => (inp.oninput = () => { const v = parseFloat(inp.value); if (!isFinite(v)) return; s.underlay[inp.dataset.ul] = v; scene.setUnderlay(s.underlay); markDirty(); }));
+  bindUnderlayControls(document.getElementById('left') || document);
   $('#importTer') && ($('#importTer').onclick = () => importTerrain(+$('#radius').value));
-  $('#flatTer') && ($('#flatTer').onclick = () => { s.terrain = null; s.platform = null; clearOverlay(); siteDirty = true; S.analysis = {}; markDirty(); refresh(); });
+  $('#slopeTer') && ($('#slopeTer').onclick = () => openSyntheticTerrainModal());
+  $('#flatTer') && ($('#flatTer').onclick = () => { pushUndo(); s.terrain = null; s.platform = null; s.gradingPads = []; clearOverlay(); siteDirty = true; S.analysis = {}; markDirty(); refresh(); });
   $('#showCF') && ($('#showCF').onclick = () => { if (S.overlay === 'earth') clearOverlay(); else showEarth(); renderLeft(); });
   $('#platIn') && ($('#platIn').onchange = (e) => { const v = parseFloat(e.target.value); setTimeout(() => { s.platform = isFinite(v) ? v : null; siteDirty = true; S.analysis = {}; markDirty(); refresh(); if (S.overlay === 'earth') showEarth(); }, 0); });
   $('#platAuto') && ($('#platAuto').onclick = () => { s.platform = null; siteDirty = true; S.analysis = {}; markDirty(); refresh(); if (S.overlay === 'earth') showEarth(); });
+  $('#addTerracePad') && ($('#addTerracePad').onclick = () => addTerracePad());
+  $('#addBldgPad') && ($('#addBldgPad').onclick = () => addPadFromSelectedBuilding());
+  $('#stepBldgsTer') && ($('#stepBldgsTer').onclick = () => stepBuildingsToTerrain());
+  $$('[data-pad-elev]').forEach((inp) => (inp.onchange = () => {
+    const i = +inp.dataset.padElev, v = parseFloat(inp.value);
+    if (!isFinite(v) || !s.gradingPads?.[i]) return;
+    pushUndo(); s.gradingPads[i].elevation = Math.round(v * 100) / 100;
+    siteDirty = true; S.analysis = {}; bvhCache = null; markDirty(); refresh(); if (S.overlay === 'earth') showEarth();
+  }));
+  $$('[data-pad-batter]').forEach((sel) => (sel.onchange = () => {
+    const i = +sel.dataset.padBatter, v = parseFloat(sel.value);
+    if (!isFinite(v) || !s.gradingPads?.[i]) return;
+    pushUndo(); s.gradingPads[i].batter = Math.max(0, v);
+    siteDirty = true; S.analysis = {}; bvhCache = null; markDirty(); refresh(); if (S.overlay === 'earth') showEarth();
+  }));
+  $$('[data-pad-bal]').forEach((btn) => (btn.onclick = () => {
+    const i = +btn.dataset.padBal, pad = s.gradingPads?.[i];
+    if (!pad || !s.terrain) return;
+    pushUndo(); pad.elevation = balancedPadLevel(s.terrain, pad.ring);
+    siteDirty = true; S.analysis = {}; bvhCache = null; markDirty(); refresh(); if (S.overlay === 'earth') showEarth();
+    toast(`${pad.name} balanced to ${N(pad.elevation, 2)} m ASL.`);
+  }));
+  $$('[data-pad-del]').forEach((btn) => (btn.onclick = () => {
+    const i = +btn.dataset.padDel;
+    if (!s.gradingPads?.[i]) return;
+    pushUndo(); const [rm] = s.gradingPads.splice(i, 1);
+    siteDirty = true; S.analysis = {}; bvhCache = null; markDirty(); refresh(); if (S.overlay === 'earth') showEarth();
+    toast(`${rm.name || 'Pad'} removed.`);
+  }));
   const search = async () => {
     const q = $('#addr').value.trim(); if (!q) return;
     $('#addrRes').innerHTML = '<div class="small muted">Searching…</div>';
@@ -891,22 +1198,48 @@ function bindSite() {
   $('#importCtx').onclick = () => importContext(+$('#radius').value);
   bindPlotEdit(document.getElementById('left') || document);
   $('#gisIn') && ($('#gisIn').onchange = (e) => importGisPlot(e.target.files[0]));
+  $('#rhinoIn') && ($('#rhinoIn').onchange = async (e) => { const f0 = e.target.files?.[0]; if (f0) await importRhinoFile(f0); e.target.value = ''; });
   $('#dxfIn').onchange = async (e) => {
     const f0 = e.target.files[0]; if (!f0) return;
     try {
       if (f0.size > 20 * 1024 * 1024) throw new Error('DXF limit is 20 MB. Export only the site boundary.');
       const result = detectDXFPlots(await f0.text(), $('#cadUnits').value || null, { allowCurved: true });
       let cadCandidateIndex = 0;
-      const onCandidate = (e) => { if (e.target.id === 'cadCandidate') cadCandidateIndex = +e.target.value; };
+      let selectedHoleIndices = new Set(); // unchecked by default so neighbouring parcels/buildings are never silently cut out
+      const renderHoleChoices = (candIdx) => {
+        const list = detectCadInnerHoles(result, candIdx);
+        if (!list.length) return '';
+        return `<div class="small" style="font-weight:600;margin-bottom:4px">Closed inner polylines inside this boundary (optional plot holes)</div>`
+          + list.map((h, i) => `<label class="row small" style="gap:6px;align-items:center;padding:2px 0"><input type="checkbox" data-cad-hole="${i}" ${selectedHoleIndices.has(i) ? 'checked' : ''}><span>${H(h.layer)} · ${N(Math.round(h.area))} m²${h.isEasement ? ' · easement / utility' : ''}</span></label>`).join('');
+      };
+      const initialHoles = detectCadInnerHoles(result, 0);
+      const onCandidate = (e) => {
+        if (e.target.id === 'cadCandidate') {
+          cadCandidateIndex = +e.target.value;
+          selectedHoleIndices = new Set();
+          const h = detectCadInnerHoles(result, cadCandidateIndex);
+          const wrap = document.getElementById('cadHolesWrap');
+          if (wrap) {
+            wrap.style.display = h.length ? 'block' : 'none';
+            wrap.innerHTML = renderHoleChoices(cadCandidateIndex);
+          }
+        }
+        if (e.target.dataset?.cadHole != null) {
+          const idx = +e.target.dataset.cadHole;
+          if (e.target.checked) selectedHoleIndices.add(idx); else selectedHoleIndices.delete(idx);
+        }
+      };
       document.addEventListener('change', onCandidate);
       let choice;
-      try { choice = await modal('Detected CAD plots', `<div class="note">Units: ${H(result.units)}. ${result.warnings.map(H).join(' ')}</div><label class="field">Boundary<select id="cadCandidate">${result.candidates.map((r,i) => `<option value="${i}">${H(r.layer)} · ${N(r.area)} m²${r.named ? ' · plot layer' : ''}</option>`).join('')}</select></label>`, [{label:'Cancel',value:null},{label:'Use boundary',value:'use',primary:true}]); } finally { document.removeEventListener('change', onCandidate); }
+      try { choice = await modal('Detected CAD plots', `<div class="note">Units: ${H(result.units)}. ${result.warnings.map(H).join(' ')}</div><label class="field">Boundary<select id="cadCandidate">${result.candidates.map((r,i) => `<option value="${i}">${H(r.layer)} · ${N(r.area)} m²${r.named ? ' · plot layer' : ''}</option>`).join('')}</select></label><div id="cadHolesWrap" style="margin-top:8px;display:${initialHoles.length ? 'block' : 'none'}">${renderHoleChoices(0)}</div>`, [{label:'Cancel',value:null},{label:'Use boundary',value:'use',primary:true}]); } finally { document.removeEventListener('change', onCandidate); }
       // modal removes its fields on close; keep selection while the modal is open.
       if (choice !== 'use') return;
       const r = result.candidates[cadCandidateIndex];
-      setPlot(null, r.plot, `DXF ${f0.name}`);
+      const allInner = detectCadInnerHoles(result, cadCandidateIndex);
+      const cadHoles = allInner.filter((_, i) => selectedHoleIndices.has(i)).map((h) => h.ring);
+      setPlot(null, r.plot, `DXF ${f0.name}`, cadHoles);
       S.project.site.cad = { layer: r.layer, units: result.units, offset: r.offset, area: r.area, filename: f0.name };
-      markDirty(); toast(`Plot read from ${r.layer}: ${N(r.area)} m²`);
+      markDirty(); toast(`Plot read from ${r.layer}: ${N(r.area)} m²${cadHoles.length ? ` (${cadHoles.length} hole(s))` : ''}`);
     } catch (err) { toast(err.message); }
   };
 }
@@ -914,8 +1247,126 @@ const GIS_LABELS = { max_far: 'FAR', target_gfa: 'GFA', max_height: 'height', ma
 function gisInfo() {
   const g = S.project.site.gis; if (!g) return '';
   const list = (ks) => ks.map((k) => GIS_LABELS[k] || k).join(', ') || 'none';
-  return `<div class="note" id="gisInfo"><b>Imported plot:</b> ${H(g.label)} from ${H(g.file)} (${H(g.crsLabel)}). Filled from the file: ${H(list(g.filled))}. Not in the file, kept as they were: ${H(list(g.kept))}.${g.unknown.length ? ` Attributes not recognised (not used): ${H(g.unknown.join(', '))}.` : ''}</div>`;
+  const holesTxt = g.holesCount ? ` Holes: ${g.holesCount} (${N(g.holesArea)} m², net ${N(g.netArea)} m²).` : '';
+  const warnTxt = g.warnings?.length ? ` Notes: ${H(g.warnings.join(' '))}` : '';
+  return `<div class="note" id="gisInfo"><b>Imported plot:</b> ${H(g.label)} from ${H(g.file)} (${H(g.crsLabel)}).${holesTxt} Filled from the file: ${H(list(g.filled))}. Not in the file, kept as they were: ${H(list(g.kept))}.${g.unknown.length ? ` Attributes not recognised (not used): ${H(g.unknown.join(', '))}.` : ''}${warnTxt}</div>`;
 }
+async function importRhinoFile(file) {
+  if (!file) return;
+  if (file.size > 30 * 1024 * 1024) { toast('Rhino .3dm limit is 30 MB.'); return; }
+  const buf = new Uint8Array(await file.arrayBuffer());
+  let parsed;
+  try {
+    parsed = await parseRhino3dm(buf);
+  } catch (err) {
+    toast(err.message || 'Could not parse Rhino .3dm file.');
+    return;
+  }
+  if (!parsed.volumes.length && !parsed.curves.length) {
+    toast(`No supported geometry (extrusions, Breps, meshes, or closed curves) found in "${file.name}".`);
+    return;
+  }
+
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg';
+  document.body.appendChild(bg);
+  const close = () => bg.remove();
+
+  let unitOverride = 'auto';
+  const defaultMode = parsed.volumes.length && parsed.curves.some((c) => c.isSite)
+    ? 'both'
+    : parsed.volumes.length ? 'buildings' : 'plot';
+  let mode = defaultMode;
+  let curveIdx = null;
+  let centerOnPlot = !!(parsed.bbox && (Math.abs(parsed.bbox.x0) > 2000 || Math.abs(parsed.bbox.y0) > 2000));
+
+  const renderModal = () => {
+    const plotCurves = parsed.curves.map((c, idx) => ({ ...c, idx })).filter((c) => !c.isAux);
+    if (curveIdx == null && plotCurves.length) {
+      const siteCurve = plotCurves.find((c) => c.isSite) || [...plotCurves].sort((a, b) => b.area - a.area)[0];
+      curveIdx = siteCurve.idx;
+    }
+    const buildableVols = parsed.volumes.filter((v) => !v.isContext).length;
+    const ctxVols = parsed.volumes.filter((v) => v.isContext).length;
+    const summary = `${parsed.volumes.length} 3D volume${parsed.volumes.length === 1 ? '' : 's'} (${buildableVols} building${buildableVols === 1 ? '' : 's'}${ctxVols ? `, ${ctxVols} context` : ''}) · ${plotCurves.length} closed curve${plotCurves.length === 1 ? '' : 's'}${parsed.skipped ? ` · ${parsed.skipped} skipped` : ''}`;
+
+    bg.innerHTML = `<div class="modal"><h3>Import Rhino (.3dm) — ${H(file.name)}</h3><div>
+      <div class="note" style="margin-bottom:10px"><b>Detected:</b> ${H(summary)}<br>Units: <b>${H(parsed.unitName)}</b> (×${parsed.scale} m)${parsed.warnings.length ? `<br><span style="color:var(--warn,#b45309)">${parsed.warnings.map(H).join(' ')}</span>` : ''}</div>
+      <div class="fields">
+        <label class="field full">Model units<select id="rhUnitSel">${RHINO_UNIT_OPTIONS.map(([k, l]) => `<option value="${k}" ${unitOverride === k ? 'selected' : ''}>${H(l)}</option>`).join('')}</select></label>
+        <label class="field full">Import as<select id="rhModeSel">
+          ${parsed.volumes.length ? `<option value="buildings" ${mode === 'buildings' ? 'selected' : ''}>Editable building masses (${buildableVols || parsed.volumes.length})</option>` : ''}
+          ${parsed.volumes.length ? `<option value="context" ${mode === 'context' ? 'selected' : ''}>Surrounding context buildings (${parsed.volumes.length})</option>` : ''}
+          ${plotCurves.length ? `<option value="plot" ${mode === 'plot' ? 'selected' : ''}>Site plot boundary (+ inner holes)</option>` : ''}
+          ${parsed.volumes.length && plotCurves.length ? `<option value="both" ${mode === 'both' ? 'selected' : ''}>Site plot boundary + building masses</option>` : ''}
+        </select></label>
+        ${(mode === 'plot' || mode === 'both') && plotCurves.length ? `<label class="field full">Plot boundary curve<select id="rhCurveSel">${plotCurves.map((c) => `<option value="${c.idx}" ${curveIdx === c.idx ? 'selected' : ''}>${H(c.name)} (${H(c.layer || 'Default')} · ${N(Math.round(c.area))} m²)</option>`).join('')}</select></label>` : ''}
+      </div>
+      ${mode === 'buildings' || mode === 'context' ? `<label class="chk small" style="margin-top:8px"><input type="checkbox" id="rhCenterChk" ${centerOnPlot ? 'checked' : ''}>Center imported volumes on current plot</label>` : ''}
+    </div><div class="acts"><button class="btn" id="rhCancel">Cancel</button><button class="btn primary" id="rhApply">Import</button></div></div>`;
+
+    bg.querySelector('#rhUnitSel').onchange = async (e) => {
+      unitOverride = e.target.value;
+      parsed = await parseRhino3dm(buf, { unitOverride });
+      curveIdx = null;
+      renderModal();
+    };
+    bg.querySelector('#rhModeSel').onchange = (e) => { mode = e.target.value; renderModal(); };
+    const cSel = bg.querySelector('#rhCurveSel');
+    if (cSel) cSel.onchange = (e) => { curveIdx = +e.target.value; };
+    const cChk = bg.querySelector('#rhCenterChk');
+    if (cChk) cChk.onchange = (e) => { centerOnPlot = e.target.checked; };
+    bg.querySelector('#rhCancel').onclick = close;
+    bg.querySelector('#rhApply').onclick = () => {
+      pushUndo();
+      const s = S.project.site;
+      const messages = [];
+
+      if (mode === 'plot' || mode === 'both') {
+        const pl = rhinoToPlot(parsed, curveIdx);
+        if (pl && pl.plot?.length >= 3) {
+          setPlot(s.origin, pl.plot, `Rhino (${file.name})`, pl.holes);
+          messages.push(`plot set (${N(Math.round(pl.grossArea))} m²${pl.holes.length ? `, ${pl.holes.length} hole${pl.holes.length > 1 ? 's' : ''}` : ''})`);
+        }
+      }
+
+      if (mode === 'buildings' || mode === 'both') {
+        if (!alt()) newAlt(`Rhino · ${file.name.replace(/\.3dm$/i, '')}`, [], 'rhino');
+        const targetPlot = S.project.site.plot;
+        const added = rhinoToMasses(parsed, {
+          plot: targetPlot,
+          brief: S.project.brief,
+          centerOnPlot: mode === 'buildings' && centerOnPlot,
+          includeContext: parsed.volumes.every((v) => v.isContext),
+        });
+        if (added.length) {
+          alt().masses.push(...added);
+          messages.push(`${added.length} editable building${added.length > 1 ? 's' : ''} added`);
+        }
+      } else if (mode === 'context') {
+        const ctxAdded = rhinoToContext(parsed, { plot: s.plot, centerOnPlot });
+        if (ctxAdded.length) {
+          s.context = s.context || {};
+          s.context.buildings = s.context.buildings || [];
+          s.context.buildings.push(...ctxAdded);
+          siteDirty = true;
+          messages.push(`${ctxAdded.length} context building${ctxAdded.length > 1 ? 's' : ''} added`);
+        }
+      }
+
+      markDirty();
+      refresh();
+      scene.fit();
+      close();
+      toast(messages.length ? `Rhino imported: ${messages.join('; ')} (Ctrl+Z undoes).` : 'Nothing imported from Rhino file.');
+    };
+  };
+
+  bg.addEventListener('click', (e) => { if (e.target === bg) close(); });
+  bg.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  renderModal();
+}
+
 async function importGisPlot(f) {
   if (!f) return;
   try {
@@ -941,11 +1392,11 @@ async function importGisPlot(f) {
       if (go !== 'go') return;
     }
     const pl = r.plots[idx];
-    setPlot(pl.origin || null, pl.plot, `${r.format} ${f.name}`);
+    setPlot(pl.origin || null, pl.plot, `${r.format} ${f.name}`, pl.holes || []);
     const res = applyPlotLimits(S.project, pl.attributes);
-    S.project.site.gis = { file: f.name, format: r.format, crs: r.crs, crsLabel: r.crs === 'local' ? 'local metres, no map location' : GIS_CRS[r.crs]?.label || String(r.crs), label: pl.label, filled: res.filled, kept: res.kept, unknown: res.unknown, warnings: r.warnings };
+    S.project.site.gis = { file: f.name, format: r.format, crs: r.crs, crsLabel: r.crs === 'local' ? 'local metres, no map location' : GIS_CRS[r.crs]?.label || String(r.crs), label: pl.label, holesCount: (pl.holes || []).length, holesArea: pl.holesArea || 0, netArea: pl.netArea ?? pl.area, filled: res.filled, kept: res.kept, unknown: res.unknown, warnings: r.warnings };
     markDirty(); refresh();
-    toast(`Plot ${pl.label}: ${N(pl.area)} m². Filled ${res.filled.map((k) => GIS_LABELS[k]).join(', ') || 'no limits'} from the file.${r.warnings.length ? ' ' + r.warnings.join(' ') : ''}`, 7000);
+    toast(`Plot ${pl.label}: ${pl.holes?.length ? `gross ${N(pl.area)} m², net ${N(pl.netArea)} m² (${pl.holes.length} hole(s))` : `${N(pl.area)} m²`}. Filled ${res.filled.map((k) => GIS_LABELS[k]).join(', ') || 'no limits'} from the file.${r.warnings.length ? ' ' + r.warnings.join(' ') : ''}`, 7000);
     if (pl.origin) { await importContext(250); importTerrain(250); }
   } catch (err) { toast(err.message, 6000); }
 }
@@ -960,11 +1411,13 @@ function openMap() {
   map.show(true);
   if (S.project.site.origin) map.showSite(S.project.site);
 }
-function setPlot(origin, plot, label) {
+function setPlot(origin, plot, label, holes = []) {
   if (!Array.isArray(plot) || plot.length < 3 || plot.some((p) => !p.every(Number.isFinite)) || !P.isSimple(plot) || P.ringArea(plot) < 1) { toast('Use a valid closed plot of at least 1 m².'); return; }
   const s = S.project.site;
   pushUndo();
-  s.plot = P.ccw(plot); s.frontEdges = [0]; delete s.cad; delete s.gis;
+  s.plot = P.ccw(plot);
+  s.plotHoles = Array.isArray(holes) ? holes.filter((h) => Array.isArray(h) && h.length >= 3 && P.ringArea(h) >= 1).map((h) => P.cw(h)) : [];
+  s.frontEdges = [0]; s.edgeSetbacks = {}; delete s.cad; delete s.gis;
   if (origin !== undefined) { s.origin = origin; s.context = { buildings: [], roads: [], greens: [], waters: [] }; s.imported = null; s.terrain = null; s.platform = null; }
   if (!origin && label) { s.origin = null; s.context = { buildings: [], roads: [], greens: [], waters: [] }; s.terrain = null; s.platform = null; }
   S.analysis = {}; clearOverlay();
@@ -986,21 +1439,115 @@ async function importTerrain(radius) {
     toast(`Terrain imported: plot ground ${N(e.min, 1)}–${N(e.max, 1)} m, platform ${N(e.platform, 2)} m`);
   } catch (e) { toast(e.message, 5000); }
 }
+function openSyntheticTerrainModal() {
+  const s = S.project.site;
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg';
+  bg.innerHTML = `<div class="modal"><h3>Create sloped site terrain</h3><div>
+    <div class="note" style="margin-bottom:10px">Generate a 3D sloped terrain surface around your plot to study terraced grading pads, retaining walls, cut/fill earthworks, and stepped buildings.</div>
+    <div class="fields">
+      <label class="field">Base elevation (m ASL)<input type="number" id="terBaseElev" step="0.5" value="12"></label>
+      <label class="field">Ground slope (%)<input type="number" id="terSlopePct" step="0.5" min="0" max="45" value="8"></label>
+      <label class="field full">Uphill direction (° from East, CCW)<input type="number" id="terSlopeDir" step="15" value="90"></label>
+    </div>
+  </div><div class="acts"><button class="btn" id="terCancel">Cancel</button><button class="btn primary" id="terApply">Apply terrain</button></div></div>`;
+  document.body.appendChild(bg);
+  const close = () => bg.remove();
+  bg.querySelector('#terCancel').onclick = close;
+  bg.querySelector('#terApply').onclick = () => {
+    const baseElev = parseFloat(bg.querySelector('#terBaseElev').value);
+    const slopePct = parseFloat(bg.querySelector('#terSlopePct').value);
+    const directionDeg = parseFloat(bg.querySelector('#terSlopeDir').value);
+    pushUndo();
+    s.terrain = makeSlopedTerrain(s.plot, {
+      baseElev: isFinite(baseElev) ? baseElev : 12,
+      slopePct: isFinite(slopePct) ? Math.max(0, Math.min(45, slopePct)) : 8,
+      directionDeg: isFinite(directionDeg) ? directionDeg : 90,
+    });
+    s.platform = null;
+    s.gradingPads = s.gradingPads || [];
+    siteDirty = true; S.analysis = {}; bvhCache = null; markDirty(); refresh();
+    close();
+    const e = S.D.earth;
+    toast(`Sloped terrain created: ${N(e.min, 1)}–${N(e.max, 1)} m ASL (fall ${N(e.slope, 1)} m).`);
+  };
+  bg.addEventListener('click', (e) => { if (e.target === bg) close(); });
+}
+
+function addTerracePad() {
+  const s = S.project.site;
+  if (!s.terrain) { toast('Create or import terrain first.'); return; }
+  s.gradingPads = s.gradingPads || [];
+  const b = P.bbox(s.plot);
+  const idx = s.gradingPads.length;
+  const padX0 = b.x0 + b.w * 0.12, padX1 = b.x1 - b.w * 0.12;
+  const splitY = (b.y0 + b.y1) / 2;
+  const ring = idx % 2 === 0
+    ? [[padX0, splitY + 3], [padX1, splitY + 3], [padX1, b.y1 - b.h * 0.1], [padX0, b.y1 - b.h * 0.1]]
+    : [[padX0, b.y0 + b.h * 0.1], [padX1, b.y0 + b.h * 0.1], [padX1, splitY - 3], [padX0, splitY - 3]];
+  const elev = balancedPadLevel(s.terrain, ring);
+  pushUndo();
+  s.gradingPads.push({
+    id: uid(),
+    name: idx === 0 ? 'Upper Terrace' : idx === 1 ? 'Lower Terrace' : `Terrace Pad ${idx + 1}`,
+    ring,
+    elevation: elev,
+    batter: 2,
+  });
+  siteDirty = true; S.analysis = {}; bvhCache = null; markDirty(); refresh();
+  if (S.overlay === 'earth') showEarth();
+  toast(`Added ${s.gradingPads.at(-1).name} at ${N(elev, 2)} m ASL (1:2 batter).`);
+}
+
+function addPadFromSelectedBuilding() {
+  const s = S.project.site, m = selected();
+  if (!s.terrain || !m?.shapes?.length) { toast('Select a building on a site with terrain first.'); return; }
+  const expanded = P.offset(m.shapes, 2, 'miter');
+  const ring = expanded?.[0]?.outer || m.shapes[0].outer;
+  const elev = balancedPadLevel(s.terrain, ring);
+  pushUndo();
+  s.gradingPads = s.gradingPads || [];
+  s.gradingPads.push({
+    id: uid(),
+    name: `${m.name || USES[m.use]?.label || 'Building'} Pad`,
+    ring: P.ccw(ring),
+    elevation: elev,
+    batter: 2,
+  });
+  siteDirty = true; S.analysis = {}; bvhCache = null; markDirty(); refresh();
+  if (S.overlay === 'earth') showEarth();
+  toast(`Added building pad at ${N(elev, 2)} m ASL.`);
+}
+
+function stepBuildingsToTerrain() {
+  const s = S.project.site, a = alt();
+  const T = S.D.gradedTerrain || s.terrain;
+  if (!T || !a?.masses?.length) { toast('Need terrain and at least one building.'); return; }
+  pushUndo();
+  const moved = snapMassBasesToTerrain(a.masses, T, S.D.platform);
+  settleBases(a.masses);
+  markDirty(); refresh();
+  toast(moved ? `Stepped ${moved} ground building${moved > 1 ? 's' : ''} onto the graded terrain.` : 'Buildings are already aligned with the graded terrain.');
+}
+
 function showEarth() {
-  const T = S.project.site.terrain; if (!T) return;
+  const baseT = S.project.site.terrain; if (!baseT) return;
+  const grdT = S.D.gradedTerrain || baseT;
+  const hasPads = !!S.D.earth?.hasPads;
   const pl = S.D.platform, step = 2, samples = [], vals = [];
   const b = P.bbox(S.D.plot[0].outer);
   for (let x = b.x0 + step / 2; x < b.x1; x += step) for (let y = b.y0 + step / 2; y < b.y1; y += step) {
     if (!P.inRegion([x, y], S.D.plot)) continue;
-    const q = (dx, dy) => [x + dx, 0.12, -(y + dy)];
+    const hDisp = hasPads ? (heightAt(grdT, x, y) - pl + 0.14) : 0.12;
+    const q = (dx, dy) => [x + dx, hDisp, -(y + dy)];
     samples.push({ kind: 'ground', quad: [q(-1, -1), q(1, -1), q(1, 1), q(-1, 1)] });
-    vals.push(heightAt(T, x, y) - pl);
+    vals.push(hasPads ? (heightAt(baseT, x, y) - heightAt(grdT, x, y)) : (heightAt(baseT, x, y) - pl));
   }
   const m = Math.max(0.5, ...vals.map(Math.abs));
   const ramp = [[0, '#2166ac'], [0.5, '#f7f7f7'], [1, '#b2182b']];
   S.overlay = 'earth';
   scene.setOverlay(A.overlayMesh(samples, vals, ramp, -m, m));
-  renderLegend({ title: 'Earthworks: ground minus platform (m)', ramp, min: `fill ${N(m, 1)}`, max: `cut ${N(m, 1)}`, note: `Cut ${N(S.D.earth.cut)} m³ · fill ${N(S.D.earth.fill)} m³` });
+  renderLegend({ title: hasPads ? 'Earthworks: natural minus graded pads (m)' : 'Earthworks: ground minus platform (m)', ramp, min: `fill ${N(m, 1)}`, max: `cut ${N(m, 1)}`, note: `Cut ${N(S.D.earth.cut)} m³ · fill ${N(S.D.earth.fill)} m³` });
 }
 async function importContext(radius) {
   const s = S.project.site;
@@ -1043,8 +1590,19 @@ function unitProgramEditor() {
 function showUnitProgram() { S.panel='brief';renderLeft();$('#unitProgram')?.scrollIntoView({block:'start'}); }
 function paneBrief() {
   const p = S.project, b = p.brief;
-  let h = `<h2>Brief</h2><div class="sub">Targets and limits. Defaults update as you edit; unit-type drafts apply together.</div>`;
+  let h = `<h2>Brief</h2><div class="sub">Targets and limits. Defaults update as you edit; unit-type drafts apply together.</div>
+    <div class="row" style="margin-bottom:10px;gap:6px"><button class="btn primary sm" id="affectionPlanBtn">Import Affection Plan (PDF / Text)</button></div>`;
   for (const [title, list] of BRIEF_FIELDS) h += `<div class="sec"><h3>${title}</h3><div class="fields">${list.map(([k, l, u, st]) => num('brief.' + k, l, u, st, b[k])).join('')}</div></div>`;
+  const envChk = checkZoningEnvelope(masses(), p.site, b, envelopeSettings);
+  const envData = buildZoningEnvelope(p.site, b, envelopeSettings);
+  h += `<div class="sec"><h3>3D Legal Zoning Envelope <span class="pill ${envChk.compliant ? 'ok' : 'bad'}">${envChk.compliant ? 'Inside envelope' : `${envChk.violations.length} exceed`}</span></h3>
+    <label class="chk small"><input type="checkbox" id="envToggle" ${envelopeSettings.enabled ? 'checked' : ''}> Show 3D legal envelope cage in viewport</label>
+    <label class="chk small" style="margin-top:4px"><input type="checkbox" id="envSkyPlane" ${envelopeSettings.skyPlane ? 'checked' : ''}> Enable angular sky-exposure (daylight) plane</label>
+    <div class="fields" style="margin-top:6px">
+      <label class="field">Plane start height (m)<input type="number" id="envBaseH" step="1" min="0" max="200" value="${envelopeSettings.skyPlaneBaseH}" ${envelopeSettings.skyPlane ? '' : 'disabled'}></label>
+      <label class="field">Plane angle (°)<input type="number" id="envAngle" step="5" min="15" max="85" value="${envelopeSettings.skyPlaneAngle}" ${envelopeSettings.skyPlane ? '' : 'disabled'}></label>
+    </div>
+    <div class="small muted" style="margin-top:4px">Envelope max height ${N(envData.maxHeight, 1)} m · base ${N(envData.baseArea)} m² · vol ${N(envData.maxVolume)} m³${!envChk.compliant ? ` · ${envChk.violations.map((v) => `${H(v.name)}${v.heightOver > 0 ? ` (+${N(v.heightOver, 1)} m high)` : ''}${v.skyPlaneOut > 0.5 ? ` (${N(v.skyPlaneOut)} m² past L${v.worstFloor} sky plane)` : ''}`).join('; ')}` : ''}</div></div>`;
   h+=unitProgramEditor();
   h+=`<div class="sec"><h3>Floor layout settings</h3><div class="fields">${UNIT_FIELDS.map(([k,l,u,st])=>num('units.'+k,l,u,st,p.units[k])).join('')}</div></div>`;
   h += `<div class="sec"><h3>Parking</h3><div class="fields">${PARKING_FIELDS.map(([k, l, u, st]) => num('parking.' + k, l, u, st, p.parking[k])).join('')}</div></div>`;
@@ -1075,7 +1633,88 @@ function paneBrief() {
   h += `<div class="sec"><h3>Area and feasibility assumptions</h3><div class="note">${H(INVESTMENT_DISCLAIMER)} GIA deducts external walls from gross area. GFA uses the parking inclusion below. Basements are costed separately. Clear Fallback sale value to treat unrated types as "rate not set".</div><div class="fields">${FEASIBILITY_FIELDS.map(([k,l,u,st]) => num('feasibility.' + k,l,u,st,p.feasibility[k] ?? '')).join('')}</div></div><div class="sec"><h3>Sale rates by unit type (optional)</h3><div class="note">Enter rates in AED per unit or AED per m² from your own assumptions. Blank rates fall back to the single sale value above, or show "rate not set" (never zero) when both are blank.</div><div id="saleRateEditor">${saleRateRows}</div></div><div class="sec"><h3>Elemental rates (optional)</h3><div class="note">For the elemental cost plan (Export → Elemental cost plan) and investment comparison, in RICS NRM1 element order. An element is priced only when its rate is entered here; the single construction rate above is never split by assumed shares.</div><div class="fields">${ELEMENT_RATE_FIELDS.map(([k,l,u,st]) => num('feasibility.' + k,l,u,st,p.feasibility[k])).join('')}</div></div><div class="sec"><h3>Authority reference</h3><label class="field">Plot approval / code edition<input id="authorityRef" value="${H(p.compliance.reference)}"></label><div class="note">Dubai Municipality concept checks use editable assumptions. Authority review is required.</div></div>`;
   return h + '</div>';
 }
+function openAffectionPlanModal() {
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg';
+  document.body.appendChild(bg);
+  const close = () => bg.remove();
+
+  let rawText = '';
+  let parsed = { extracted: [], missing: [], metadata: {} };
+  let selectedKeys = new Set();
+  let fileNote = '';
+
+  const render = () => {
+    const metaParts = [];
+    if (parsed.metadata.plotNumber) metaParts.push(`Plot No: <b>${H(parsed.metadata.plotNumber)}</b>`);
+    if (parsed.metadata.landUse) metaParts.push(`Use: <b>${H(parsed.metadata.landUse)}</b>`);
+    if (parsed.metadata.heightCode) metaParts.push(`Height code: <b>${H(parsed.metadata.heightCode)}</b>`);
+    if (parsed.metadata.plotAreaM2) metaParts.push(`Document plot area: <b>${N(parsed.metadata.plotAreaM2)} m²</b>`);
+
+    const rows = parsed.extracted.map((it) => `<tr>
+      <td><input type="checkbox" data-ap-key="${H(it.key)}" ${selectedKeys.has(it.key) ? 'checked' : ''}></td>
+      <td><b>${H(it.label)}</b></td>
+      <td class="n">${N(it.value, 2)} ${H(it.unit)}</td>
+      <td class="small muted">${H(it.matchedText)}</td>
+    </tr>`).join('');
+
+    bg.innerHTML = `<div class="modal" style="max-width:620px"><h3>Import Affection Plan / Zoning Brief</h3><div>
+      <div class="note" style="margin-bottom:8px">Upload a selectable-text Affection Plan PDF/TXT or paste the zoning text below. Only explicitly matched values are shown; unfound fields are never invented.</div>
+      <div class="row" style="gap:8px;margin-bottom:8px;align-items:center">
+        <label class="btn sm">Upload PDF / TXT<input type="file" id="apFileIn" accept=".pdf,.txt" hidden></label>
+        <span class="small muted">${H(fileNote || 'Or paste zoning summary below')}</span>
+      </div>
+      <textarea id="apTextIn" rows="5" style="width:100%;font-family:monospace;font-size:12px" placeholder="e.g. Plot No: 345-6789&#10;Height: 2B+G+3P+18 (Max Height: 75 m)&#10;Max FAR: 5.5 · Allowed GFA: 44,000 m² · Max Coverage: 55%&#10;Front Setback: 6 m · Side Setback: 4 m · Rear Setback: 5 m">${H(rawText)}</textarea>
+      <div class="row" style="margin-top:6px"><button class="btn sm" id="apParseBtn">Extract fields</button></div>
+      ${metaParts.length ? `<div class="small" style="margin-top:8px">${metaParts.join(' · ')}</div>` : ''}
+      ${parsed.extracted.length ? `<table class="t" style="margin-top:8px"><tr><th></th><th>Brief field</th><th class="n">Value</th><th>Matched text</th></tr>${rows}</table>` : (rawText.trim() ? '<div class="note warn" style="margin-top:8px">No standard zoning fields matched. Paste lines containing FAR, GFA, G+N, height, coverage, or setbacks.</div>' : '')}
+      ${parsed.missing.length && rawText.trim() ? `<div class="small muted" style="margin-top:6px">Not found in document (unchanged): ${H(parsed.missing.join(', '))}</div>` : ''}
+    </div><div class="acts"><button class="btn" id="apCancel">Cancel</button><button class="btn primary" id="apApply" ${selectedKeys.size ? '' : 'disabled'}>Apply ${selectedKeys.size} field${selectedKeys.size === 1 ? '' : 's'} to Brief</button></div></div>`;
+
+    const doParse = (txt) => {
+      rawText = txt;
+      parsed = parseAffectionPlanText(rawText);
+      selectedKeys = new Set(parsed.extracted.map((x) => x.key));
+      render();
+    };
+    bg.querySelector('#apFileIn').onchange = async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      const buf = new Uint8Array(await f.arrayBuffer());
+      const txt = extractPdfPlainText(buf);
+      fileNote = txt.length > 10 ? `Read ${f.name} (${txt.length} chars)` : `${f.name}: no selectable text found (scanned PDF) — paste text manually.`;
+      doParse(txt);
+    };
+    bg.querySelector('#apParseBtn').onclick = () => doParse(bg.querySelector('#apTextIn').value);
+    bg.querySelectorAll('[data-ap-key]').forEach((cb) => (cb.onchange = () => {
+      if (cb.checked) selectedKeys.add(cb.dataset.apKey); else selectedKeys.delete(cb.dataset.apKey);
+      const btn = bg.querySelector('#apApply');
+      if (btn) { btn.disabled = !selectedKeys.size; btn.textContent = `Apply ${selectedKeys.size} field${selectedKeys.size === 1 ? '' : 's'} to Brief`; }
+    }));
+    bg.querySelector('#apCancel').onclick = close;
+    bg.querySelector('#apApply').onclick = () => {
+      const res = applyAffectionPlanToBrief(S.project.brief, parsed.extracted, selectedKeys);
+      if (!res.appliedCount) return;
+      pushUndo();
+      S.project.brief = res.brief;
+      if (parsed.metadata.plotNumber && !S.project.compliance.reference) {
+        S.project.compliance.reference = `Affection Plan ${parsed.metadata.plotNumber}`;
+      }
+      siteDirty = true; S.analysis = {}; markDirty(); refresh();
+      close();
+      toast(`Applied ${res.appliedCount} zoning field${res.appliedCount === 1 ? '' : 's'} from Affection Plan (Ctrl+Z undoes).`);
+    };
+  };
+  bg.addEventListener('click', (e) => { if (e.target === bg) close(); });
+  render();
+}
+
 function bindBrief() {
+  $('#affectionPlanBtn')?.addEventListener('click', () => openAffectionPlanModal());
+  $('#envToggle')?.addEventListener('change', (e) => { envelopeSettings.enabled = e.target.checked; refresh({ keepLeft: false }); });
+  $('#envSkyPlane')?.addEventListener('change', (e) => { envelopeSettings.skyPlane = e.target.checked; if (e.target.checked) envelopeSettings.enabled = true; refresh({ keepLeft: false }); });
+  $('#envBaseH')?.addEventListener('change', (e) => { const v = parseFloat(e.target.value); if (isFinite(v) && v >= 0) { envelopeSettings.skyPlaneBaseH = v; setTimeout(() => refresh({ keepLeft: false }), 0); } });
+  $('#envAngle')?.addEventListener('change', (e) => { const v = parseFloat(e.target.value); if (isFinite(v) && v >= 15 && v <= 85) { envelopeSettings.skyPlaneAngle = v; setTimeout(() => refresh({ keepLeft: false }), 0); } });
   $('#applyUnitProgram').onclick=()=>{
     try {
       const mix=structuredClone(S.project.units.mix);
@@ -1136,18 +1775,122 @@ function paneBuilding() {
     <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn primary" id="placeShape">Place ${SHAPE_PRESETS.find(([k])=>k===f.shape)[1]}</button><button class="btn" id="placeBuilding">${icon('plus')}Place rectangle</button><button class="btn" id="placeCurvedBuilding">Place curved building</button><button class="btn" data-building-mode="rect">Draw rectangle</button><button class="btn" data-building-mode="draw">Draw footprint</button></div>
     <div class="note" style="margin-top:10px">Shapes are placed at the buildable plot centre. Width and depth set the overall size; wing thickness controls the arms and courtyard. Overlapping placements are flagged. Draw rectangle: drag on the ground. Draw footprint: click corners and press Enter. Esc cancels drawing.</div></div>
     <div class="sec"><h3>Complete building templates</h3><label class="field">Saved building<select id="buildingTemplate">${S.project.buildingTemplates.map(t=>`<option value="${H(t.id)}">${H(t.name)}</option>`).join('')}</select></label><label class="chk small"><input id="linkTemplatePlacement" type="checkbox">Link this placement to the template</label><button class="btn" id="placeTemplate" ${S.project.buildingTemplates.length?'':'disabled'}>Place saved building</button><div class="note">Save a selected building from its properties. Templates include its footprint, roof, floors, doors and cores. Placement is at the plot centre. Copies are independent unless linked. Publish edits from a linked building to update its siblings; positions and rotations stay independent.</div></div>
-    <div class="sec"><h3>Building path</h3><div class="fields"><label class="field">Path width (m)<input type="number" data-path-setting="path_width" min="2" max="100" step="0.5" value="${f.path_width}"></label><label class="field">Path alignment<select data-path-setting="path_side"><option value="center" ${f.path_side==='center'?'selected':''}>Centre</option><option value="left" ${f.path_side==='left'?'selected':''}>Left of path</option><option value="right" ${f.path_side==='right'?'selected':''}>Right of path</option></select></label><label class="field">Drawing elevation (m)<input type="number" data-path-setting="path_elevation" min="-100" max="1000" step="0.5" value="${f.path_elevation}"></label></div><div class="row" style="margin-top:8px;flex-wrap:wrap"><button class="btn primary" id="drawBuildingPath">Draw building path</button><button class="btn" id="finishBuildingPath">Finish path</button><button class="btn" id="cancelBuildingPath">Cancel</button></div><div class="note" style="margin-top:8px">Click a start and each turn, then Enter or Finish path. Width is measured across the footprint. Left/right follow the drawing direction. Drawing elevation stays fixed; path buildings use flat roofs. Backspace removes the last point. Esc clears the draft, then exits.</div></div>
+    <div class="sec"><h3>Building path</h3><div class="fields"><label class="field">Path width (m)<input type="number" data-path-setting="path_width" min="2" max="100" step="0.5" value="${f.path_width}"></label><label class="field">Path alignment<select data-path-setting="path_side"><option value="center" ${f.path_side==='center'?'selected':''}>Centre</option><option value="left" ${f.path_side==='left'?'selected':''}>Left of path</option><option value="right" ${f.path_side==='right'?'selected':''}>Right of path</option></select></label><label class="field">Offset from line (m)<input type="number" data-path-setting="path_offset" min="-200" max="200" step="0.5" value="${f.path_offset||0}"></label><label class="field">Drawing elevation (m)<input type="number" data-path-setting="path_elevation" min="-100" max="1000" step="0.5" value="${f.path_elevation}"></label></div><div class="row" style="margin-top:8px;flex-wrap:wrap"><button class="btn primary" id="drawBuildingPath">Draw building path</button><button class="btn" id="finishBuildingPath">Finish path</button><button class="btn" id="cancelBuildingPath">Cancel</button></div><div class="note" style="margin-top:8px">Click a start and each turn, then Enter or Finish path. Offset shifts the whole bar perpendicular to the line (e.g. trace a road edge with +5 m setback). Backspace removes last point; Esc cancels.</div></div>
+    ${villaPlannerHTML()}
     <div class="sec"><h3>Edit a building</h3><div class="note">Select a building in the model or list below. Change its settings in the right panel. Drag the yellow handle for height, blue handles for faces, or white handles for corners. Enable Edit footprint for pink curve handles. Use the toolbar to move, rotate, duplicate and undo.</div>
-    <div class="list" style="margin-top:10px">${masses().map((m,i) => `<button class="card click" data-building-id="${H(m.id)}" style="text-align:left">${H(m.name || USES[m.use]?.label || 'Building')} ${i+1}<div class="small muted">${m.floors} storeys · ${N(P.regionArea(m.shapes))} m² footprint</div></button>`).join('') || '<div class="small muted">No buildings yet.</div>'}</div></div>`;
+    <div class="list" style="margin-top:10px">${masses().map((m,i) => `<button class="card click" data-building-id="${H(m.id)}" style="text-align:left">${H(m.name ? m.name : `${USES[m.use]?.label || 'Building'} ${i+1}`)}<div class="small muted">${m.floors} storeys · ${N(P.regionArea(m.shapes))} m² footprint</div></button>`).join('') || '<div class="small muted">No buildings yet.</div>'}</div></div>`;
 }
+function villaPlannerHTML() {
+  const v = villaSettings;
+  const subCount = S.project?.site?.villaSubPlots?.length || 0;
+  return `<div class="sec"><h3>Villas &amp; Townhouses <span class="small muted">line &amp; plot subdivision</span></h3>
+    <div class="fields">
+      <label class="field full">Typology<select id="villaMode">${Object.entries(VILLA_MODES).map(([k, cfg]) => `<option value="${k}" ${v.mode === k ? 'selected' : ''}>${H(cfg.label)}</option>`).join('')}</select></label>
+      <label class="field">Unit width (m)<input type="number" step="0.5" min="4" max="60" data-vs="unitWidth" value="${v.unitWidth}"></label>
+      <label class="field">Unit depth (m)<input type="number" step="0.5" min="5" max="60" data-vs="unitDepth" value="${v.unitDepth}"></label>
+      <label class="field">Side gap (m)<input type="number" step="0.5" min="0" max="30" data-vs="sideGap" value="${v.sideGap}"></label>
+      <label class="field">Front offset (m)<input type="number" step="0.5" min="0" max="30" data-vs="frontOffset" value="${v.frontOffset}"></label>
+      <label class="field">Rear garden (m)<input type="number" step="0.5" min="0" max="30" data-vs="rearGarden" value="${v.rearGarden}"></label>
+      <label class="field">Storeys<input type="number" step="1" min="1" max="4" data-vs="floors" value="${v.floors}"></label>
+      <label class="field">Upper step-back (m)<input type="number" step="0.25" min="0" max="6" data-vs="upperStepback" value="${v.upperStepback}"></label>
+      <label class="field">Internal road (m)<input type="number" step="0.5" min="6" max="24" data-vs="roadWidth" value="${v.roadWidth}"></label>
+      ${v.mode === 'townhouse' ? `<label class="field">Units / cluster<input type="number" step="1" min="2" max="12" data-vs="clusterSize" value="${v.clusterSize}"></label>` : ''}
+      <label class="field">Line side<select data-vs="side"><option value="left" ${v.side !== 'right' ? 'selected' : ''}>Left of line</option><option value="right" ${v.side === 'right' ? 'selected' : ''}>Right of line</option></select></label>
+    </div>
+    <label class="chk small" style="margin-top:6px"><input type="checkbox" id="villaClipChk" ${v.clipToBuildable ? 'checked' : ''}> Keep villas inside plot setback line</label>
+    <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px">
+      <button class="btn primary" id="drawVillaLine">Draw villa line</button>
+      <button class="btn" id="subdivideVillas">Subdivide plot into villas</button>
+      ${subCount ? `<button class="btn sm ghost danger" id="clearVillaSubPlots">Clear ${subCount} sub-plots</button>` : ''}
+    </div>
+    <div class="note" style="margin-top:6px">Draw villa line: click 2+ points along a road or plot edge, then press Enter or double-click. Subdivide plot: lays out double-loaded villa rows with internal access roads and private sub-plot boundaries.</div></div>`;
+}
+
+function placeVillasAlongLine(pts) {
+  if (!requireAlt()) return;
+  const res = generateVillasAlongPath(pts, {
+    ...villaSettings,
+    buildableRegion: S.D.buildable,
+    plotRegion: S.D.plot,
+    startIndex: (S.project.site.villaSubPlots?.length || 0) + 1,
+  });
+  if (!res.masses.length) {
+    toast('No villas fit along this line inside the current setbacks. Try a longer line or smaller unit width.');
+    setTool('select');
+    return;
+  }
+  pushUndo();
+  alt().masses.push(...res.masses);
+  S.project.site.villaSubPlots = [...(S.project.site.villaSubPlots || []), ...res.subPlots];
+  siteDirty = true;
+  setTool('select');
+  commit();
+  toast(`Placed ${res.summary.villaCount} ${VILLA_MODES[res.summary.mode].label.toLowerCase()} · avg ${N(res.summary.avgVillaGfa)} m² GFA · avg plot ${N(res.summary.avgPlotArea)} m² (Ctrl+Z undoes).`);
+}
+
+async function runVillaSubdivision() {
+  if (!requireAlt()) return;
+  const res = subdivideVillaMasterplan(S.project.site, S.project.brief, villaSettings);
+  if (!res.masses.length) {
+    toast('No villas fit inside this plot with the current unit dimensions and setbacks.');
+    return;
+  }
+  const preview = applyVillaSubdivisionToMasses(alt().masses, res.masses, { removeOverlapping: false });
+  let removeOverlapping = false;
+  if (preview.overlappingCount > 0) {
+    const ans = await modal(
+      'Existing buildings overlap the villa layout',
+      `<div class="note">${preview.overlappingCount} existing non-villa building${preview.overlappingCount > 1 ? 's overlap' : ' overlaps'} the new ${res.summary.villaCount}-villa layout. Remove the overlapping building${preview.overlappingCount > 1 ? 's' : ''}, or keep both?</div>`,
+      [
+        { label: 'Cancel', value: null },
+        { label: 'Keep existing', value: 'keep' },
+        { label: `Remove ${preview.overlappingCount} overlapping`, value: 'remove', primary: true },
+      ],
+    );
+    if (!ans) return;
+    removeOverlapping = ans === 'remove';
+  }
+  const applied = applyVillaSubdivisionToMasses(alt().masses, res.masses, { removeOverlapping });
+  pushUndo();
+  alt().masses = applied.masses;
+  S.project.site.villaSubPlots = res.subPlots;
+  S.project.site.villaRoads = res.roads;
+  siteDirty = true;
+  commit();
+  scene.fit();
+  const sm = res.summary;
+  const ovNote = !removeOverlapping && applied.overlappingCount > 0 ? ` · ${applied.overlappingCount} existing building${applied.overlappingCount > 1 ? 's' : ''} overlap` : '';
+  toast(`Subdivided plot into ${sm.villaCount} villas (avg plot ${N(sm.avgPlotArea)} m² · roads ${N(sm.roadSharePct, 1)}% · total GFA ${N(sm.totalGfa)} m²${ovNote}).`);
+}
+
 function bindBuilding() {
   $$('[data-path-setting]').forEach(el=>el.onchange=()=>{
     const key=el.dataset.pathSetting,value=key==='path_side'?el.value:Number(el.value),next={...buildingSettings,[key]:value};
     try {
-      pathFootprint({points:[[0,0],[200,0]],width:next.path_width,alignment:next.path_side});
+      pathFootprint({points:[[0,0],[200,0]],width:next.path_width,alignment:next.path_side,offset:next.path_offset||0});
       if(!Number.isFinite(next.path_elevation)||next.path_elevation< -100||next.path_elevation>1000)throw new Error('Drawing elevation must be -100 to 1000 m.');
       Object.assign(buildingSettings,next);scene.renderDraft();setHint();
     }catch(e){el.value=buildingSettings[key];toast(e.message);}
+  });
+  $('#villaMode')?.addEventListener('change', (e) => {
+    const k = e.target.value;
+    if (VILLA_MODES[k]) Object.assign(villaSettings, { mode: k, ...VILLA_MODES[k] });
+    renderLeft();
+  });
+  $$('[data-vs]').forEach((el) => (el.onchange = () => {
+    const k = el.dataset.vs;
+    villaSettings[k] = k === 'side' ? el.value : Number(el.value);
+    scene.renderDraft();
+  }));
+  $('#villaClipChk')?.addEventListener('change', (e) => { villaSettings.clipToBuildable = e.target.checked; scene.renderDraft(); });
+  $('#drawVillaLine')?.addEventListener('click', () => { if (requireAlt()) { setTool('villaline'); scene.view('top'); toast('Click points along the road or boundary line, then press Enter or double-click.'); } });
+  $('#subdivideVillas')?.addEventListener('click', () => runVillaSubdivision());
+  $('#clearVillaSubPlots')?.addEventListener('click', () => {
+    pushUndo();
+    S.project.site.villaSubPlots = [];
+    S.project.site.villaRoads = [];
+    siteDirty = true; markDirty(); refresh();
+    toast('Villa sub-plot lines and internal roads cleared.');
   });
   $('#placeTemplate').onclick=()=>{if(!requireAlt())return;try{const template=S.project.buildingTemplates.find(t=>t.id===$('#buildingTemplate').value);if(!template)return;const m=placeBuildingTemplate(template,P.regionCentroid(S.D.buildable.length?S.D.buildable:S.D.plot),uid(),$('#linkTemplatePlacement').checked);pushUndo();alt().masses.push(m);S.sel=m.id;commit();scene.fit();}catch(e){toast(e.message);}};
   $('#drawBuildingPath').onclick=()=>{if(requireAlt()){setTool('path');scene.view('top');}};
@@ -1257,16 +2000,29 @@ function renderScheduleDock() {
 // ---------------------------------------------------------------- design
 function paneDesign() {
   const a = alt();
+  const ow = S.optWeights || (S.optWeights = { ...OPTIMIZER_DEFAULTS });
   let h = `<h2>Design</h2><div class="sub">Generate massing options for the plot, then shape them in 3D.</div>
-    <button class="btn primary" id="gen" style="width:100%">${icon('design')}Generate three concepts</button><button class="btn" id="genAll" style="width:100%;margin-top:6px">Explore all six typologies</button>`;
+    <button class="btn primary" id="gen" style="width:100%">${icon('design')}Generate three concepts</button><button class="btn" id="genAll" style="width:100%;margin-top:6px">Explore all six typologies</button>
+    <div class="card" style="margin-top:8px">
+      <div class="row"><b class="grow small">Multi-Objective Optimizer (Pareto)</b><span class="pill" style="font-size:10px">Auto-sweep</span></div>
+      <div class="small muted" style="margin-top:2px">Balances surplus/ROI, open space, and target GFA fit across typologies.</div>
+      <div style="margin-top:6px;display:grid;gap:4px">
+        <label class="row small"><span style="width:92px">Surplus / ROI</span><input type="range" id="optWProfit" min="0" max="100" step="5" value="${ow.profitWeight}" style="flex:1"><span id="optWProfitVal" style="width:28px;text-align:right">${ow.profitWeight}</span></label>
+        <label class="row small"><span style="width:92px">Open Space</span><input type="range" id="optWOpen" min="0" max="100" step="5" value="${ow.openSpaceWeight}" style="flex:1"><span id="optWOpenVal" style="width:28px;text-align:right">${ow.openSpaceWeight}</span></label>
+        <label class="row small"><span style="width:92px">Target GFA</span><input type="range" id="optWGfa" min="0" max="100" step="5" value="${ow.gfaFitWeight}" style="flex:1"><span id="optWGfaVal" style="width:28px;text-align:right">${ow.gfaFitWeight}</span></label>
+      </div>
+      <button class="btn sm primary" id="runOptimize" style="width:100%;margin-top:8px">Optimize Massing (Pareto)</button>
+      ${S.optSummary ? `<div class="small muted" id="optSummary" style="margin-top:5px">Evaluated ${S.optSummary.evaluatedCount} · ${S.optSummary.compliantCount} compliant · ${S.optSummary.paretoCount} Pareto-optimal</div>` : ''}
+    </div>`;
   if (S.options) {
     h += `<button class="btn" id="keepConcepts" style="width:100%;margin-top:6px">Save these ${S.options.length} alternatives</button>`;
     h += `<div class="sec"><h3>Options <button class="btn sm ghost" id="closeOpts">Close</button></h3><div class="list">`;
     S.options.forEach((o, i) => {
       const D = o.D, f = failCount(D.checks);
-      h += `<div class="card click ${S.preview === i ? 'sel' : ''}" data-opt="${i}"><div class="opt"><img src="${o.thumb || ''}" alt=""><div><b>${H(o.name)}</b>
+      h += `<div class="card click ${S.preview === i ? 'sel' : ''}" data-opt="${i}" data-kind="${H(o.kind)}"><div class="opt"><img src="${o.thumb || ''}" alt=""><div><b>${H(o.name)}</b>
         <div class="small muted">${N(D.gfa)} m² · FAR ${N(D.far, 2)} · ${D.storeys} st.</div><div class="small muted">${N(D.units)} homes · eff. ${N(100 * D.efficiency)}%</div>
         <span class="pill ${f ? 'bad' : 'ok'}">${f ? f + ' issue' + (f > 1 ? 's' : '') : 'Concept checks only'}</span></div></div>
+        ${o.reason ? `<div class="small muted opt-reason" style="margin-top:6px">Why chosen: ${H(o.reason)}</div>` : ''}
         ${S.preview === i ? `<button class="btn primary sm" style="width:100%;margin-top:8px" data-use="${i}">Add as design</button>` : ''}
         ${o.notes.length ? `<div class="small" style="color:var(--warn);margin-top:4px">${o.notes.map(H).join('<br>')}</div>` : ''}</div>`;
     });
@@ -1281,8 +2037,22 @@ function paneDesign() {
   return h;
 }
 function bindDesign() {
-  $('#gen').onclick = () => generateOptions(['point_tower', 'courtyard', 'slabs']);
-  $('#genAll').onclick = () => generateOptions();
+  $('#gen').onclick = () => { S.optSummary = null; generateOptions('three'); };
+  $('#genAll').onclick = () => { S.optSummary = null; generateOptions(); };
+  const bindOptW = (id, key) => {
+    const el = $(id);
+    if (!el) return;
+    el.oninput = () => {
+      S.optWeights = S.optWeights || { ...OPTIMIZER_DEFAULTS };
+      S.optWeights[key] = +el.value;
+      const vEl = $(id + 'Val');
+      if (vEl) vEl.textContent = String(el.value);
+    };
+  };
+  bindOptW('#optWProfit', 'profitWeight');
+  bindOptW('#optWOpen', 'openSpaceWeight');
+  bindOptW('#optWGfa', 'gfaFitWeight');
+  $('#runOptimize')?.addEventListener('click', () => runParetoOptimizer());
   $('#keepConcepts')?.addEventListener('click', () => { const options = S.options; for (const o of options) { const a = newAlt(o.name, o.masses, o.kind); a.thumb = o.thumb; a.kpi = kpiOf(o.D); } S.options = null; refresh(); toast(`${options.length} alternatives saved. Compare them in Compare.`); });
   $('#closeOpts')?.addEventListener('click', () => { S.options = null; S.preview = null; refresh(); });
   $$('[data-opt]').forEach((c) => (c.onclick = (e) => { if (e.target.closest('[data-use]')) return; S.preview = +c.dataset.opt; S.sel = null; refresh(); scene.fit(); }));
@@ -1295,7 +2065,9 @@ async function generateOptions(kinds) {
   const p = S.project;
   const { region: B } = buildable(p.site, p.brief);
   if (!P.regionArea(B)) { toast('Nothing is left to build on after the setbacks.'); return; }
-  const opts = generateAll({ B, plotArea: plotArea(p.site), brief: p.brief, roadAngle: roadFrame() }, kinds);
+  const ctx = { B, plotArea: plotArea(p.site), brief: p.brief, roadAngle: roadFrame() };
+  const opts = kinds === 'three' ? selectThreeConcepts(generateAll(ctx), ctx) : generateAll(ctx, kinds);
+  if (!opts.length) { toast('No building typology fits inside the setback boundary.'); return; }
   S.options = opts;
   const keepSel = S.sel; S.sel = null;
   for (let i = 0; i < opts.length; i++) {
@@ -1307,6 +2079,24 @@ async function generateOptions(kinds) {
   S.preview = 0; S.sel = keepSel;
   refresh(); scene.fit();
 }
+async function runParetoOptimizer() {
+  const p = S.project;
+  const { region: B } = buildable(p.site, p.brief);
+  if (!P.regionArea(B)) { toast('Nothing is left to build on after the setbacks.'); return; }
+  const ctx = { B, plotArea: plotArea(p.site), brief: p.brief, roadAngle: roadFrame() };
+  const res = optimizeMassing(p, ctx, S.optWeights || OPTIMIZER_DEFAULTS);
+  if (!res.top.length) { toast('Optimizer found no valid massing inside the setback boundary.'); return; }
+  S.optSummary = { evaluatedCount: res.evaluatedCount, compliantCount: res.compliantCount, paretoCount: res.paretoCount, allFailed: res.allFailed };
+  S.options = res.top;
+  const keepSel = S.sel; S.sel = null;
+  for (let i = 0; i < res.top.length; i++) {
+    S.preview = i; compute(); scene.setMasses(res.top[i].masses, null, { preview: true }); scene.fit();
+    res.top[i].thumb = scene.snapshot(240, 160);
+  }
+  S.preview = 0; S.sel = keepSel;
+  refresh(); scene.fit();
+  toast(`Pareto optimizer: ${res.top.length} top options from ${res.evaluatedCount} candidates.`);
+}
 
 // ---------------------------------------------------------------- analyse
 const ANALYSES = [
@@ -1317,6 +2107,7 @@ const ANALYSES = [
   ['views', 'Views', 'Ray-cast line-of-sight estimates from perimeter windows to green, water or open sky.'],
   ['noise', 'Traffic noise', 'Road traffic screening approximation (UK CRTN method): traffic volume, distance, screening by buildings and terrain.'],
   ['wind', 'Wind comfort', '2D steady-state relaxation grid for pedestrian comfort (Lawson LDDC) from site weather year (excludes 3D downdraught).'],
+  ['utci', 'Outdoor thermal comfort (UTCI)', 'Pedestrian-level (1.1 m) UTCI thermal comfort map (Bröde et al. 2012) combining 3D shade, Sky View Factor, air temperature, humidity and wind.'],
   ['energy', 'Comfort & energy', 'Simplified single-zone thermal estimate (early concept model; not an ASHRAE 90.1 or regulatory model).'],
 ];
 function paneAnalyse() {
@@ -1330,6 +2121,7 @@ function paneAnalyse() {
     noise: (r) => `${N(r.passShare, 0)}% of homes ≤ ${S.project.rules.noise_limit} dB(A) · ${N(r.quietSide, 0)}% have a quiet side (≤ ${S.project.rules.noise_limit - 5}) · loudest ${N(r.maxLevel, 0)} dB(A)${r.assumed ? ' · road assumed along the front edge' : ''}`,
     energy: (r) => `Free-running comfort ${N(r.comfort, 0)}% of occupied hours · overheating ${N(r.overheating, 0)}% · cooling ${N(r.cooling)} kWh/m²·yr · heating ${N(r.heating)} kWh/m²·yr · peak cooling ${N(r.peakCooling)} W/m²`,
     wind: (r) => `${N(r.comfortShare, 0)}% of open space suits sitting or standing · unsafe area ${N(r.unsafeArea)} m² · ${r.mode === 'rose' ? `${r.directions} wind directions, weather year` : 'one direction'}`,
+    utci: (r) => `${N(r.comfortableShare, 0)}% comfortable (9–26 °C) · ${N(r.shadedShare, 0)}% shaded · mean ${N(r.meanUtci, 1)} °C (${N(r.minUtci, 1)}–${N(r.maxUtci, 1)} °C)${r.shadeCooling != null ? ` · shade cools by ${N(r.shadeCooling, 1)} °C` : ''}`,
   };
   return `<h2>Analyse</h2><div class="sub">Environmental studies on the current design. All are fast early-design estimates.</div>
     <details class="note" style="margin-top:8px;font-size:11.5px;color:#475569;background:#f8fafc;border:1px solid #e2e8f0;padding:6px 10px;border-radius:6px;">
@@ -1338,6 +2130,7 @@ function paneAnalyse() {
         <li><b>Climate & Weather:</b> Open-Meteo historical ERA5 reanalysis grid.</li>
         <li><b>Solar & Sun:</b> Astronomical solar position & clear-sky radiation approximation.</li>
         <li><b>Wind:</b> 2D steady-state relaxation grid for Lawson LDDC comfort (excludes 3D downdraught).</li>
+        <li><b>Outdoor Comfort (UTCI):</b> Operational 6th-order polynomial (COST Action 730 / Bröde et al. 2012) with 3D BVH shade and Sky View Factor radiant balance (early-design screening).</li>
         <li><b>Noise:</b> UK CRTN traffic screening approximation based on road class or defaults.</li>
         <li><b>Energy:</b> Simplified single-zone thermal estimate (not an ASHRAE 90.1 or regulatory model).</li>
       </ul>
@@ -1356,12 +2149,43 @@ function paneAnalyse() {
         <div class="small muted" style="margin-top:3px">${d}</div>
         ${r && sum[k] ? `<div class="small" style="margin-top:5px">${sum[k](r)}</div>` : ''}
         ${k === 'noise' ? trafficEditor() : ''}
+        ${k === 'utci' ? utciEditor() : ''}
         ${k === 'energy' ? energyEditor() : ''}
         ${k === 'energy' && r && S.overlay === 'energy' ? energyTable(r) : ''}
         ${k === 'views' && S.overlay === 'views' ? `<div class="row" style="margin-top:6px">${['green', 'water', 'open'].map((m) => `<button class="btn sm ${S.overlayMode === m ? 'on' : ''}" data-vm="${m}">${m === 'open' ? 'Openness' : m[0].toUpperCase() + m.slice(1)}</button>`).join('')}</div>` : ''}
         ${r && !r.stale && k !== 'shadow' ? `<button class="btn sm ghost" data-rerun="${k}" style="margin-top:4px">Run again</button>` : ''}</div>`;
     }).join('')}</div>
+    ${carbonScorecardPane(res)}
     ${viewsValuePane()}`;
+}
+function carbonScorecardPane(res) {
+  const card = computeCarbonScorecard(S.project, S.D, res);
+  const opStr = card.operational.annualTco2 != null
+    ? `${N(card.operational.annualTco2, 1)} tCO₂e/yr (${N(card.operational.lifeTco2, 0)} t / ${card.wholeLife.studyLifeYears} yr)`
+    : 'not run (run Comfort & energy)';
+  const wlStr = card.wholeLife.totalTco2 != null
+    ? `${N(card.wholeLife.totalTco2, 0)} tCO₂e (${N(card.wholeLife.intensityKgM2, 0)} kg/m²)`
+    : 'requires Energy study';
+  const utciStr = card.utci.comfortableShare != null
+    ? `${N(card.utci.comfortableShare, 0)}% comfortable · mean ${N(card.utci.meanUtci, 1)} °C`
+    : 'not run';
+  const alSummary = card.alSafat?.summary
+    ? `${card.alSafat.summary.pass} pass · ${card.alSafat.summary.fail} fail · ${card.alSafat.summary.notChecked} not checked`
+    : 'n/a';
+  return `<div class="sec" id="carbonScorecardSec" style="margin-top:14px;border-top:1px solid #e2e8f0;padding-top:12px;">
+    <div class="row"><h3 class="grow" style="margin:0;">Whole-Life Carbon &amp; GCC Green</h3><span class="pill">ICE v3.0</span></div>
+    <div class="small muted" style="margin-top:3px;">Upfront embodied (A1–A3), operational (B6), UTCI microclimate &amp; Al Sa'fat screen.</div>
+    <div class="card" style="margin-top:8px;font-size:12px;display:grid;gap:4px;">
+      <div class="row"><span class="grow muted">Embodied (A1–A3)</span><b id="carbonEmbodiedVal">${N(card.embodied.totalTco2, 1)} tCO₂e (${N(card.embodied.intensityKgM2, 0)} kg/m²)</b></div>
+      <div class="row small muted"><span class="grow">Structure · Glazing · Opaque</span><span>${N(card.embodied.structureTco2, 0)} · ${N(card.embodied.glazingTco2, 0)} · ${N(card.embodied.opaqueTco2, 0)} t</span></div>
+      <div class="row"><span class="grow muted">Operational (B6)</span><span id="carbonOpVal">${H(opStr)}</span></div>
+      <div class="row"><span class="grow muted">Whole-Life (${card.wholeLife.studyLifeYears} yr)</span><b>${H(wlStr)}</b></div>
+      <div class="row"><span class="grow muted">UTCI Outdoor Comfort</span><span>${H(utciStr)}</span></div>
+      <div class="row"><span class="grow muted">Al Sa'fat Screen</span><span>${H(alSummary)}</span></div>
+      <div class="small muted" style="margin-top:4px;font-size:10.5px;">${H(card.methodNote)}</div>
+    </div>
+    <button class="btn sm" id="dlCarbonCsv" style="width:100%;margin-top:6px">Export Carbon &amp; Green Scorecard (.csv)</button>
+  </div>`;
 }
 function viewsValuePane() {
   const lms = S.project.site.landmarks || [];
@@ -1426,6 +2250,18 @@ function viewsValuePane() {
     </details>
   </div>`;
 }
+function utciEditor() {
+  const a = S.project.analysis || {};
+  const ta = a.utci_ta ?? 32, rh = a.utci_rh ?? 45, hr = a.utci_hour ?? a.hour ?? 14;
+  return `<details style="margin-top:6px"><summary class="small" style="cursor:pointer">Design-day microclimate inputs</summary>
+    <div class="fields" style="margin-top:6px">
+      <label class="field">Air temp (°C)<input type="number" step="0.5" min="-30" max="50" data-a="utci_ta" value="${ta}"></label>
+      <label class="field">Humidity (%)<input type="number" step="5" min="5" max="100" data-a="utci_rh" value="${rh}"></label>
+      <label class="field">Solar hour<input type="number" step="0.5" min="6" max="19" data-a="utci_hour" value="${hr}"></label>
+      <label class="field">Paving albedo<input type="number" step="0.05" min="0.05" max="0.8" data-a="utci_albedo" value="${a.utci_albedo ?? 0.25}"></label>
+    </div>
+    <div class="small muted" style="margin-top:4px">Uses Bröde et al. (2012) UTCI polynomial · 3D shade + 24-ray Sky View Factor at 1.1 m pedestrian height.</div></details>`;
+}
 function energyEditor() {
   const e = { ...ENERGY_DEFAULTS, ...(S.project.energy || {}) };
   return `<details style="margin-top:6px"><summary class="small" style="cursor:pointer">Building fabric and set-points</summary>
@@ -1463,6 +2299,11 @@ function bindAnalyse() {
   }));
   $$('[data-rerun]').forEach((b) => (b.onclick = () => runAnalysis(b.dataset.rerun)));
   $$('[data-vm]').forEach((b) => (b.onclick = () => { S.overlayMode = b.dataset.vm; showOverlay('views'); renderLeft(); }));
+  $('#dlCarbonCsv')?.addEventListener('click', () => {
+    const card = computeCarbonScorecard(S.project, S.D, analysisSummary());
+    download(`${slug(S.project.name)}-carbon-scorecard.csv`, carbonScorecardCSV(card), 'text/csv');
+    toast('Carbon & Green Scorecard CSV exported.');
+  });
   bindViewsValue();
 }
 async function runScorecard(quiet = false) {
@@ -1662,6 +2503,31 @@ async function runAnalysis(k, quiet) {
       result.assumed = assumed;
     } else if (k === 'wind') {
       result = await runWind(prog);
+    } else if (k === 'utci') {
+      samples = A.buildSamples(ms, D, { cell: 1e9, groundCell: 2.5 }).filter((q) => q.kind === 'ground');
+      let ta = a.utci_ta ?? 32, rh = a.utci_rh ?? 45, ws = a.wind_speed ?? 3.0, source = 'Design-day inputs';
+      const hour = a.utci_hour ?? a.hour ?? 14;
+      if (S.project.site.origin && a.utci_ta == null) {
+        try {
+          const clim = await loadClimate(S.project.site.origin);
+          if (clim?.time?.length && clim?.t?.length) {
+            const moStr = `-${String(a.month || 6).padStart(2, '0')}-`;
+            const hrStr = `T${String(Math.round(hour)).padStart(2, '0')}:`;
+            const idxs = [];
+            clim.time.forEach((ts, idx) => { if (ts.includes(moStr) && ts.includes(hrStr)) idxs.push(idx); });
+            if (idxs.length) {
+              ta = Math.round((idxs.reduce((s2, i) => s2 + (clim.t[i] ?? ta), 0) / idxs.length) * 10) / 10;
+              if (clim.rh?.length) rh = Math.round(idxs.reduce((s2, i) => s2 + (clim.rh[i] ?? rh), 0) / idxs.length);
+              if (clim.ws?.length) ws = Math.round((idxs.reduce((s2, i) => s2 + (clim.ws[i] ?? ws), 0) / idxs.length) * 10) / 10;
+              source = 'ERA5 monthly mean at selected hour';
+            }
+          }
+        } catch (_) {}
+      }
+      result = await runUtciStudy({
+        bvh, samples, lat: lat(), month: a.month || 3, day: a.day || 21, hour,
+        ta, rh, windSpeed: ws, albedo: a.utci_albedo ?? 0.25, source,
+      }, prog);
     } else if (k === 'energy') {
       prog(0.05);
       const clim = await loadClimate(S.project.site.origin);
@@ -1797,6 +2663,16 @@ function showOverlay(k) {
   if (k === 'noise') { obj = A.overlayMesh(r.samples, r.vals, A.RAMPS.noise, 45, 75); leg = { title: 'Road traffic noise, LAeq day (dB)', ramp: A.RAMPS.noise, min: '≤45', max: '75+', note: `UK CRTN method · facade values include +2.5 dB reflection · limit ${S.project.rules.noise_limit} dB(A)` }; }
   if (k === 'energy') { const mx = Math.max(10, ...r.buildings.map((b) => b.cooling)); obj = A.overlayMesh(r.samples, r.vals, A.RAMPS.radiation, 0, mx); leg = { title: 'Cooling need per building (kWh/m²·yr)', ramp: A.RAMPS.radiation, min: '0', max: N(mx), note: `Weather ${r.year}, ${r.source || 'ERA5'} · single-zone hourly model` }; }
   if (k === 'wind') { obj = windMesh(r.grid); leg = { title: r.mode === 'rose' ? `Wind comfort (Lawson LDDC) · ${r.directions} directions from the site's weather year` : `Wind comfort · one direction from ${S.project.analysis.wind_dir}° at ${S.project.analysis.wind_speed} m/s`, classes: [...WIND_CLASSES.map(([l, c]) => [c, l]), ['#5a0a8c', 'Unsafe (striped)']], note: r.mode === 'rose' ? `Class = speed exceeded under 5% of the time: 4 / 6 / 8 / 10 m/s. Unsafe: 15 m/s for over 2 h/yr. Mean wind ${N(r.meanWind, 1)} m/s.` : 'Mean speed bands 2.5 / 4 / 6 / 8 m/s' }; }
+  if (k === 'utci') {
+    obj = A.overlayMesh(r.samples, r.vals, UTCI_RAMP, 0, 50, ['ground']);
+    leg = {
+      title: `Outdoor Thermal Comfort · UTCI (°C) · ${r.inputs.day}/${r.inputs.month} ${N(r.inputs.hour, 1)}h`,
+      ramp: UTCI_RAMP,
+      min: '0 °C (Cold)',
+      max: '50 °C (Extreme)',
+      note: `Ta ${N(r.inputs.ta, 1)} °C · RH ${N(r.inputs.rh, 0)}% · Wind ${N(r.inputs.windSpeed, 1)} m/s · ${N(r.comfortableShare, 0)}% comfortable (9–26 °C) · ${N(r.shadedShare, 0)}% shaded · ${r.inputs.method}`,
+    };
+  }
   scene.setOverlay(obj);
   renderLegend(leg);
   if (S.panel === 'analyse') renderLeft();
@@ -2097,11 +2973,26 @@ function paneCompare() {
   return `<h2>Compare</h2><div class="sub">All designs of this project side by side (investment &amp; planning).</div>
     <button class="btn primary" style="width:100%" id="openCmp">${icon('compare')}Open comparison</button>
     <button class="btn" style="width:100%;margin-top:6px" id="openBoard">Client Option Board &amp; Flythrough</button>
+    <button class="btn" style="width:100%;margin-top:6px" id="exportClientBoardHtml">Export Interactive Client Board (.html)</button>
     <div class="list" style="margin-top:10px">${S.project.alternatives.map((a) => `<div class="card"><b>${H(a.name)}</b><div class="small muted">${a.masses.length} volumes${a.kpi ? ` · ${N(a.kpi.gfa)} m² · ${N(a.kpi.units)} homes` : ''}</div></div>`).join('')}</div>`;
 }
 function bindCompare() {
   $('#openCmp').onclick = openCompare;
   if ($('#openBoard')) $('#openBoard').onclick = openOptionBoard;
+  $('#exportClientBoardHtml')?.addEventListener('click', exportInteractiveClientBoard);
+}
+function exportInteractiveClientBoard() {
+  if (!S.project.alternatives.length) { toast('There are no designs yet.'); return; }
+  const rows = computeAllOptions();
+  captureOptionThumbs(rows);
+  const hideFinancials = S.boardHideFinance !== undefined ? !!S.boardHideFinance : isConfidential(S.project);
+  const html = buildInteractiveOptionBoardHTML(S.project, rows, {
+    selectedIds: S.boardSelectedIds,
+    hideFinancials,
+  });
+  const fn = `${slug(S.project.name)}_client_option_board.html`;
+  download(fn, html, 'text/html');
+  toast(`Interactive Client Option Board exported (${fn}).`);
 }
 function captureOptionThumbs(rows) {
   const prevAltId = S.altId;
@@ -2357,8 +3248,11 @@ function paneExport() {
       <button class="card click" data-x="obj" style="text-align:left"><b>OBJ</b><div class="small muted">Mesh of the volumes for Rhino, SketchUp, Blender and rendering tools.</div></button>
       <button class="card click" data-x="bim" style="text-align:left"><b>dotBIM</b><div class="small muted">Open mesh format with element data (.bim).</div></button>
       <button class="card click" data-x="concept" style="text-align:left"><b>Concept package for Masterplan Twin</b><div class="small muted">This design option as a verifiable .concept.json: buildings, storeys, homes with IDs, parking, landscape and your figures. Import it in Masterplan Twin (Project ▾ → Concepts).</div><div class="small" style="margin-top:4px">${S.project.site?.origin ? '📍 Map location included: Masterplan Twin places it on the site automatically.' : '⚠ No map location (plot drawn by hand or from CAD): pick the plot on the map first, or place it by hand in Masterplan Twin.'}</div></button>
+      <button class="card click" data-x="twin-publish" id="btnTwinPublish" style="text-align:left"><b>Publish to Masterplan Twin (Live Bridge)</b><div class="small muted">Export a versioned handoff bundle (geometry, KPIs, carbon scorecard, confidentiality filter) or push directly to a running Masterplan Twin server.</div></button>
+      <button class="card click" data-x="client-board-html" id="btnClientBoardHtml" style="text-align:left"><b>Interactive Client Option Board (.html)</b><div class="small muted">Self-contained, offline-capable HTML option board comparing saved designs with 3D snapshots, KPIs, embodied carbon, confidentiality filter, and client review sign-off.</div></button>
       <button class="card click" data-x="revit" style="text-align:left"><b>Revit native handoff (revit-handoff.json)</b><div class="small muted">Versioned JSON for native Revit Levels, Grids, Walls (centrelines + assumed thickness), Floors, Cores, Rooms, and T-031 facade openings/fins in local metres.</div></button>
       <button class="card click" data-x="send-revit" style="text-align:left"><b>Send to Revit</b><div class="small muted">Send this design straight to the B-Lab REA Import add-in on this PC using its 6-digit pairing code.</div></button>
+      <button class="card click" data-x="d5-sync" id="btnD5Sync" style="text-align:left"><b>D5 Render Sync (.glb)</b><div class="small muted">Direct Revit-free workflow for D5 Render: exports separated PBR material slots (Walls, Glass, Slabs, Mullions, Site, Context) with 1-click overwrite sync &amp; auto-sync.</div></button>
       <button class="card click" data-x="datasheet" style="text-align:left"><b>Planning data sheet (CSV)</b><div class="small muted">Plot, areas, FAR, coverage, height, storeys, homes by type and parking, each with its source (computed, brief or not set), to copy into the authority's own data sheet.</div></button>
       <button class="card click" data-x="costplan" style="text-align:left"><b>Elemental cost plan (CSV)</b><div class="small muted">Quantities by building element in RICS NRM1 order, priced where you entered elemental rates (Brief → Elemental rates), with the matching Masterplan Twin BOQ sections.</div></button>
       <button class="card click" data-x="json" style="text-align:left"><b>Project file</b><div class="small muted">The whole project (site, brief, all designs) as JSON, to back up or move to another PC.</div></button>
@@ -2370,10 +3264,167 @@ function saveImage() {
   const url = scene.snapshot(2560, 1600, 'image/png');
   fetch(url).then((r) => r.blob()).then((b) => download(`${slug(S.project.name)}_${slug(alt()?.name)}.png`, b));
 }
+let d5AutoTimer = null;
+function scheduleD5AutoSync() {
+  clearTimeout(d5AutoTimer);
+  d5AutoTimer = setTimeout(async () => {
+    if (!S.d5AutoSync || !S.d5FileHandle || !S.D) return;
+    try {
+      const { glb } = buildD5Glb(S.project, S.D, {
+        includeSite: S.d5IncludeSite !== false,
+        includeContext: S.d5IncludeContext !== false,
+      });
+      await writeGlbToHandle(S.d5FileHandle, glb);
+      S.d5LastSync = new Date().toLocaleTimeString();
+      toast(`D5 Render synced (${S.d5FileHandle.name})`);
+    } catch (e) {
+      toast(`D5 auto-sync paused: ${e.message}`);
+      S.d5AutoSync = false;
+    }
+  }, 1200);
+}
+function openD5SyncModal() {
+  const incSite = S.d5IncludeSite !== false;
+  const incCtx = S.d5IncludeContext !== false;
+  const hasPicker = typeof window.showSaveFilePicker === 'function';
+  const preview = buildD5Glb(S.project, S.D, { includeSite: incSite, includeContext: incCtx });
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg';
+  bg.innerHTML = `<div class="modal" style="max-width:540px">
+    <h3>D5 Render Sync (.glb)</h3>
+    <div class="small muted" style="margin-top:2px">Direct Revit-free workflow: link one <code>.glb</code> file, import it once in D5 Render, then click <b>Sync to D5 Now</b> (or enable Auto-sync) and press <b>Reload</b> in D5.</div>
+    <div class="card" id="d5Stats" style="margin-top:10px;font-size:12px;display:grid;gap:4px">
+      <div class="row"><span class="grow muted">Material slots (${preview.stats.slots.length})</span><b style="text-align:right">${H(preview.stats.slots.slice(0, 6).join(', '))}${preview.stats.slots.length > 6 ? '…' : ''}</b></div>
+      <div class="row"><span class="grow muted">Geometry</span><b>${N(preview.stats.triangles)} triangles · ${N(Math.max(1, Math.round(preview.stats.bytes / 1024)))} KB</b></div>
+      <div class="row"><span class="grow muted">Linked D5 file</span><b id="d5LinkedName">${H(S.d5FileHandle ? S.d5FileHandle.name : 'Not linked yet')}</b></div>
+    </div>
+    <div style="margin-top:10px;display:grid;gap:6px">
+      <label class="chk"><input type="checkbox" id="d5IncSite" ${incSite ? 'checked' : ''}> Include Site Ground pad (<code>Site_Plot_Ground</code>)</label>
+      <label class="chk"><input type="checkbox" id="d5IncCtx" ${incCtx ? 'checked' : ''}> Include Context Buildings (<code>Context_Buildings</code>)</label>
+      <label class="chk"><input type="checkbox" id="d5AutoChk" ${S.d5AutoSync ? 'checked' : ''} ${hasPicker ? '' : 'disabled'}> Auto-overwrite linked file after edits</label>
+    </div>
+    <div id="d5Status" class="small muted" style="margin-top:8px">${S.d5LastSync ? `Last synced at ${H(S.d5LastSync)}` : (hasPicker ? 'Ready — link a .glb file or download directly.' : 'Your browser does not support direct file overwrite; use Download .glb below.')}</div>
+    <div class="row" style="margin-top:12px;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+      <button class="btn" id="d5Close">Close</button>
+      <button class="btn" id="d5Download">Download .glb</button>
+      ${hasPicker ? `<button class="btn" id="d5Link">${S.d5FileHandle ? 'Change Linked File…' : 'Link D5 File (.glb)…'}</button>` : ''}
+      ${hasPicker ? `<button class="btn primary" id="d5SyncNow" ${S.d5FileHandle ? '' : 'disabled'}>Sync to D5 Now</button>` : ''}
+    </div>
+  </div>`;
+  document.body.appendChild(bg);
+  const close = () => bg.remove();
+  bg.querySelector('#d5Close').onclick = close;
+  bg.onclick = (e) => { if (e.target === bg) close(); };
+  const curOpts = () => ({
+    includeSite: !!bg.querySelector('#d5IncSite').checked,
+    includeContext: !!bg.querySelector('#d5IncCtx').checked,
+  });
+  bg.querySelector('#d5IncSite').onchange = (e) => { S.d5IncludeSite = !!e.target.checked; };
+  bg.querySelector('#d5IncCtx').onchange = (e) => { S.d5IncludeContext = !!e.target.checked; };
+  bg.querySelector('#d5AutoChk').onchange = (e) => { S.d5AutoSync = !!e.target.checked; };
+
+  const setStatus = (msg, ok = true) => {
+    const el = bg.querySelector('#d5Status');
+    el.textContent = msg;
+    el.style.color = ok ? 'var(--ok, #16a34a)' : 'var(--bad, #dc2626)';
+  };
+  const doSyncToHandle = async () => {
+    if (!S.d5FileHandle) return;
+    const { glb, stats } = buildD5Glb(S.project, S.D, curOpts());
+    await writeGlbToHandle(S.d5FileHandle, glb);
+    S.d5LastSync = new Date().toLocaleTimeString();
+    setStatus(`Synced ${S.d5FileHandle.name} (${Math.max(1, Math.round(stats.bytes / 1024))} KB, ${stats.slots.length} material slots) at ${S.d5LastSync}. Click Reload in D5 Render.`);
+    toast(`Synced ${S.d5FileHandle.name} for D5 Render.`);
+  };
+
+  bg.querySelector('#d5Download').onclick = () => {
+    const { glb, stats } = buildD5Glb(S.project, S.D, curOpts());
+    const fn = `${slug(S.project.name)}_${slug(alt()?.name)}_D5.glb`;
+    download(fn, new Blob([glb], { type: 'model/gltf-binary' }), 'model/gltf-binary');
+    setStatus(`Downloaded ${fn} (${Math.max(1, Math.round(stats.bytes / 1024))} KB, ${stats.slots.length} material slots). Import in D5 Render.`);
+    toast(`Exported ${fn} for D5 Render.`);
+  };
+  bg.querySelector('#d5Link')?.addEventListener('click', async () => {
+    try {
+      const fn = `${slug(S.project.name)}_${slug(alt()?.name)}_D5.glb`;
+      const handle = await window.showSaveFilePicker({
+        suggestedName: fn,
+        types: [{ description: 'D5 Render glTF Binary (.glb)', accept: { 'model/gltf-binary': ['.glb'] } }],
+      });
+      S.d5FileHandle = handle;
+      bg.querySelector('#d5LinkedName').textContent = handle.name;
+      const syncBtn = bg.querySelector('#d5SyncNow');
+      if (syncBtn) syncBtn.disabled = false;
+      await doSyncToHandle();
+    } catch (e) {
+      if (e?.name !== 'AbortError') setStatus(`Link failed: ${e.message}`, false);
+    }
+  });
+  bg.querySelector('#d5SyncNow')?.addEventListener('click', async () => {
+    try { await doSyncToHandle(); } catch (e) { setStatus(`Sync failed: ${e.message}`, false); }
+  });
+}
+function openTwinPublishModal() {
+  const conf = isConfidential(S.project);
+  const bundle = buildTwinPublishBundle(S.project, S.D, alt(), analysisSummary(), { confidential: conf });
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg';
+  bg.innerHTML = `<div class="modal" style="max-width:540px">
+    <h3>Publish to Masterplan Twin</h3>
+    <div class="small muted" style="margin-top:2px">Schema: <code>${H(bundle.schema)}</code> · ${conf ? '<b>Confidential mode ON (financials stripped)</b>' : 'Includes feasibility summary'}</div>
+    <div class="card" id="tpSummary" style="margin-top:10px;font-size:12px;display:grid;gap:4px">
+      <div class="row"><span class="grow muted">Design</span><b>${H(bundle.alternative.name)} (${bundle.alternative.building_count} buildings)</b></div>
+      <div class="row"><span class="grow muted">GFA / FAR / Homes</span><b>${N(bundle.kpis.gfa_m2)} m² · FAR ${N(bundle.kpis.far, 2)} · ${N(bundle.kpis.units)} homes</b></div>
+      <div class="row"><span class="grow muted">Embodied Carbon (A1–A3)</span><b>${N(bundle.carbon_scorecard.embodied_tco2e, 1)} tCO₂e (${N(bundle.carbon_scorecard.embodied_kg_per_m2, 0)} kg/m²)</b></div>
+      <div class="row"><span class="grow muted">Map Origin</span><span>${bundle.project.origin ? `${bundle.project.origin[0].toFixed(5)}, ${bundle.project.origin[1].toFixed(5)}` : 'Not set (local coordinates)'}</span></div>
+    </div>
+    <div class="sec" style="margin-top:10px">
+      <label class="field">Masterplan Twin Endpoint URL<input type="url" id="tpEndpoint" value="${H(DEFAULT_TWIN_ENDPOINT)}"></label>
+      <div id="tpStatus" class="small muted" style="margin-top:6px"></div>
+    </div>
+    <div class="row" style="margin-top:12px;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+      <button class="btn" id="tpClose">Close</button>
+      <button class="btn" id="tpDownload">Download Bundle (.json)</button>
+      <button class="btn primary" id="tpPush">Push to Masterplan Twin</button>
+    </div>
+  </div>`;
+  document.body.appendChild(bg);
+  bg.querySelector('#tpClose').onclick = () => bg.remove();
+  bg.onclick = (e) => { if (e.target === bg) bg.remove(); };
+  bg.querySelector('#tpDownload').onclick = () => {
+    const fn = `${slug(S.project.name)}_${slug(alt()?.name)}_twin_bundle.json`;
+    download(fn, JSON.stringify(bundle, null, 2), 'application/json');
+    bg.querySelector('#tpStatus').textContent = `Downloaded ${fn}`;
+    toast('Masterplan Twin bundle downloaded.');
+  };
+  bg.querySelector('#tpPush').onclick = async () => {
+    const st = bg.querySelector('#tpStatus');
+    st.textContent = 'Publishing to Masterplan Twin…';
+    const url = bg.querySelector('#tpEndpoint').value;
+    const res = await publishBundleToTwin(url, bundle);
+    st.textContent = res.message;
+    st.style.color = res.ok ? 'var(--ok, #16a34a)' : 'var(--bad, #dc2626)';
+    toast(res.message);
+  };
+}
 function bindExport() {
   const base = `${slug(S.project.name)}_${slug(alt()?.name)}`;
   $$('[data-x]').forEach((b) => (b.onclick = async () => {
     const k = b.dataset.x;
+    if (k === 'd5-sync') {
+      if (!masses().length) { toast('The design has no buildings.'); return; }
+      openD5SyncModal();
+      return;
+    }
+    if (k === 'client-board-html') {
+      exportInteractiveClientBoard();
+      return;
+    }
+    if (k === 'twin-publish') {
+      if (!masses().length) { toast('The design has no buildings.'); return; }
+      openTwinPublishModal();
+      return;
+    }
     if (k === 'send-revit') {
       if (!masses().length) { toast('The design has no buildings.'); return; }
       openLiveLinkPanel({
@@ -2450,7 +3501,8 @@ function renderRight() {
       ${k('Parking', `${N(D.parking.required)}`, (isFinite(D.parking.basements) ? `${D.parking.basements} basement level(s)` : 'no room') + (D.parking.surfaceAccess ? ` · surface ${N(D.parking.surfaceAccess.bays)}/${N(D.parking.surfaceAccess.recorded)} reachable${D.parking.surfaceAccess.entryStatus === 'recorded' ? '' : ' (entry unverified)'}` : ''), !isFinite(D.parking.basements) || D.parking.basements > S.project.rules.max_basements)}
       ${k('Open space', `${N(D.openSpace, 1)}%`, `${N(D.plotArea - D.footprint)} m²`)}
       ${D.earth ? k('Earthworks', `${N(D.earth.cut + D.earth.fill)} m³`, `cut ${N(D.earth.cut)} · fill ${N(D.earth.fill)} · platform ${N(D.earth.platform, 1)} m`) + k('Excavation', `${N(D.earth.excavation)} m³`, 'for basements') : ''}
-    </div>`;
+    </div>
+    ${D.plotHolesArea > 0 ? `<div class="note" id="plotHolesBasisNote" style="margin-top:6px">Plot area: gross ${N(D.plotArea)} m² · net ${N(D.plotNetArea)} m² (${N(D.plotHolesArea)} m² excluded in holes). FAR and coverage use gross plot area.</div>` : ''}`;
   const F = D.feasibility;
   const revLabel = F.revenue == null ? 'rate not set' : N(F.revenue);
   const profLabel = F.profit == null ? (F.revenue == null ? 'rate not set' : '—') : N(F.profit);
@@ -2504,6 +3556,7 @@ function inspector() {
       <div class="kpi"><span>Efficiency</span><b>${N(100 * L.eff)}%</b></div>
     </div>
     <div class="small muted" style="margin:6px 0">${L.cores.length} core${L.cores.length === 1 ? '' : 's'}${L.core ? ` · ${L.core.lifts + L.core.service} lift${L.core.lifts + L.core.service === 1 ? '' : 's'}${L.core.fire ? ' incl. fire-fighting' : ''} · ${L.core.stairs} stair${L.core.stairs === 1 ? '' : 's'}` : ''}${isFinite(L.maxTravel) && L.maxTravel ? ` · travel ≤ ${N(L.maxTravel)} m` : ''} · top +${N(x.top, 1)} m</div>
+    ${offsetClearancesInspector(m)}
     ${floorInspector(m,k)}
     ${corePlanInspector(m,x)}
     ${doorInspector(m)}
@@ -2527,6 +3580,23 @@ function scopeInspector() {
   const m=selected(),floor=S.scope.floor,kind=S.scope.kind;
   const inherited=kind==='floor'?`Use: ${m.floorOverrides?.[floor]?.use?'floor override':'building default'}. Height: ${m.floorOverrides?.[floor]?.height!=null?'floor override':floor===0&&m.details?'ground-floor default':'upper-floor default'}.`:kind==='space'?'Generated space from the project unit programme. Its net area is measured after wall offsets.':`Reserved plan region. GFA, GIA and NIA are not allocated to individual core/corridor regions.${v.definitionId?` Manual dimensions: ${N(v.width,2)} m wide${v.depth!=null?' × '+N(v.depth,2)+' m deep':''}${v.angle!=null?' · '+N(v.angle*180/Math.PI,1)+'°':''} · L${v.from}–${v.to??'top'}.`:' Region dimensions/counts are not attributed to one manual definition.'}`;
   return `<div class="sec" id="scopeProperties"><h3>Selection properties</h3><div class="note"><b>${H(v.building)} → L${floor}${kind==='floor'?'':' → '+H(v.label)}${v.type?' · '+H(unitLabel(v.type)):''}</b><br>Scope: ${H(kind)} · ${H(USES[v.use]?.label||v.use)}</div><div class="kpis" style="margin-top:8px">${metric(kind==='space'?'Net space area':kind==='floor'?'Floor plate':'Reserved area',v.area,'m²')}${metric('GFA',v.gfa,'m²')}${metric('GIA estimate',v.gia,'m²')}${metric('NIA',v.nia,'m²')}${metric('Floor-to-floor',v.height,'m')}${metric('Base level',v.base,'m')}${v.homes!=null?metric('Homes',v.homes):''}${v.keys!=null?metric('Hotel keys',v.keys):''}${['core','floor'].includes(kind)?metric(m.corePlan?'Configured stairs':'Estimated stairs',v.stairs)+metric(m.corePlan?'Configured lifts':'Estimated lifts',v.lifts):''}</div><div class="note" style="margin-top:8px">${inherited} Read-only selection; edit the parent controls below. Generated selections return to their floor after design changes.</div><div class="row" style="margin-top:8px;flex-wrap:wrap"><button class="btn sm" id="scopeZoom">Zoom to selection</button><button class="btn sm" id="scopeCsv">Selection CSV</button><button class="btn sm" id="scopeParent">Edit parent building</button>${kind==='floor'||v.definitionId?`<button class="btn sm primary" id="scopeEdit">Edit ${kind==='floor'?'floor settings':(kind==='corridor'?'corridor':'core envelope')}</button>`:''}${kind==='space'?'<button class="btn sm" id="scopeUnitTypes">Edit project unit types</button>':''}</div></div>`;
+}
+function offsetClearancesInspector(m) {
+  const cl = buildingClearances(m, S.project.site, S.project.brief, masses(), S.project.rules?.min_separation ?? 6);
+  const row = (label, item) => item
+    ? `<div class="kpi ${item.ok ? '' : 'bad'}"><span>${label}</span><b>${N(item.distance, 1)} m</b><em>req ≥ ${N(item.required, 1)} m</em></div>`
+    : '';
+  return `<div class="sec"><h3>Building offset &amp; clearances</h3>
+    ${cl ? `<div class="kpis" style="margin-top:6px" id="bldgClearances">${row('Front clearance', cl.front)}${row('Side clearance', cl.side)}${row('Rear clearance', cl.rear)}${cl.nearestBuilding ? row('Nearest building', cl.nearestBuilding) : ''}</div>` : ''}
+    <div class="fields" style="margin-top:8px">
+      <label class="field">Offset footprint (m)<input id="bldgOffsetDist" type="number" step="0.25" value="-1.5" title="Negative shrinks inward, positive expands outward"></label>
+      <label class="field">Upper step-back (m)<input id="bldgStepInset" type="number" step="0.25" min="0" value="1.5"></label>
+    </div>
+    <div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px">
+      <button class="btn sm primary" id="applyBldgOffset">Apply footprint offset</button>
+      <button class="btn sm" id="addSteppedUpper">Add stepped upper floor</button>
+    </div>
+    <div class="small muted" style="margin-top:4px">Negative offset shrinks all walls inward; positive expands outward. Upper step-back adds a linked recessed storey above this building.</div></div>`;
 }
 function floorInspector(m,k) {
   return `<details class="sec" open><summary style="cursor:pointer;font-weight:600">Individual floors</summary><div class="note" style="margin:8px 0">L0 is the ground floor. Blank height and “Inherit default” follow building settings. Overrides belong to this building; shared parameter types do not copy them. Reducing storeys removes overrides above the new top.</div>
@@ -2593,7 +3663,7 @@ function changeCorePlan(change) {
 }
 function pathInspector(m) {
   const f=m.pathDefinition;if(!f)return '';
-  return `<div class="sec"><h3>Building path</h3><div class="fields"><label class="field">Path width (m)<input id="editPathWidth" type="number" min="2" max="100" step="0.5" value="${f.width}"></label><label class="field">Path alignment<select id="editPathSide">${[['center','Centre'],['left','Left of path'],['right','Right of path']].map(([k,l])=>`<option value="${k}" ${f.alignment===k?'selected':''}>${l}</option>`).join('')}</select></label><label class="field full">Path points · one X, Y pair per line<textarea id="editPathPoints" rows="5">${H(f.points.map(p=>p.map(v=>Math.round(v*1000)/1000).join(', ')).join('\n'))}</textarea></label></div><button class="btn sm primary" id="applyBuildingPath">Apply path</button><div class="note" style="margin-top:8px">White dots move reference points. The pink dot changes width. Base level sets the fixed horizontal elevation. Move, rotate, duplicate and undo preserve the path. Free footprint edits detach it.</div></div>`;
+  return `<div class="sec"><h3>Building path</h3><div class="fields"><label class="field">Path width (m)<input id="editPathWidth" type="number" min="2" max="100" step="0.5" value="${f.width}"></label><label class="field">Path alignment<select id="editPathSide">${[['center','Centre'],['left','Left of path'],['right','Right of path']].map(([k,l])=>`<option value="${k}" ${f.alignment===k?'selected':''}>${l}</option>`).join('')}</select></label><label class="field full">Offset from line (m)<input id="editPathOffset" type="number" min="-200" max="200" step="0.5" value="${f.offset||0}"></label><label class="field full">Path points · one X, Y pair per line<textarea id="editPathPoints" rows="5">${H(f.points.map(p=>p.map(v=>Math.round(v*1000)/1000).join(', ')).join('\n'))}</textarea></label></div><button class="btn sm primary" id="applyBuildingPath">Apply path</button><div class="note" style="margin-top:8px">White dots move reference points. The pink dot changes width. Base level sets the fixed horizontal elevation. Move, rotate, duplicate and undo preserve the path. Free footprint edits detach it.</div></div>`;
 }
 function presetInspector(m) {
   const f=m.footprintPreset;if(!f)return '';
@@ -2794,9 +3864,31 @@ function bindInspector() {
     }catch(e){toast(e.message);}
   });
   $('#resetFloors')?.addEventListener('click',()=>{if(!selected()||!requireAlt())return;pushUndo();delete selected().floorOverrides;commit();});
+  $('#applyBldgOffset')?.addEventListener('click', () => {
+    const m = selected(); if (!m || !requireAlt()) return;
+    const d = parseFloat($('#bldgOffsetDist')?.value);
+    const res = offsetBuildingFootprint(m, d);
+    if (!res.ok) { toast(res.error); return; }
+    pushUndo();
+    m.shapes = res.shapes;
+    delete m.outline; delete m.footprintPreset; delete m.pathDefinition;
+    commit();
+    toast(`Building footprint offset by ${d > 0 ? '+' : ''}${N(d, 2)} m (${N(res.areaBefore)} → ${N(res.areaAfter)} m²).`);
+  });
+  $('#addSteppedUpper')?.addEventListener('click', () => {
+    const m = selected(); if (!m || !requireAlt()) return;
+    const inset = parseFloat($('#bldgStepInset')?.value);
+    const res = createSteppedUpperMass(m, { insetM: isFinite(inset) ? inset : 1.5, floors: 1 });
+    if (!res.ok) { toast(res.error); return; }
+    pushUndo();
+    alt().masses.push(res.mass);
+    S.sel = res.mass.id;
+    commit();
+    toast(`Added stepped upper floor (inset ${N(inset || 0, 2)} m).`);
+  });
   $('#applyBuildingPath')?.addEventListener('click',()=>{
     const m=selected();if(!m||!requireAlt())return;
-    try {const def={width:Number($('#editPathWidth').value),alignment:$('#editPathSide').value,points:parsePathPoints($('#editPathPoints').value)},candidate=structuredClone(m);applyBuildingPath(candidate,def);pushUndo();m.shapes=candidate.shapes;m.pathDefinition=candidate.pathDefinition;delete m.outline;delete m.footprintPreset;commit();}catch(e){toast(e.message);}
+    try {const def={width:Number($('#editPathWidth').value),alignment:$('#editPathSide').value,offset:Number($('#editPathOffset')?.value||0),points:parsePathPoints($('#editPathPoints').value)},candidate=structuredClone(m);applyBuildingPath(candidate,def);pushUndo();m.shapes=candidate.shapes;m.pathDefinition=candidate.pathDefinition;delete m.outline;delete m.footprintPreset;commit();}catch(e){toast(e.message);}
   });
   $('#applyShape')?.addEventListener('click',()=>{
     const m=selected();if(!m||!requireAlt())return;
@@ -2948,7 +4040,7 @@ vp.addEventListener('keydown', (ev) => {
   else if (k === 'd') { if (requireAlt()) setTool('draw'); }
   else if (k === 'b') { S.panel = 'building'; renderLeft(); renderTools(); }
   else if (k === 'f') scene.fit(scene.orbit.ph < 0.05);
-  else if (k === 'enter' && ['draw','path'].includes(S.tool)) scene.finishDraft();
+  else if (k === 'enter' && ['draw','path','villaline'].includes(S.tool)) scene.finishDraft();
   else if (k === 'escape') { if (scene.cancelDraft()) return; if (S.tool !== 'select') setTool('select'); else { S.sel = null; refresh({ keepLeft: true }); } }
   else if ((k === '+' || k === '=' || k === 'pageup') && selected()) setFloors(1);
   else if ((k === '-' || k === 'pagedown') && selected()) setFloors(-1);
@@ -3163,16 +4255,21 @@ function plotForEdit() {
   if (P.area2(s.plot) < 0) {
     const n = s.plot.length;
     s.frontEdges = (s.frontEdges?.length ? s.frontEdges : [0]).map((i) => (n - 2 - i + n) % n);
+    if (s.edgeSetbacks && Object.keys(s.edgeSetbacks).length) {
+      s.edgeSetbacks = reverseEdgeSetbacks(s.edgeSetbacks, n);
+    }
     s.plot = plotRing(s.plot);
   }
   return s.plot.map((q) => [q[0], q[1]]);
 }
-function applyPlotEdit(ring, fronts, label) {
+function applyPlotEdit(ring, fronts, label, edgeSetbacks) {
   const s = S.project.site;
   pushUndo();
   s.plot = ring.map((q) => [q[0], q[1]]);
+  s.plotHoles = clipPlotHolesToPlot(s.plot, s.plotHoles);
   s.frontEdges = (fronts && fronts.length ? fronts : [0]).filter((i) => i >= 0 && i < ring.length);
   if (!s.frontEdges.length) s.frontEdges = [0];
+  if (edgeSetbacks !== undefined) s.edgeSetbacks = { ...(edgeSetbacks || {}) };
   delete s.cad; delete s.gis;
   siteDirty = true; S.analysis = {}; markDirty(); commit();
   S.selPlot = true; scene.setSelectedPlot?.(true);
@@ -3183,7 +4280,9 @@ function savePlotBoundary(ring) {
   if (!ring || ring.length < 3) return false;
   pushUndo();
   S.project.site.plot = plotRing(ring.map(p => [p[0], p[1]]));
+  S.project.site.plotHoles = [];
   S.project.site.frontEdges = [0];
+  S.project.site.edgeSetbacks = {};
   siteDirty = true;
   setTool('select');
   commit();
@@ -3482,7 +4581,19 @@ function renderStreetTrees() {
     existing: (S.D?.landscape?.treeList || []).map((t) => [t.x, t.y]),
   });
 }
-setupRenderPanel({ scene, getProject: () => S.project, getMasses: masses, prepareScene: prepareRenderScene, getStreetTrees: renderStreetTrees });
+setupRenderPanel({
+  scene,
+  getProject: () => S.project,
+  getMasses: masses,
+  prepareScene: prepareRenderScene,
+  getStreetTrees: renderStreetTrees,
+  canUseCredit,
+  useCredit,
+  onSaveAiRender: (dataUrl) => {
+    const a = alt();
+    if (a) { a.renderUrl = dataUrl; markDirty(); toast('AI Render saved to current design option.'); }
+  },
+});
 const showcaseDesigns = new Map();
 const showcase = setupShowcase({
   scene,
@@ -6159,6 +7270,7 @@ function updateSpacioUI() {
     } else {
       setVal('plot-area-m2', `${N(D.plotArea)} m²`);
       renderPlotEditCard(false);
+      renderAssetsImageCard(false);
       if (S.activeCurvedPreset) {
         setVal('plot-shape-badge', `Curved (${S.activeCurvedPreset})`);
       }
@@ -6642,9 +7754,16 @@ function setupSpacioControls() {
 
   // Assets Drawer Import Buttons
   const fileDxf = document.getElementById('spacio-file-dxf');
+  const file3dm = document.getElementById('spacio-file-3dm');
   const fileImg = document.getElementById('spacio-file-img');
   document.getElementById('btn-import-dxf-main')?.addEventListener('click', () => cadInspector.show());
   document.getElementById('btn-import-dxf-menu')?.addEventListener('click', () => cadInspector.show());
+  document.getElementById('btn-import-3dm')?.addEventListener('click', () => file3dm?.click());
+  file3dm?.addEventListener('change', async (e) => {
+    const f = e.target.files?.[0];
+    if (f) await importRhinoFile(f);
+    e.target.value = '';
+  });
   document.getElementById('btn-top-upload')?.addEventListener('click', () => cadInspector.show());
   document.getElementById('btn-top-residential')?.addEventListener('click', () => {
     if (S.project?.site?.plot && S.project.site.plot.length >= 3) {
@@ -6676,9 +7795,11 @@ function setupSpacioControls() {
       cadInspector.handleFile(f);
       return;
     }
+    if (name.endsWith('.3dm')) { await importRhinoFile(f); return; }
     if (name.endsWith('.geojson') || name.endsWith('.kml')) { await importGisPlot(f); return; }
+    if (/\.(png|jpe?g|webp)$/.test(name)) { await loadSiteUnderlayImage(f); return; }
     if (!name.endsWith('.json')) {
-      toast(`${f.name} cannot be read here. Drop a .dxf or .dwg drawing, a GIS plot (.geojson, .kml), a REA Spacio project (.json), or a Masterplan Twin context or outline (.json).`);
+      toast(`${f.name} cannot be read here. Drop a .dxf, .dwg, or Rhino .3dm model, a GIS plot (.geojson, .kml), a site image (.png, .jpg, .webp), a REA Spacio project (.json), or a Masterplan Twin context or outline (.json).`);
       return;
     }
     if (f.size > DROP_MAX_JSON) { toast(`${f.name} is too large to read (${Math.round(f.size / 1048576)} MB).`); return; }
@@ -6735,17 +7856,11 @@ function setupSpacioControls() {
   });
 
   document.getElementById('btn-import-image')?.addEventListener('click', () => fileImg?.click());
-  fileImg?.addEventListener('change', (e) => {
+  fileImg?.addEventListener('change', async (e) => {
     const f = e.target.files?.[0];
     if (!f) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      S.project.site.underlay = { src: reader.result, w: 120, aspect: 1, x: 50, y: 40, rot: 0, opacity: 0.85 };
-      scene.setUnderlay(S.project.site.underlay);
-      markDirty();
-      toast(`Site underlay image "${f.name}" placed on ground plane.`);
-    };
-    reader.readAsDataURL(f);
+    await loadSiteUnderlayImage(f);
+    e.target.value = '';
   });
 
   // Basemap Switcher Drawer

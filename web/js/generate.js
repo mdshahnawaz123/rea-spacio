@@ -197,3 +197,128 @@ export function buildTypology(kind, ctx) {
 export function generateAll(ctx, kinds) {
   return TYPOLOGIES.filter(([k]) => !kinds || kinds.includes(k)).map(([k, name]) => ({ kind: k, name, ...buildTypology(k, ctx) }));
 }
+
+const TOWER_KINDS = new Set(['point_tower', 'podium_towers']);
+const BAR_KINDS = new Set(['slabs']);
+const PERIMETER_KINDS = new Set(['courtyard', 'u_block', 'l_block']);
+
+function formFamily(kind) {
+  if (TOWER_KINDS.has(kind)) return 'tower';
+  if (BAR_KINDS.has(kind)) return 'bar';
+  if (PERIMETER_KINDS.has(kind)) return 'perimeter';
+  return kind;
+}
+
+function optionMetrics(o, ctx) {
+  const plotA = Math.max(1, ctx?.plotArea || 1);
+  const brief = ctx?.brief || {};
+  const gfa = o.D?.gfa != null
+    ? o.D.gfa
+    : (o.masses || []).reduce((t, m) => t + P.regionArea(m.shapes) * (m.floors || 0), 0);
+  const footprint = o.D?.footprint != null
+    ? o.D.footprint
+    : (o.masses?.length ? P.regionArea(P.unionAll(o.masses.flatMap((m) => m.shapes))) : 0);
+  const coverage = (100 * footprint) / plotA;
+  const openSpace = Math.max(0, 100 - coverage);
+  const maxCov = brief.max_coverage ?? 50;
+  const overCoverage = Math.max(0, coverage - maxCov);
+  const maxFarGfa = brief.max_far ? brief.max_far * plotA : Infinity;
+  const target = Math.min(brief.target_gfa || maxFarGfa, maxFarGfa);
+  const gfaDiff = isFinite(target) && target > 0 ? Math.abs(gfa - target) : 0;
+  const gfaRelErr = isFinite(target) && target > 0 ? gfaDiff / target : 0;
+  const covRatio = coverage / Math.max(1, maxCov);
+  const score = gfaRelErr + 0.15 * covRatio;
+  return { gfa, footprint, coverage, openSpace, overCoverage, target, gfaDiff, gfaRelErr, covRatio, score };
+}
+
+function rankEntries(a, b) {
+  const aOver = a.m.overCoverage > 0.5 ? a.m.overCoverage : 0;
+  const bOver = b.m.overCoverage > 0.5 ? b.m.overCoverage : 0;
+  if (Math.abs(aOver - bOver) > 1e-4) return aOver - bOver;
+  if (Math.abs(a.m.score - b.m.score) > 1e-4) return a.m.score - b.m.score;
+  return a.order - b.order;
+}
+
+/**
+ * Pick three distinct concept forms from the generated typologies:
+ * - drops options with no masses
+ * - at most one tower form (point_tower or podium_towers)
+ * - at most one bar form (slabs)
+ * - at least one of courtyard / u_block / l_block when available
+ * Ranked by GFA closeness to target and coverage under the limit; ties break in original order.
+ * Attaches a one-line `reason` explaining why each concept was chosen.
+ */
+export function selectThreeConcepts(options, ctx) {
+  const valid = (options || [])
+    .map((o, order) => ({ o, order, family: formFamily(o.kind), m: optionMetrics(o, ctx) }))
+    .filter((e) => e.o.masses && e.o.masses.length > 0);
+  if (!valid.length) return [];
+
+  const ranked = [...valid].sort(rankEntries);
+  const picked = [];
+  const usedKinds = new Set();
+  const familyCount = { tower: 0, bar: 0, perimeter: 0 };
+
+  const take = (entry) => {
+    if (!entry || usedKinds.has(entry.o.kind)) return false;
+    if (entry.family === 'tower' && familyCount.tower >= 1) return false;
+    if (entry.family === 'bar' && familyCount.bar >= 1) return false;
+    usedKinds.add(entry.o.kind);
+    familyCount[entry.family] = (familyCount[entry.family] || 0) + 1;
+    picked.push(entry);
+    return true;
+  };
+
+  // Pick the top-ranked option from each distinct architectural family first (ensures perimeter + form diversity)
+  const bestPerimeter = ranked.find((e) => e.family === 'perimeter');
+  const bestTower = ranked.find((e) => e.family === 'tower');
+  const bestBar = ranked.find((e) => e.family === 'bar');
+  const familyWinners = [bestPerimeter, bestTower, bestBar].filter(Boolean).sort(rankEntries);
+  for (const w of familyWinners) {
+    if (picked.length < 3) take(w);
+  }
+  // If a family had no valid masses (e.g. slabs didn't fit), fill remaining slots without violating family caps
+  for (const e of ranked) {
+    if (picked.length >= 3) break;
+    take(e);
+  }
+  picked.sort(rankEntries);
+
+  // Assign a concise, truthful one-line reason to each selected concept
+  const minErr = Math.min(...picked.map((e) => e.m.gfaRelErr));
+  const maxOpen = Math.max(...picked.map((e) => e.m.openSpace));
+  let usedClosest = false;
+  let usedOpen = false;
+
+  return picked.map((e) => {
+    const covPct = Math.round(e.m.coverage);
+    const openPct = Math.round(e.m.openSpace);
+    const isClosest = Math.abs(e.m.gfaRelErr - minErr) <= 0.002 && e.m.gfaRelErr <= 0.05;
+    const isMostOpen = Math.abs(e.m.openSpace - maxOpen) <= 0.5;
+    let reason;
+    if (isClosest && !usedClosest) {
+      usedClosest = true;
+      reason = isMostOpen && !usedOpen
+        ? ((usedOpen = true), `closest to target GFA and most open space (${openPct}% open)`)
+        : `closest to target GFA (${covPct}% coverage)`;
+    } else if (isMostOpen && !usedOpen) {
+      usedOpen = true;
+      reason = `most open space (${openPct}% open, ${covPct}% coverage)`;
+    } else if (e.o.kind === 'u_block') {
+      reason = `U-block perimeter fits plot with ${openPct}% open space`;
+    } else if (e.o.kind === 'l_block') {
+      reason = `L-block perimeter fits plot with ${openPct}% open space`;
+    } else if (e.o.kind === 'courtyard') {
+      reason = `courtyard perimeter frames plot with ${openPct}% open space`;
+    } else if (e.o.kind === 'slabs') {
+      reason = `parallel bars keep coverage at ${covPct}% (${openPct}% open)`;
+    } else if (e.family === 'tower') {
+      reason = e.m.gfaRelErr <= 0.05
+        ? `tower option meeting target GFA at ${covPct}% coverage`
+        : `best tower fit for plot (${covPct}% coverage)`;
+    } else {
+      reason = `balanced fit at ${covPct}% coverage`;
+    }
+    return { ...e.o, reason };
+  });
+}

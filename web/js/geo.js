@@ -388,3 +388,47 @@ export function plotFromDXF(text, unitOverride = null) {
   const result = detectDXFPlots(text, unitOverride);
   return { ...result.candidates[0], units: result.units, warnings: result.warnings };
 }
+
+const EASEMENT_LAYER_RE = /easement|utility|reserve|hole|exclusion|substation|tree|corridor|row|dewa|sewa|addc|etisalat/i;
+
+/**
+ * List closed inner polylines inside `result.candidates[candIdx]` as opt-in plot hole candidates.
+ * Includes both detected exclusion-layer polylines inside the boundary and any other closed inner polylines.
+ * Each item carries `{ ring (CW), area, layer, isEasement }`; callers keep them UNCHECKED by default so
+ * neighbouring parcels or building footprints in a masterplan DXF are never silently cut out.
+ */
+export function detectCadInnerHoles(result, candIdx = 0) {
+  const chosen = result?.candidates?.[candIdx];
+  if (!chosen?.plot?.length) return [];
+  const outerReg = [{ outer: P.ccw(chosen.plot), holes: [] }];
+  const [ox, oy] = chosen.offset || [0, 0];
+  const found = [];
+  const addIfInside = (ring, layer, forceEasement = false) => {
+    if (!Array.isArray(ring) || ring.length < 3) return;
+    const area = P.ringArea(ring);
+    if (area < 1 || area >= chosen.area * 0.99) return;
+    const inside = P.regionArea(P.difference([{ outer: P.ccw(ring), holes: [] }], outerReg)) < 0.05;
+    if (!inside) return;
+    const cw = P.cw(ring);
+    const c = P.regionCentroid([{ outer: P.ccw(ring), holes: [] }]);
+    // Avoid duplicates if the same polygon appeared in both exclusions and candidates
+    if (found.some((f) => Math.abs(f.area - area) < 0.2 && Math.hypot(f.centroid[0] - c[0], f.centroid[1] - c[1]) < 0.2)) return;
+    found.push({
+      ring: cw,
+      area: Math.round(area * 100) / 100,
+      layer: layer || '0',
+      isEasement: forceEasement || EASEMENT_LAYER_RE.test(layer || ''),
+      centroid: c,
+    });
+  };
+  for (const ex of chosen.exclusions || []) {
+    addIfInside(ex.localPlot || ex.plot, ex.layer || 'EXCLUSION', true);
+  }
+  for (const [k, other] of (result.candidates || []).entries()) {
+    if (k === candIdx || !other?.plot?.length || !other.offset) continue;
+    const shifted = other.plot.map(([x, y]) => [x + other.offset[0] - ox, y + other.offset[1] - oy]);
+    addIfInside(shifted, other.layer || '0', false);
+  }
+  found.sort((a, b) => Number(b.isEasement) - Number(a.isEasement) || b.area - a.area);
+  return found.map(({ ring, area, layer, isEasement }) => ({ ring, area, layer, isEasement }));
+}

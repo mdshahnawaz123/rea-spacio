@@ -72,9 +72,10 @@ export function newProject(name = 'Untitled project') {
   return {
     name,
     site: {
-      address: '', origin: null, plot: [[0, 0], [110, 0], [110, 80], [0, 80]], frontEdges: [0],
+      address: '', origin: null, plot: [[0, 0], [110, 0], [110, 80], [0, 80]], plotHoles: [], frontEdges: [0], edgeSetbacks: {},
+      villaSubPlots: [], villaRoads: [],
       context: { buildings: [], roads: [], greens: [], waters: [] }, landmarks: [], imported: null,
-      terrain: null, platform: null, underlay: null,
+      terrain: null, platform: null, gradingPads: [], underlay: null,
     },
     brief: {
       target_gfa: 30000, max_far: 4.5, max_coverage: 50, max_height: 90, max_floors: 25,
@@ -126,6 +127,17 @@ export function upgrade(p) {
   if (typeof p.rules.preset !== 'string' || !Object.prototype.hasOwnProperty.call(RULE_PRESETS, p.rules.preset)) p.rules.preset = 'custom';
   p.units.mix = { ...d.units.mix, ...(p.units.mix || {}) };
   p.site.context = { ...d.site.context, ...(p.site.context || {}) };
+  p.site.plotHoles = Array.isArray(p.site?.plotHoles)
+    ? p.site.plotHoles.filter((h) => Array.isArray(h) && h.length >= 3)
+    : [];
+  p.site.gradingPads = Array.isArray(p.site?.gradingPads)
+    ? p.site.gradingPads.filter((gp) => gp && Array.isArray(gp.ring) && gp.ring.length >= 3 && isFinite(gp.elevation))
+    : [];
+  p.site.edgeSetbacks = p.site?.edgeSetbacks && typeof p.site.edgeSetbacks === 'object' && !Array.isArray(p.site.edgeSetbacks)
+    ? p.site.edgeSetbacks
+    : {};
+  p.site.villaSubPlots = Array.isArray(p.site?.villaSubPlots) ? p.site.villaSubPlots : [];
+  p.site.villaRoads = Array.isArray(p.site?.villaRoads) ? p.site.villaRoads : [];
   if (!Array.isArray(p.site?.plot) || p.site.plot.length < 3) {
     p.site = p.site || {};
     p.site.plot = d.site.plot;

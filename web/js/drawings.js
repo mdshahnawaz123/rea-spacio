@@ -155,6 +155,15 @@ function sitePlan(project, D) {
     }
   }
   o.push(...ringPrims(D.plot, 'plot'), ...ringPrims(D.buildable, 'setback'));
+  // Mark plot holes (easements / excluded pockets) on the site plan sheet
+  let holeNum = 0;
+  for (const s of D.plot) {
+    for (const h of s.holes || []) {
+      holeNum++;
+      o.push({ t: 'path', shape: { outer: P.ccw(h), holes: [] }, cls: 'plot', fill: '#fde8e8' });
+      o.push({ t: 'text', p: P.centroid(h), s: `Hole ${holeNum} · ${N(P.ringArea(h))} m²`, size: 2.2, color: '#991b1b' });
+    }
+  }
   const ms = [...D.masses].sort((a, b) => a.top - b.top);
   ms.forEach((x) => {
     for (const s of x.m.shapes) o.push(shapeFill(s, 'outline', USES[x.m.use]?.css + '55'));
@@ -1278,7 +1287,14 @@ function areaScheduleBody(sh, AREA) {
 
 function coverBody(project, D, opts, AREA) {
   const rows = [
-    ['Plot area', `${N(D.plotArea)} m²`], ['Gross floor area (GFA)', `${N(D.gfa)} m²`], ['GIA estimate', `${N(D.gia)} m²`], ['Net internal area (NIA)', `${N(D.nia)} m²`],
+    ...(D.plotHolesArea > 0
+      ? [
+          ['Plot area (gross)', `${N(D.plotArea)} m²`],
+          ['Plot area (net, excl. holes)', `${N(D.plotNetArea)} m²`],
+          ['FAR / coverage basis', 'Gross plot area (holes excluded from buildable area)'],
+        ]
+      : [['Plot area', `${N(D.plotArea)} m²`]]),
+    ['Gross floor area (GFA)', `${N(D.gfa)} m²`], ['GIA estimate', `${N(D.gia)} m²`], ['Net internal area (NIA)', `${N(D.nia)} m²`],
     ['Efficiency', `${N(100 * D.efficiency, 1)}%`], ['Floor area ratio', N(D.far, 2)], ['Site coverage', `${N(D.coverage, 1)}%`],
     ['Height / storeys', `${N(D.height, 1)} m / ${D.storeys}`], ['Homes', N(D.units)], ['Average home', `${N(D.avgUnit)} m²`],
     ['Parking required / provided', `${N(D.parking.required)} / ${N(D.parking.provided)}`], ['Open space', `${N(D.openSpace, 1)}%`],

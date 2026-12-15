@@ -244,8 +244,9 @@ export class ResidentialWorkflow {
     // Take an undo snapshot before mutating project
     if (this.app.pushUndo) this.app.pushUndo();
 
-    // Set site plot
+    // Set site plot (clear stale plotHoles from any prior unrelated plot)
     project.site.plot = genData.plot[0].outer;
+    project.site.plotHoles = [];
     project.site.frontEdges = [0];
     project.site.exclusions = this.currentParcel.exclusions || [];
 

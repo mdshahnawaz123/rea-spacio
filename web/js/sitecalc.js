@@ -16,11 +16,62 @@ export class BuildableRegion extends Array {
 }
 
 
+/**
+ * Clip candidate holes against a plot outer ring, keeping only interior pieces with area >= 1 m² (CW).
+ * Handles holes partially outside an edited plot, holes completely outside (dropped), and holes touching the plot edge.
+ */
+export function clipPlotHolesToPlot(plot, holes) {
+  if (!Array.isArray(plot) || plot.length < 3 || !Array.isArray(holes) || !holes.length) return [];
+  const outerReg = [{ outer: P.ccw(plot), holes: [] }];
+  const out = [];
+  for (const h of holes) {
+    if (!Array.isArray(h) || h.length < 3) continue;
+    if (h.some((p) => !Array.isArray(p) || p.length < 2 || !Number.isFinite(p[0]) || !Number.isFinite(p[1]))) continue;
+    if (P.ringArea(h) < 1) continue;
+    const clipped = P.intersect([{ outer: P.ccw(h), holes: [] }], outerReg);
+    for (const piece of clipped) {
+      if (piece.outer && piece.outer.length >= 3 && P.ringArea(piece.outer) >= 1) {
+        out.push(P.cw(piece.outer));
+      }
+    }
+  }
+  return out;
+}
+
+/** Valid plot holes clipped to the plot outline (inner rings, CW, area >= 1 m²). Absent or [] means none. */
+export function validPlotHoles(site) {
+  if (!Array.isArray(site?.plotHoles) || !site.plotHoles.length) return [];
+  if (Array.isArray(site?.plot) && site.plot.length >= 3) {
+    return clipPlotHolesToPlot(site.plot, site.plotHoles);
+  }
+  const out = [];
+  for (const h of site.plotHoles) {
+    if (!Array.isArray(h) || h.length < 3) continue;
+    if (h.some((p) => !Array.isArray(p) || p.length < 2 || !Number.isFinite(p[0]) || !Number.isFinite(p[1]))) continue;
+    if (P.ringArea(h) < 1) continue;
+    out.push(P.cw(h));
+  }
+  return out;
+}
+
 export function plotRegion(site) {
   if (!site?.plot || !Array.isArray(site.plot) || site.plot.length < 3) return [];
-  return [{ outer: P.ccw(site.plot), holes: [] }];
+  const outer = [{ outer: P.ccw(site.plot), holes: [] }];
+  const holes = validPlotHoles(site);
+  if (!holes.length) return outer;
+  // Clip holes strictly inside the outer plot so overlapping/touching holes produce a valid Clipper region
+  const holeRegs = holes.map((h) => ({ outer: P.ccw(h), holes: [] }));
+  const diff = P.difference(outer, holeRegs);
+  return diff.length ? diff : outer;
 }
+// Gross plot area (outer boundary): FAR and coverage keep using gross plot area.
 export const plotArea = (site) => (!site?.plot || !Array.isArray(site.plot) || site.plot.length < 3) ? 0 : P.ringArea(site.plot);
+export const plotNetArea = (site) => {
+  const holes = validPlotHoles(site);
+  if (!holes.length) return plotArea(site);
+  return P.regionArea(plotRegion(site));
+};
+export const plotHolesArea = (site) => Math.max(0, plotArea(site) - plotNetArea(site));
 
 /** Edge roles: 'front' (road), 'rear' (facing away from the front), 'side'. */
 export function edgeRoles(site) {
@@ -46,6 +97,19 @@ export function edgeRoles(site) {
   return { ring: r, roles };
 }
 
+/** Effective setback (m) for CCW plot edge `edgeIdx`: per-edge override (`site.edgeSetbacks`) or global front/side/rear. */
+export function effectiveEdgeSetback(site, brief, edgeIdx, role) {
+  const n = Array.isArray(site?.plot) ? site.plot.length : 0;
+  const flip = n >= 3 && P.area2(site.plot) < 0;
+  const storedIdx = flip ? (n - 2 - edgeIdx + n) % n : edgeIdx;
+  const ov = site?.edgeSetbacks?.[storedIdx] ?? site?.edgeSetbacks?.[String(storedIdx)];
+  if (ov !== undefined && ov !== null && ov !== '' && Number.isFinite(Number(ov)) && Number(ov) >= 0) {
+    return Number(ov);
+  }
+  const fallback = { front: brief?.setback_front, rear: brief?.setback_rear, side: brief?.setback_side }[role] ?? 0;
+  return Number.isFinite(Number(fallback)) ? Math.max(0, Number(fallback)) : 0;
+}
+
 export function buildable(site, brief) {
   if (!site?.plot || !Array.isArray(site.plot) || site.plot.length < 3) {
     return new BuildableRegion([], [], []);
@@ -54,14 +118,24 @@ export function buildable(site, brief) {
   if (!ring.length) {
     return new BuildableRegion([], [], []);
   }
-  const plot = [{ outer: ring, holes: [] }];
+  const plot = plotRegion(site);
   const strips = [];
   ring.forEach((a, i) => {
     const b = ring[(i + 1) % ring.length];
-    const s = { front: brief?.setback_front, rear: brief?.setback_rear, side: brief?.setback_side }[roles[i]] ?? 0;
+    const s = effectiveEdgeSetback(site, brief, i, roles[i]);
     if (s > 0) strips.push(...P.strip([a, b], 2 * s));
   });
+  // Holes (easements, substations, tree reserves): subtract each hole expanded outward by the side setback
+  const holes = validPlotHoles(site);
+  const sideSb = Number.isFinite(Number(brief?.setback_side)) ? Math.max(0, Number(brief.setback_side)) : 0;
   let B = strips.length ? P.difference(plot, strips) : plot;
+  if (holes.length) {
+    const holeRegs = holes.flatMap((h) => {
+      const base = [{ outer: P.ccw(h), holes: [] }];
+      return sideSb > 0 ? P.offset(base, sideSb, 'miter') : base;
+    });
+    if (holeRegs.length) B = P.difference(B, holeRegs);
+  }
   if (site.exclusions && site.exclusions.length) {
     const exclRegions = site.exclusions
       .map(e => ({ outer: P.ccw(e.plot || e), holes: e.holes || [] }))

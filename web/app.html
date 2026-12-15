@@ -333,12 +333,13 @@
           <button class="btn-asset-primary" id="btn-import-dxf-main">+ Import DXF</button>
           <button class="btn-asset-caret" id="btn-import-dxf-menu">▼</button>
         </div>
+        <button class="btn-asset-primary" id="btn-import-3dm" style="width: 100%; margin-top: 6px;">+ Import Rhino (.3dm)</button>
       </div>
 
       <!-- Import Card 2 -->
-      <div class="asset-section-card">
+      <div class="asset-section-card" id="assets-image-card">
         <div class="asset-card-heading">No Images yet</div>
-        <p class="asset-card-desc">Imported Images are shared across all sketches; hide them per sketch with the eye toggle.</p>
+        <p class="asset-card-desc">Imported Images are shared across all sketches; calibrate to real scale with 2 points or hide with the eye toggle.</p>
         <button class="btn-asset-primary" id="btn-import-image" style="width: 100%;">+ Import an image</button>
       </div>
 
@@ -819,7 +820,8 @@
   </div>
 
   <!-- Hidden file inputs for Assets & Top Bar Uploads -->
-  <input type="file" id="spacio-file-dxf" accept=".dxf,.obj,.json" hidden>
+  <input type="file" id="spacio-file-dxf" accept=".dxf,.obj,.json,.3dm" hidden>
+  <input type="file" id="spacio-file-3dm" accept=".3dm" hidden>
   <input type="file" id="spacio-file-img" accept="image/*" hidden>
 
   <!-- Bottom Center 12-Tool Architectural CAD Ribbon (Figure 29) -->

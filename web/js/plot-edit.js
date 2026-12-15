@@ -42,8 +42,60 @@ export function movePlotCorner(ring, i, p) {
   return check(r);
 }
 
-/** Add a corner on edge `edge` (at point p, or its middle). Front edges are kept: a split front edge stays front on both halves. */
-export function addPlotCorner(ring, edge, frontEdges = [], p = null) {
+function cleanEdgeSetbacks(map) {
+  if (!map || typeof map !== 'object' || Array.isArray(map)) return {};
+  const out = {};
+  for (const [k, v] of Object.entries(map)) {
+    const idx = Number(k);
+    if (Number.isInteger(idx) && idx >= 0 && v !== '' && v != null && Number.isFinite(Number(v)) && Number(v) >= 0) {
+      out[idx] = Number(v);
+    }
+  }
+  return out;
+}
+
+/** Remap per-edge setback overrides when a clockwise plot ring is reversed to counter-clockwise. */
+export function reverseEdgeSetbacks(edgeSetbacks, n) {
+  const src = cleanEdgeSetbacks(edgeSetbacks);
+  const out = {};
+  for (const [k, v] of Object.entries(src)) {
+    const i = Number(k);
+    if (i < n) out[(n - 2 - i + n) % n] = v;
+  }
+  return out;
+}
+
+/** Remap per-edge setbacks when edge `edge` is split into two halves (both halves inherit its setback). */
+export function remapEdgeSetbacksOnSplit(edgeSetbacks, edge) {
+  const src = cleanEdgeSetbacks(edgeSetbacks);
+  const out = {};
+  for (const [k, v] of Object.entries(src)) {
+    const i = Number(k);
+    if (i < edge) out[i] = v;
+    else if (i === edge) { out[i] = v; out[i + 1] = v; }
+    else out[i + 1] = v;
+  }
+  return out;
+}
+
+/** Remap per-edge setbacks when corner `i` is deleted (merged edge keeps the first edge's value, falling back to the second). */
+export function remapEdgeSetbacksOnDelete(edgeSetbacks, i, n) {
+  const src = cleanEdgeSetbacks(edgeSetbacks);
+  const before = (i - 1 + n) % n;
+  const mergedIdx = i === 0 ? n - 2 : i - 1;
+  const out = {};
+  for (const [k, v] of Object.entries(src)) {
+    const e = Number(k);
+    if (e === before || e === i) continue;
+    out[e > i ? e - 1 : e] = v;
+  }
+  if (before in src) out[mergedIdx] = src[before];
+  else if (i in src) out[mergedIdx] = src[i];
+  return out;
+}
+
+/** Add a corner on edge `edge` (at point p, or its middle). Front edges and per-edge setbacks are preserved on both halves. */
+export function addPlotCorner(ring, edge, frontEdges = [], p = null, edgeSetbacks = null) {
   const n = ring.length, a = ring[edge], b = ring[(edge + 1) % n];
   const q = p || [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
   const r = ring.map((x) => x.slice());
@@ -54,11 +106,15 @@ export function addPlotCorner(ring, edge, frontEdges = [], p = null) {
     else if (f === edge) fronts.push(f, f + 1);
     else fronts.push(f + 1);
   }
-  return { ring: check(r), frontEdges: [...new Set(fronts)].sort((x, y) => x - y) };
+  return {
+    ring: check(r),
+    frontEdges: [...new Set(fronts)].sort((x, y) => x - y),
+    edgeSetbacks: edgeSetbacks ? remapEdgeSetbacksOnSplit(edgeSetbacks, edge) : {},
+  };
 }
 
-/** Delete corner i. The two edges meeting there become one; it is a front edge if either was. */
-export function deletePlotCorner(ring, i, frontEdges = []) {
+/** Delete corner i. The two edges meeting there become one; it is a front edge if either was, and keeps the first edge's setback. */
+export function deletePlotCorner(ring, i, frontEdges = [], edgeSetbacks = null) {
   const n = ring.length;
   if (n <= 3) throw new Error('A plot needs at least 3 corners.');
   const r = ring.filter((_, k) => k !== i).map((x) => x.slice());
@@ -70,7 +126,11 @@ export function deletePlotCorner(ring, i, frontEdges = []) {
     else g = f > i ? f - 1 : f;
     fronts.push(g);
   }
-  return { ring: check(r), frontEdges: [...new Set(fronts)].sort((x, y) => x - y) };
+  return {
+    ring: check(r),
+    frontEdges: [...new Set(fronts)].sort((x, y) => x - y),
+    edgeSetbacks: edgeSetbacks ? remapEdgeSetbacksOnDelete(edgeSetbacks, i, n) : {},
+  };
 }
 
 /** Set edge `edge` to length L by moving its end corner along the edge. */

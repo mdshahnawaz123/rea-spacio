@@ -152,6 +152,53 @@ class HostedTests(unittest.TestCase):
         self.assertEqual(self.req("GET", "/api/geocode?q=dubai", token="tok-ben")[0], 429)
         self.assertEqual(self.req("POST", "/api/osm", {}, token="tok-ben")[0], 429)
 
+    def test_demo_project_created_once_free_and_deletable(self):
+        # Demo creation uses 0 credits (Ana starts with 2)
+        code, body, _ = self.req("POST", "/api/onboarding/demo", {}, token="tok-ana")
+        self.assertEqual(code, 201)
+        self.assertTrue(body["created"])
+        pid = body["project_id"]
+        self.assertEqual(CREDITS["a" * 32], 2)
+        self.assertEqual(body["project"]["name"], "Sample project, sample figures")
+        self.assertTrue(body["project"]["is_demo"])
+        # Verify synthetic demo has plot, 2 alternatives, parking and landscape
+        code, full, _ = self.req("GET", f"/api/projects/{pid}", token="tok-ana")
+        self.assertEqual(code, 200)
+        proj = full["project"]
+        self.assertEqual(len(proj["alternatives"]), 2)
+        self.assertTrue(len(proj["site"]["plot"]) >= 4)
+        self.assertTrue(len(proj["landscape"]["zones"]) >= 1)
+        # Calling again does NOT create a second copy
+        code2, body2, _ = self.req("POST", "/api/onboarding/demo", {}, token="tok-ana")
+        self.assertEqual(code2, 200)
+        self.assertFalse(body2["created"])
+        self.assertEqual(len(self.req("GET", "/api/projects", token="tok-ana")[1]), 1)
+        # Deletable, and stays deleted (does not resurrect on subsequent demo call)
+        self.assertEqual(self.req("DELETE", f"/api/projects/{pid}", token="tok-ana")[0], 200)
+        self.assertEqual(self.req("GET", "/api/projects", token="tok-ana")[1], [])
+        code3, body3, _ = self.req("POST", "/api/onboarding/demo", {}, token="tok-ana")
+        self.assertEqual(code3, 200)
+        self.assertFalse(body3["created"])
+        self.assertEqual(self.req("GET", "/api/projects", token="tok-ana")[1], [])
+
+    def test_guide_dismissal_persists_per_user_in_hosted_mode(self):
+        self.assertFalse(self.req("GET", "/api/onboarding", token="tok-ana")[1]["guide_dismissed"])
+        code, body, _ = self.req("POST", "/api/onboarding/guide", {"dismissed": True, "lang": "ar"}, token="tok-ana")
+        self.assertEqual(code, 200)
+        self.assertTrue(body["guide_dismissed"])
+        # Persists for Ana, remains False for Ben
+        ana_st = self.req("GET", "/api/onboarding", token="tok-ana")[1]
+        ben_st = self.req("GET", "/api/onboarding", token="tok-ben")[1]
+        self.assertTrue(ana_st["guide_dismissed"])
+        self.assertEqual(ana_st["lang"], "ar")
+        self.assertFalse(ben_st["guide_dismissed"])
+
+    def test_onboarding_requires_sign_in_and_same_site(self):
+        self.assertEqual(self.req("GET", "/api/onboarding")[0], 401)
+        self.assertEqual(self.req("POST", "/api/onboarding/demo", {})[0], 401)
+        self.assertEqual(self.req("POST", "/api/onboarding/guide", {"dismissed": True}, token="tok-ana",
+                                  headers={"Origin": "https://evil.example.net"})[0], 403)
+
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a, **k):

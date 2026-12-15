@@ -98,8 +98,15 @@ export function readAttributes(props = {}) {
 // ------------------------------------------------------------------ geometry
 function rings2(geom) {
   if (!geom) return [];
-  if (geom.type === 'Polygon') return [geom.coordinates?.[0]];
-  if (geom.type === 'MultiPolygon') return (geom.coordinates || []).map((p) => p?.[0]);
+  if (geom.type === 'Polygon') {
+    const coords = geom.coordinates || [];
+    return coords[0] ? [{ outer: coords[0], holes: coords.slice(1).filter(Boolean) }] : [];
+  }
+  if (geom.type === 'MultiPolygon') {
+    return (geom.coordinates || [])
+      .filter((p) => p?.[0])
+      .map((p) => ({ outer: p[0], holes: p.slice(1).filter(Boolean) }));
+  }
   if (geom.type === 'GeometryCollection') return (geom.geometries || []).flatMap(rings2);
   return [];
 }
@@ -111,6 +118,10 @@ function features(gj) {
 }
 export function isGeoJSON(o) { return !!o && typeof o === 'object' && ['FeatureCollection', 'Feature', 'Polygon', 'MultiPolygon'].includes(o.type); }
 
+function parseKmlCoords(raw) {
+  return raw.trim().split(/\s+/).map((t) => t.split(',').map(Number)).filter((p) => p.length >= 2 && p.every(Number.isFinite)).map((p) => [p[0], p[1]]);
+}
+
 function parseKML(text) {
   const out = [];
   const marks = text.match(/<Placemark[\s\S]*?<\/Placemark>/gi) || [];
@@ -119,9 +130,22 @@ function parseKML(text) {
     const name = pm.match(/<name>([\s\S]*?)<\/name>/i); if (name) props.name = name[1].replace(/<!\[CDATA\[|\]\]>/g, '').trim();
     for (const d of pm.matchAll(/<Data\s+name="([^"]+)"[^>]*>\s*<value>([\s\S]*?)<\/value>/gi)) props[d[1]] = d[2].replace(/<!\[CDATA\[|\]\]>/g, '').trim();
     for (const d of pm.matchAll(/<SimpleData\s+name="([^"]+)"[^>]*>([\s\S]*?)<\/SimpleData>/gi)) props[d[1]] = d[2].replace(/<!\[CDATA\[|\]\]>/g, '').trim();
-    for (const ob of pm.matchAll(/<outerBoundaryIs>[\s\S]*?<coordinates>([\s\S]*?)<\/coordinates>/gi)) {
-      const ring = ob[1].trim().split(/\s+/).map((t) => t.split(',').map(Number)).filter((p) => p.length >= 2 && p.every(Number.isFinite)).map((p) => [p[0], p[1]]);
-      out.push({ ring, props });
+    const polys = pm.match(/<Polygon[\s\S]*?<\/Polygon>/gi);
+    if (polys && polys.length) {
+      for (const poly of polys) {
+        const ob = poly.match(/<outerBoundaryIs>[\s\S]*?<coordinates>([\s\S]*?)<\/coordinates>/i);
+        if (!ob) continue;
+        const ring = parseKmlCoords(ob[1]);
+        const holes = [];
+        for (const ib of poly.matchAll(/<innerBoundaryIs>[\s\S]*?<coordinates>([\s\S]*?)<\/coordinates>/gi)) {
+          holes.push(parseKmlCoords(ib[1]));
+        }
+        out.push({ ring, holes, props });
+      }
+    } else {
+      for (const ob of pm.matchAll(/<outerBoundaryIs>[\s\S]*?<coordinates>([\s\S]*?)<\/coordinates>/gi)) {
+        out.push({ ring: parseKmlCoords(ob[1]), holes: [], props });
+      }
     }
   }
   return out;
@@ -133,7 +157,13 @@ export function readPlotFile(text, name = '') {
   if (lower.endsWith('.kml') || /^\s*<\?xml|<kml/i.test(text)) return { format: 'KML', crs: 4326, raw: parseKML(text) };
   let gj; try { gj = typeof text === 'string' ? JSON.parse(text) : text; } catch { throw new Error(`${name || 'File'} is not valid GeoJSON or KML.`); }
   if (!isGeoJSON(gj)) throw new Error(`${name || 'File'} is not GeoJSON (no FeatureCollection, Feature or Polygon).`);
-  const raw = features(gj).flatMap((ft) => rings2(ft.geometry).filter(Boolean).map((ring) => ({ ring: ring.map((p) => [Number(p[0]), Number(p[1])]), props: ft.properties || {} })));
+  const raw = features(gj).flatMap((ft) =>
+    rings2(ft.geometry).map((g) => ({
+      ring: g.outer.map((p) => [Number(p[0]), Number(p[1])]),
+      holes: (g.holes || []).map((hr) => hr.map((p) => [Number(p[0]), Number(p[1])])),
+      props: ft.properties || {},
+    }))
+  );
   const named = gj.crs?.properties?.name;
   let crs = named ? crsFromName(named) : null;
   const pts = raw.flatMap((r) => r.ring);
@@ -149,13 +179,27 @@ export function plotsFromFile(text, name = '', crs = undefined) {
   if (sys === 'unsupported') throw new Error('The file uses a coordinate system REA Spacio does not convert. Re-export in WGS 84, Dubai Local TM (EPSG:3997) or UTM 39N / 40N.');
   if (sys === null) return { ...file, needsCrs: true, plots: [], warnings: ['The file is in projected metres but does not say which system. Choose it before importing.'] };
   const plots = [];
+  const toLocalRing = (rawRing, origin, localCentroid) => {
+    let pts = rawRing.slice();
+    if (pts.length > 3 && pts[0][0] === pts.at(-1)[0] && pts[0][1] === pts.at(-1)[1]) pts.pop();
+    if (pts.length < 3) return null;
+    let loc;
+    if (sys === 'local') {
+      loc = pts.map(([x, y]) => [x - localCentroid[0], y - localCentroid[1]]);
+    } else {
+      const ll = sys === 4326 ? pts.map(([lon, lat]) => [lat, lon]) : pts.map(([e, n]) => tmInverse(e, n, CRS[sys]));
+      loc = ll.map(([lat, lon]) => toLocal(origin, lat, lon));
+    }
+    return loc.map((p) => p.map((v) => Math.round(v * 100) / 100));
+  };
   for (const [i, r] of file.raw.entries()) {
     let ring = r.ring.slice();
     if (ring.length > 3 && ring[0][0] === ring.at(-1)[0] && ring[0][1] === ring.at(-1)[1]) ring.pop();
     if (ring.length < 3) { warnings.push(`Shape ${i + 1} has fewer than 3 points: skipped.`); continue; }
-    let origin = null, local;
+    let origin = null, localCentroid = null, local;
     if (sys === 'local') {
-      const c = P.centroid(ring); local = ring.map(([x, y]) => [x - c[0], y - c[1]]);
+      localCentroid = P.centroid(ring);
+      local = ring.map(([x, y]) => [x - localCentroid[0], y - localCentroid[1]]);
     } else {
       const ll = sys === 4326 ? ring.map(([lon, lat]) => [lat, lon]) : ring.map(([e, n]) => tmInverse(e, n, CRS[sys]));
       origin = { lat: ll.reduce((t, p) => t + p[0], 0) / ll.length, lon: ll.reduce((t, p) => t + p[1], 0) / ll.length };
@@ -163,9 +207,43 @@ export function plotsFromFile(text, name = '', crs = undefined) {
     }
     local = local.map((p) => p.map((v) => Math.round(v * 100) / 100));
     if (!P.isSimple(local) || Math.abs(P.ringArea(local)) < 1) { warnings.push(`Shape ${i + 1} crosses itself or is too small: skipped.`); continue; }
-    const attrs = readAttributes(r.props), area = Math.abs(P.ringArea(local));
+    const outerCCW = P.ccw(local);
+    const outerReg = [{ outer: outerCCW, holes: [] }];
+
+    // Transform & validate inner rings (holes) using the same CRS / origin as the outer ring
+    const holes = [];
+    for (const [hi, rawHole] of (r.holes || []).entries()) {
+      const hl = toLocalRing(rawHole, origin, localCentroid);
+      if (!hl || !P.isSimple(hl) || Math.abs(P.ringArea(hl)) < 1) {
+        warnings.push(`Shape ${i + 1}: hole ${hi + 1} is smaller than 1 m² or invalid and was dropped.`);
+        continue;
+      }
+      const holeReg = [{ outer: P.ccw(hl), holes: [] }];
+      const outside = P.regionArea(P.difference(holeReg, outerReg));
+      if (outside > 0.05) {
+        warnings.push(`Shape ${i + 1}: hole ${hi + 1} lies outside the outer plot boundary and was dropped.`);
+        continue;
+      }
+      holes.push(P.cw(hl));
+    }
+
+    const attrs = readAttributes(r.props), area = Math.abs(P.ringArea(outerCCW));
+    const netRegion = holes.length ? P.difference(outerReg, holes.map((h) => ({ outer: P.ccw(h), holes: [] }))) : outerReg;
+    const netArea = holes.length ? P.regionArea(netRegion) : area;
+    const holesArea = Math.max(0, area - netArea);
     if (Number.isFinite(attrs.filled.area) && Math.abs(attrs.filled.area - area) > Math.max(5, area * 0.02)) warnings.push(`Shape ${i + 1}: drawn area ${Math.round(area)} m² differs from its stated area ${Math.round(attrs.filled.area)} m².`);
-    plots.push({ index: i, plot: P.ccw(local), origin, area, label: attrs.filled.plot_number || r.props.name || `Shape ${i + 1}`, attributes: attrs });
+    plots.push({
+      index: i,
+      plot: outerCCW,
+      holes,
+      origin,
+      area,
+      grossArea: area,
+      holesArea,
+      netArea,
+      label: attrs.filled.plot_number || r.props.name || `Shape ${i + 1}`,
+      attributes: attrs,
+    });
   }
   if (!plots.length && !warnings.length) warnings.push('No polygon found in the file.');
   return { ...file, crs: sys, plots, warnings };
