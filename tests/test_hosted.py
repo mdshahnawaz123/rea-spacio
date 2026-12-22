@@ -274,11 +274,11 @@ class HostedTests(unittest.TestCase):
         self.assertEqual(CREDITS["a" * 32], 2)
         self.assertEqual(body["project"]["name"], "Sample project, sample figures")
         self.assertTrue(body["project"]["is_demo"])
-        # Verify synthetic demo has plot, 2 alternatives, parking and landscape
+        # Verify synthetic demo has plot, 3 alternatives, parking and landscape
         code, full, _ = self.req("GET", f"/api/projects/{pid}", token="tok-ana")
         self.assertEqual(code, 200)
         proj = full["project"]
-        self.assertEqual(len(proj["alternatives"]), 2)
+        self.assertEqual(len(proj["alternatives"]), 3)
         self.assertTrue(len(proj["site"]["plot"]) >= 4)
         self.assertTrue(len(proj["landscape"]["zones"]) >= 1)
         # Calling again does NOT create a second copy
