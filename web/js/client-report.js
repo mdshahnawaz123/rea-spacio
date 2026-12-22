@@ -4,7 +4,7 @@
 import * as P from './poly.js';
 import { UNIT_TYPES, USES } from './model.js';
 import { INVESTMENT_DISCLAIMER } from './feasibility.js';
-import { appraiseOptions, verdictText, APPRAISAL_FIELDS, PRICE_STEPS, COST_STEPS } from './appraisal.js';
+import { appraiseOptions, verdictText, appraisalMode, listWords, APPRAISAL_FIELDS, RENT_FIELDS, PRICE_STEPS, COST_STEPS } from './appraisal.js';
 import { ensurePdfLibs } from './drawings-pdf.js';
 
 export const PAGE = { w: 297, h: 210, m: 16 };
@@ -44,6 +44,45 @@ const para = (x, y, s, width, o = {}) => {
   const size = o.size || 3.6, lh = o.lh || size * 1.42, lines = wrap(s, size, width, o.bold).slice(0, o.max || 99);
   return { svg: lines.map((l, i) => T(x, y + i * lh, l, o)).join(''), y: y + lines.length * lh };
 };
+export const LOGO_MAX_BYTES = 300 * 1024;
+export const COMPANY_MAX = 80;
+
+/** A PNG or JPEG data URL of at most 300 KB whose contents really are that type: { type, bytes, w, h }, else null. */
+export function logoInfo(url) {
+  const m = typeof url === 'string' && url.length <= LOGO_MAX_BYTES * 1.4 && /^data:image\/(png|jpeg);base64,([A-Za-z0-9+/]+={0,2})$/.exec(url);
+  if (!m || m[2].length % 4) return null;
+  let b;
+  try { b = atob(m[2]); } catch { return null; }
+  const at = (i) => b.charCodeAt(i), u16 = (i) => at(i) * 256 + at(i + 1);
+  let w = 0, h = 0;
+  if (m[1] === 'png') {
+    if (b.slice(0, 8) !== '\x89PNG\r\n\x1a\n' || b.slice(12, 16) !== 'IHDR') return null;
+    w = u16(16) * 65536 + u16(18); h = u16(20) * 65536 + u16(22);
+  } else {
+    if (u16(0) !== 0xffd8) return null;
+    for (let i = 2; i + 9 < b.length && at(i) === 0xff;) {
+      const k = at(i + 1);
+      if (k === 0xff) { i += 1; continue; }
+      if (k >= 0xc0 && k <= 0xcf && k !== 0xc4 && k !== 0xc8 && k !== 0xcc) { h = u16(i + 5); w = u16(i + 7); break; }
+      i += 2 + u16(i + 2);
+    }
+  }
+  return b.length <= LOGO_MAX_BYTES && w > 0 && h > 0 ? { type: m[1], bytes: b.length, w, h } : null;
+}
+
+/** Company name and logo on a white plate over the top left of the cover picture. Nothing when neither is set. */
+function brandPlate(project, x, y) {
+  const url = project.branding?.logo, info = logoInfo(url);
+  const name = String(project.branding?.company ?? '').trim().slice(0, COMPANY_MAX);
+  if (!info && !name) return '';
+  const pad = 3, k = info ? Math.min(42 / info.w, 14 / info.h) : 0, lw = info ? info.w * k : 0, lh = info ? info.h * k : 0;
+  const text = name ? cut(name, 5, 150, true) : '', tw = text ? textWidth(text, 5, true) * 1.06 : 0;
+  const ph = 14 + pad * 2, pw = pad * 2 + lw + (lw && tw ? 4 : 0) + tw;
+  return R(x, y, pw, ph, '#ffffff')
+    + (info ? picture(url, x + pad, y + pad + (14 - lh) / 2, lw, lh) : '')
+    + (text ? T(x + pad + (lw ? lw + 4 : 0), y + ph / 2 + 1.8, text, { size: 5, bold: true, fill: C.deep }) : '');
+}
+
 const picture = (url, x, y, w, h) => (url
   ? `<image x="${x}" y="${y}" width="${w}" height="${h}" href="${esc(url)}" xlink:href="${esc(url)}" preserveAspectRatio="none"/>`
   : R(x, y, w, h, C.soft) + T(x + w / 2, y + h / 2, 'No picture', { fill: C.mute, anchor: 'middle' }));
@@ -150,12 +189,13 @@ export function buildReport(project, rows, { pictures = {}, cover = null, recomm
   let shown = optionIds ? all.options.filter((o) => optionIds.includes(o.id)) : all.options;
   shown = [chosen, ...shown.filter((o) => o.id !== chosen.id).sort((p, q) => (q.r.residualLand || 0) - (p.r.residualLand || 0))].slice(0, 3);
   const D = chosen.D, r = chosen.r, money = !hideFinance && r.status === 'ready';
+  const renting = appraisalMode(project) === 'rent', term = renting ? 'Rent' : 'Price';
   const ctx = { project, date, no: 0 }, { w, h, m } = PAGE, W = w - 2 * m, pages = [];
 
   // 1. Cover
   {
     const ph = 118;
-    let s = picture(cover || pictures[chosen.id], 0, 0, w, ph);
+    let s = picture(cover || pictures[chosen.id], 0, 0, w, ph) + brandPlate(project, m, 8);
     let y = ph + 15;
     const name = wrap(project.name || 'Project', 10.5, W * 0.62, true).slice(0, 2);
     name.forEach((l, i) => { s += T(m, y + i * 11, l, { size: 10.5, bold: true, fill: C.deep }); });
@@ -190,8 +230,12 @@ export function buildReport(project, rows, { pictures = {}, cover = null, recomm
       ['Height', (o) => `${n0(o.D.height, 1)} m, ${o.D.storeys} storeys`], ['Parking, planned / needed', (o) => `${n0(o.D.parking.provided)} / ${n0(o.D.parking.required)}`],
       ['Limits not met', (o) => (o.fails.length ? String(o.fails.length) : 'none')],
       ...(hideFinance ? [] : [
-        ['Sales income, AED', (o) => aed(o.r.revenue)], ['Total cost, AED', (o) => aed(o.r.totalCost)],
-        ['Profit on income', (o) => (o.r.status === 'ready' ? `${n0(o.r.marginPct, 1)}%` : 'not set')],
+        ...(renting ? [
+          ['Net yearly income, AED', (o) => (o.r.rent.net === null ? 'rent not set' : aed(o.r.rent.net))],
+          ['Value at exit yield, AED', (o) => aed(o.r.revenue)], ['Total cost, AED', (o) => aed(o.r.totalCost)],
+          ['Yield on cost', (o) => (o.r.status === 'ready' ? `${n0(o.r.yieldOnCostPct, 1)}%` : 'not set')],
+        ] : [['Sales income, AED', (o) => aed(o.r.revenue)], ['Total cost, AED', (o) => aed(o.r.totalCost)]]),
+        [renting ? 'Profit on value' : 'Profit on income', (o) => (o.r.status === 'ready' ? `${n0(o.r.marginPct, 1)}%` : 'not set')],
         ['Land worth up to, AED', (o) => (o.r.status !== 'ready' ? 'not set' : o.r.reachable ? aed(o.r.residualLand) : 'below zero'), true],
       ]),
     ];
@@ -243,25 +287,30 @@ export function buildReport(project, rows, { pictures = {}, cover = null, recomm
   if (money) {
     const top = 30, lw = 112, x = m + lw + 14, rw = W - lw - 14, c = r.cost;
     const t = table(m, top, [lw * 0.62, lw * 0.38], [
-      { cells: ['Sales income', aed(r.revenue)], bold: true },
+      { cells: [renting ? 'Value at completion' : 'Sales income', aed(r.revenue)], bold: true },
       { cells: [r.landKnown ? 'Land, price you entered' : 'Land, at the highest price shown', aed(c.land)] }, { cells: ['Land transfer fee', aed(c.landFee)] },
       { cells: ['Construction', aed(c.construction)] }, { cells: ['Design, permits and other soft costs', aed(c.soft)] }, { cells: ['Contingency', aed(c.contingency)] },
-      { cells: ['Sales and marketing', aed(c.selling)] }, { cells: ['Interest', aed(c.interest)] },
+      ...(renting ? [] : [{ cells: ['Sales and marketing', aed(c.selling)] }]), { cells: ['Interest', aed(c.interest)] },
       { cells: ['Total cost', aed(r.totalCost)], bold: true }, { cells: ['Profit', aed(r.profit)], bold: true },
     ], { head: ['', 'AED'], rh: 6.6 });
     let s = t.svg, y = t.y + 4;
-    const facts = [['Profit on income', `${n0(r.marginPct, 1)}%`], ['Profit on cost', `${n0(r.profitOnCostPct, 1)}%`], ['Project return (IRR, before interest)', irrText(r)],
+    const facts = [...(renting ? [['Net yearly income', `AED ${aed(r.rent.net)}`], ['Yield on cost', `${n0(r.yieldOnCostPct, 1)}%`]] : []),
+      [renting ? 'Profit on value' : 'Profit on income', `${n0(r.marginPct, 1)}%`], ['Profit on cost', `${n0(r.profitOnCostPct, 1)}%`], ['Project return (IRR, before interest)', irrText(r)],
       ['Land value per m² of plot', `AED ${n0(r.residualPerPlotM2)}`], ['Land value per sq ft of GFA', `AED ${n0(r.residualPerGfaSqft)}`]];
-    s += table(m, y + 2, [lw * 0.62, lw * 0.38], facts.map((cells) => ({ cells })), { rh: 6.6 }).svg;
+    const ft = table(m, y + 2, [lw * 0.62, lw * 0.38], facts.map((cells) => ({ cells })), { rh: 6.6 });
+    s += ft.svg + T(m, ft.y + 3, 'If construction runs late', { size: 4.2, bold: true, fill: C.deep });
+    s += table(m, ft.y + 9, [lw * 0.34, lw * 0.19, lw * 0.25, lw * 0.22], r.delays.map((k) => ({
+      cells: [k.extra ? `${k.extra} months longer` : 'As planned', `${n0(k.marginPct, 1)}%`, irrText(k).replace(' a year', ''), k.reachable ? aed(k.residualLand) : 'below zero'],
+    })), { head: ['Construction', 'Profit', 'IRR a year', 'Land, AED'], size: 3.3, rh: 5.8 }).svg;
     s += T(x, top, 'Cash position month by month', { size: 4.2, bold: true, fill: C.deep }) + cashChart(r, x, top + 4, rw, 52);
     y = top + 75;
-    s += T(x, y, 'What if prices or costs move?', { size: 4.2, bold: true, fill: C.deep });
+    s += T(x, y, renting ? 'What if rents or costs move?' : 'What if prices or costs move?', { size: 4.2, bold: true, fill: C.deep });
     s += T(x, y + 5.4, `Highest land price for ${r.a.target_margin_pct}% profit, AED. Profit at the land price above in brackets.`, { size: 3.1, fill: C.mute });
     const g0 = 30, gw = (rw - g0) / COST_STEPS.length, gy = y + 12;
     COST_STEPS.forEach((q, j) => { s += T(x + g0 + gw * (j + 0.5), gy, q ? `Cost ${q > 0 ? '+' : ''}${q}%` : 'Cost as is', { size: 3.1, fill: C.mute, anchor: 'middle' }); });
     PRICE_STEPS.forEach((q, i) => {
       const ry = gy + 3 + i * 11;
-      s += T(x, ry + 6.4, q ? `Price ${q > 0 ? '+' : ''}${q}%` : 'Price as is', { size: 3.1, fill: C.mute });
+      s += T(x, ry + 6.4, q ? `${term} ${q > 0 ? '+' : ''}${q}%` : `${term} as is`, { size: 3.1, fill: C.mute });
       COST_STEPS.forEach((_, j) => {
         const k = r.sensitivity[i][j], good = k.marginPct >= r.a.target_margin_pct - 1e-3, bad = k.marginPct < 0, bx = x + g0 + gw * j;
         s += R(bx + 0.5, ry + 0.5, gw - 1, 10, good ? '#dcefe4' : bad ? '#f6dfdc' : '#f8efdc', q === 0 && COST_STEPS[j] === 0 ? `stroke="${C.ink}" stroke-width="0.4"` : '')
@@ -294,10 +343,18 @@ export function buildReport(project, rows, { pictures = {}, cover = null, recomm
     if (project.compliance?.reference) item(`Authority reference: ${project.compliance.reference}.`);
     if (money) {
       const rates = Object.keys(f.sale_rates || {}).length ? 'by home type, as entered' : `AED ${n0(Number(f.sale_price))} per m² of net area`;
-      item(`Sale price ${rates}. Construction AED ${n0(Number(f.build_cost))} per m² gross above ground and AED ${n0(Number(f.basement_cost))} per m² in basements. Soft costs ${n0(Number(f.soft_pct), 1)}%, contingency ${n0(Number(f.contingency_pct), 1)}%.`);
-      if (r.startingRates.length) { const q = para(x, y, `The ${r.startingRates.join(' and ')} ${r.startingRates.length > 1 ? 'are' : 'is'} the program's starting value, not market data. Replace before relying on the money figures.`, rw, { size: 3.2, lh: 4.5, bold: true, fill: C.bad }); s += q.svg; y = q.y + 1.9; }
-      item(APPRAISAL_FIELDS.map(([k, label, unit]) => `${label} ${n0(r.a[k], r.a[k] % 1 ? 2 : 0)}${unit.startsWith('%') ? unit : ` ${unit}`}`).join('. ') + '.');
-      item('Buyers\' payments during construction are spread evenly and the rest arrives at handover. All homes are assumed sold by handover.');
+      const income = renting ? `Yearly rent AED ${n0(r.rent.rent_aed_m2)} per m² of net area` : `Sale price ${rates}`;
+      item(`${income}. Construction AED ${n0(Number(f.build_cost))} per m² gross above ground and AED ${n0(Number(f.basement_cost))} per m² in basements. Soft costs ${n0(Number(f.soft_pct), 1)}%, contingency ${n0(Number(f.contingency_pct), 1)}%.`);
+      if (r.startingRates.length) { const q = para(x, y, `The ${listWords(r.startingRates)} ${r.startingRates.length > 1 ? 'are starting values of the program' : "is the program's starting value"}, not market data. Replace before relying on the money figures.`, rw, { size: 3.2, lh: 4.5, bold: true, fill: C.bad }); s += q.svg; y = q.y + 1.9; }
+      const say = (v, [k, label, unit]) => `${label} ${n0(v[k], v[k] % 1 ? 2 : 0)}${unit.startsWith('%') ? unit : ` ${unit}`}`;
+      item(APPRAISAL_FIELDS.filter(([k]) => !renting || (k !== 'selling_pct' && k !== 'during_pct')).map((q) => say(r.a, q)).join('. ') + '.');
+      if (renting) {
+        item(RENT_FIELDS.slice(1).map((q) => say(r.rent, q)).join('. ') + '.');
+        item('Net yearly income is rent x net area, less vacancy, then less running costs. Value is that income divided by the exit yield. Yield on cost is that income divided by total cost.');
+        item('The building is valued at completion as fully let; rent starts after construction. No letting period, sale costs or rent lost by late completion are counted.');
+      } else if (r.a.sold_pct < 100) {
+        item(`${n0(r.a.sold_pct)}% of sales income is sold by handover: buyers' payments during construction are spread evenly and the rest of that share arrives at handover. The unsold ${n0(100 - r.a.sold_pct)}% arrives ${r.a.sell_months ? `evenly over ${n0(r.a.sell_months)} months after handover` : 'at handover'}.`);
+      } else item('Buyers\' payments during construction are spread evenly and the rest arrives at handover. All homes are assumed sold by handover.');
       item(r.disclaimer);
     } else if (hideFinance) item('Money figures are left out of this copy.');
     else item(`Money figures are left out because these are not set: ${r.missing.join(', ')}.`);

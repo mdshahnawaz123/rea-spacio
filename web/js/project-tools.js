@@ -12,20 +12,21 @@ const copy = (v) => JSON.parse(JSON.stringify(v ?? null));
 /** What carries over: never the plot, its limits (FAR, coverage, height), the land price or any design. */
 export function officeSettings(p) {
   const { land_cost, ...feasibility } = p.feasibility || {};
-  return { v: 1, brief: only(p.brief, BRIEF), parking: only(p.parking, PARKING), mix: copy(p.units?.mix), feasibility: copy(feasibility) };
+  return { v: 1, brief: only(p.brief, BRIEF), parking: only(p.parking, PARKING), mix: copy(p.units?.mix), feasibility: copy(feasibility), branding: copy(p.branding) };
 }
 export function applyOfficeSettings(p, s) {
   if (s?.v !== 1) throw new Error('No office settings are saved in this browser.');
   Object.assign(p.brief, only(s.brief, BRIEF)); Object.assign(p.parking, only(s.parking, PARKING));
   for (const [k, v] of Object.entries(s.mix || {})) if (Number.isFinite(v?.share) && v.area > 0) p.units.mix[k] = { ...(p.units.mix[k] || {}), ...copy(v) };
   p.feasibility = { ...p.feasibility, ...copy(s.feasibility), land_cost: p.feasibility.land_cost };
+  if (s.branding) p.branding = copy(s.branding);
   return p;
 }
 const saved = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
 
 export async function openOfficeSettings({ state, undoPoint, changed }) {
   const have = saved(), S = state();
-  const go = await modal('My office settings', `<div class="note">Keep your prices, finance terms, unit mix, parking rates, setbacks and storey heights, and use them in your next project. The plot, its limits, the land price and your designs are not included. They are stored in this browser only.</div>`,
+  const go = await modal('My office settings', `<div class="note">Keep your company name and logo, prices, finance terms, unit mix, parking rates, setbacks and storey heights, and use them in your next project. The plot, its limits, the land price and your designs are not included. They are stored in this browser only.</div>`,
     [{ label: 'Close', value: null }, ...(have ? [{ label: 'Use them here', value: 'use' }] : []), { label: have ? 'Replace with this project' : 'Save from this project', value: 'save', primary: true }]);
   try {
     if (go === 'save') { localStorage.setItem(KEY, JSON.stringify(officeSettings(S.project))); toast('Saved. Open another project and choose "Use them here".', 3500); }

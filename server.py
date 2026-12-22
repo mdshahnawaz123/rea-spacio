@@ -818,6 +818,19 @@ def _validate_project_document(doc):
                 continue
             else:
                 return f"parking.{pk} has invalid type"
+    branding = doc.get("branding")
+    if branding is not None:
+        if not isinstance(branding, dict):
+            return "branding must be an object"
+        company = branding.get("company")
+        if company is not None and (not isinstance(company, str) or len(company) > 80):
+            return "branding.company must be a string up to 80 characters"
+        logo = branding.get("logo")
+        if logo is not None:
+            # 300 KB of picture is at most 409,600 base64 characters
+            if not isinstance(logo, str) or len(logo) > 409640 or \
+               not re.fullmatch(r"data:image/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}", logo):
+                return "branding.logo must be a PNG or JPEG data URL of at most 300 KB"
     feasibility = doc.get("feasibility")
     if feasibility is not None:
         if not isinstance(feasibility, dict):
