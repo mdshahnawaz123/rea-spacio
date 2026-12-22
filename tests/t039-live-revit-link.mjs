@@ -305,7 +305,7 @@ const ok = (c, m) => { assert.ok(c, m); checks += 1; };
     // Change storey height -> automatic debounced 202 update
     b.ftf = 3.8;
     live.notifyDesignChanged();
-    await sleep(160);
+    for (let i = 0; i < 40 && received < 2; i++) await sleep(50);      // a busy computer may need longer than the 160 ms this used to allow
     ok(received === 2 && bodies.length === 2, `fake listener received second version (${received})`);
     ok(bodies[1].buildings[0].top_m > bodies[0].buildings[0].top_m && Math.abs(bodies[1].buildings[0].top_m - bodies[0].buildings[0].top_m - 1.2) < 0.05,
       `updated storey height reflected in second handoff (top_m ${bodies[0].buildings[0].top_m} -> ${bodies[1].buildings[0].top_m})`);

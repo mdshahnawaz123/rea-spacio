@@ -145,20 +145,21 @@
       <div class="alts-container" id="alts"></div>
     </div>
 
+    <button type="button" id="tools-more" aria-expanded="false" aria-controls="top-tools">All tools</button>
     <!-- Top Right Controls -->
-    <div class="top-right-section">
+    <div class="top-right-section" id="top-tools">
       <div class="save-status" id="save">Saved</div>
       <div class="recovery-warn-pill" id="recovery-warn-pill" style="display:none; font-size:11px; background:#fef3c7; color:#b45309; border:1px solid #fcd34d; padding:2px 8px; border-radius:4px; cursor:pointer; font-weight:600;" title="Click for details">⚠️ Recovery Degraded</div>
       
 
 
-      <button class="btn-upgrade" id="btn-upgrade" title="Open Principal Architect · Dubai Building Code & Management Board Deck" style="background:linear-gradient(135deg,#0f172a,#312e81);color:#fff;font-weight:700;">🏛️ Dubai Board Deck</button>
-      <button class="btn-upgrade" id="btn-top-residential" title="Boundary-Driven Residential Design Workflow" style="background:#059669;color:#fff;font-weight:700;margin-left:4px;">🏡 Residential Workflow</button>
-      <button class="btn-upgrade" id="btn-mt" data-open-mt title="Masterplan Twin: bring in a real IFC model it has already read" style="background:#0f172a;color:#7dd3fc;font-weight:700;margin-left:4px;border:1px solid #7dd3fc;">⇄ Model</button>
-      <button class="btn-upgrade" id="btn-atelier" data-open-atelier title="Atelier: a canvas of connected blocks for briefs, views and generated images" style="background:#f4f1ea;color:#0f172a;font-weight:700;margin-left:4px;border:1px solid #b8862f;">✦ Atelier</button>
-      <button class="btn-upgrade" id="btn-showcase" data-open-showcase title="Showcase: present the design options full screen, with the building rising, a sun sweep and the headline figures" style="background:#0f172a;color:#e8b86b;font-weight:700;margin-left:4px;border:1px solid #e8b86b;">▶ Showcase</button>
-      <button class="btn-upgrade" id="btn-render" title="Photo-quality still render of the massing (in-browser path tracer, 0 credits)" style="background:#0f172a;color:#38bdf8;font-weight:700;margin-left:4px;border:1px solid #38bdf8;">🎨 Render</button>
-      <button class="btn-upgrade" id="btn-top-cutaway" title="Toggle 3D Floorplate, Corridor & Stair/Lift Core Cutaway" style="background:#4f46e5;color:#fff;font-weight:700;margin-left:4px;">🔪 3D Cutaway</button>
+      <button class="btn-upgrade primary" id="btn-upgrade" data-open-money title="What the land is worth, whether each design pays, and the client report">Money and report</button>
+      <button class="btn-upgrade" id="btn-top-residential" title="Boundary-Driven Residential Design Workflow" style="background:#059669;color:#fff;font-weight:700;margin-left:4px;">Residential Workflow</button>
+      <button class="btn-upgrade" id="btn-mt" data-open-mt title="Masterplan Twin: bring in a real IFC model it has already read" style="background:#0f172a;color:#7dd3fc;font-weight:700;margin-left:4px;border:1px solid #7dd3fc;">Model</button>
+      <button class="btn-upgrade" id="btn-atelier" data-open-atelier title="Atelier: a canvas of connected blocks for briefs, views and generated images" style="background:#f4f1ea;color:#0f172a;font-weight:700;margin-left:4px;border:1px solid #b8862f;">Atelier</button>
+      <button class="btn-upgrade" id="btn-showcase" data-open-showcase title="Showcase: present the design options full screen, with the building rising, a sun sweep and the headline figures" style="background:#0f172a;color:#e8b86b;font-weight:700;margin-left:4px;border:1px solid #e8b86b;">Showcase</button>
+      <button class="btn-upgrade" id="btn-render" title="Photo-quality still render of the massing (in-browser path tracer, 0 credits)" style="background:#0f172a;color:#38bdf8;font-weight:700;margin-left:4px;border:1px solid #38bdf8;">Render</button>
+      <button class="btn-upgrade" id="btn-top-cutaway" title="Toggle 3D Floorplate, Corridor & Stair/Lift Core Cutaway" style="background:#4f46e5;color:#fff;font-weight:700;margin-left:4px;">3D Cutaway</button>
       
       <div class="action-icon-group">
         <button class="top-icon-btn" id="btn-top-download" title="Export Design">📥</button>
@@ -180,6 +181,10 @@
     <button class="spacio-dock-btn" data-drawer="analytics" title="Feasibility Statistics & Multi-Domain Metrics">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="12" width="4" height="8" rx="1"/><rect x="10" y="7" width="4" height="13" rx="1"/><rect x="17" y="3" width="4" height="17" rx="1"/></svg>
       <span>Stats</span>
+    </button>
+    <button class="spacio-dock-btn" data-open-money id="dock-btn-money" title="What the land is worth, whether each design pays, and the client report">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-5 4 3 5-7"/></svg>
+      <span>Money</span>
     </button>
     <button class="spacio-dock-btn" data-drawer="chatbot" id="dock-btn-chatbot" title="REA AI Architect Copilot & Feasibility Assistant">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
@@ -508,8 +513,8 @@
           🧠 AI Analyze Plot & Propose Best Engineering
         </button>
         <div style="display:grid; grid-template-columns: 1fr 1fr; gap:6px; margin-top:6px;">
-          <button type="button" id="btn-principal-board-deck" style="background:#0f172a; color:#fff; border:none; font-weight:700; font-size:11px; padding:7px 8px; border-radius:6px; cursor:pointer;">
-            🏛️ Dubai Code & Board Deck
+          <button type="button" data-open-money style="background:#0f172a; color:#fff; border:none; font-weight:700; font-size:11px; padding:7px 8px; border-radius:6px; cursor:pointer;">
+            Money and client report
           </button>
           <button type="button" id="btn-toggle-3d-cutaway" style="background:#f1f5f9; color:#0f172a; border:1px solid #cbd5e1; font-weight:700; font-size:11px; padding:7px 8px; border-radius:6px; cursor:pointer;">
             🔪 3D Floorplate Cutaway
@@ -844,10 +849,10 @@
     </div>
   </div>
 
-  <!-- Welcome Mohd Onboarding Widget (Figure 29 Exact Match) -->
-  <div class="welcome-card" id="welcome-modal">
+  <!-- Older setup checklist; the first-run guide replaced it -->
+  <div class="welcome-card" id="welcome-modal" style="display:none !important">
     <div class="welcome-header">
-      <span class="welcome-title">👋 Welcome Mohd!</span>
+      <span class="welcome-title">Welcome</span>
       <button class="close-btn" id="btn-close-welcome" title="Dismiss">✕</button>
     </div>
     <p class="welcome-sub">Let's get you started with your REA workspace.</p>
@@ -979,26 +984,6 @@
     </div>
   </div>
 
-  <!-- Principal Architect · Management Board Submission & Dubai Building Code (DBC 2021) Audit Modal -->
-  <div id="principal-board-modal" style="display:none; position:fixed; inset:0; z-index:9998; background:rgba(15,23,42,0.84); backdrop-filter:blur(6px); align-items:center; justify-content:center; padding:18px;">
-    <div style="background:#ffffff; border-radius:14px; width:min(1340px, 96vw); max-height:92vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 25px 60px rgba(0,0,0,0.48);">
-      <div style="display:flex; justify-content:space-between; align-items:center; padding:13px 20px; background:#0f172a; color:#ffffff;">
-        <div style="display:flex; align-items:center; gap:10px;">
-          <span style="font-size:18px;">🏛️</span>
-          <div>
-            <div style="font-size:14.5px; font-weight:800; letter-spacing:0.2px;">PRINCIPAL ARCHITECT · MANAGEMENT BOARD CONCEPT SUBMISSION PACKAGE</div>
-            <div style="font-size:11px; color:#94a3b8;">Authority Compliance: Dubai Building Code (DBC 2021) · UAE Fire & Life Safety Code (DCD) · RTA Parking Standards · Al Sa'fat Silver</div>
-          </div>
-        </div>
-        <div style="display:flex; gap:8px; align-items:center;">
-          <button type="button" id="btn-board-cutaway-3d" style="background:#4f46e5; color:#fff; border:none; border-radius:7px; padding:6px 12px; font-size:11.5px; font-weight:700; cursor:pointer;">🔪 View 3D Floorplate & Core Cutaway</button>
-          <button type="button" id="btn-board-open-sheets" style="background:#1e293b; color:#e2e8f0; border:1px solid #475569; border-radius:7px; padding:6px 12px; font-size:11.5px; font-weight:700; cursor:pointer;">📐 Full A3 CAD Sheets (A-100 to A-300)</button>
-          <button type="button" id="btn-close-board-modal" style="background:#334155; color:#fff; border:none; border-radius:7px; padding:6px 11px; font-size:13px; font-weight:700; cursor:pointer;">✕</button>
-        </div>
-      </div>
-      <div id="principal-board-body" style="padding:16px 20px; overflow-y:auto; display:flex; flex-direction:column; gap:16px; background:#f8fafc;"></div>
-    </div>
-  </div>
 
   <!-- Viewport overlay host for Printable A-101 Drawing Sheets (#over) -->
   <div id="vpExtra"></div>

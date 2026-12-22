@@ -9,6 +9,7 @@ Siteform bundles these open-source libraries in web/vendor (unchanged):
 - rhino3dm 8.4.0 (MIT) - https://github.com/mcneel/rhino3dm
 - jsPDF 4.2.1 (MIT) - https://github.com/parallax/jsPDF
 - svg2pdf.js 2.9.0 (MIT) - https://github.com/yWorks/svg2pdf.js
+- PDF.js (pdfjs-dist) 4.10.38 (Apache-2.0) - https://github.com/mozilla/pdf.js
 Map data and tiles: (c) OpenStreetMap contributors (ODbL). Address search: Nominatim. Map data download: Overpass API.
 Terrain: Open-Meteo elevation API (Copernicus DEM GLO-90). Weather: Open-Meteo historical weather API (ERA5, CC BY 4.0).
 Please respect the OpenStreetMap tile and Nominatim usage policies (light, interactive use).

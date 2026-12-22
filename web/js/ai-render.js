@@ -1,6 +1,9 @@
 // T-056: AI Render Studio (Google Nano Banana / Gemini Image API) client module.
-// Calls server-side /api/ai-render (API key stays strictly in server .env).
+// Calls server-side /api/ai/render-image (API key stays strictly in server .env). A confidential project is refused
+// here before anything is sent, and again on the server, which reads the saved project.
 // Charges hosted credits ONLY on successful image generation.
+
+import { isConfidential, CONFIDENTIAL_MSG } from './confidential.js';
 
 export const AI_STYLE_PRESETS = Object.freeze([
   { key: 'dubai_golden', label: 'Dubai Golden Hour' },
@@ -22,7 +25,7 @@ export const AI_GEOMETRY_LOCKS = Object.freeze([
  */
 export async function fetchAiRenderStatus(fetchImpl = globalThis.fetch) {
   try {
-    const r = await fetchImpl('/api/ai-render/status');
+    const r = await fetchImpl('/api/ai/render-image/status');
     if (!r.ok) return { configured: false, provider: 'google-nano-banana', error: `HTTP ${r.status}` };
     return await r.json();
   } catch (e) {
@@ -43,7 +46,10 @@ export async function requestAiRender({
   canUseCreditFn = null,
   useCreditFn = null,
   fetchImpl = globalThis.fetch,
+  project = globalThis.window?.S?.project,
+  projectId = globalThis.window?.S?.id,
 }) {
+  if (isConfidential(project)) return { ok: false, status: 403, error: CONFIDENTIAL_MSG };
   if (!imageDataUrl) {
     return { ok: false, error: 'No 3D viewport capture available.' };
   }
@@ -53,11 +59,12 @@ export async function requestAiRender({
       return { ok: false, error: 'Not enough credits or Pro plan required for AI Render.' };
     }
   }
-  const resp = await fetchImpl('/api/ai-render', {
+  const resp = await fetchImpl('/api/ai/render-image', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       image_base64: imageDataUrl,
+      project_id: projectId,
       style,
       prompt,
       geometry_lock: geometryLock,
@@ -71,7 +78,7 @@ export async function requestAiRender({
       ok: false,
       status: resp.status,
       needsConfig: !!data?.needs_config,
-      error: data?.error || `AI Render failed (HTTP ${resp.status}).`,
+      error: data?.error || data?.detail || `AI Render failed (HTTP ${resp.status}).`,
     };
   }
   // Charge credit ONLY after the image succeeded

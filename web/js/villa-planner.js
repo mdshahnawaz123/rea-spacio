@@ -91,6 +91,8 @@ export function generateVillasAlongPath(points, opts = {}) {
   const subPlotClip = opts.subPlotClipRegion || plotClip;
   const tagVillaPlan = !!opts.tagVillaPlan;
   const startIdx = opts.startIndex || 1;
+  // cars park in front of the house: 2.5 m a bay across its width, when the front garden is a bay deep
+  const plotBays = frontOffset >= 5 ? Math.min(3, Math.floor(unitWidth / 2.5)) : 0;
 
   if (!Array.isArray(points) || points.length < 2) {
     return { masses: [], subPlots: [], summary: { villaCount: 0, clusterCount: 0, totalGfa: 0, avgVillaGfa: 0, avgPlotArea: 0, mode: modeKey } };
@@ -162,6 +164,7 @@ export function generateVillasAlongPath(points, opts = {}) {
               id: uid(),
               buildingId: bId,
               ...(tagVillaPlan ? { villaPlan: true } : {}),
+              wholeHome: true, plotBays,
               name: `${baseName} (GF)`,
               use: 'residential',
               floors: 1,
@@ -180,6 +183,7 @@ export function generateVillasAlongPath(points, opts = {}) {
             masses.push(groundMass);
             if (upRes.ok) {
               if (tagVillaPlan) upRes.mass.villaPlan = true;
+              upRes.mass.wholeHome = true; upRes.mass.homeOf = groundMass.id; delete upRes.mass.plotBays;
               masses.push(upRes.mass);
             }
           } else {
@@ -187,6 +191,7 @@ export function generateVillasAlongPath(points, opts = {}) {
               id: uid(),
               buildingId: bId,
               ...(tagVillaPlan ? { villaPlan: true } : {}),
+              wholeHome: true, plotBays,
               name: baseName,
               use: 'residential',
               floors,
@@ -359,11 +364,24 @@ export function subdivideVillaMasterplan(site, brief, opts = {}) {
     } else {
       spineXs = [(fX0 + fX1) / 2];
     }
+    // Slide each spine to the nearest place where nothing (a plot hole, a notch) cuts it off from the public road
+    const len = ySpineTop - yBase, clear = (x) => P.regionArea(P.intersect(plotL, P.rect(x - roadWidth / 2, yBase + 0.5, x + roadWidth / 2, ySpineTop))) >= roadWidth * (len - 0.5) * 0.985;
+    const lo = Math.min(fX0, fX1) + roadWidth / 2, hi = Math.max(fX0, fX1) - roadWidth / 2;
+    spineXs = [...new Set(spineXs.map((x) => {
+      for (let d = 0; d <= hi - lo; d += 1) for (const q of d ? [x - d, x + d] : [x]) if (q >= lo && q <= hi && clear(q)) return q;
+      return x;
+    }))];
     for (const sx of spineXs) {
       const strip = P.intersect(plotL, P.rect(sx - roadWidth / 2, yBase - 0.5, sx + roadWidth / 2, ySpineTop));
       if (strip.length) spineRegs.push(...strip);
     }
   }
+
+  // Only road that joins up with the public road counts; a piece beyond a hole or in another leg of the plot does not
+  const joined = spineRegs.length ? P.unionAll([...horizRoadShapes.flat(), ...spineRegs].map((s) => [s])).filter((s) => P.regionArea(P.intersect([s], P.rect(pb.x0 - 1, yBase - 1, pb.x1 + 1, yBase + 1))) > 0.5) : [];
+  let cutOff = 0;
+  for (let i = 0; i < horizRoadShapes.length; i++) horizRoadShapes[i] = P.intersect(horizRoadShapes[i], joined);
+  for (const s of P.intersect(spineRegs.splice(0), joined)) spineRegs.push(s);
 
   // Combine all road polygons for clipping villas & sub-plots (so NO villa/sub-plot ever overlaps a road!)
   const allRoadPieces = [...horizRoadShapes.flat(), ...spineRegs];
@@ -379,7 +397,13 @@ export function subdivideVillaMasterplan(site, brief, opts = {}) {
 
   for (const row of rowSpecs) {
     const yMid = row.yFront + row.faceDir * (row.frontOff + unitDepth / 2);
-    const slice = P.intersect(buildForVillas, P.rect(bb.x0 - 1, yMid - unitDepth / 2, bb.x1 + 1, yMid + unitDepth / 2));
+    let slice = P.intersect(buildForVillas, P.rect(bb.x0 - 1, yMid - unitDepth / 2, bb.x1 + 1, yMid + unitDepth / 2));
+    if (row.roadBandIdx != null) {
+      // homes only where the road in front of them is there
+      const all = P.regionArea(slice);
+      slice = horizRoadShapes[row.roadBandIdx].flatMap((rd) => { const q = P.bbox(rd.outer); return P.intersect(slice, P.rect(q.x0, bb.y0 - 1, q.x1, bb.y1 + 1)); });
+      cutOff += Math.max(0, all - P.regionArea(slice));
+    }
     if (!slice.length) continue;
 
     // Sort horizontal pieces left-to-right for deterministic unit numbering
@@ -465,6 +489,7 @@ export function subdivideVillaMasterplan(site, brief, opts = {}) {
       totalPlotArea: r2(totalPlotArea),
       roadArea: r2(roadArea),
       roadSharePct: A > 0 ? r2((100 * roadArea) / A) : 0,
+      noRoadArea: cutOff > unitWidth * unitDepth ? r2(cutOff) : 0,   // land left empty because no road reaches it
       totalGfa: r2(totalGfa),
       avgVillaGfa: villaCount ? r2(totalGfa / villaCount) : 0,
       coveragePct: A > 0 ? r2((100 * footprint) / A) : 0,

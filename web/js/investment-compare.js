@@ -4,6 +4,7 @@
 import { UNIT_TYPES } from './model.js';
 import { INVESTMENT_DISCLAIMER, feasibility } from './feasibility.js';
 import { isConfidential } from './confidential.js';
+import { planningFails } from './appraisal.js';
 
 export const RANK_MEASURES = [
   { key: 'surplus', label: 'Surplus (AED)', dir: 'max' },
@@ -86,6 +87,7 @@ export function compareInvestmentOptions(project, computedOptions, { rankBy = 's
       surplus: surplusSet ? f.profit : null,
       margin: surplusSet && Number.isFinite(f.margin) ? f.margin : null,
       breakEven: costSet && Number.isFinite(f.breakEven) ? f.breakEven : null,
+      limitsNotMet: planningFails(D).map((c) => c.rule),
       isBest: false,
       rank: null,
     };
@@ -340,8 +342,9 @@ export function renderInvestmentComparisonHTML(report, { hideFinance = false } =
   const tableRows = opts.map((o) => {
     const mixText = UNIT_TYPES.map((t) => `${t.label}: ${o.mix[t.key] || 0}`).join(' · ');
     const rowCls = o.isBest ? ' class="inv-best-row" style="background:#f0fdf4;"' : '';
+    const limitPill = o.limitsNotMet?.length ? ` <span class="pill fail" title="${esc(o.limitsNotMet.join(', '))}">${o.limitsNotMet.length} limit${o.limitsNotMet.length === 1 ? '' : 's'} not met</span>` : '';
     const bestPill = o.isBest
-      ? `<span style="display:inline-block;margin-left:6px;background:#15803d;color:#fff;border-radius:999px;padding:1px 7px;font-size:10px;font-weight:700;">BEST</span>`
+      ? `<span style="display:inline-block;margin-left:6px;background:${o.limitsNotMet?.length ? '#b45309' : '#15803d'};color:#fff;border-radius:999px;padding:1px 7px;font-size:10px;font-weight:700;">${o.limitsNotMet?.length ? 'Best figure, but not allowed yet' : 'BEST'}</span>`
       : '';
     const tierLine = o.tierCounts?.length
       ? `<div class="small muted" style="margin-top:2px;">Tiers: ${o.tierCounts.map((t) => `${esc(t.name)} ${t.count}`).join(' · ')}</div>`
@@ -353,7 +356,7 @@ export function renderInvestmentComparisonHTML(report, { hideFinance = false } =
       : '';
     return `<tr data-alt-id="${esc(o.id)}"${rowCls}>
       <td style="text-align:left;font-weight:700;white-space:nowrap;">
-        <div>${esc(o.name)}${bestPill}</div>
+        <div>${esc(o.name)}${bestPill}${limitPill}</div>
         <button type="button" class="btn sm" data-open="${esc(o.id)}" style="margin-top:4px;">Open</button>
       </td>
       <td>${fmtNum(o.gfa, 0)}</td>

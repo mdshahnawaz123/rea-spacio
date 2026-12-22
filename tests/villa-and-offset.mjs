@@ -240,6 +240,16 @@ const mpTrapTh = assertMasterplanInvariants('Trapezoid 200x150', trapPlot, [0], 
   assert.equal(rev[1], 0);
 }
 
+// Every internal road joins the public road: round a hole in the frontage, and on a U-shaped plot
+{
+  const joined = (r, y0) => r.roads.every((ring) => ring.some((p) => p[1] < y0 + 1.5));
+  const brief = { ...newProject('x').brief, setback_front: 5, setback_side: 3, setback_rear: 3 };
+  const hole = subdivideVillaMasterplan({ plot: [[0, 0], [120, 0], [120, 140], [0, 140]], plotHoles: [[[45, 5], [45, 30], [75, 30], [75, 5]]], frontEdges: [0] }, brief, { mode: 'detached' });
+  assert.ok(hole.masses.length > 5 && hole.roads.length && joined(hole, 0), 'road goes round the hole');
+  const u = subdivideVillaMasterplan({ plot: [[0, 0], [60, 0], [60, 90], [100, 90], [100, 10], [160, 10], [160, 140], [0, 140]], frontEdges: [0] }, brief, { mode: 'detached' });
+  assert.ok(u.masses.length > 0 && joined(u, 0), 'no road is cut off from the public road');
+}
+
 console.log('villa-and-offset tests: PASS', {
   turnedDetached: mpTurnDet.summary.villaCount,
   turnedTownhouse: mpTurnTh.summary.villaCount,

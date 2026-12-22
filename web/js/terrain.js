@@ -157,9 +157,8 @@ export function applyGradingPads(T, pads) {
         if (x < b.x0 - maxApron - 0.5 || x > b.x1 + maxApron + 0.5 || y < b.y0 - maxApron - 0.5 || y > b.y1 + maxApron + 0.5) {
           continue;
         }
-        if (P.inRing([x, y], pad.ring)) {
-          zCur = pad.elevation;
-        } else if (maxApron > 1e-4) {
+        if (P.inRing([x, y], pad.ring)) continue;   // levels are set last, so no slope of another pad cuts into one
+        if (maxApron > 1e-4) {
           const d = pointToRingDist([x, y], pad.ring);
           if (d < maxApron) {
             const t = d / maxApron;
@@ -167,6 +166,7 @@ export function applyGradingPads(T, pads) {
           }
         }
       }
+      for (const pad of valid) if (P.inRing([x, y], pad.ring)) zCur = pad.elevation;
       zOut[idx] = Math.round(zCur * 100) / 100;
     }
   }

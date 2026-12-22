@@ -1,5 +1,5 @@
 // T-056 Browser check: AI Render Studio (Nano Banana) tab opens, displays .env status,
-// runs mocked /api/ai-render, reveals Before/After slider, and saves to option with 0 page errors.
+// runs mocked /api/ai/render-image, reveals Before/After slider, and saves to option with 0 page errors.
 const { spawn, execFileSync } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
 const root = path.resolve(__dirname, '..');
@@ -36,8 +36,8 @@ const TINY_PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42m
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
 
-    // Intercept /api/ai-render to return a deterministic mock Nano Banana PNG (no external API call in CI)
-    await page.route('**/api/ai-render', async (route) => {
+    // Intercept /api/ai/render-image to return a deterministic mock Nano Banana PNG (no external API call in CI)
+    await page.route('**/api/ai/render-image', async (route) => {
       if (route.request().method() === 'POST') {
         await route.fulfill({
           status: 200,

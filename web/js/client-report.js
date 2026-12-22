@@ -1,0 +1,332 @@
+// Client feasibility report: a short A4 landscape PDF that answers "what should be built here and does it pay?".
+// buildReport() returns one SVG string per page; exportReportPDF() turns them into a PDF with selectable text.
+// Every figure comes from computeDesign() and appraise(). When finance is hidden no money figure is written at all.
+import * as P from './poly.js';
+import { UNIT_TYPES, USES } from './model.js';
+import { INVESTMENT_DISCLAIMER } from './feasibility.js';
+import { appraiseOptions, verdictText, APPRAISAL_FIELDS, PRICE_STEPS, COST_STEPS } from './appraisal.js';
+import { ensurePdfLibs } from './drawings-pdf.js';
+
+export const PAGE = { w: 297, h: 210, m: 16 };
+const C = { ink: '#17252b', mute: '#5b6b72', line: '#cfd8da', soft: '#eef3f3', deep: '#0f4c4a', gold: '#b9812a', bad: '#a8322a', ok: '#1f7a4d' };
+const USE_COL = { residential: '#d9a45b', office: '#5f94c4', retail: '#c0708b', hotel: '#8d78bd', parking: '#98a3a8' };
+
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const n0 = (v, d = 0) => (Number.isFinite(v) ? v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }) : '-');
+/** Money in millions so columns line up; small sums in full. */
+const aed = (v) => (!Number.isFinite(v) ? 'not set' : Math.abs(v) >= 1e6 ? `${n0(v / 1e6, 1)} M` : n0(Math.round(v)));
+
+// The PDF's built-in font covers Latin-1; map the few other signs the app uses.
+const SIGNS = { '≥': 'at least ', '≤': 'at most ', '–': '-', '—': '-', '−': '-', '→': 'to', '’': "'", '‘': "'", '“': '"', '”': '"', '•': '-', '…': '...', '₂': '2', 'Δ': 'change ', '√': 'sqrt ' };
+export const plain = (s) => String(s ?? '').replace(/[≥≤–—−→’‘“”•…₂Δ√]/g, (c) => SIGNS[c]);
+/** True when a page needs letters the PDF font lacks (Arabic names, say): that page is then placed as a picture. */
+export const needsPicture = (svg) => /[^\u0000-\u00ff]/.test(svg.replace(/data:[^"]+/g, ''));
+
+// Helvetica advance widths in 1/1000 em, grouped: near enough for wrapping and for the overflow test.
+const wide = (ch) => (/[ijl.,:;'|!]/.test(ch) ? 260 : /[ftrI()\/\- \[\]]/.test(ch) ? 310 : /[mwMW%@]/.test(ch) ? 860 : /[A-Z&]/.test(ch) ? 690 : /[ckszvxyJ]/.test(ch) ? 505 : 556);
+export const textWidth = (s, size, bold = false) => ([...String(s)].reduce((t, c) => t + wide(c), 0) / 1000) * size * (bold ? 1.06 : 1);
+export function wrap(s, size, width, bold = false) {
+  const out = []; let line = '';
+  for (const w of plain(s).split(/\s+/).filter(Boolean)) {
+    const next = line ? `${line} ${w}` : w;
+    if (line && textWidth(next, size, bold) > width) { out.push(line); line = w; } else line = next;
+  }
+  if (line) out.push(line);
+  return out;
+}
+const cut = (s, size, width, bold) => { let t = plain(s); if (textWidth(t, size, bold) <= width) return t; while (t.length > 1 && textWidth(`${t}...`, size, bold) > width) t = t.slice(0, -1); return `${t.trimEnd()}...`; };
+
+const T = (x, y, s, { size = 3.6, bold = false, fill = C.ink, anchor = 'start' } = {}) =>
+  `<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" font-family="Helvetica, Arial, sans-serif" font-size="${size}"${bold ? ' font-weight="bold"' : ''} fill="${fill}"${anchor === 'start' ? '' : ` text-anchor="${anchor}"`}>${esc(plain(s))}</text>`;
+const R = (x, y, w, h, fill, extra = '') => `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${Math.max(0, w).toFixed(2)}" height="${Math.max(0, h).toFixed(2)}" fill="${fill}" ${extra}/>`;
+const L = (x1, y1, x2, y2, col = C.line, w = 0.2) => `<line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="${col}" stroke-width="${w}"/>`;
+const para = (x, y, s, width, o = {}) => {
+  const size = o.size || 3.6, lh = o.lh || size * 1.42, lines = wrap(s, size, width, o.bold).slice(0, o.max || 99);
+  return { svg: lines.map((l, i) => T(x, y + i * lh, l, o)).join(''), y: y + lines.length * lh };
+};
+const picture = (url, x, y, w, h) => (url
+  ? `<image x="${x}" y="${y}" width="${w}" height="${h}" href="${esc(url)}" xlink:href="${esc(url)}" preserveAspectRatio="none"/>`
+  : R(x, y, w, h, C.soft) + T(x + w / 2, y + h / 2, 'No picture', { fill: C.mute, anchor: 'middle' }));
+
+function page(ctx, title, body) {
+  const { w, h, m } = PAGE;
+  ctx.no += 1;
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${w} ${h}" width="${w}mm" height="${h}mm" role="img" aria-label="${esc(title)}">${R(0, 0, w, h, '#ffffff')}`
+    + (ctx.no === 1 ? '' : T(m, 21, title, { size: 7.4, bold: true, fill: C.deep }))
+    + body
+    + L(m, h - 12.5, w - m, h - 12.5)
+    + T(m, h - 8, cut(ctx.project.name || 'Project', 2.9, 120), { size: 2.9, fill: C.mute })
+    + T(w / 2 + 12, h - 8, 'Concept study, not for construction', { size: 2.9, fill: C.mute, anchor: 'middle' })
+    + T(w - m - 8, h - 8, ctx.date, { size: 2.9, fill: C.mute, anchor: 'end' }) + T(w - m, h - 8, String(ctx.no), { size: 2.9, bold: true, anchor: 'end' }) + '</svg>';
+}
+
+function table(x, y, cols, rows, { size = 3.5, rh = 6.3, head = null } = {}) {
+  let s = '', cy = y;
+  const row = (cells, o = {}) => {
+    let cx = x;
+    cells.forEach((c, i) => { const cw = cols[i]; s += i ? T(cx + cw, cy, cut(c, size, cw - 1, o.bold), { size, anchor: 'end', ...o }) : T(cx, cy, cut(c, size, cw - 1, o.bold), { size, ...o }); cx += cw; });
+  };
+  const W = cols.reduce((a, b) => a + b, 0);
+  if (head) { row(head, { fill: C.mute }); s += L(x, cy + 1.9, x + W, cy + 1.9, C.ink, 0.3); cy += rh; }
+  for (const r of rows) { row(r.cells, r.bold ? { bold: true } : {}); s += L(x, cy + 1.9, x + W, cy + 1.9, r.bold ? C.ink : C.line, r.bold ? 0.3 : 0.2); cy += rh; }
+  return { svg: s, y: cy };
+}
+
+/** Plot, setback line and buildings at a true, round scale with a scale bar and north. */
+function sitePlan(project, D, x, y, w, h) {
+  const ring = (project.site?.plot || []).length >= 3 ? project.site.plot : D.plot, shapes = D.masses.flatMap((k) => k.m.shapes.map((sh) => ({ sh, use: k.m.use })));
+  const pts = [...(ring || []), ...shapes.flatMap((k) => k.sh.outer)];
+  if (pts.length < 3) return '';
+  const b = P.bbox(pts), pad = 9;
+  const need = Math.max((b.w * 1000) / (w - 2 * pad), (b.h * 1000) / (h - 2 * pad - 6));
+  const scale = [100, 200, 250, 400, 500, 750, 1000, 1250, 1500, 2000, 2500, 5000, 10000, 20000].find((k) => k >= need) || Math.ceil(need / 10000) * 10000;
+  const k = 1000 / scale, ox = x + (w - b.w * k) / 2 - b.x0 * k, oy = y + (h - 6 + b.h * k) / 2 + b.y0 * k;
+  const d = (r) => `M${r.map(([px, py]) => `${(ox + px * k).toFixed(2)},${(oy - py * k).toFixed(2)}`).join('L')}Z`;
+  const region = (r) => d(r.outer) + (r.holes || []).map(d).join('');
+  let s = R(x, y, w, h, C.soft);
+  if (ring) s += `<path d="${d(ring)}" fill="#ffffff" stroke="${C.ink}" stroke-width="0.5"/>`;
+  for (const r of D.buildable || []) s += `<path d="${region(r)}" fill="none" stroke="${C.bad}" stroke-width="0.25" stroke-dasharray="1.6 1"/>`;
+  for (const { sh, use } of shapes) s += `<path d="${region(sh)}" fill="${USE_COL[use] || '#bbb'}" fill-rule="evenodd" stroke="${C.ink}" stroke-width="0.25"/>`;
+  const step = [5, 10, 20, 25, 50, 100, 200, 500].find((v) => v * k >= 14) || 500, by = y + h - 4;
+  s += L(x + 5, by, x + 5 + step * k, by, C.ink, 0.6) + T(x + 7 + step * k, by + 1, `${step} m, scale 1:${n0(scale)} at A4`, { size: 2.9 });
+  const nx = x + w - 8, ny = y + 13;
+  return s + `<path d="M${nx},${ny - 7}L${nx - 2.4},${ny}L${nx},${ny - 1.6}L${nx + 2.4},${ny}Z" fill="${C.ink}"/>` + T(nx, ny + 4, 'N', { size: 3.2, bold: true, anchor: 'middle' });
+}
+
+const TYPE_COL = { studio: '#e9d8b4', b1: '#d9b36f', b2: '#a9c4bd', b3: '#6f9f97', b4: '#457a74' };
+/** One floor drawn from the same layout as the figures: homes by type, corridor, stair and lift cores. */
+function floorPlan(x, px, py, w, h) {
+  const l = x.layout, outer = x.m.shapes.flatMap((k) => k.outer), a = Math.atan2(...longest(x.m.shapes).slice().reverse()), rot = ([u, v]) => [u * Math.cos(-a) - v * Math.sin(-a), u * Math.sin(-a) + v * Math.cos(-a)];
+  const b = P.bbox(outer.map(rot)), k = Math.min(w / b.w, (h - 16) / b.h), ox = px + (w - b.w * k) / 2 - b.x0 * k, oy = py + (h - 16 + b.h * k) / 2 + b.y0 * k;
+  const d = (r) => [r.outer, ...(r.holes || [])].map((q) => `M${q.map((c) => { const [u, v] = rot(c); return `${(ox + u * k).toFixed(2)},${(oy - v * k).toFixed(2)}`; }).join('L')}Z`).join('');
+  const draw = (rs, fill, sw = 0.25) => (rs || []).map((r) => `<path d="${d(r)}" fill="${fill}" fill-rule="evenodd" stroke="${C.ink}" stroke-width="${sw}"/>`).join('');
+  let s = draw(x.m.shapes, '#ffffff', 0.6) + draw(l.corridor, '#f1f3f3', 0.1);
+  for (const u of l.units) {
+    s += draw(u.shape, TYPE_COL[u.type] || C.soft);
+    const big = [...u.shape].sort((p, q) => P.regionArea([q]) - P.regionArea([p]))[0], [cu, cv] = rot(P.centroid(big.outer)), t = UNIT_TYPES.find((q) => q.key === u.type)?.label || '';
+    const size = Math.min(3.4, Math.sqrt(P.regionArea([big])) * k * 0.17), at = `${n0(u.areas?.internal || u.area)} m²`;
+    if (size > 1.5) s += T(ox + cu * k, oy - cv * k, t, { size, bold: true, anchor: 'middle' }) + T(ox + cu * k, oy - cv * k + size * 1.25, at, { size: size * 0.9, anchor: 'middle' });
+  }
+  s += draw(l.cores, '#7c888d');
+  const sum = [`${l.units.length} homes on this floor`, `${n0(100 * (l.eff || 0))}% of the floor is net area`, `${x.m.floors} floors in this building`];
+  if (Number.isFinite(l.maxTravel)) sum.push(`longest walk to a stair ${n0(l.maxTravel, 1)} m`);
+  s += R(px, py + h - 5.6, 3.4, 3.4, '#7c888d') + T(px + 5, py + h - 2.7, 'Stairs and lifts', { size: 3.2 });
+  return s + T(px + w, py + h - 2.7, `${sum.join(', ')}.`, { size: 3.2, fill: C.mute, anchor: 'end' });
+}
+function longest(shapes) {
+  let best = [1, 0], len = 0;
+  for (const { outer } of shapes) outer.forEach((p, i) => { const q = outer[(i + 1) % outer.length], v = [q[0] - p[0], q[1] - p[1]], g = Math.hypot(...v); if (g > len + 1e-6) { len = g; best = v; } });
+  return best;
+}
+
+/** Cumulative cash position over the months, zero line and lowest point marked. */
+function cashChart(r, x, y, w, h) {
+  const v = r.months.map((m) => m.balance), hi = Math.max(0, ...v), lo = Math.min(0, ...v), span = hi - lo || 1;
+  const px = (i) => x + (w * i) / Math.max(1, v.length - 1), py = (q) => y + (h * (hi - q)) / span;
+  let s = R(x, y, w, h, C.soft) + L(x, py(0), x + w, py(0), C.ink, 0.3);
+  s += `<path d="M${px(0).toFixed(2)},${py(0).toFixed(2)}${v.map((q, i) => `L${px(i).toFixed(2)},${py(q).toFixed(2)}`).join('')}L${px(v.length - 1).toFixed(2)},${py(0).toFixed(2)}Z" fill="${C.deep}" fill-opacity="0.16" stroke="none"/>`;
+  s += `<path d="M${v.map((q, i) => `${px(i).toFixed(2)},${py(q).toFixed(2)}`).join('L')}" fill="none" stroke="${C.deep}" stroke-width="0.7"/>`;
+  if (r.peakFunding > 0) {
+    s += `<circle cx="${px(r.peakMonth).toFixed(2)}" cy="${py(-r.peakFunding).toFixed(2)}" r="1.2" fill="${C.bad}"/><circle cx="${x + 4}" cy="${y + 5}" r="1.2" fill="${C.bad}"/>`
+      + T(x + 7, y + 6.1, `Most cash needed: AED ${aed(r.peakFunding)} in month ${r.peakMonth}`, { size: 3.2, fill: C.bad, bold: true });
+  }
+  const every = v.length > 61 ? 24 : v.length > 25 ? 12 : 6;
+  for (let i = 0; i < v.length; i += every) s += T(px(i), y + h + 4.2, String(i), { size: 2.9, fill: C.mute, anchor: i ? 'middle' : 'start' });
+  return s + T(x + w, y + h + 8.4, 'Months from land purchase', { size: 2.9, fill: C.mute, anchor: 'end' });
+}
+
+/** Past 100% a year the rate says little: almost no money is tied up. */
+export const irrText = (r) => (r.irrPct === null ? 'none' : r.irrPct > 100 ? 'over 100% a year' : `${n0(r.irrPct, 1)}% a year`);
+const unitsText = (D) => (D.units ? `${n0(D.units)} homes` : D.keys ? `${n0(D.keys)} hotel keys` : `${n0(D.nia)} m² net`);
+
+/**
+ * rows: [{ alt, D }]. pictures: { [altId]: dataUrl (16:10) }, cover: dataUrl (297:118) of the chosen option.
+ * opts: { recommendedId, optionIds, hideFinance, preparedBy, date }
+ */
+export function buildReport(project, rows, { pictures = {}, cover = null, recommendedId = null, optionIds = null, hideFinance = false, preparedBy = '', date = new Date().toISOString().slice(0, 10) } = {}) {
+  const all = appraiseOptions(project, rows);
+  if (!all.options.length) throw new Error('Create a design first.');
+  const chosen = all.options.find((o) => o.id === recommendedId) || all.best || all.options[0];
+  let shown = optionIds ? all.options.filter((o) => optionIds.includes(o.id)) : all.options;
+  shown = [chosen, ...shown.filter((o) => o.id !== chosen.id).sort((p, q) => (q.r.residualLand || 0) - (p.r.residualLand || 0))].slice(0, 3);
+  const D = chosen.D, r = chosen.r, money = !hideFinance && r.status === 'ready';
+  const ctx = { project, date, no: 0 }, { w, h, m } = PAGE, W = w - 2 * m, pages = [];
+
+  // 1. Cover
+  {
+    const ph = 118;
+    let s = picture(cover || pictures[chosen.id], 0, 0, w, ph);
+    let y = ph + 15;
+    const name = wrap(project.name || 'Project', 10.5, W * 0.62, true).slice(0, 2);
+    name.forEach((l, i) => { s += T(m, y + i * 11, l, { size: 10.5, bold: true, fill: C.deep }); });
+    y += name.length * 11 - 1;
+    if (project.site?.address) { s += T(m, y, cut(project.site.address, 3.8, W * 0.6), { size: 3.8, fill: C.mute }); y += 7; }
+    const answer = hideFinance || !money
+      ? `${chosen.name}: ${unitsText(D)}, ${n0(D.gfa)} m² GFA, ${n0(D.height, 1)} m high.`
+      : verdictText(r, chosen.name);
+    s += para(m, y + 2, answer, W * 0.6, { size: 5, lh: 6.8, max: 4 }).svg;
+    const fx = m + W * 0.69, fw = W * 0.31;
+    const facts = [['Plot', `${n0(D.plotArea)} m²`], ['GFA', `${n0(D.gfa)} m²`], [D.units || !D.keys ? 'Homes' : 'Hotel keys', n0(D.units || D.keys)], ['Height', `${n0(D.height, 1)} m, ${D.storeys} storeys`]];
+    if (money) facts.push(['Land worth up to', `AED ${aed(r.residualLand)}`]);
+    s += table(fx, ph + 14, [fw * 0.44, fw * 0.56], facts.map((c, i) => ({ cells: c, bold: money && i === facts.length - 1 })), { size: 3.8, rh: 7.6 }).svg;
+    if (preparedBy) s += T(fx, h - 17, `Prepared by ${cut(preparedBy, 3.2, fw - 20)}`, { size: 3.2, fill: C.mute });
+    pages.push(page(ctx, 'Feasibility study', s));
+  }
+
+  // 2. Options side by side
+  {
+    const lab = 47, gap = 6, cw = (W - lab - gap * (shown.length - 1)) / Math.max(shown.length, 2), top = 28, ph = Math.min(cw / 1.6, 56), pw = ph * 1.6;
+    const cx = (i) => m + lab + i * (cw + gap);
+    let s = '';
+    shown.forEach((o, i) => {
+      if (o.id === chosen.id) s += R(cx(i) - 2, top - 2, cw + 4, h - 19 - top, '#e6f0ee');
+      s += picture(pictures[o.id], cx(i), top, pw, ph) + T(cx(i), top + ph + 7, cut(o.name, 4.4, cw, true), { size: 4.4, bold: true });
+      if (o.id === chosen.id) s += T(cx(i), top + ph + 12, 'Recommended', { size: 3.3, bold: true, fill: C.deep });
+    });
+    const lines = [
+      ['GFA', (o) => `${n0(o.D.gfa)} m²`], ['Net area', (o) => `${n0(o.D.nia)} m² (${n0(100 * o.D.efficiency)}%)`],
+      ['Homes', (o) => n0(o.D.units)], ...(shown.some((o) => o.D.keys) ? [['Hotel keys', (o) => n0(o.D.keys)]] : []),
+      ['Floor area ratio', (o) => n0(o.D.far, 2)], ['Site coverage', (o) => `${n0(o.D.coverage, 1)}%`],
+      ['Height', (o) => `${n0(o.D.height, 1)} m, ${o.D.storeys} storeys`], ['Parking, planned / needed', (o) => `${n0(o.D.parking.provided)} / ${n0(o.D.parking.required)}`],
+      ['Limits not met', (o) => (o.fails.length ? String(o.fails.length) : 'none')],
+      ...(hideFinance ? [] : [
+        ['Sales income, AED', (o) => aed(o.r.revenue)], ['Total cost, AED', (o) => aed(o.r.totalCost)],
+        ['Profit on income', (o) => (o.r.status === 'ready' ? `${n0(o.r.marginPct, 1)}%` : 'not set')],
+        ['Land worth up to, AED', (o) => (o.r.status !== 'ready' ? 'not set' : o.r.reachable ? aed(o.r.residualLand) : 'below zero'), true],
+      ]),
+    ];
+    let y = top + ph + 20;
+    const rh = Math.min(7, (h - 19 - y) / lines.length);
+    for (const [label, get, strong] of lines) {
+      s += T(m, y, label, { size: 3.5, fill: strong ? C.ink : C.mute, bold: !!strong });
+      shown.forEach((o, i) => { const v = get(o); s += T(cx(i), y, cut(v, 3.6, cw, true), { size: 3.6, bold: !!strong, fill: label === 'Limits not met' && v !== 'none' ? C.bad : C.ink }); });
+      s += L(m, y + rh * 0.32, w - m, y + rh * 0.32); y += rh;
+    }
+    pages.push(page(ctx, shown.length > 1 ? 'The options compared' : 'The scheme in figures', s));
+  }
+
+  // 3. The scheme
+  {
+    const pw = 150, top = 28, ph = h - 19 - top - 8;
+    let s = sitePlan(project, D, m, top, pw, ph), kx = m;
+    const uses = [...new Set(D.masses.map((k) => k.m.use))];
+    for (const u of uses) { s += R(kx, top + ph + 3.4, 3.4, 3.4, USE_COL[u] || '#bbb') + T(kx + 5, top + ph + 6.3, USES[u]?.label || u, { size: 3.1 }); kx += 9 + textWidth(USES[u]?.label || u, 3.1); }
+    s += L(kx + 1, top + ph + 5.2, kx + 8, top + ph + 5.2, C.bad, 0.4) + T(kx + 10, top + ph + 6.3, 'Setback line', { size: 3.1 });
+    const x = m + pw + 12, cw = W - pw - 12;
+    const a = table(x, top + 4, [cw * 0.52, cw * 0.48], [
+      ['Plot area', `${n0(D.plotArea)} m²`], ['Gross floor area (GFA)', `${n0(D.gfa)} m²`], ['Net area', `${n0(D.nia)} m²`],
+      ['Buildings', n0(D.masses.length)], ['Open space at ground', `${n0(D.plotArea - D.footprint)} m² (${n0(D.openSpace)}%)`],
+      ['Parking planned / needed', `${n0(D.parking.provided)} / ${n0(D.parking.required)}`], ['Basement levels', Number.isFinite(D.parking.basements) ? n0(D.parking.basements) : 'does not fit'],
+    ].map((cells) => ({ cells })));
+    s += a.svg;
+    let y = a.y + 6;
+    const mix = UNIT_TYPES.map((t) => [t.label, Number(D.mix?.[t.key]) || 0]).filter((t) => t[1]), most = Math.max(1, ...mix.map((t) => t[1]));
+    if (mix.length) {
+      s += T(x, y, 'Homes by type', { size: 4.2, bold: true, fill: C.deep }); y += 6.5;
+      for (const [label, c] of mix) {
+        const bw = (cw - 52) * (c / most);
+        s += T(x, y, label, { size: 3.5 }) + R(x + 22, y - 3.2, bw, 4.2, USE_COL.residential) + T(x + 24.5 + bw, y, `${n0(c)}  (${n0((100 * c) / D.units)}%)`, { size: 3.5 });
+        y += 6.6;
+      }
+      s += T(x, y + 0.5, `Average home ${n0(D.masses.flatMap((k) => k.floorData || []).filter((f) => f.use === 'residential').reduce((t, f) => t + f.nia, 0) / D.units)} m² net`, { size: 3.3, fill: C.mute });
+    }
+    pages.push(page(ctx, `Recommended scheme: ${cut(chosen.name, 7.4, 150, true)}`, s));
+  }
+
+  // Typical floor of the building with most homes
+  {
+    const x = D.masses.filter((k) => k.layout?.units?.length && k.m.use !== 'parking').sort((p, q) => q.units - p.units)[0];
+    if (x) pages.push(page(ctx, `Typical floor: ${cut(x.m.name || 'Building', 7.4, 170, true)}`, floorPlan(x, m, 28, W, h - 19 - 28)));
+  }
+
+  // 4. Money
+  if (money) {
+    const top = 30, lw = 112, x = m + lw + 14, rw = W - lw - 14, c = r.cost;
+    const t = table(m, top, [lw * 0.62, lw * 0.38], [
+      { cells: ['Sales income', aed(r.revenue)], bold: true },
+      { cells: [r.landKnown ? 'Land, price you entered' : 'Land, at the highest price shown', aed(c.land)] }, { cells: ['Land transfer fee', aed(c.landFee)] },
+      { cells: ['Construction', aed(c.construction)] }, { cells: ['Design, permits and other soft costs', aed(c.soft)] }, { cells: ['Contingency', aed(c.contingency)] },
+      { cells: ['Sales and marketing', aed(c.selling)] }, { cells: ['Interest', aed(c.interest)] },
+      { cells: ['Total cost', aed(r.totalCost)], bold: true }, { cells: ['Profit', aed(r.profit)], bold: true },
+    ], { head: ['', 'AED'], rh: 6.6 });
+    let s = t.svg, y = t.y + 4;
+    const facts = [['Profit on income', `${n0(r.marginPct, 1)}%`], ['Profit on cost', `${n0(r.profitOnCostPct, 1)}%`], ['Project return (IRR, before interest)', irrText(r)],
+      ['Land value per m² of plot', `AED ${n0(r.residualPerPlotM2)}`], ['Land value per sq ft of GFA', `AED ${n0(r.residualPerGfaSqft)}`]];
+    s += table(m, y + 2, [lw * 0.62, lw * 0.38], facts.map((cells) => ({ cells })), { rh: 6.6 }).svg;
+    s += T(x, top, 'Cash position month by month', { size: 4.2, bold: true, fill: C.deep }) + cashChart(r, x, top + 4, rw, 52);
+    y = top + 75;
+    s += T(x, y, 'What if prices or costs move?', { size: 4.2, bold: true, fill: C.deep });
+    s += T(x, y + 5.4, `Highest land price for ${r.a.target_margin_pct}% profit, AED. Profit at the land price above in brackets.`, { size: 3.1, fill: C.mute });
+    const g0 = 30, gw = (rw - g0) / COST_STEPS.length, gy = y + 12;
+    COST_STEPS.forEach((q, j) => { s += T(x + g0 + gw * (j + 0.5), gy, q ? `Cost ${q > 0 ? '+' : ''}${q}%` : 'Cost as is', { size: 3.1, fill: C.mute, anchor: 'middle' }); });
+    PRICE_STEPS.forEach((q, i) => {
+      const ry = gy + 3 + i * 11;
+      s += T(x, ry + 6.4, q ? `Price ${q > 0 ? '+' : ''}${q}%` : 'Price as is', { size: 3.1, fill: C.mute });
+      COST_STEPS.forEach((_, j) => {
+        const k = r.sensitivity[i][j], good = k.marginPct >= r.a.target_margin_pct - 1e-3, bad = k.marginPct < 0, bx = x + g0 + gw * j;
+        s += R(bx + 0.5, ry + 0.5, gw - 1, 10, good ? '#dcefe4' : bad ? '#f6dfdc' : '#f8efdc', q === 0 && COST_STEPS[j] === 0 ? `stroke="${C.ink}" stroke-width="0.4"` : '')
+          + T(bx + gw / 2, ry + 5, k.residualLand > 0 ? aed(k.residualLand) : 'none', { size: 3.4, bold: true, anchor: 'middle' }) + T(bx + gw / 2, ry + 8.9, `(${n0(k.marginPct, 0)}%)`, { size: 2.9, anchor: 'middle', fill: C.mute });
+      });
+    });
+    pages.push(page(ctx, 'Does it pay?', s));
+  }
+
+  // 5. Checks and assumptions
+  {
+    const top = 30, lw = 128, x = m + lw + 12, rw = W - lw - 12, checks = (D.checks || []).filter((c) => c.status !== 'na');
+    const fails = checks.filter((c) => c.status === 'fail'), key = checks.filter((c) => c.status === 'ok' && ['Planning', 'Site', 'Parking'].includes(c.group)), others = checks.filter((c) => c.status === 'ok').length - key.length;
+    let y = top, s = T(m, y, 'Checks run on this scheme', { size: 4.2, bold: true, fill: C.deep }); y += 7;
+    const list = [...fails, ...key];
+    let used = 0;
+    for (const c of list) {
+      const f = c.status === 'fail', cells = [[c.rule, 16, 40], [c.limit, 58, 34], [c.value, 94, 34]].map(([t, dx, cw]) => [wrap(t, 3.2, cw).slice(0, 3), dx]);
+      const lines = Math.max(1, ...cells.map((k) => k[0].length)), rh = 2.6 + lines * 3.9;
+      if (y + rh > h - 22) break;
+      s += T(m, y, f ? 'Not met' : 'Met', { size: 3.2, bold: true, fill: f ? C.bad : C.ok });
+      cells.forEach(([ls, dx], i) => ls.forEach((l, j) => { s += T(m + dx, y + j * 3.9, l, { size: 3.2, fill: i === 1 ? C.mute : C.ink }); }));
+      y += rh; s += L(m, y - 4.7 + 0.4, m + lw, y - 4.7 + 0.4); used += 1;
+    }
+    const rest = list.length - used, restFail = Math.max(0, fails.length - used);
+    if (rest + others > 0) s += T(m, y + 1, `${restFail ? `${restFail} more not met. ` : ''}${n0(rest - restFail + others)} more checks met.`, { size: 3.2, fill: C.mute });
+    y = top; s += T(x, y, 'What this study assumes', { size: 4.2, bold: true, fill: C.deep }); y += 7;
+    const f = project.feasibility || {}, item = (t) => { const q = para(x, y, t, rw, { size: 3.2, lh: 4.5 }); s += q.svg; y = q.y + 1.9; };
+    item(`Planning limits are those entered in the brief: FAR ${n0(project.brief?.max_far, 2)}, coverage ${n0(project.brief?.max_coverage)}%, height ${n0(project.brief?.max_height)} m. Confirm them against the plot's affection plan.`);
+    if (project.compliance?.reference) item(`Authority reference: ${project.compliance.reference}.`);
+    if (money) {
+      const rates = Object.keys(f.sale_rates || {}).length ? 'by home type, as entered' : `AED ${n0(Number(f.sale_price))} per m² of net area`;
+      item(`Sale price ${rates}. Construction AED ${n0(Number(f.build_cost))} per m² gross above ground and AED ${n0(Number(f.basement_cost))} per m² in basements. Soft costs ${n0(Number(f.soft_pct), 1)}%, contingency ${n0(Number(f.contingency_pct), 1)}%.`);
+      if (r.startingRates.length) { const q = para(x, y, `The ${r.startingRates.join(' and ')} ${r.startingRates.length > 1 ? 'are' : 'is'} the program's starting value, not market data. Replace before relying on the money figures.`, rw, { size: 3.2, lh: 4.5, bold: true, fill: C.bad }); s += q.svg; y = q.y + 1.9; }
+      item(APPRAISAL_FIELDS.map(([k, label, unit]) => `${label} ${n0(r.a[k], r.a[k] % 1 ? 2 : 0)}${unit.startsWith('%') ? unit : ` ${unit}`}`).join('. ') + '.');
+      item('Buyers\' payments during construction are spread evenly and the rest arrives at handover. All homes are assumed sold by handover.');
+      item(r.disclaimer);
+    } else if (hideFinance) item('Money figures are left out of this copy.');
+    else item(`Money figures are left out because these are not set: ${r.missing.join(', ')}.`);
+    item('Checks are automatic concept checks, not an approval. A licensed consultant must confirm the design with the authority.');
+    pages.push(page(ctx, 'Checks and assumptions', s));
+  }
+  return { pages, chosenId: chosen.id, chosenName: chosen.name, shownIds: shown.map((o) => o.id), bestMeetsLimits: all.bestMeetsLimits, noteExcludes: INVESTMENT_DISCLAIMER };
+}
+
+async function rasterise(svg, px = 2600) {
+  const img = new Image();
+  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+  try {
+    await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error('A report page could not be drawn.')); img.src = url; });
+    const cv = document.createElement('canvas'); cv.width = px; cv.height = Math.round((px * PAGE.h) / PAGE.w);
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    return cv.toDataURL('image/jpeg', 0.92);
+  } finally { URL.revokeObjectURL(url); }
+}
+
+export async function exportReportPDF(pages, title = 'Feasibility study') {
+  const { jsPDF, svg2pdf } = await ensurePdfLibs();
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: [PAGE.w, PAGE.h], compress: true });
+  doc.setProperties({ title });
+  for (let i = 0; i < pages.length; i++) {
+    if (i) doc.addPage([PAGE.w, PAGE.h], 'landscape');
+    if (needsPicture(pages[i])) { doc.addImage(await rasterise(pages[i]), 'JPEG', 0, 0, PAGE.w, PAGE.h); continue; }
+    const el = new DOMParser().parseFromString(pages[i], 'image/svg+xml').documentElement, at = { x: 0, y: 0, width: PAGE.w, height: PAGE.h };
+    if (typeof svg2pdf === 'function') await svg2pdf(el, doc, at); else await doc.svg(el, at);
+  }
+  return new Uint8Array(doc.output('arraybuffer'));
+}

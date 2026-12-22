@@ -39,6 +39,13 @@ assert.ok(
   'open-space weighted winner has >= open space than profit weighted winner'
 );
 
+// 4. The brief's own limits drive the sweep: designs are building-sized, and open space is square metres
+const best = optimizeMassing(p, ctx, { profitWeight: 0, openSpaceWeight: 0, gfaFitWeight: 100 }).top[0];
+const wanted = Math.min(p.brief.target_gfa, p.brief.max_far * ctx.plotArea);
+assert.ok(best.D.gfa > 0.6 * wanted && best.D.far <= p.brief.max_far * 1.001, `GFA ${best.D.gfa} for ${wanted}`);
+assert.ok(Math.abs(best.objectives.openSpace - (best.D.plotArea - best.D.footprint)) < 1e-6);
+assert.ok(best.reason.includes(`${Math.round((100 * best.objectives.openSpace) / ctx.plotArea)}% open space`));
+
 console.log('massing-optimizer tests: PASS', {
   evaluated: resProfit.evaluatedCount,
   compliant: resProfit.compliantCount,

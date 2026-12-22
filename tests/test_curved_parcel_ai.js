@@ -175,16 +175,17 @@ async function run() {
   console.log('Engineered Blue Parcel Result:', blueEngResult);
   await screenshot('94_selected_blue_parcel_engineered.png');
 
-  // Test 8: Open Principal Architect · Management Board Submission & Dubai Building Code (DBC 2021) Deck
+  // Test 8: the money screen shows these designs with the project's own figures (it replaced the old board deck)
   await evaluate(`(async () => {
     await window.generateAiCurvedDesignOptions('crescent', false);
-    await window.openPrincipalBoardDeck();
+    window.__spacioMoney.open();
   })()`);
-  await screenshot('97_principal_board_dubai_code_deck.png');
+  await screenshot('97_money_and_report.png');
+  await evaluate(`document.getElementById('overClose').click()`);
 
   // Test 9: Click "🔪 View 3D Floorplate & Core Cutaway" to slice 3D buildings and show internal apartments, 1.8m corridor & stair/lift cores
   await evaluate(`(async () => {
-    document.getElementById('btn-board-cutaway-3d').click();
+    document.getElementById('btn-toggle-3d-cutaway').click();
     window.SF.scene.orbit.ph = 0.62;
     window.SF.scene.orbit.th = -0.48;
     window.SF.scene.orbit.r = 210;

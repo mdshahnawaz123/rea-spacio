@@ -117,7 +117,9 @@ export function setupPlanFit(api) {
           <td style="${TD};color:${r.travelOK ? '#15803d' : '#b91c1c'}">${Number.isFinite(r.travel) ? r.travel.toFixed(0) + ' m' : 'no core'}</td><td style="${TD};color:${r.deadEndOK ? '#15803d' : '#b91c1c'}">${Number.isFinite(r.deadEnd) ? r.deadEnd.toFixed(0) + ' m' : '–'}</td>
           <td style="${TD}">${r.stairs} / ${r.lifts}</td><td style="${TD}"><b>${r.score.toFixed(1)}</b></td></tr>`;
       }).join('');
+      const cr = b.rows[b.currentRow], br = b.rows[b.best], gains = cr && br && br.score < cr.score ? [[br.travelOK && !cr.travelOK, 'the walk to a stair is within the limit'], [br.deadEndOK && !cr.deadEndOK, 'no dead end is too long'], [br.exitSepOK && !cr.exitSepOK, 'the stairs are far enough apart']].filter((q) => q[0]).map((q) => q[1]) : [];
       return `<div style="margin-top:8px"><b>${esc(b.name)}</b> <span style="color:#64748b">${esc(b.use)} · ${b.floors} floors · typical floor</span>
+        ${gains.length ? `<div style="color:#475569;font-size:12px;margin-top:2px">Best fit scores lower than the current plan but is safer: ${esc(gains.join(', '))}.</div>` : ''}
         <table style="border-collapse:collapse;width:100%;margin-top:2px"><tr><th style="${TH};text-align:left">${res ? 'Home depth' : 'Office depth'}</th>${res ? `<th style="${TH}">Homes / floor</th>` : ''}<th style="${TH}">Efficiency</th>${res ? `<th style="${TH}">Mix deviation</th><th style="${TH}">Outside size</th>` : ''}<th style="${TH}">Escape distance</th><th style="${TH}">Dead end</th><th style="${TH}">Stairs / lifts</th><th style="${TH}">Score</th></tr>${rows}</table></div>`;
     };
     out.innerHTML = `${f.buildings.map(block).join('')}

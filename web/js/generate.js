@@ -194,8 +194,20 @@ export function buildTypology(kind, ctx) {
   return { masses: masses.filter((m) => P.regionArea(m.shapes) > 4), notes: [...new Set(notes)] };
 }
 
+/** Whole storeys rarely land on the limit: take floors off the tallest building until the floor area ratio is met. */
+function keepWithinFar(o, ctx) {
+  const limit = ctx.brief?.max_far > 0 && ctx.plotArea > 0 ? ctx.brief.max_far * ctx.plotArea : Infinity;
+  const total = () => o.masses.reduce((t, m) => t + P.regionArea(m.shapes) * m.floors, 0);
+  for (let i = 0; i < 500 && o.masses?.length && total() > limit * 1.0005; i++) {
+    const m = o.masses.filter((x) => x.floors > 1).sort((a, b) => b.floors - a.floors)[0];
+    if (!m) break;
+    m.floors -= 1;
+  }
+  return o;
+}
+
 export function generateAll(ctx, kinds) {
-  return TYPOLOGIES.filter(([k]) => !kinds || kinds.includes(k)).map(([k, name]) => ({ kind: k, name, ...buildTypology(k, ctx) }));
+  return TYPOLOGIES.filter(([k]) => !kinds || kinds.includes(k)).map(([k, name]) => keepWithinFar({ kind: k, name, ...buildTypology(k, ctx) }, ctx));
 }
 
 const TOWER_KINDS = new Set(['point_tower', 'podium_towers']);

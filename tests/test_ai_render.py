@@ -1,4 +1,4 @@
-"""T-056: Server tests for .env loader and Google Nano Banana /api/ai-render endpoints."""
+"""T-056: Server tests for .env loader and Google Nano Banana /api/ai/render-image endpoints."""
 import json
 import os
 import sys

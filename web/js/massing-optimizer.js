@@ -59,7 +59,10 @@ function normVal(v, min, max) {
  */
 export function optimizeMassing(project, ctx, opts = {}) {
   const brief = ctx.brief || project.brief;
-  const targetGfa = Math.max(1, (ctx.plotArea || 1) * (brief.far || 1));
+  const maxFar = Number(brief.max_far) > 0 ? Number(brief.max_far) : 1;           // ratio
+  const maxCov = Number(brief.max_coverage) > 0 ? Number(brief.max_coverage) : 50; // percent of the plot
+  const farGfa = (ctx.plotArea || 1) * maxFar;
+  const targetGfa = Math.max(1, Math.min(Number(brief.target_gfa) || farGfa, farGfa));
   const weights = normalizeWeights(opts);
   const maxResults = Math.max(1, Math.min(6, opts.maxResults || 3));
 
@@ -79,17 +82,18 @@ export function optimizeMassing(project, ctx, opts = {}) {
         const variantBrief = {
           ...brief,
           podium_floors: pf,
-          far: Math.max(0.2, +(brief.far * fs).toFixed(3)),
-          max_coverage: Math.max(0.15, Math.min(0.95, +((brief.max_coverage || 0.6) * cs).toFixed(3))),
+          max_far: +(maxFar * fs).toFixed(3),
+          target_gfa: Math.round(targetGfa * fs),
+          max_coverage: +(maxCov * cs).toFixed(1),
         };
         const raw = generateAll({ ...ctx, brief: variantBrief });
         for (const opt of raw) {
           if (!opt.masses?.length) continue;
           settleBases(opt.masses);
           const D = computeDesign(project, { masses: opt.masses });
-          const fails = failCount(D.checks);
+          const fails = failCount(D.checks.filter((k) => k.rule !== 'Target GFA'));  // scored as gfaFit, not a limit
           const profit = Number.isFinite(D.feasibility?.profit) ? D.feasibility.profit : 0;
-          const openSpace = Number.isFinite(D.openSpace) ? D.openSpace : 0;
+          const openSpace = Math.max(0, (D.plotArea || 0) - (D.footprint || 0));     // m²
           const gfaFit = Math.max(0, 1 - Math.abs((D.gfa || 0) - targetGfa) / targetGfa);
           const sig = `${opt.kind}|${Math.round(D.gfa)}|${D.storeys}|${Math.round(openSpace)}|${Math.round(profit / 1000)}`;
           if (seen.has(sig)) continue;

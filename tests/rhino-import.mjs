@@ -126,4 +126,12 @@ function makeRectCurve(x0, y0, x1, y1, z = 0) {
   assert.ok(Math.hypot(c[0] - 50, c[1] - 40) < 0.5, `expected centered at (50, 40), got (${c[0]}, ${c[1]})`);
 }
 
+// Plot and buildings imported together move together, also between 2 and 5 km from the origin
+{
+  const sq = (x, y, s) => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
+  const parsed = { bbox: P.bbox(sq(3000, 3000, 100)), curves: [{ ring: sq(3000, 3000, 100), area: 1e4, name: 'plot' }], volumes: [{ name: 'A', use: 'residential', height: 12, base: 0, shapes: [{ outer: sq(3010, 3010, 20), holes: [] }] }] };
+  const pl = rhinoToPlot(parsed, 0), [m] = rhinoToMasses(parsed, { plot: pl.plot, shift: pl.offset });
+  assert.deepEqual([P.bbox(pl.plot).x0, P.bbox(m.shapes[0].outer).x0], [0, 10]);
+}
+
 console.log('rhino-import tests: PASS');

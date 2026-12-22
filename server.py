@@ -1372,9 +1372,10 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._err(502, f"Weather data is not reachable ({type(e).__name__}). Check the internet connection.")
         if path == "/api/health":
             return self._json(200, {"ok": True, "service": "siteform"})
-        if path == "/api/ai-render/status":
+        if path == "/api/ai/render-image/status":
             cfg = _ai_render_config()
             return self._json(200, {
+                "enabled": os.environ.get("SPACIO_ENABLE_CLOUD_AI") == "1",
                 "configured": cfg["configured"],
                 "provider": cfg["provider"],
                 "model": cfg["model"],
@@ -1448,7 +1449,7 @@ class Handler(SimpleHTTPRequestHandler):
                     "id": "EH.12.M.01",
                     "name": "EH.12.M.01 — Parcel Boundary (DXF)",
                     "file": "output/parcel-review/EH.12.M.01-boundary.dxf",
-                    "source": "C3082-PLP-7SI0564-MP-1000032 (1).dwg",
+                    "source": "CAD survey file",
                     "area_m2": 37710.62,
                     "layer": "PLOT_EH_12_M_01",
                     "units": "m",
@@ -1500,7 +1501,16 @@ class Handler(SimpleHTTPRequestHandler):
             body = self._body()
         except Exception as e:
             return self._err(400, str(e))
-        if path == "/api/ai-render":
+        if path == "/api/ai/render-image":
+            # same boundary as the other cloud AI routes: off unless switched on, never on the public web version
+            # (HOSTED_OFF), and never for a confidential project. The project must be named so that can be checked.
+            if os.environ.get("SPACIO_ENABLE_CLOUD_AI") != "1":
+                return self._err(403, "Cloud AI is switched off. Set SPACIO_ENABLE_CLOUD_AI=1 on this computer to use AI Render.")
+            if body.get("project_id") is None:
+                return self._err(400, "project_id is required, so a confidential project is never sent")
+            refusal = _confidential_refusal(body.get("project_id"))
+            if refusal:
+                return self._err(*refusal)
             raw_img = str(body.get("image_base64") or "").strip()
             if not raw_img:
                 return self._err(400, "Missing image_base64")
@@ -1512,6 +1522,12 @@ class Handler(SimpleHTTPRequestHandler):
                 mime_type, raw_img = m.group(1), m.group(2).strip()
             if len(raw_img) > 14 * 1024 * 1024:
                 return self._err(413, "Image too large (max ~10 MB)")
+            try:
+                head = base64.b64decode(raw_img, validate=True)[:12]
+            except Exception:
+                return self._err(400, "The image is not valid base64")
+            if not (head.startswith(b"\x89PNG") or head.startswith(b"\xff\xd8") or (head[:4] == b"RIFF" and head[8:12] == b"WEBP")):
+                return self._err(400, "The image must be PNG, JPEG or WebP")
             style_key = str(body.get("style") or "dubai_golden")
             user_prompt = str(body.get("prompt") or "")[:600]
             geom_lock = str(body.get("geometry_lock") or "strict")

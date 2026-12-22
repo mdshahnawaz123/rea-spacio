@@ -417,13 +417,13 @@ const shiftShapes = (shapes, dx, dy) => shapes.map((s) => ({
 }));
 
 /** Convert parsed Rhino volumes into editable REA Spacio building masses. */
-export function rhinoToMasses(parsed, { plot, brief, centerOnPlot = false, includeContext = false } = {}) {
+export function rhinoToMasses(parsed, { plot, brief, centerOnPlot = false, includeContext = false, shift = null } = {}) {
   const ftfDef = brief?.typical_ftf || 3.2;
   const vols = (parsed.volumes || []).filter((v) => includeContext || !v.isContext);
-  const [dx, dy] = computeShift(parsed.bbox, plot, centerOnPlot);
   const minBase = vols.length ? Math.min(...vols.map((v) => v.base)) : 0;
   const baseShift = minBase < -0.5 || minBase > 50 ? -minBase : 0;
 
+  const [dx, dy] = shift || computeShift(parsed.bbox, plot, centerOnPlot);
   return vols.map((v) => {
     const ftf = v.ftf || (v.use === 'retail' ? (brief?.podium_ftf || 4.5) : ftfDef);
     const floors = v.floors || Math.max(1, Math.round(v.height / ftf));

@@ -265,7 +265,10 @@ export function setupRenderPanel({ scene, getProject, getMasses, prepareScene, g
 
   async function refreshAiStatus() {
     const st = await fetchAiRenderStatus();
-    if (st.configured) {
+    if (st.configured && st.enabled === false) {
+      aiKeyBadge.className = 'ai-badge warn';
+      aiKeyBadge.textContent = 'Cloud AI is off (SPACIO_ENABLE_CLOUD_AI)';
+    } else if (st.configured) {
       aiKeyBadge.className = 'ai-badge ok';
       aiKeyBadge.textContent = `Ready · ${st.model || 'Nano Banana'}`;
     } else {

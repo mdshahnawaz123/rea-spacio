@@ -27,7 +27,17 @@ const SCHEMATIC_NAME = /^(Courtyard (South|West|East) Wing|Garden Pavilion \d+|F
 export function usesSchematicPlan(m) {
   return m.layoutEngine === 'schematic' || (m.layoutEngine == null && typeof m.name === 'string' && SCHEMATIC_NAME.test(m.name));
 }
+/** A villa or townhouse is one home over all its floors: no shared corridor, stair core or flats. */
+function houseLayout(m, project, floor) {
+  const cfg = m.details ? innerRegion(m) : P.offset(m.shapes, -0.25), a = P.regionArea(cfg), gross = P.regionArea(m.shapes), mix = project.units?.mix || {};
+  const total = a * m.floors, near = (k) => Math.abs((Number(mix[k]?.area) || 0) - total);
+  const type = ['b2', 'b3', 'b4'].reduce((x, y) => (near(y) < near(x) ? y : x));
+  const first = floor === 0 && !m.homeOf;
+  return { kind: 'residential', house: true, gross, cores: [], corridor: [], units: first ? [{ id: 1, type, planned: type, shape: cfg, area: total, facade: null, corridorDoor: true, noCorridorDoor: false, doorIssue: null }] : [],
+    nia: a, eff: gross ? a / gross : 0, mix: first ? { [type]: 1 } : {}, maxTravel: 0, depth: 0, core: { stairs: 0, lifts: 0, service: 0, fire: 0, area: 0 }, deadEnd: 0, homesWithoutCorridorDoor: [], homesOffCorridor: 0 };
+}
 function layoutFor(m, project, floor=0) {
+  if (m.wholeHome && m.use === 'residential') return houseLayout(m, project, floor);
   const floorKey = m.corePlan||(m.details&&detailsOf(m).core_access!=='legacy') ? floor : (m.use === 'residential' ? (floor === 0 ? 0 : 1) : 0);
   const key = JSON.stringify([m.use, m.floors, m.ftf, m.base, m.shapes, m.details, m.floorOverrides, m.planFit, m.corePlan, m.entryDoorId,m.entryDoorId?m.doorPlan:null, floorKey, project.units, project.rules, usesSchematicPlan(m), m.typology, m.modulePlan?.key, m.modulePlan?.homes?.length]);
   let L = layoutCache.get(key);
@@ -170,7 +180,8 @@ export function computeDesign(project, alt, analysis) {
   }, 0) * vis
     + (gfaByUse.office || 0) / (pk.office_m2_per_bay || 1e9) + (gfaByUse.retail || 0) / (pk.retail_m2_per_bay || 1e9)
     + keys / (pk.hotel_keys_per_bay || 1e9));
-  const aboveGround = allFloors.filter(x=>x.use==='parking').reduce((t,x)=>t+(x.layout.bays||0),0);
+  const ownPlotBays = per.reduce((t, x) => t + (x.m.wholeHome ? Number(x.m.plotBays) || 0 : 0), 0);
+  const aboveGround = allFloors.filter(x=>x.use==='parking').reduce((t,x)=>t+(x.layout.bays||0),0) + ownPlotBays;
   const groundCores = P.union(per.filter((x) => x.m.base < 0.1&&(!x.m.details||detailsOf(x.m).core_parking_access)).flatMap((x) => x.layout.cores));
   const { ring, roles } = edgeRoles(site);
   const fi = roles.indexOf('front');
@@ -204,7 +215,9 @@ export function computeDesign(project, alt, analysis) {
     }
   }
   const stillNeed = Math.max(0, req - aboveGround - surfaceBays);
-  const basements = basement.perLevel ? Math.ceil(stillNeed / basement.perLevel) : (stillNeed ? Infinity : 0);
+  // houses get no shared basement: any bays still missing show as missing
+  const onlyHouses = per.length > 0 && per.every((x) => x.m.wholeHome);
+  const basements = onlyHouses ? 0 : basement.perLevel ? Math.ceil(stillNeed / basement.perLevel) : (stillNeed ? Infinity : 0);
   const provided = aboveGround + surfaceBays + (isFinite(basements) ? basements * basement.perLevel : 0);
 
   // terrain and earthworks (respects site.gradingPads when present)

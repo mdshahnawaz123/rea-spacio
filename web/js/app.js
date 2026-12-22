@@ -18,6 +18,7 @@ import { offsetBuildingFootprint, createSteppedUpperMass, buildingClearances } f
 import { VILLA_MODES, generateVillasAlongPath, subdivideVillaMasterplan, applyVillaSubdivisionToMasses } from './villa-planner.js';
 import { ENVELOPE_DEFAULTS, buildZoningEnvelope, checkZoningEnvelope } from './zoning-envelope.js';
 import { extractPdfPlainText, parseAffectionPlanText, applyAffectionPlanToBrief } from './affection-plan.js';
+import { readPdfText } from './pdf-text.js';
 import { OPTIMIZER_DEFAULTS, optimizeMassing } from './massing-optimizer.js';
 import { computeCarbonScorecard, carbonScorecardCSV } from './carbon-scorecard.js';
 import { DEFAULT_TWIN_ENDPOINT, buildTwinPublishBundle, publishBundleToTwin } from './twin-publish.js';
@@ -91,6 +92,7 @@ import { analyzeDesignRooms, DBC_ROOM_RULES, DBC_UNVERIFIED_CLAUSES } from './fu
 import {
   buildOptionBoard, renderOptionBoardHTML, exportOptionBoardPDF, exportOptionBoardPNG,
 } from './option-board.js';
+import { renderAppraisal, makeReport } from './appraisal-panel.js';
 import { buildFlythroughPath, recordOptionFlythrough, DEFAULT_FLYTHROUGH_SEC } from './flythrough.js';
 import {
   initI18n, mountLangToggle, setLocale, getLocale, isRTL, t as i18nT,
@@ -1321,10 +1323,12 @@ async function importRhinoFile(file) {
       pushUndo();
       const s = S.project.site;
       const messages = [];
+      let shift = null;                        // buildings move with the plot they came with
 
       if (mode === 'plot' || mode === 'both') {
         const pl = rhinoToPlot(parsed, curveIdx);
         if (pl && pl.plot?.length >= 3) {
+          shift = pl.offset;
           setPlot(s.origin, pl.plot, `Rhino (${file.name})`, pl.holes);
           messages.push(`plot set (${N(Math.round(pl.grossArea))} m²${pl.holes.length ? `, ${pl.holes.length} hole${pl.holes.length > 1 ? 's' : ''}` : ''})`);
         }
@@ -1337,6 +1341,7 @@ async function importRhinoFile(file) {
           plot: targetPlot,
           brief: S.project.brief,
           centerOnPlot: mode === 'buildings' && centerOnPlot,
+          shift,
           includeContext: parsed.volumes.every((v) => v.isContext),
         });
         if (added.length) {
@@ -1418,6 +1423,7 @@ function setPlot(origin, plot, label, holes = []) {
   s.plot = P.ccw(plot);
   s.plotHoles = Array.isArray(holes) ? holes.filter((h) => Array.isArray(h) && h.length >= 3 && P.ringArea(h) >= 1).map((h) => P.cw(h)) : [];
   s.frontEdges = [0]; s.edgeSetbacks = {}; delete s.cad; delete s.gis;
+  s.villaRoads = []; s.villaSubPlots = []; s.gradingPads = [];             // drawn for the plot that was replaced
   if (origin !== undefined) { s.origin = origin; s.context = { buildings: [], roads: [], greens: [], waters: [] }; s.imported = null; s.terrain = null; s.platform = null; }
   if (!origin && label) { s.origin = null; s.context = { buildings: [], roads: [], greens: [], waters: [] }; s.terrain = null; s.platform = null; }
   S.analysis = {}; clearOverlay();
@@ -1681,8 +1687,14 @@ function openAffectionPlanModal() {
       const f = e.target.files?.[0];
       if (!f) return;
       const buf = new Uint8Array(await f.arrayBuffer());
-      const txt = extractPdfPlainText(buf);
-      fileNote = txt.length > 10 ? `Read ${f.name} (${txt.length} chars)` : `${f.name}: no selectable text found (scanned PDF) — paste text manually.`;
+      let txt = '';
+      try {
+        if (String.fromCharCode(...buf.slice(0, 5)) === '%PDF-') {
+          const res = await readPdfText(buf);
+          txt = res.text;
+          fileNote = txt.length > 10 ? `Read ${f.name}, ${res.read} of ${res.pages} page${res.pages === 1 ? '' : 's'}.` : `${f.name} is a scan without text. Type or paste its limits below.`;
+        } else { txt = extractPdfPlainText(buf); fileNote = `Read ${f.name}.`; }
+      } catch (err) { fileNote = `${f.name}: ${err.message}`; }
       doParse(txt);
     };
     bg.querySelector('#apParseBtn').onclick = () => doParse(bg.querySelector('#apTextIn').value);
@@ -1860,7 +1872,7 @@ async function runVillaSubdivision() {
   scene.fit();
   const sm = res.summary;
   const ovNote = !removeOverlapping && applied.overlappingCount > 0 ? ` · ${applied.overlappingCount} existing building${applied.overlappingCount > 1 ? 's' : ''} overlap` : '';
-  toast(`Subdivided plot into ${sm.villaCount} villas (avg plot ${N(sm.avgPlotArea)} m² · roads ${N(sm.roadSharePct, 1)}% · total GFA ${N(sm.totalGfa)} m²${ovNote}).`);
+  toast(`Subdivided plot into ${sm.villaCount} villas (avg plot ${N(sm.avgPlotArea)} m² · roads ${N(sm.roadSharePct, 1)}% · total GFA ${N(sm.totalGfa)} m²${ovNote}).${sm.noRoadArea ? ` ${N(sm.noRoadArea)} m² is left empty because no road reaches it.` : ''}`);
 }
 
 function bindBuilding() {
@@ -2173,7 +2185,7 @@ function carbonScorecardPane(res) {
     ? `${card.alSafat.summary.pass} pass · ${card.alSafat.summary.fail} fail · ${card.alSafat.summary.notChecked} not checked`
     : 'n/a';
   return `<div class="sec" id="carbonScorecardSec" style="margin-top:14px;border-top:1px solid #e2e8f0;padding-top:12px;">
-    <div class="row"><h3 class="grow" style="margin:0;">Whole-Life Carbon &amp; GCC Green</h3><span class="pill">ICE v3.0</span></div>
+    <div class="row"><h3 class="grow" style="margin:0;">Whole-Life Carbon &amp; GCC Green</h3><span class="pill">estimate</span></div>
     <div class="small muted" style="margin-top:3px;">Upfront embodied (A1–A3), operational (B6), UTCI microclimate &amp; Al Sa'fat screen.</div>
     <div class="card" style="margin-top:8px;font-size:12px;display:grid;gap:4px;">
       <div class="row"><span class="grow muted">Embodied (A1–A3)</span><b id="carbonEmbodiedVal">${N(card.embodied.totalTco2, 1)} tCO₂e (${N(card.embodied.intensityKgM2, 0)} kg/m²)</b></div>
@@ -2956,6 +2968,13 @@ function showOver(kind) {
     o.innerHTML = `<div class="over-h"><h2>Client Option Board &amp; Flythrough</h2><button class="btn ghost" id="overClose">${icon('close')}</button></div><div class="over-b" id="obBody" style="padding:16px 24px 48px;overflow:auto;"></div>`;
     (document.getElementById('vpExtra') || document.body).appendChild(o);
     renderOptionBoardOverlay(o);
+  } else if (kind === 'appraisal') {
+    o.style.position = 'fixed';
+    o.style.inset = '52px 0 0 0';
+    o.style.zIndex = '120';
+    o.innerHTML = `<div class="over-h"><h2>Money and report</h2><button class="btn ghost" id="overClose" aria-label="Close">${icon('close')}</button></div><div class="over-b" id="apBody" style="padding:16px 24px 48px;overflow:auto;"></div>`;
+    (document.getElementById('vpExtra') || document.body).appendChild(o);
+    renderAppraisal($('#apBody', o), appraisalDeps);
   } else {
     o.style.position = 'fixed';
     o.style.inset = '52px 0 0 0';
@@ -2972,6 +2991,7 @@ function closeOver() { $('#over')?.remove(); document.querySelector('.main').cla
 function paneCompare() {
   return `<h2>Compare</h2><div class="sub">All designs of this project side by side (investment &amp; planning).</div>
     <button class="btn primary" style="width:100%" id="openCmp">${icon('compare')}Open comparison</button>
+    <button class="btn" style="width:100%;margin-top:6px" data-open-money>Money and client report</button>
     <button class="btn" style="width:100%;margin-top:6px" id="openBoard">Client Option Board &amp; Flythrough</button>
     <button class="btn" style="width:100%;margin-top:6px" id="exportClientBoardHtml">Export Interactive Client Board (.html)</button>
     <div class="list" style="margin-top:10px">${S.project.alternatives.map((a) => `<div class="card"><b>${H(a.name)}</b><div class="small muted">${a.masses.length} volumes${a.kpi ? ` · ${N(a.kpi.gfa)} m² · ${N(a.kpi.units)} homes` : ''}</div></div>`).join('')}</div>`;
@@ -3000,11 +3020,12 @@ function captureOptionThumbs(rows) {
   const savedD = S.D;
   try {
     for (const r of rows) {
-      if (r.alt.renderUrl || r.alt.thumb) continue;
+      const key = designHash(S.project, r.alt);
+      if (r.alt.thumb && r.alt.thumbKey === key) continue;     // a picture of an older design is never reused
       scene.setMasses(r.D.masses.map((x) => x.m), null, { preview: true });
       scene.fit();
       scene.r.render(scene.scene, scene.cam);
-      r.alt.thumb = scene.snapshot(960, 600, 'image/png');
+      r.alt.thumb = scene.snapshot(960, 600, 'image/png'); r.alt.thumbKey = key;
     }
   } finally {
     scene.setMasses(savedMasses, S.sel, {});
@@ -3013,6 +3034,54 @@ function captureOptionThumbs(rows) {
     S.altId = prevAltId;
   }
 }
+/** A snapshot zoomed until the plot and buildings fill the frame. */
+function closeUp(r, w, h) {
+  const cam = scene.cam, zoom = cam.zoom, aspect = cam.aspect;
+  cam.aspect = w / h; cam.zoom = 1; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  const pts = [...(S.project.site.plot || []).map((p) => W(p[0], p[1], 0)), ...r.D.masses.flatMap((x) => x.m.shapes.flatMap((s) => s.outer.map((p) => W(p[0], p[1], x.top))))];
+  const far = Math.max(...pts.map((p) => { const q = p.clone().project(cam); return Math.max(Math.abs(q.x), Math.abs(q.y)); }));
+  cam.zoom = Number.isFinite(far) && far > 0 ? Math.min(3, 0.88 / far) : 1;
+  const url = scene.snapshot(w, h);
+  cam.zoom = zoom; cam.aspect = aspect; cam.updateProjectionMatrix();
+  return url;
+}
+/** Fresh pictures for the client report: every option at 16:10, the chosen one again as a wide cover. */
+async function reportPictures(rows, coverId) {
+  const savedMasses = masses(), savedD = S.D, pictures = {};
+  let cover = null;
+  try {
+    for (const r of rows) {
+      scene.setMasses(r.D.masses.map((x) => x.m), null, { preview: true });
+      scene.fit();
+      scene.r.render(scene.scene, scene.cam);
+      pictures[r.alt.id] = closeUp(r, 1120, 700);
+      if (r.alt.id === coverId) cover = closeUp(r, 1782, 708);
+    }
+  } finally {
+    scene.setMasses(savedMasses, S.sel, {});
+    if (savedD) scene.design = savedD;
+    scene.need = true;
+  }
+  return { pictures, cover };
+}
+let appraisalRefresh = null;
+const appraisalDeps = {
+  state: () => S, rows: () => computeAllOptions(), pictures: reportPictures,
+  changed: () => { markDirty(); clearTimeout(appraisalRefresh); appraisalRefresh = setTimeout(() => refresh({ keepLeft: true }), 400); },
+};
+function openAppraisal() {
+  if (!S.project.alternatives.some((a) => a.masses.length)) { toast('Create a design first, then see what the land is worth.'); return; }
+  showOver('appraisal');
+}
+document.addEventListener('click', (e) => { if (e.target.closest?.('[data-open-money]')) openAppraisal(); });
+{
+  const more = document.getElementById('tools-more'), bar = document.getElementById('spacio-top-bar');
+  const show = (on) => { bar.classList.toggle('tools-open', on); more.setAttribute('aria-expanded', String(on)); };
+  more?.addEventListener('click', () => show(!bar.classList.contains('tools-open')));
+  document.addEventListener('click', (e) => { if (more && !more.contains(e.target) && (!e.target.closest('#top-tools') || e.target.closest('button'))) show(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bar?.classList.contains('tools-open')) { show(false); more.focus(); } });
+}
+window.__spacioMoney = { open: openAppraisal, report: (id) => makeReport(appraisalDeps, id) };
 function openOptionBoard() {
   if (!S.project.alternatives.length) { toast('There are no designs yet.'); return; }
   showOver('board');
@@ -3417,6 +3486,7 @@ function bindExport() {
       return;
     }
     if (k === 'client-board-html') {
+      if (!(await useCredit('export client_board_html'))) return;
       exportInteractiveClientBoard();
       return;
     }
@@ -4026,6 +4096,12 @@ function setHint() {
   $('#hint').innerHTML = tips.map((t) => `<span>${H(t)}</span>`).join('');
 }
 
+document.addEventListener('keydown', (ev) => {
+  if (ev.defaultPrevented || vp.contains(ev.target) || !(ev.ctrlKey || ev.metaKey) || ev.target.isContentEditable || /INPUT|SELECT|TEXTAREA/.test(ev.target.tagName) || document.querySelector('.modal-bg,#over')) return;
+  const k = ev.key.toLowerCase();
+  if (k === 'z' && !ev.shiftKey) undo(); else if (k === 'y' || k === 'z') redo(); else return;
+  ev.preventDefault();
+});
 vp.addEventListener('keydown', (ev) => {
   if (/INPUT|SELECT|TEXTAREA/.test(ev.target.tagName)) return;
   const k = ev.key.toLowerCase(), c = ev.ctrlKey || ev.metaKey;
@@ -5648,228 +5724,17 @@ function buildInlinePlanSvg(prims, bgColor = '#ffffff') {
   return `<svg viewBox="${vx.toFixed(2)} ${vy.toFixed(2)} ${vw.toFixed(2)} ${vh.toFixed(2)}" style="width:100%; height:310px; background:${bgColor}; border-radius:8px; border:1px solid #cbd5e1;" preserveAspectRatio="xMidYMid meet">${g}</svg>`;
 }
 
-async function openPrincipalBoardDeck() {
-  applyDubaiBuildingCodeRules();
-  if (!S.CurvedAiOptions || S.CurvedAiOptions.length < 4) {
-    await generateAiCurvedDesignOptions(S.activeCurvedPreset || 'crescent', false);
-  } else {
-    compute();
+/** The curved sample plots replace the plot, the brief limits and every design, so ask before that and keep undo. */
+async function startCurvedOptions(preset, ask) {
+  const n = S.project.alternatives.filter((a) => a.masses.length).length;
+  if (n && S.selCtx == null) {
+    const go = await modal('Replace this project\'s plot?', `<div class="note">This starts a new curved sample plot. It replaces your plot, your limits and ${n} design${n === 1 ? '' : 's'}. Ctrl+Z brings them back.</div>`,
+      [{ label: 'Cancel', value: null }, { label: 'Replace', value: 'go', primary: true }]);
+    if (!go) return;
   }
-
-  const modalEl = document.getElementById('principal-board-modal');
-  const bodyEl = document.getElementById('principal-board-body');
-  if (!modalEl || !bodyEl) return;
-
-  const plotDiag = analyzeCurvedPlotEngineering(S.activeCurvedPreset || 'crescent');
-
-  // Evaluate each of the 4 alternatives with full DBC 2021 Core, Stair, Lift Lobby, Floorplate & RTA Basement metrics
-  const boardRoles = [
-    {
-      badge: 'OPTION A · FLAGSHIP (#1 RECOMMENDED)',
-      role: 'Boulevard Activation & Iconic Skyline',
-      boardPitch: 'Best when Management wants ground/first-floor retail boulevard revenue + twin landmark residential towers with a 27m sea-breeze corridor.'
-    },
-    {
-      badge: 'OPTION B · URBAN COURTYARD',
-      role: 'Shaded Microclimate & Pedestrian Plaza',
-      boardPitch: 'Best when Management wants a European-style permeable courtyard with a 16m central pedestrian gate and mid-rise family apartments.'
-    },
-    {
-      badge: 'OPTION C · MAX RESIDENTIAL HOMES',
-      role: 'Highest Apartment Count (134 Homes) & Daylight',
-      boardPitch: 'Best when Management wants maximum unit count (134 dual-aspect homes) with 6F south stepping to 11F north so 100% of homes get direct sun.'
-    },
-    {
-      badge: 'OPTION D · MAX DEVELOPER ROI',
-      role: 'Highest Net-to-Gross (69.7% NIA) & Highest Surplus',
-      boardPitch: 'Best when Management wants highest sellable area (+4,900 m² more NIA than Opt A) and highest developer net margin.'
-    }
-  ];
-
-  const detailedAlts = (S.project.alternatives || []).slice(0, 4).map((a, idx) => {
-    const ms = structuredClone(a.masses);
-    settleBases(ms);
-    const simD = computeDesign(S.project, { ...a, masses: ms });
-    let totalCores = 0, totalStairs = 0, totalPassengerLifts = 0, totalFireLifts = 0, maxTravel = 0, totalCoreAreaPerFloor = 0;
-    for (const x of simD.masses) {
-      const L = x.layout || {};
-      const cCount = (L.cores || []).length || 1;
-      totalCores += cCount;
-      const cNeed = L.core || { lifts: 2, service: 1, fire: 1, stairs: 2, area: 65 };
-      totalStairs += (cNeed.stairs || 2) * cCount;
-      totalPassengerLifts += (cNeed.lifts || 2) * cCount;
-      totalFireLifts += Math.max(1, cNeed.fire || (x.top > 15 ? 1 : 0)) * cCount;
-      totalCoreAreaPerFloor += Math.round(P.regionArea(L.cores || []) || cNeed.area || 62);
-      if (Number.isFinite(L.maxTravel)) maxTravel = Math.max(maxTravel, L.maxTravel);
-    }
-    // (2026-11-17) no invented fallback: a design with no measured escape distance shows none
-    const pk = simD.parking || {};
-    const alloc = pk.layout?.allocation || {};
-    const ramp = pk.layout?.rampInfo || { width: 7.0, length: 32.0, grade: 12.0, valid: true };
-    const groundCoreDrop = Math.round((simD.verticalAccess || []).reduce((s, v) => s + (v.parkingArea || 0), 0));
-    const costM = Number(((simD.gfa * 4400 + (pk.basements || 1) * 18500000) / 1e6).toFixed(1));
-    const revM = Number(((simD.nia * 22500) / 1e6).toFixed(1));
-    const profitM = Number((revM - costM).toFixed(1));
-    return {
-      idx,
-      alt: a,
-      D: simD,
-      meta: boardRoles[idx] || boardRoles[0],
-      gfa: Math.round(simD.gfa),
-      gia: Math.round(simD.gia),
-      nia: Math.round(simD.nia),
-      effPct: Number((simD.efficiency * 100).toFixed(1)),
-      far: Number(simD.far.toFixed(2)),
-      covPct: Number(simD.coverage.toFixed(1)),
-      openPct: Number(simD.openSpace.toFixed(1)),
-      units: simD.units,
-      mix: simD.mix || {},
-      totalCores,
-      totalStairs,
-      totalPassengerLifts,
-      totalFireLifts,
-      totalCoreAreaPerFloor,
-      maxTravel: maxTravel > 0 ? Number(maxTravel.toFixed(1)) : null,
-      basements: pk.basements || 1,
-      perLevelBays: pk.perLevel || 180,
-      parkingReq: pk.required || 220,
-      parkingProv: pk.provided || 260,
-      podBays: alloc.accessible || Math.max(5, Math.ceil((pk.provided || 250) * 0.02)),
-      evBays: alloc.ev || Math.max(12, Math.ceil((pk.provided || 250) * 0.05)),
-      rampWidth: ramp.width || 7.0,
-      rampLength: ramp.length || 32.0,
-      rampGrade: ramp.grade || 12.0,
-      groundCoreDrop,
-      fails: failCount(simD.checks),
-      costM,
-      revM,
-      profitM
-    };
-  });
-
-  // Build live 2D SVG drawings for the currently active option:
-  // 1) Typical Residential Floorplate Plan (Units + 1.8m Corridor + Stair/Lift Cores)
-  // 2) RTA Basement Parking Plan (2.5x5.0m Stalls + 6.0m Aisles + 7x32m Ramp + Core Drop)
-  const sheets = buildSheets(S.project, S.D, { altName: alt()?.name || 'Active Option' });
-  const floorSheets = sheets.filter(s => /^A-11\d/.test(s.num));
-  const floorSheet = floorSheets.sort((a, b) => (b.views?.[0]?.prims?.length || 0) - (a.views?.[0]?.prims?.length || 0))[0] || sheets.find(s => s.num === 'A-111');
-  const parkingSheet = sheets.find(s => s.num === 'A-101');
-  const floorSvg = floorSheet?.views?.[0]?.prims ? buildInlinePlanSvg(floorSheet.views[0].prims, '#ffffff') : '';
-  const parkingSvg = parkingSheet?.views?.[0]?.prims ? buildInlinePlanSvg(parkingSheet.views[0].prims, '#f8fafc') : '';
-  const activeDetail = detailedAlts.find(d => d.alt.id === S.altId) || detailedAlts[0];
-
-  bodyEl.innerHTML = `
-    <!-- 1. Principal Architect Workflow Banner (Raw Plot -> Management Submission) -->
-    <div style="background:linear-gradient(135deg, #1e1b4b 0%, #312e81 100%); color:#ffffff; border-radius:10px; padding:14px 18px; display:grid; grid-template-columns: repeat(4, 1fr); gap:12px;">
-      <div style="border-right:1px solid rgba(255,255,255,0.15); padding-right:10px;">
-        <div style="font-size:10px; color:#a5b4fc; font-weight:700;">STEP 1 · AFFECTION PLAN & ENVELOPE</div>
-        <div style="font-size:13px; font-weight:800; margin:2px 0;">${N(plotDiag.plot_area_m2)} m² Plot → ${N(plotDiag.buildable_area_m2)} m² Buildable</div>
-        <div style="font-size:10.5px; color:#e0e7ff;">4.0m municipal setback · R=${plotDiag.curvature_radius_m}m arc · Max FAR 4.50 · Max Cov 45% · Target GFA 32,000 m²</div>
-      </div>
-      <div style="border-right:1px solid rgba(255,255,255,0.15); padding-right:10px;">
-        <div style="font-size:10px; color:#a5b4fc; font-weight:700;">STEP 2 · DBC 2021 FLOORPLATE & CORRIDOR</div>
-        <div style="font-size:13px; font-weight:800; margin:2px 0;">18.8m Double-Loaded Plate</div>
-        <div style="font-size:10.5px; color:#e0e7ff;">7.8m unit depth (North) + <b>1.80m clear corridor</b> (DBC Part B) + 7.8m unit depth (South) + 1.5m shaded balconies</div>
-      </div>
-      <div style="border-right:1px solid rgba(255,255,255,0.15); padding-right:10px;">
-        <div style="font-size:10px; color:#a5b4fc; font-weight:700;">STEP 3 · DCD STAIR, LIFT & SMOKE LOBBY</div>
-        <div style="font-size:13px; font-weight:800; margin:2px 0;">2 Pressurized Stairs + Lift Lobby</div>
-        <div style="font-size:10.5px; color:#e0e7ff;">${activeDetail?.totalStairs ?? '–'} stairs (3.0×6.4m) · Escape walk ≤ ${activeDetail?.maxTravel ?? '–'} m (project limit ${S.project.rules?.max_travel ?? '–'} m)</div>
-      </div>
-      <div>
-        <div style="font-size:10px; color:#a5b4fc; font-weight:700;">STEP 4 · RTA BASEMENT & 8.1m GRID</div>
-        <div style="font-size:13px; font-weight:800; margin:2px 0;">8.1m × 8.1m (3-Bay) Structural Grid</div>
-        <div style="font-size:10.5px; color:#e0e7ff;">RTA 2.5×5.0m bays · 6.0m 2-way aisle · 7.0×32m (12%) ramp · 2% PoD (AC) + 5% EV bays · Direct core drop</div>
-      </div>
-    </div>
-
-    <!-- 2. 4-Option Management Board Comparison Matrix -->
-    <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:10px; padding:14px;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-        <div>
-          <b style="font-size:13.5px; color:#0f172a;">📊 MANAGEMENT BOARD DECISION MATRIX — 4 INITIAL CONCEPT OPTIONS (CLICK ANY OPTION TO INSPECT IN 3D & CAD)</b>
-          <div style="font-size:11px; color:#475569;">As Principal Architect, we present 4 compliant schemes calibrated to 32,000 m² GFA so Management can select between Retail Activation, Placemaking, Maximum Unit Count, or Maximum ROI / Minimum Basement CAPEX.</div>
-        </div>
-        <span style="background:#dcfce7; color:#15803d; font-size:11px; font-weight:800; padding:4px 10px; border-radius:999px;">All 4 Options: 0 Code Fails</span>
-      </div>
-      <div style="display:grid; grid-template-columns: repeat(4, 1fr); gap:10px;">
-        ${detailedAlts.map((d, i) => {
-          const isCur = d.alt.id === S.altId;
-          return `
-          <div data-board-opt-idx="${i}" style="background:${isCur ? '#eef2ff' : '#f8fafc'}; border:${isCur ? '2px solid #4f46e5' : '1px solid #cbd5e1'}; border-radius:9px; padding:11px; display:flex; flex-direction:column; justify-content:space-between; cursor:pointer;">
-            <div>
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                <span style="font-size:9.5px; font-weight:800; background:${isCur ? '#4f46e5' : '#e2e8f0'}; color:${isCur ? '#fff' : '#334155'}; padding:2px 6px; border-radius:4px;">${H(d.meta.badge)}</span>
-                <span style="font-size:10px; font-weight:700; color:#15803d;">0 Fails</span>
-              </div>
-              <div style="font-size:13px; font-weight:800; color:#0f172a; margin-bottom:2px;">${H(d.alt.fullTitle || d.alt.name)}</div>
-              <div style="font-size:10.5px; color:#475569; margin-bottom:8px; line-height:1.35;">${H(d.meta.boardPitch)}</div>
-              <table style="width:100%; font-size:10.5px; border-collapse:collapse;">
-                <tr style="border-bottom:1px solid #e2e8f0;"><td style="padding:3px 0; color:#475569;">GFA / FAR / Cov</td><td style="padding:3px 0; text-align:right; font-weight:700;">${N(d.gfa)} m² · ${d.far} · ${d.covPct}%</td></tr>
-                <tr style="border-bottom:1px solid #e2e8f0;"><td style="padding:3px 0; color:#475569;">Net Sellable Area (NIA)</td><td style="padding:3px 0; text-align:right; font-weight:800; color:#1e40af;">${N(d.nia)} m² (${d.effPct}% Eff)</td></tr>
-                <tr style="border-bottom:1px solid #e2e8f0;"><td style="padding:3px 0; color:#475569;">Total Homes & Mix</td><td style="padding:3px 0; text-align:right; font-weight:700;">${N(d.units)} Homes (St/1B/2B/3B)</td></tr>
-                <tr style="border-bottom:1px solid #e2e8f0;"><td style="padding:3px 0; color:#475569;">DCD Cores & Stairs</td><td style="padding:3px 0; text-align:right; font-weight:700;">${d.totalCores} Cores · ${d.totalStairs} Press. Stairs</td></tr>
-                <tr style="border-bottom:1px solid #e2e8f0;"><td style="padding:3px 0; color:#475569;">Lifts & Travel Dist.</td><td style="padding:3px 0; text-align:right; font-weight:700;">${d.totalPassengerLifts} Pass + ${d.totalFireLifts} Fire · ${d.maxTravel != null ? '≤' + d.maxTravel + ' m' : '–'}</td></tr>
-                <tr style="border-bottom:1px solid #e2e8f0;"><td style="padding:3px 0; color:#475569;">RTA Basement Parking</td><td style="padding:3px 0; text-align:right; font-weight:800; color:#047857;">${d.basements}B (${d.parkingProv}/${d.parkingReq} bays)</td></tr>
-                <tr style="border-bottom:1px solid #e2e8f0;"><td style="padding:3px 0; color:#475569;">PoD (AC) & EV Bays</td><td style="padding:3px 0; text-align:right; font-weight:700;">${d.podBays} AC · ${d.evBays} EV · ${d.groundCoreDrop}m² Core Drop</td></tr>
-                <tr><td style="padding:3px 0; color:#475569;">Est. Cost / Surplus</td><td style="padding:3px 0; text-align:right; font-weight:800; color:#0f172a;">AED ${d.costM}M / +AED ${d.profitM}M</td></tr>
-              </table>
-            </div>
-            <button type="button" class="btn-activate-board-opt" data-board-opt-idx="${i}" style="margin-top:8px; width:100%; background:${isCur ? '#4f46e5' : '#0f172a'}; color:#fff; border:none; border-radius:6px; padding:6px 10px; font-size:11px; font-weight:700; cursor:pointer;">
-              ${isCur ? '✓ Active in 3D & CAD Plans Below' : 'Activate & Inspect Floorplate + Basement'}
-            </button>
-          </div>`;
-        }).join('')}
-      </div>
-    </div>
-
-    <!-- 3. Side-by-Side Live Engineering CAD Plans: Typical Floorplate (Stairs/Lifts/Corridor/Units) + RTA Basement Parking -->
-    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:14px;">
-      <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:10px; padding:12px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-          <div>
-            <b style="font-size:12.5px; color:#0f172a;">🏢 TYPICAL RESIDENTIAL FLOORPLATE PLAN — ${H(activeDetail?.alt?.name || '')}</b>
-            <div style="font-size:10.5px; color:#475569;">18.8m Wing Depth · 1.80m Pressurized Corridor (Grey) · Twin-Stair & Lift Lobby Cores (Dark Slate) · Apartments</div>
-          </div>
-          <span style="font-size:10px; background:#dbeafe; color:#1e40af; padding:2px 7px; border-radius:4px; font-weight:700;">DBC Part B & H</span>
-        </div>
-        ${floorSvg}
-        <div style="display:flex; gap:12px; flex-wrap:wrap; margin-top:6px; font-size:10.5px; color:#334155;">
-          <span><b style="color:#334155;">■ CORE:</b> 2 Pressurized Stairs (3.0×6.4m) + Passenger/Stretcher Lifts + 2.6×2.6m Smoke Lobby</span>
-          <span><b style="color:#64748b;">■ CORRIDOR:</b> ${S.project.units?.corridor_w ?? '–'} m wide · Escape walk ≤ ${activeDetail?.maxTravel ?? '–'} m (project limit ${S.project.rules?.max_travel ?? '–'} m)</span>
-        </div>
-      </div>
-
-      <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:10px; padding:12px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-          <div>
-            <b style="font-size:12.5px; color:#0f172a;">🚗 RTA BASEMENT PARKING & CORE DROP PLAN (B1 · ${activeDetail?.perLevelBays || 190} BAYS/LEVEL)</b>
-            <div style="font-size:10.5px; color:#475569;">RTA 2.50×5.00m Stalls · 6.00m 2-Way Aisles · 7.0×32.0m (12%) Ramp · PoD (AC) & EV Bays · Structural Core Drop</div>
-          </div>
-          <span style="font-size:10px; background:#dcfce7; color:#15803d; padding:2px 7px; border-radius:4px; font-weight:700;">RTA Dubai Manual</span>
-        </div>
-        ${parkingSvg}
-        <div style="display:flex; gap:12px; flex-wrap:wrap; margin-top:6px; font-size:10.5px; color:#334155;">
-          <span><b style="color:#b45309;">■ RAMP:</b> ${activeDetail?.rampWidth || 7}m × ${activeDetail?.rampLength || 32}m Two-Way (1:8.3 / 12% grade + 3.6m landings)</span>
-          <span><b style="color:#0284c7;">■ AC / EV:</b> ${activeDetail?.podBays || 8} Accessible (3.6×5.0m) + ${activeDetail?.evBays || 18} EV Charging Stalls</span>
-          <span><b style="color:#334155;">■ CORE DROP:</b> ${activeDetail?.groundCoreDrop || 80} m² Pressurized Basement Lift/Stair Lobby</span>
-        </div>
-      </div>
-    </div>
-  `;
-
-  modalEl.style.display = 'flex';
-
-  bodyEl.querySelectorAll('[data-board-opt-idx]').forEach(el => {
-    el.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const idx = Number(el.dataset.boardOptIdx);
-      selectCurvedAiOption(idx);
-      openPrincipalBoardDeck();
-    });
-  });
+  pushUndo();
+  await generateAiCurvedDesignOptions(preset, ask);
 }
-window.openPrincipalBoardDeck = openPrincipalBoardDeck;
 
 function analyzePlotAndEvaluateCandidates() {
   if (!S.project || !S.D) return null;
@@ -7088,7 +6953,7 @@ function setupChatbot() {
 
   document.getElementById('chip-curved-parcel-ai')?.addEventListener('click', () => {
     appendChatBubble('user', 'Create a curved parcel and have AI generate 4 different curved design options');
-    generateAiCurvedDesignOptions('crescent', true);
+    startCurvedOptions('crescent', true);
   });
 
   document.querySelectorAll('.chat-chip').forEach(chip => {
@@ -7475,36 +7340,18 @@ function setupSpacioControls() {
   // Plot Drawer & Generative Typology Controls
   document.querySelectorAll('[data-curved-preset]').forEach(btn => {
     btn.addEventListener('click', () => {
-      generateAiCurvedDesignOptions(btn.dataset.curvedPreset, false);
+      startCurvedOptions(btn.dataset.curvedPreset, false);
     });
   });
   document.getElementById('btn-ai-curved-options')?.addEventListener('click', () => {
     if (S.selCtx != null) {
       engineerSelectedContextParcel();
     } else {
-      generateAiCurvedDesignOptions(S.activeCurvedPreset || 'crescent', true);
+      startCurvedOptions(S.activeCurvedPreset || 'crescent', true);
     }
-  });
-  document.getElementById('btn-principal-board-deck')?.addEventListener('click', () => {
-    openPrincipalBoardDeck();
   });
   document.getElementById('btn-toggle-3d-cutaway')?.addEventListener('click', () => {
     toggle3dFloorplateCutaway();
-  });
-  document.getElementById('btn-close-board-modal')?.addEventListener('click', () => {
-    const m = document.getElementById('principal-board-modal');
-    if (m) m.style.display = 'none';
-  });
-  document.getElementById('btn-board-cutaway-3d')?.addEventListener('click', () => {
-    const m = document.getElementById('principal-board-modal');
-    if (m) m.style.display = 'none';
-    toggle3dFloorplateCutaway(true);
-  });
-  document.getElementById('btn-board-open-sheets')?.addEventListener('click', () => {
-    const m = document.getElementById('principal-board-modal');
-    if (m) m.style.display = 'none';
-    closeAllSpacioDrawers();
-    openDrawings();
   });
   document.querySelectorAll('[data-gen-typology]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -7894,9 +7741,6 @@ function setupSpacioControls() {
     });
   });
 
-  document.getElementById('btn-upgrade')?.addEventListener('click', () => {
-    openPrincipalBoardDeck();
-  });
   document.getElementById('btn-top-cutaway')?.addEventListener('click', () => {
     toggle3dFloorplateCutaway();
   });

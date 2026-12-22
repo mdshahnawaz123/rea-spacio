@@ -48,7 +48,7 @@ export function projectDataSheet(project, D, altName = '') {
   for (const x of D.masses || []) {
     if (!x.m) continue;
     add('Buildings', `${x.m.name || 'Building'}: use · storeys · height · GFA`,
-      `${x.m.use} · ${x.storeys} · ${r1(x.top)} m · ${r1(x.gfa)} m²`, '', ENG);
+      `${x.m.use} · ${x.m.floors}${x.storeys > x.m.floors ? ` (up to level ${x.storeys})` : ''} · ${r1(x.top)} m · ${r1(x.gfa)} m²`, '', ENG);
   }
   for (const t of UNIT_TYPES) if (D.mix?.[t.key]) add('Homes', t.label, D.mix[t.key], 'homes', ENG);
   add('Homes', 'Homes, total', D.units || 0, 'homes', ENG);
@@ -127,7 +127,7 @@ export function costPlan(project, D) {
   const singleRate = (D.gross || 0) * (Number(f.build_cost ?? 4500) || 0);
   return {
     rows, priced: elemental.filter((r) => r.amount != null).length, of: elemental.length,
-    elementalTotal, singleRateTotal: r1(singleRate, 0),
+    elementalTotal, singleRateTotal: r1(singleRate, 0), basementTotal: r1(basement * (Number(f.basement_cost ?? 2200) || 0), 0),
     difference: elementalTotal != null && singleRate ? r1(elementalTotal - singleRate, 0) : null,
     facadeArea: r1(facade), wwr: facade > 0.01 ? Math.round((100 * glazingArea) / facade) : Math.round(wwr * 100),
     usedPerOrientationGlazing: usedPerOrientation,
@@ -140,5 +140,6 @@ export const dataSheetCSV = (rows) => ['Section,Item,Value,Unit,Source', ...rows
 export const costPlanCSV = (cp) => ['Element,Quantity,Unit,Rate (AED),Amount (AED),Masterplan Twin BOQ sections',
   ...cp.rows.map((r) => [r.label, r.quantity, r.unit, r.rate ?? '', r.amount ?? 'not priced', r.mt.join(' ')].map(csvCell).join(',')),
   ['Elemental total', '', '', '', cp.elementalTotal ?? `not all elements priced (${cp.priced}/${cp.of})`, ''].map(csvCell).join(','),
-  ['Single-rate construction (feasibility)', '', '', '', cp.singleRateTotal, ''].map(csvCell).join(','),
+  ['Single-rate construction above ground (feasibility)', '', '', '', cp.singleRateTotal, ''].map(csvCell).join(','),
+  ['Basement construction (feasibility)', '', '', '', cp.basementTotal, ''].map(csvCell).join(','),
   ['Note', cp.method].map(csvCell).join(',')].join('\r\n');

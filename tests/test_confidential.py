@@ -18,7 +18,9 @@ from unittest.mock import patch
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 import server
 
-CLOUD_ROUTES = ("/api/ai/optimize", "/api/ai/redraw", "/api/ai/render", "/api/ai/copilot", "/api/ai/chat")
+CLOUD_ROUTES = ("/api/ai/optimize", "/api/ai/redraw", "/api/ai/render", "/api/ai/render-image", "/api/ai/copilot", "/api/ai/chat")
+
+PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUg=="
 
 
 class ConfidentialTests(unittest.TestCase):
@@ -80,7 +82,7 @@ class ConfidentialTests(unittest.TestCase):
     def test_confidential_project_is_refused_on_every_cloud_route(self):
         pid = self.make(True)
         for route in CLOUD_ROUTES:
-            code, res = self.request(route, "POST", {"provider": "gemini", "project_id": pid, "message": "hi", "prompt": "x"})
+            code, res = self.request(route, "POST", {"provider": "gemini", "project_id": pid, "message": "hi", "prompt": "x", "image_base64": PNG})
             self.assertEqual(code, 403, (route, res))
             self.assertIn("confidential", res["detail"])
         self.assertEqual(self.outbound, [], "nothing may leave the machine for a confidential project")
@@ -93,6 +95,19 @@ class ConfidentialTests(unittest.TestCase):
         req = self.outbound[0]
         self.assertNotIn("server-test-gemini-key", req.full_url)
         self.assertEqual(req.get_header("X-goog-api-key"), "server-test-gemini-key")
+
+    def test_ai_render_needs_a_named_project_the_switch_and_a_real_picture(self):
+        pid = self.make(False)
+        send = lambda **k: self.request("/api/ai/render-image", "POST", {"image_base64": PNG, "project_id": pid, **k})[0]
+        self.assertEqual(self.request("/api/ai/render-image", "POST", {"image_base64": PNG})[0], 400)
+        self.assertEqual(send(image_base64="aGVsbG8="), 400)
+        with patch.dict(os.environ, {"SPACIO_ENABLE_CLOUD_AI": ""}):
+            self.assertEqual(send(), 403)
+        self.assertEqual(self.outbound, [])
+        self.assertNotEqual(self.request("/api/ai-render", "POST", {"image_base64": PNG, "project_id": pid})[0], 200, "the old unguarded route is gone")
+        self.assertEqual(self.outbound, [])
+        send()
+        self.assertEqual(len(self.outbound), 1)
 
     def test_unmarking_lifts_the_lock(self):
         pid = self.make(True)

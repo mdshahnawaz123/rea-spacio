@@ -106,12 +106,15 @@ function simplifyRing(r, tol) {
   const out = r.filter((_, i) => keep[i]);
   return out.length >= 3 && Math.abs(P.ringArea(out) - P.ringArea(r)) < 0.08 * P.ringArea(r) ? out : r;
 }
-/** Points every `step` metres along the corridor edge where a home can have its front door. */
-function doorRuns(I, unitZone, step) {
+/** Points every `step` metres along the corridor edge where a home can have its front door.
+ *  Samples round one square corner of the corridor share a corner number `z`: a party wall between two of them would run
+ *  diagonally (a wedge outside the corner, the bisector inside it), so one home takes the whole corner instead. */
+function doorRuns(I, unitZone, step, d, straight) {
   const runs = [];
   for (const sh of I) for (const ring0 of [sh.outer, ...(sh.holes || [])]) {
     const ring = P.ccw(ring0).filter((q, i, r) => Math.hypot(q[0] - r[(i + 1) % r.length][0], q[1] - r[(i + 1) % r.length][1]) > 1e-6), hole = ring0 !== sh.outer, samples = [];
     if (ring.length < 3) continue;
+    const corners = [];
     // start with the normal of the closing edge, so the first corner gets its fan like every other corner
     let prevN = null;
     { const a = ring[ring.length - 1], b = ring[0], L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L; prevN = hole ? [-uy, ux] : [uy, -ux]; }
@@ -125,11 +128,20 @@ function doorRuns(I, unitZone, step) {
       if (prevN) {
         let a0 = Math.atan2(prevN[1], prevN[0]), a1 = Math.atan2(ny, nx), da = a1 - a0;
         while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
-        const nf = Math.floor(Math.abs(da) / (Math.PI / 12));
+        const nf = Math.floor(Math.abs(da) / (Math.PI / 12)), square = Math.abs(da) > Math.PI / 3, first = samples.length;
         for (let f = 1; f <= nf; f++) {
           const an = a0 + da * f / (nf + 1), fx = Math.cos(an), fy = Math.sin(an);
           samples.push({ p: a, n: [fx, fy], door: [a[0] + fx * 0.35, a[1] + fy * 0.35], ok: P.inRegion([a[0] + fx * 0.6, a[1] + fy * 0.6], unitZone) });
         }
+        if (square && straight && (hole ? da < 0 : da > 0) && first) {
+          // carry both edges a touch past the corner, so the walls beside the corner home stand square to the corridor
+          const back = samples[first - 1], r = Math.max(0.02, Math.hypot(a[0] - back.p[0], a[1] - back.p[1])), pu = hole ? [prevN[1], -prevN[0]] : [-prevN[1], prevN[0]];
+          for (let k = first; k < samples.length; k++) {
+            const early = k - first < (samples.length - first) / 2;
+            samples[k].door = early ? [a[0] + prevN[0] * 0.35 + pu[0] * r, a[1] + prevN[1] * 0.35 + pu[1] * r] : [a[0] + nx * 0.35 - ux * 0.02, a[1] + ny * 0.35 - uy * 0.02];
+          }
+        }
+        if (square) corners.push({ p: a, first, last: samples.length - 1, inner: hole ? da > 0 : da < 0 });
       }
       prevN = [nx, ny];
       for (let t = 0; t < L; t += step) {
@@ -139,6 +151,18 @@ function doorRuns(I, unitZone, step) {
       }
     }
     if (!samples.length) continue;
+    corners.forEach((q, id) => { for (let k = q.first; k <= q.last; k++) samples[k].z = id + 1; });
+    // inside a corner the bisector reaches as far out as the homes are deep: walls that close to it would bend
+    corners.forEach((q, id) => {
+      if (!q.inner) return;
+      for (const dir of [1, -1]) for (let k = dir > 0 ? q.last + 1 : q.first - 1, n = 0; n < samples.length; k += dir, n++) {
+        const s = samples[(k + samples.length) % samples.length];
+        if (s.z || Math.hypot(s.p[0] - q.p[0], s.p[1] - q.p[1]) > d - 0.05) break;
+        s.z = id + 1;
+      }
+    });
+    // a point right in an inside corner touches the other corridor edge; it is still open when both neighbours are
+    if (straight) samples.forEach((q, k) => { if (!q.ok && q.z && samples[(k + 1) % samples.length].ok && samples[(k - 1 + samples.length) % samples.length].ok) q.ok = true; });
     // split into contiguous runs (the ring is closed: a run may wrap round the start)
     let start = samples.findIndex((q) => !q.ok);
     if (start < 0) { samples.full = true; runs.push(samples); continue; }
@@ -152,6 +176,19 @@ function doorRuns(I, unitZone, step) {
   return runs.filter((r) => r.length >= 2);
 }
 
+/** A home is one piece: a scrap cut off from it (behind a core, say) goes to the home it touches. */
+function tidyPieces(units) {
+  for (const x of units) {
+    if (x.shape.length < 2) continue;
+    const main = x.shape.reduce((p, q) => (P.shapeArea(q) > P.shapeArea(p) ? q : p));
+    for (const bit of x.shape.filter((q) => q !== main && P.shapeArea(q) < 1.5)) {
+      x.shape = x.shape.filter((q) => q !== bit);
+      const to = units.find((o) => { if (o === x) return false; const u = P.union(o.shape, P.offset([bit], 0.01)); return u.length <= o.shape.length; });
+      if (to) { to.shape = P.union(to.shape, P.offset([bit], 0.005)); to.area = P.regionArea(to.shape); }
+    }
+    x.area = P.regionArea(x.shape);
+  }
+}
 /** Tile in the plate's own axes (centred on the home zone, rounded), so the same plate gives the same homes
  *  wherever it stands and however it is turned. */
 function tileFromCorridor(I, unitZone, d, mix, cores) {
@@ -159,7 +196,9 @@ function tileFromCorridor(I, unitZone, d, mix, cores) {
   const r6 = (v) => Math.round(v * 1e6) / 1e6;
   const fwd = ([x, y]) => { const dx = x - c[0], dy = y - c[1]; return [r6(dx * cs + dy * sn), r6(-dx * sn + dy * cs)]; };
   const back = ([u, v]) => [c[0] + u * cs - v * sn, c[1] + u * sn + v * cs];
-  const units = tileLocal(P.mapRegion(I, fwd), P.mapRegion(unitZone, fwd), d, mix, P.mapRegion(cores, fwd));
+  const plate = [P.mapRegion(I, fwd), P.mapRegion(unitZone, fwd), d, mix, P.mapRegion(cores, fwd)];
+  // straight party walls first; a plate whose corners leave no room for that is cut the general way
+  const units = tileLocal(...plate, true) || tileLocal(...plate, false);
   if (!units) return null;
   for (const u of units) {
     u.shape = P.mapRegion(u.shape, back);
@@ -171,7 +210,7 @@ function tileFromCorridor(I, unitZone, d, mix, cores) {
  *  edge, which gives the floor area "behind" each metre of corridor. Party walls are then placed along the corridor
  *  where the running area reaches each home's target size, and cut perpendicular to the corridor. Every home gets a
  *  front door on the corridor, homes keep their target sizes, and corner homes get less frontage instead of growing. */
-function tileLocal(I, unitZone, d, mix, cores) {
+function tileLocal(I, unitZone, d, mix, cores, straight = false) {
   const step = 0.5, g = 0.47;            // raster pitch deliberately not a multiple of the door spacing (no ties)
   const Au = P.regionArea(unitZone);
   const types = Object.entries(mix).filter(([, v]) => v.share > 0 && v.area > 0);
@@ -180,7 +219,7 @@ function tileLocal(I, unitZone, d, mix, cores) {
   const avgArea = types.reduce((t, [, v]) => t + v.share * v.area, 0) / tot;
   // only plates where the corridor serves the whole floor (every home within reach of it) are tiled this way
   if (P.regionArea(P.intersect(unitZone, P.offset(I, d + 4))) < 0.85 * Au) return null;
-  const runs = doorRuns(I, unitZone, step).filter((r) => r.length * step >= 2);
+  const runs = doorRuns(I, unitZone, step, d, straight).filter((r) => r.length * step >= 2);
   if (!runs.length) return null;
   const th = 0;                                         // tileFromCorridor hands over the plate in its own axes
   const cs = Math.cos(th), sn = Math.sin(th);
@@ -191,7 +230,8 @@ function tileLocal(I, unitZone, d, mix, cores) {
     if (!r.full) return;
     let k0 = 0, ba = Infinity;
     r.forEach((q, k) => { const l = toL([q.p[0] - zc0[0], q.p[1] - zc0[1]]); let ang = Math.atan2(l[1], l[0]); if (ang < -1e-9) ang += 2 * Math.PI; const key = Math.round(ang * 1e6) * 1e3 + Math.round(-Math.hypot(...l) * 1e2); if (key < ba) { ba = key; k0 = k; } });
-    runs[ri] = [...r.slice(k0), ...r.slice(0, k0)];
+    if (straight) for (let n = 0; n < r.length && r[k0].z && r[(k0 - 1 + r.length) % r.length].z === r[k0].z; n++) k0 = (k0 + 1) % r.length;   // not inside a corner
+    runs[ri] = Object.assign([...r.slice(k0), ...r.slice(0, k0)], { full: true });
   });
   const flat = [];
   runs.forEach((r, ri) => r.forEach((q, i) => flat.push({ ri, i, x: q.door[0], y: q.door[1] })));
@@ -252,7 +292,7 @@ function tileLocal(I, unitZone, d, mix, cores) {
   runArea.map((A, i) => [i, Math.round(((N * A / totalArea) % 1) * 1e6)]).sort((x, y) => y[1] - x[1] || pos[x[0]] - pos[y[0]]).forEach(([i]) => { if (rem > 0) { kr[i]++; rem--; } });
   // party-wall positions per run: running area reaches each home's share of what is left
   const owner = runs.map((r) => new Int32Array(r.length).fill(-1));
-  const plan = [], walls = [];
+  const plan = [], walls = [], lines = [];
   let qi = 0;
   rank.forEach((ri) => {
     const r = runs[ri];
@@ -264,6 +304,47 @@ function tileLocal(I, unitZone, d, mix, cores) {
     const ordered = ends.length === 2 ? [ends[0], ...ts, ends[1]] : [...ends, ...ts];
     const want = ordered.map((t) => mix[t].area);
     let si = 0, cum = 0;
+    if (straight) {
+      // cumulative area at every place a wall may stand (never between two samples of the same corner)
+      const at = [0]; for (let k = 0; k < r.length; k++) at.push(at[k] + sa[ri][k]);
+      const free = (k) => k === r.length || !(r[k].z && r[k - 1].z === r[k].z);
+      // a front door needs a metre of corridor that is not the corner point itself
+      const edge = (k0, k1) => { let n = 0, best = 0; for (let k = k0; k < k1; k++) { n = k > k0 && r[k].p[0] === r[k - 1].p[0] && r[k].p[1] === r[k - 1].p[1] ? 0 : n + 1; best = Math.max(best, n); } return best >= 3; };
+      // Best set of walls for the whole run: every home as near its target as the corners allow, never a leftover sliver.
+      const wallAt = [0]; for (let k = 2; k < r.length - 1; k++) if (free(k)) wallAt.push(k); wallAt.push(r.length);
+      const M = wallAt.length, scaleOf = (list) => at[r.length] / list.reduce((x, y) => x + mix[y].area, 0);
+      const doorOK = new Map(), hasDoor = (x, y) => { const key = x * 4096 + y; if (!doorOK.has(key)) doorOK.set(key, edge(wallAt[x], wallAt[y])); return doorOK.get(key); };
+      const least = Math.min(...types.map(([, v]) => v.area));
+      const place = (list) => {
+        const n = list.length, f = scaleOf(list), best = Array.from({ length: n + 1 }, () => new Float64Array(M).fill(Infinity)), from = Array.from({ length: n + 1 }, () => new Int32Array(M).fill(-1));
+        best[0][0] = 0;
+        for (let h = 1; h <= n; h++) { const goal = mix[list[h - 1]].area * f; for (let y = h; y < M; y++) for (let x = h - 1; x < y; x++) {
+          const b0 = best[h - 1][x]; if (b0 === Infinity) continue;
+          const A = at[wallAt[y]] - at[wallAt[x]]; if (A > 2.2 * goal && A > 60 && h < n) continue;
+          const e = (A - goal) / goal, small = Math.max(0, 0.75 * least - A) / least, c = b0 + e * e + 8 * small * small;
+          if (c < best[h][y] - 1e-12 && hasDoor(x, y)) { best[h][y] = c; from[h][y] = x; }
+        } }
+        if (best[n][M - 1] === Infinity) return null;
+        const cuts = [M - 1]; for (let h = n; h > 0; h--) cuts.unshift(from[h][cuts[0]]);
+        return { cost: best[n][M - 1], cuts: cuts.map((k) => wallAt[k]), list };
+      };
+      // the same homes in a few orders: as planned, reversed, and with the largest at the corners of the run
+      const corners = []; for (let k = 1; k < r.length; k++) if (r[k].z && r[k].z !== r[k - 1].z) corners.push(at[k] / at[r.length]);
+      const byCorner = () => { const big = [...ordered].sort((x, y) => mix[y].area - mix[x].area), out = new Array(ordered.length).fill(null); for (const c of corners) { let q = Math.min(out.length - 1, Math.floor(c * out.length)); while (q < out.length && out[q]) q++; if (q < out.length && big.length) out[q] = big.shift(); } const rest = ordered.filter((t) => { const w = big.indexOf(t); if (w < 0) return false; big.splice(w, 1); return true; }); return out.map((t) => t || rest.shift()); };
+      let sol = null;
+      for (let n = ordered.length; n > 0 && !sol; n--) for (const list of [ordered, [...ordered].reverse(), byCorner()]) {
+        const q = place(n === ordered.length ? list : [...list].sort((x, y) => mix[y].area - mix[x].area).slice(0, n));
+        if (q && (!sol || q.cost < sol.cost - 1e-9)) sol = q;
+      }
+      if (!sol) sol = { cuts: [0, r.length], list: [ordered[0]] };
+      sol.list.forEach((t, j) => {
+        const a = sol.cuts[j], k = sol.cuts[j + 1], id = plan.length;
+        plan.push({ planned: t, door: r[Math.floor((a + k - 1) / 2)].door });
+        for (let q = a; q < k; q++) owner[ri][q] = id;
+        if (k < r.length) lines.push(r[k].z && r[k - 1].z === undefined ? { p: r[k].p, n: r[k - 1].n } : { p: r[k].p, n: r[k].n });
+      });
+      return;
+    }
     ordered.forEach((t, j) => {
       const id = plan.length; plan.push({ planned: t, door: null });
       const wLeft = want.slice(j).reduce((x, y) => x + y, 0), target = cum + want[j] / wLeft * (runArea[ri] - cum);
@@ -278,8 +359,60 @@ function tileLocal(I, unitZone, d, mix, cores) {
   const groups = plan.map(() => []);
   for (const [u, v, ri, i] of cells) { const id = owner[ri][i]; if (id >= 0) groups[id].push(sq(u, v)); }
   const units = [];
+  // straight walls: cut the home zone along each party wall; a piece whose cells belong to one home is that home
+  const exact = new Map();
+  if (straight) {
+    // where a core interrupts the corridor, the homes either side of it still meet behind or opposite the core
+    const meets = (p, n) => { for (let t = 0.6; t < d + 1; t += 0.15) if (P.inRegion([p[0] + n[0] * t, p[1] + n[1] * t], unitZone)) return true; return false; };
+    for (const A of runs) {
+      const a = A.findLast((q) => !q.z);
+      if (A.full && kr[runs.indexOf(A)] > 1) { const q = A[0], w = A[A.length - 1]; lines.push({ p: q.p, n: q.z && !w.z ? w.n : q.n }); }
+      if (A.full || !a) continue;
+      const u = [-a.n[1], a.n[0]];
+      let hit = null;
+      for (const B of runs) {
+        const b = B.find((q) => !q.z);
+        if (!b) continue;
+        const gap = Math.hypot(b.p[0] - a.p[0], b.p[1] - a.p[1]), dot = a.n[0] * b.n[0] + a.n[1] * b.n[1];
+        if (gap > 14 || gap < 0.6) continue;
+        let p = null, turn = false;
+        if (dot > 0.99 && Math.abs((b.p[0] - a.p[0]) * a.n[0] + (b.p[1] - a.p[1]) * a.n[1]) < 0.4) p = [(a.p[0] + b.p[0]) / 2, (a.p[1] + b.p[1]) / 2];
+        else if (Math.abs(dot) < 0.1) { const t = ((b.p[0] - a.p[0]) * b.n[0] + (b.p[1] - a.p[1]) * b.n[1]) / (u[0] * b.n[0] + u[1] * b.n[1]); if (Math.abs(t) < 14) { p = [a.p[0] + u[0] * t, a.p[1] + u[1] * t]; turn = true; } }
+        if (p && meets(p, a.n) && (!hit || turn < hit.turn || (turn === hit.turn && gap < hit.gap))) hit = { gap, p, n: a.n, turn, m: b.n };
+      }
+      if (hit?.turn) {
+        // round a corner: the corner square goes whole to the side that already holds most of it
+        const ri = runs.indexOf(A); let mine = 0, all = 0;
+        for (const [x, y, r2, i] of cells) { const dx = x - hit.p[0], dy = y - hit.p[1]; if (dx * hit.n[0] + dy * hit.n[1] > 0 && dx * hit.m[0] + dy * hit.m[1] > 0 && Math.hypot(dx, dy) < 1.5 * d + 2) { all++; if (r2 === ri && owner[ri][i] === owner[ri][A.length - 1]) mine++; } }
+        if (mine > all / 2) hit.n = hit.m;
+      }
+      if (hit) lines.push(hit);
+    }
+  }
+  if (straight && lines.length) {
+    const hair = 0.02, homeOf = [];
+    const cuts = lines.flatMap(({ p, n }) => {
+      const t = [-n[1] * hair / 2, n[0] * hair / 2], q = (k, sg) => [p[0] + n[0] * k + sg * t[0], p[1] + n[1] * k + sg * t[1]];
+      const strip = (len) => [{ outer: P.ccw([q(-0.3, -1), q(len, -1), q(len, 1), q(-0.3, 1)]), holes: [] }], dist = (v) => Math.hypot(v[0] - p[0], v[1] - p[1]);
+      const first = P.intersect(strip(d + 6), unitZone).sort((x, y) => Math.min(...x.outer.map(dist)) - Math.min(...y.outer.map(dist)))[0];
+      return first ? strip(Math.max(...first.outer.map(dist)) + 0.2) : [];           // a little past the outside wall, so it cuts right through
+    });
+    for (const part of P.difference(unitZone, P.union(cuts))) {
+      const box = P.bbox(part.outer), votes = new Map(); let n = 0;
+      for (const [u, v, ri, i] of cells) { if (u < box.x0 || u > box.x1 || v < box.y0 || v > box.y1 || !P.inRegion([u, v], [part])) continue; const id = owner[ri][i]; votes.set(id, (votes.get(id) || 0) + 1); n++; }
+      const [id, c] = [...votes].sort((x, y) => y[1] - x[1])[0] || [-1, 0];
+      if (n) homeOf.push({ part, votes, id: id >= 0 && c >= 0.65 * n ? id : -1 });
+    }
+    // a piece that several homes share, or that holds a home with no piece of its own, stays cut by cells
+    const has = new Set(homeOf.map((k) => k.id));
+    const loose = (k) => k.id < 0 || [...k.votes].some(([id, c]) => id >= 0 && !has.has(id) && c > 4);
+    const bad = new Set(homeOf.filter(loose).flatMap((k) => [...k.votes.keys()]));
+    for (const k of homeOf) if (!bad.has(k.id)) exact.set(k.id, [...(exact.get(k.id) || []), k.part]);
+    for (const [id, parts] of exact) exact.set(id, P.intersect(P.offset(P.offset(parts, hair), -hair / 2), unitZone));
+  }
   groups.forEach((grp, id) => {
     if (!grp.length) return;
+    if (exact.get(id)?.length) { const sh = exact.get(id); units.push({ shape: sh, area: P.regionArea(sh), planned: plan[id].planned, facade: null }); return; }
     let sh = P.intersect(P.unionAll([grp]), unitZone);
     sh = sh.map((x) => ({ outer: simplifyRing(x.outer, 0.35), holes: (x.holes || []).map((h) => simplifyRing(h, 0.35)) }));
     sh = P.intersect(sh, unitZone);
@@ -297,10 +430,10 @@ function tileLocal(I, unitZone, d, mix, cores) {
     // Joined whole to one home it stretches that home's outline across the building, so each home first takes the
     // part of the scraps that lies right beside it; only what is then left goes to the nearest home.
     if (P.regionArea(rest) > 0.01) {
-      const grown = units.map((x) => P.offset(x.shape, 0.5));
-      units.forEach((x, i) => {
+      // in small steps, so a home does not reach round the end of a party wall into its neighbour's strip
+      for (const reach of [0.12, 0.24, 0.36, 0.5]) units.forEach((x) => {
         if (!rest.length) return;
-        const part = P.intersect(rest, grown[i]);
+        const part = P.intersect(rest, P.offset(x.shape, reach));
         if (P.regionArea(part) < 1e-3) return;
         x.shape = P.union(x.shape, part); x.area = P.regionArea(x.shape);
         rest = P.difference(rest, part);
@@ -313,6 +446,7 @@ function tileLocal(I, unitZone, d, mix, cores) {
       if (bd < 1.5) { units[bi].shape = P.union(units[bi].shape, [pc]); units[bi].area = P.regionArea(units[bi].shape); }
     }
   }
+  tidyPieces(units);
   // facade of each home: its longest stretch of outside wall (used for daylight, views and noise receptors)
   const inside = (q) => P.inRegion(q, unitZone) || P.inRegion(q, I) || P.inRegion(q, cores);
   for (const un of units) {

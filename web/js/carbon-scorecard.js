@@ -1,6 +1,6 @@
 // T-052: Unified Whole-Life Carbon & GCC Green-Building Scorecard.
 // Early-design screening combining:
-//  1) Embodied carbon (A1-A3) from real geometry (GFA, facade area, WWR) using cited ICE v3.0 factors
+//  1) Embodied carbon (A1-A3) from real geometry (GFA, facade area, WWR) using editable screening assumptions
 //  2) Operational carbon (B6) strictly from the run Energy study (or explicitly "not run")
 //  3) Outdoor thermal comfort (UTCI) strictly from the run UTCI study (or explicitly "not run")
 //  4) Indicative Dubai Al Sa'fat screen via evaluateAlSafatScreen()
@@ -9,17 +9,19 @@ import { buildingParts, detailsOf, bodyHeight } from './parametric.js';
 import { evaluateAlSafatScreen, AL_SAFAT_LABEL } from './al-safat.js';
 
 export const CARBON_METHOD_NOTE =
-  'Early-design whole-life carbon screening. Embodied factors (A1-A3) are ICE Database v3.0 ' +
-  '(Circular Ecology, Univ. of Bath) / RICS WLCA screening benchmarks; operational carbon uses ' +
-  'the UAE/DEWA published grid factor (0.404 kgCO2e/kWh) only when Comfort & energy has been run. ' +
+  'Early-design whole-life carbon screening. Embodied factors (A1-A3) are screening ' +
+  'assumptions per m2, not values read from a product database; replace them with project data. Operational carbon ' +
+  'turns the heating and cooling need from Comfort & energy into electricity with an assumed plant efficiency ' +
+  '(COP 3.0) and an assumed grid factor (0.404 kgCO2e/kWh); lighting and equipment are not included. ' +
   'Not a certified LCA or regulatory Al Sa\'fat submission.';
 
 export const CARBON_FACTORS_DEFAULT = Object.freeze({
-  structureRcKgPerM2Gfa: 210,      // Cast-in-situ RC frame + slabs (ICE v3.0 benchmark)
-  glazingKgPerM2: 42,              // Double-glazed unit (ICE v3.0 flat glass)
-  aluFrameKgPerM2Glass: 38,        // Aluminium curtain wall / framing (ICE v3.0 global avg)
-  opaqueFacadeKgPerM2: 55,         // Masonry / precast / insulated opaque envelope (ICE v3.0)
-  gridKgCo2PerKwh: 0.404,          // UAE / DEWA published grid emission factor (kgCO2e/kWh)
+  structureRcKgPerM2Gfa: 210,      // Cast-in-situ RC frame + slabs (assumption)
+  glazingKgPerM2: 42,              // Double-glazed unit (assumption)
+  aluFrameKgPerM2Glass: 38,        // Aluminium curtain wall / framing (assumption)
+  opaqueFacadeKgPerM2: 55,         // Masonry / precast / insulated opaque envelope (assumption)
+  gridKgCo2PerKwh: 0.404,          // Grid emission factor (kgCO2e/kWh), assumption
+  hvacCop: 3.0,                    // Heat moved per unit of electricity by the cooling / heating plant, assumption
   studyLifeYears: 50,              // RICS / EN 15978 reference study period (years)
 });
 
@@ -38,6 +40,7 @@ export function computeCarbonScorecard(project, D, analysis = null, overrides = 
     aluFrameKgPerM2Glass: numOr(overrides.aluFrameKgPerM2Glass, CARBON_FACTORS_DEFAULT.aluFrameKgPerM2Glass),
     opaqueFacadeKgPerM2: numOr(overrides.opaqueFacadeKgPerM2, CARBON_FACTORS_DEFAULT.opaqueFacadeKgPerM2),
     gridKgCo2PerKwh: numOr(overrides.gridKgCo2PerKwh, CARBON_FACTORS_DEFAULT.gridKgCo2PerKwh),
+    hvacCop: Math.max(0.5, numOr(overrides.hvacCop, CARBON_FACTORS_DEFAULT.hvacCop)),
     studyLifeYears: Math.max(1, numOr(overrides.studyLifeYears, CARBON_FACTORS_DEFAULT.studyLifeYears)),
   };
 
@@ -68,7 +71,8 @@ export function computeCarbonScorecard(project, D, analysis = null, overrides = 
   const energyRes = analysis?.energy || null;
   let operational;
   if (energyRes && Number.isFinite(energyRes.cooling) && Number.isFinite(energyRes.heating) && gfa > 0) {
-    const euiKwhM2Yr = Math.max(0, energyRes.cooling) + Math.max(0, energyRes.heating);
+    // the energy study gives heat to remove or add; the plant uses less electricity than that
+    const euiKwhM2Yr = (Math.max(0, energyRes.cooling) + Math.max(0, energyRes.heating)) / f.hvacCop;
     const annualKwh = euiKwhM2Yr * gfa;
     const annualTco2 = (annualKwh * f.gridKgCo2PerKwh) / 1000;
     const lifeTco2 = annualTco2 * f.studyLifeYears;
@@ -154,12 +158,12 @@ export function carbonScorecardCSV(card) {
     ['Geometry', 'Gross Floor Area (GFA)', Math.round(card.geometry.gfa), 'm2', 'Computed from masses'],
     ['Geometry', 'Total Facade Area', Math.round(card.geometry.totalFacadeArea), 'm2', 'Computed from masses'],
     ['Geometry', 'Overall WWR', card.geometry.wwrPct.toFixed(1), '%', 'Computed from masses'],
-    ['Embodied (A1-A3)', 'Structure (RC Frame & Slabs)', card.embodied.structureTco2.toFixed(1), 'tCO2e', `ICE v3.0 (${card.factors.structureRcKgPerM2Gfa} kg/m2)`],
-    ['Embodied (A1-A3)', 'Glazing & Aluminium Framing', card.embodied.glazingTco2.toFixed(1), 'tCO2e', `ICE v3.0 (${card.factors.glazingKgPerM2 + card.factors.aluFrameKgPerM2Glass} kg/m2 glass)`],
-    ['Embodied (A1-A3)', 'Opaque Cladding / Masonry', card.embodied.opaqueTco2.toFixed(1), 'tCO2e', `ICE v3.0 (${card.factors.opaqueFacadeKgPerM2} kg/m2)`],
+    ['Embodied (A1-A3)', 'Structure (RC Frame & Slabs)', card.embodied.structureTco2.toFixed(1), 'tCO2e', `Assumption (${card.factors.structureRcKgPerM2Gfa} kg/m2)`],
+    ['Embodied (A1-A3)', 'Glazing & Aluminium Framing', card.embodied.glazingTco2.toFixed(1), 'tCO2e', `Assumption (${card.factors.glazingKgPerM2 + card.factors.aluFrameKgPerM2Glass} kg/m2 glass)`],
+    ['Embodied (A1-A3)', 'Opaque Cladding / Masonry', card.embodied.opaqueTco2.toFixed(1), 'tCO2e', `Assumption (${card.factors.opaqueFacadeKgPerM2} kg/m2)`],
     ['Embodied (A1-A3)', 'Total Upfront Embodied Carbon', card.embodied.totalTco2.toFixed(1), 'tCO2e', 'Screening sum'],
     ['Embodied (A1-A3)', 'Embodied Carbon Intensity', card.embodied.intensityKgM2.toFixed(1), 'kgCO2e/m2 GFA', 'Screening intensity'],
-    ['Operational (B6)', 'Annual Operational Carbon', card.operational.annualTco2 != null ? card.operational.annualTco2.toFixed(1) : 'not run', 'tCO2e/yr', card.operational.status === 'not run' ? card.operational.note : `DEWA factor ${card.factors.gridKgCo2PerKwh} kg/kWh`],
+    ['Operational (B6)', 'Annual Operational Carbon', card.operational.annualTco2 != null ? card.operational.annualTco2.toFixed(1) : 'not run', 'tCO2e/yr', card.operational.status === 'not run' ? card.operational.note : `Assumed COP ${card.factors.hvacCop}, grid ${card.factors.gridKgCo2PerKwh} kg/kWh`],
     ['Operational (B6)', `${card.wholeLife.studyLifeYears}-Year Operational Carbon`, card.operational.lifeTco2 != null ? card.operational.lifeTco2.toFixed(1) : 'not run', 'tCO2e', card.operational.status],
     ['Whole-Life', `${card.wholeLife.studyLifeYears}-Year Total (A1-A3 + B6)`, card.wholeLife.totalTco2 != null ? card.wholeLife.totalTco2.toFixed(1) : 'not run', 'tCO2e', card.wholeLife.totalTco2 != null ? 'Screening total' : 'Requires Energy study'],
     ['Outdoor Comfort', 'UTCI Comfortable Open Space (9-26 C)', card.utci.comfortableShare != null ? card.utci.comfortableShare.toFixed(1) : 'not run', '%', card.utci.status],

@@ -311,7 +311,7 @@ export function computePedestrianTmrt({ ta, svf = 0.7, inShade = false, sunAltRa
   const epsSky = 0.82;
   const tSurfK = taK + (inShade ? 1.5 : 9.0 * Math.min(1, irr.ghi / 750));
   const longwaveIn = 0.5 * svf * epsSky * SIGMA * Math.pow(taK, 4) + (1 - 0.5 * svf) * SIGMA * Math.pow(tSurfK, 4);
-  const tmrtK = Math.pow(Math.max(1, (shortwaveAbs + longwaveIn) / (0.97 * SIGMA)), 0.25);
+  const tmrtK = Math.pow(Math.max(1, (shortwaveAbs + 0.97 * longwaveIn) / (0.97 * SIGMA)), 0.25);
   return tmrtK - 273.15;
 }
 

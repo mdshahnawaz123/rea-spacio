@@ -20,6 +20,10 @@ function fmtNum(v, dec = 0) {
   });
 }
 
+// A figure nobody has priced is "not set", never 0.
+const whole = (v) => (Number.isFinite(v) ? Math.round(v) : null);
+const money = (v) => (v == null ? 'not set' : fmtNum(v));
+
 /**
  * Build structured option snapshots for the interactive client board.
  * Strictly omits all financial figures when `hideFinancials` is true.
@@ -54,7 +58,7 @@ export function buildClientBoardData(project, rows, opts = {}) {
       heightM: Number.isFinite(D.height) ? +D.height.toFixed(1) : null,
       storeys: D.storeys || 0,
       units: D.units || 0,
-      openSpaceM2: Math.round(D.openSpace || 0),
+      openSpaceM2: Math.round(Math.max(0, (D.plotArea || 0) - (D.footprint || 0))),
       parkingRequired: D.parking?.required || 0,
       parkingProvided: D.parking?.provided || 0,
       embodiedTco2e: Math.round(cc.embodied.totalTco2),
@@ -62,9 +66,9 @@ export function buildClientBoardData(project, rows, opts = {}) {
       checkFails: fails,
     };
     if (!hideFinancials && D.feasibility) {
-      base.totalCost = Math.round(D.feasibility.totalCost || 0);
-      base.revenue = Math.round(D.feasibility.revenue || 0);
-      base.profit = Math.round(D.feasibility.profit || 0);
+      base.totalCost = whole(D.feasibility.totalCost);
+      base.revenue = whole(D.feasibility.revenue);
+      base.profit = whole(D.feasibility.profit);
       base.currency = currency;
     }
     return base;
@@ -99,15 +103,15 @@ export function buildInteractiveOptionBoardHTML(project, rows, opts = {}) {
     ['Residential Homes', (o) => fmtNum(o.units)],
     ['Open Space', (o) => `${fmtNum(o.openSpaceM2)} m²`],
     ['Parking (Prov. / Req.)', (o) => `${fmtNum(o.parkingProvided)} / ${fmtNum(o.parkingRequired)}`],
-    ['Embodied Carbon (A1–A3)', (o) => `${fmtNum(o.embodiedTco2e)} tCO₂e (${fmtNum(o.embodiedIntensity)} kg/m²)`],
+    ['Embodied Carbon (A1–A3), estimate', (o) => `${fmtNum(o.embodiedTco2e)} tCO₂e (${fmtNum(o.embodiedIntensity)} kg/m²)`],
     ['Concept Checks', (o) => (o.checkFails === 0 ? 'Pass' : `${o.checkFails} issue(s)`)],
   ];
   if (!data.hideFinancials) {
     const cur = escHtml(data.currency || 'AED');
     kpiRows.push(
-      [`Development Cost (${cur})`, (o) => fmtNum(o.totalCost)],
-      [`Sales Revenue (${cur})`, (o) => fmtNum(o.revenue)],
-      [`Estimated Surplus (${cur})`, (o) => fmtNum(o.profit)],
+      [`Development Cost (${cur})`, (o) => money(o.totalCost)],
+      [`Sales Revenue (${cur})`, (o) => money(o.revenue)],
+      [`Estimated Surplus (${cur})`, (o) => money(o.profit)],
     );
   }
 

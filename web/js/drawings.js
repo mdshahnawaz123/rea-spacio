@@ -1312,7 +1312,9 @@ function coverBody(project, D, opts, AREA) {
   const tot = Object.values(D.mix).reduce((a, b) => a + b, 0) || 1;
   UNIT_TYPES.forEach((t, i) => { const n = D.mix[t.key] || 0, y = mixY + 7 + i * 6; s += `<rect x="${AREA.x}" y="${y - 3}" width="3.4" height="3.4" fill="${t.css}"/><text x="${AREA.x + 6}" y="${y}" font-size="2.8">${t.label}</text><text x="${AREA.x + 60}" y="${y}" font-size="2.8" text-anchor="end">${n} (${N((100 * n) / tot)}%)</text>`; });
   s += `<text x="${tx}" y="${mixY}" font-size="3.6" font-weight="700">Checks</text>`;
-  D.checks.slice(0, 15).forEach((c, i) => { const y = mixY + 7 + i * 5.6; const col = c.status === 'ok' ? '#1f9d55' : c.status === 'fail' ? '#d63b3b' : c.status === 'unverified' ? '#d08a00' : '#999'; s += `<circle cx="${tx + 1.4}" cy="${y - 1}" r="1.3" fill="${col}"/><text x="${tx + 5}" y="${y}" font-size="2.6">${esc(c.rule)}</text><text x="${tx + tw}" y="${y}" font-size="2.6" text-anchor="end" fill="#555">${esc(c.value)}</text>`; });
+  const order = { fail: 0, stale: 1, unverified: 1 }, listed = D.checks.map((c, i) => [c, i]).sort((p, q) => (order[p[0].status] ?? 2) - (order[q[0].status] ?? 2) || p[1] - q[1]).map((p) => p[0]);
+  if (listed.length > 15) s += `<text x="${tx + tw}" y="${mixY}" font-size="2.6" text-anchor="end" fill="#555">${listed.filter((c) => c.status === 'fail').length} not met of ${listed.length}, first 15 shown</text>`;
+  listed.slice(0, 15).forEach((c, i) => { const y = mixY + 7 + i * 5.6; const col = c.status === 'ok' ? '#1f9d55' : c.status === 'fail' ? '#d63b3b' : c.status === 'unverified' ? '#d08a00' : '#999'; s += `<circle cx="${tx + 1.4}" cy="${y - 1}" r="1.3" fill="${col}"/><text x="${tx + 5}" y="${y}" font-size="2.6">${esc(c.rule)}</text><text x="${tx + tw}" y="${y}" font-size="2.6" text-anchor="end" fill="#555">${esc(c.value)}</text>`; });
   return s;
 }
 

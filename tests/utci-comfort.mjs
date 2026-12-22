@@ -88,6 +88,13 @@ const resHot = await runUtciStudy({ bvh, samples, lat: 25.2, month: 6, day: 21, 
 assert.ok(resHot.meanUtci > resMild.meanUtci + 14, 'summer mean UTCI must be much hotter than mild spring');
 assert.ok(resHot.comfortableShare < 1, '40°C summer afternoon should not report false comfort');
 
+// Shade at night with every surface at one temperature: mean radiant temperature is that temperature
+{
+  const { computePedestrianTmrt } = await import('../web/js/sim/utci.js');
+  const t = computePedestrianTmrt({ ta: 36, svf: 0, inShade: true, sunAltRad: 0, dni: 0, dhi: 0 });
+  assert.ok(Math.abs(t - 37.5) < 0.05, `Tmrt ${t} should equal the 37.5 °C surfaces`);
+}
+
 console.log('utci-comfort tests: PASS', {
   uRef: +uRef.toFixed(2),
   mildMean: resMild.meanUtci,

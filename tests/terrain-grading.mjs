@@ -84,6 +84,17 @@ assert.equal(D1.earth.hasPads, true);
 assert.equal(D1.earth.pads.length, 2);
 assert.equal(D1.gradedTerrain.graded, true);
 
+// A pad keeps its level whatever order the pads are in: the slope of a neighbour never cuts into it
+{
+  const { applyGradingPads, heightAt } = await import('../web/js/terrain.js');
+  const flat = { x0: -50, y0: -50, dx: 2, nx: 76, ny: 76, z: new Array(76 * 76).fill(0) };
+  const low = { ring: [[0, 0], [20, 0], [20, 20], [0, 20]], elevation: -3, batter: 0 }, high = { ring: [[24, 0], [44, 0], [44, 20], [24, 20]], elevation: 4, batter: 4 };
+  for (const order of [[low, high], [high, low]]) {
+    const g = applyGradingPads(flat, order);
+    assert.equal(heightAt(g, 16, 10), -3); assert.equal(heightAt(g, 34, 10), 4);
+  }
+}
+
 console.log('terrain-grading tests: PASS', {
   balUpper,
   northBase: northBldg.base,

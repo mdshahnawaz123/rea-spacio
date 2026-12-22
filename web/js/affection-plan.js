@@ -48,6 +48,9 @@ function parseNum(s) {
  * Parse an Affection Plan / Zoning regulation text into structured brief fields + transparent evidence.
  * Returns { extracted: [{ key, label, value, unit, matchedText }], missing: [label], metadata: { plotNumber, landUse, heightCode } }.
  */
+/** Length from a match whose 2nd group is the unit; feet become metres (2 decimals). */
+const metres = (m) => { const v = parseNum(m[1]); return v == null ? null : m[2] && !/^m$/i.test(m[2]) ? Math.round(v * 30.48) / 100 : v; };
+
 export function parseAffectionPlanText(rawText) {
   const text = String(rawText || '').replace(/\u00a0/g, ' ').trim();
   const extracted = [];
@@ -116,26 +119,26 @@ export function parseAffectionPlanText(rawText) {
   }
 
   // 8. Max building height (m)
-  const hM = text.match(/(?:max(?:imum)?\s*(?:building\s*)?height|height\s*limit|الارتفاع\s*الأقصى)\s*[:\-=]?\s*(\d+(?:\.\d+)?)\s*m\b/i);
+  const hM = text.match(/(?:max(?:imum)?\s*(?:building\s*)?height|height\s*limit|الارتفاع\s*الأقصى)\s*[:\-=]?\s*(\d+(?:\.\d+)?)\s*(m|ft|feet|foot|')(?!\w)/i);
   if (hM) {
-    const v = parseNum(hM[1]);
+    const v = metres(hM);
     if (v != null && v >= 3 && v <= 1000) add('max_height', 'Max height', v, 'm', hM[0]);
   }
 
   // 9. Setbacks: Front / Road, Side, Rear (plus uniform setback fallback)
-  const sbFrontM = text.match(/(?:front\s*(?:\/?\s*road)?\s*setback|road\s*setback|setback\s*[-:]?\s*front|الارتداد\s*الأمامي)\s*[:\-=]?\s*(\d+(?:\.\d+)?)\s*m?\b/i);
-  if (sbFrontM) add('setback_front', 'Front (road) setback', parseNum(sbFrontM[1]), 'm', sbFrontM[0]);
+  const sbFrontM = text.match(/(?:front\s*(?:\/?\s*road)?\s*setback|road\s*setback|setback\s*[-:]?\s*front|الارتداد\s*الأمامي)\s*[:\-=]?\s*(\d+(?:\.\d+)?)\s*(m|ft|feet|foot|')?(?!\w)/i);
+  if (sbFrontM) add('setback_front', 'Front (road) setback', metres(sbFrontM), 'm', sbFrontM[0]);
 
-  const sbSideM = text.match(/(?:side\s*setbacks?|setback\s*[-:]?\s*sides?|الارتداد\s*الجانبي)\s*[:\-=]?\s*(\d+(?:\.\d+)?)\s*m?\b/i);
-  if (sbSideM) add('setback_side', 'Side setback', parseNum(sbSideM[1]), 'm', sbSideM[0]);
+  const sbSideM = text.match(/(?:side\s*setbacks?|setback\s*[-:]?\s*sides?|الارتداد\s*الجانبي)\s*[:\-=]?\s*(\d+(?:\.\d+)?)\s*(m|ft|feet|foot|')?(?!\w)/i);
+  if (sbSideM) add('setback_side', 'Side setback', metres(sbSideM), 'm', sbSideM[0]);
 
-  const sbRearM = text.match(/(?:rear\s*setback|back\s*setback|setback\s*[-:]?\s*(?:rear|back)|الارتداد\s*الخلفي)\s*[:\-=]?\s*(\d+(?:\.\d+)?)\s*m?\b/i);
-  if (sbRearM) add('setback_rear', 'Rear setback', parseNum(sbRearM[1]), 'm', sbRearM[0]);
+  const sbRearM = text.match(/(?:rear\s*setback|back\s*setback|setback\s*[-:]?\s*(?:rear|back)|الارتداد\s*الخلفي)\s*[:\-=]?\s*(\d+(?:\.\d+)?)\s*(m|ft|feet|foot|')?(?!\w)/i);
+  if (sbRearM) add('setback_rear', 'Rear setback', metres(sbRearM), 'm', sbRearM[0]);
 
   if (!seen.has('setback_front') && !seen.has('setback_side') && !seen.has('setback_rear')) {
-    const sbAllM = text.match(/(?:setbacks?\s*(?:all\s*sides|around)?)\s*[:\-=]?\s*(\d+(?:\.\d+)?)\s*m\b/i);
+    const sbAllM = text.match(/(?:setbacks?\s*(?:all\s*sides|around)?)\s*[:\-=]?\s*(\d+(?:\.\d+)?)\s*(m|ft|feet|foot|')(?!\w)/i);
     if (sbAllM) {
-      const v = parseNum(sbAllM[1]);
+      const v = metres(sbAllM);
       add('setback_front', 'Front (road) setback', v, 'm', sbAllM[0]);
       add('setback_side', 'Side setback', v, 'm', sbAllM[0]);
       add('setback_rear', 'Rear setback', v, 'm', sbAllM[0]);

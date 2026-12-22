@@ -374,7 +374,7 @@ export function toXLSX(project, D, altName, analysis) {
         const unitId = `${tag}-L${String(k).padStart(2, '0')}-U${String(uIdx + 1).padStart(3, '0')}`;
         const intArea = r1(u.areas ? u.areas.internal : u.area, 2) || 0;
         const balcArea = r1(u.areas ? u.areas.balcony : 0, 2) || 0;
-        unitRows.push([unitId, bName, `Level ${k}`, unitLabel(u.type), intArea, balcArea, r1(intArea + balcArea, 2)]);
+        unitRows.push([unitId, bName, `Level ${k + Math.max(0, x.storeys - x.m.floors)}`, unitLabel(u.type), intArea, balcArea, r1(intArea + balcArea, 2)]);
       });
     }
   });

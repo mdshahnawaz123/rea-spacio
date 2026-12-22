@@ -67,6 +67,8 @@ export class ResidentialWorkflow {
 
     const crsName = /EH\./i.test(p.layer) ? 'DLTM Grid' : 'CAD Coordinates (unverified CRS)';
     const hasExclusions = p.exclusions && p.exclusions.length > 0;
+    // one setback goes all round here, so start from the largest one in the project brief
+    const br = this.app.project?.brief || {}, briefSetback = Math.max(0, ...['setback_front', 'setback_side', 'setback_rear'].map((k) => Number(br[k]) || 0)) || 3;
 
     drawer = document.createElement('div');
     drawer.id = 'residential-brief-drawer';
@@ -139,17 +141,17 @@ export class ResidentialWorkflow {
               </div>
 
               <div class="res-field">
-                <label>Storeys / Building Height</label>
+                <label>Storeys</label>
                 <select id="res-storeys" class="cad-select" style="width:100%;">
-                  <option value="4" selected>4 Storeys (G+3) · 13.9 m Height</option>
-                  <option value="5">5 Storeys (G+4) · 17.2 m Height</option>
-                  <option value="6">6 Storeys (G+5) · 20.5 m Height</option>
+                  <option value="4" selected>4 Storeys (G+3) </option>
+                  <option value="5">5 Storeys (G+4) </option>
+                  <option value="6">6 Storeys (G+5) </option>
                 </select>
               </div>
 
               <div class="res-field">
-                <label>Boundary Setbacks (m)</label>
-                <input type="number" id="res-setback" class="cad-select" style="width:100%;" value="3.0" min="0" max="20.0" step="0.5">
+                <label>Setback from every plot edge (m)</label>
+                <input type="number" id="res-setback" class="cad-select" style="width:100%;" value="${briefSetback}" min="0" max="20.0" step="0.5">
               </div>
 
               <div class="res-field">
@@ -385,11 +387,11 @@ export class ResidentialWorkflow {
                     Utility Clear: ${opt.checks.utilityStatus === 'pass' ? 'Pass (0 m²)' : (opt.checks.utilityStatus === 'fail' ? `Violated (${opt.checks.utilityOverlap} m²)` : 'Unverified (No CAD Data)')}
                   </div>
                   <div class="res-chk-tag ${opt.checks.minimumBuildingSeparation >= 12 ? 'pass' : 'fail'}">
-                    Separation: ${opt.checks.minimumBuildingSeparation}m
+                    Separation: ${Number.isFinite(opt.checks.minimumBuildingSeparation) ? `${opt.checks.minimumBuildingSeparation} m` : opt.checks.minimumBuildingSeparation}
                   </div>
                   ${opt.counts.parkingShortfall > 0 ? `
                     <div class="res-chk-tag warning">
-                      Parking Shortfall: ${opt.counts.parkingShortfall} Bays
+                      Surface parking short by ${opt.counts.parkingShortfall} bays
                     </div>
                   ` : ''}
                 </div>

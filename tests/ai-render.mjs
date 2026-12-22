@@ -47,4 +47,12 @@ assert.equal(rOk.ok, true);
 assert.equal(rOk.dataUrl, 'data:image/png;base64,AAAA');
 assert.equal(charged, 1, 'credit charged exactly once after success');
 
+// 4. A confidential project is refused before anything is sent; other projects are named so the server can check too
+let sent = null;
+const spy = async (url, o) => { sent = { url, body: JSON.parse(o.body) }; return { ok: false, status: 403, json: async () => ({ detail: 'off' }) }; };
+const secret = await requestAiRender({ imageDataUrl: 'data:image/png;base64,iVBORw0KGgo=', project: { confidential: true }, projectId: 'abc', fetchImpl: spy });
+assert.equal(secret.ok, false); assert.equal(sent, null, 'nothing is sent for a confidential project');
+await requestAiRender({ imageDataUrl: 'data:image/png;base64,iVBORw0KGgo=', project: {}, projectId: 'abc', fetchImpl: spy });
+assert.equal(sent.url, '/api/ai/render-image'); assert.equal(sent.body.project_id, 'abc');
+
 console.log('ai-render tests: PASS');

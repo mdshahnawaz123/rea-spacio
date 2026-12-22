@@ -59,4 +59,11 @@ assert.equal(applied.brief.max_far, 5.5);
 assert.equal(applied.brief.max_floors, 22);
 assert.equal(applied.brief.max_height, 50, 'unchecked field must remain untouched');
 
+// Lengths in feet become metres, with or without a full stop after them; plain numbers stay metres
+const ft = Object.fromEntries(parseAffectionPlanText('Front setback: 10 ft. Side setback: 3 m. Rear setback: 2.5\nMax building height: 100 feet').extracted.map((x) => [x.key, x.value]));
+assert.deepEqual([ft.setback_front, ft.setback_side, ft.setback_rear, ft.max_height], [3.05, 3, 2.5, 30.48]);
+const { itemsToLines } = await import('../web/js/pdf-text.js');
+const at = (str, x, y, width = 40) => ({ str, width, transform: [10, 0, 0, 10, x, y] });
+assert.deepEqual(itemsToLines([at('18,000 m2', 300, 700.4), at('Max GFA:', 50, 700), at('FAR 3', 50, 680), at(' ', 0, 1)]), ['Max GFA: 18,000 m2', 'FAR 3']);
+
 console.log('affection-plan tests: PASS');

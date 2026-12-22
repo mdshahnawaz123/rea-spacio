@@ -42,4 +42,13 @@ assert.equal(html2.includes('Estimated Surplus'), false, 'no surplus row in conf
 assert.equal(html2.includes('Development Cost'), false, 'no cost row in confidential HTML');
 assert.ok(html2.includes('Confidentiality mode enabled'), 'explicit confidentiality notice');
 
+// Open space is square metres, and money nobody priced is "not set", never 0
+{
+  const D = { ...computeDesign(newProject('x'), { masses: [] }), plotArea: 8000, footprint: 1440, openSpace: 82, masses: [] };
+  D.feasibility = { totalCost: 5e6, revenue: null, profit: null };
+  const rows = [{ alt: { id: 'a', name: 'A' }, D }], d = buildClientBoardData(newProject('x'), rows).options[0];
+  assert.equal(d.openSpaceM2, 6560); assert.equal(d.revenue, null);
+  assert.ok(buildInteractiveOptionBoardHTML(newProject('x'), rows).includes('not set'));
+}
+
 console.log('client-board-html tests: PASS', { options: d1.options.length, htmlBytes: html1.length });

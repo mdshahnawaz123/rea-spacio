@@ -860,3 +860,10 @@
 }
 
 
+
+/* Number and choice fields in the dark drawers: app.css paints inputs white, so set both colours here */
+input.cad-select, select.cad-select, .res-drawer-panel input.cad-select, .res-drawer-panel select.cad-select {
+  background: #0f172a !important;
+  color: #f1f5f9 !important;
+  color-scheme: dark;
+}
