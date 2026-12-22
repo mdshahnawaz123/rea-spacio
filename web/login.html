@@ -249,11 +249,7 @@
       <form id="loginForm">
         <div class="form-field">
           <label for="userName">Architect / Studio Name</label>
-          <input type="text" id="userName" value="Mohd" required>
-        </div>
-        <div class="form-field">
-          <label for="userEmail">Work Email</label>
-          <input type="email" id="userEmail" value="mohd@spacio.studio" required>
+          <input type="text" id="userName" value="" required autocomplete="name">
         </div>
         <button type="submit" class="submit-btn">Continue to Workspace →</button>
       </form>
@@ -265,14 +261,9 @@
   <section class="showcase-pane">
     <div class="showcase-grid"></div>
     <div class="showcase-card">
-      <span class="showcase-badge">REAL-TIME 3D FEASIBILITY</span>
-      <h2>Design, simulate, and deliver urban studies in minutes.</h2>
-      <p>Interactive 3D CAD massing, vertex angle snapping, municipal street cross-sections, diurnal solar shadow studies, and zero-latency openBIM IFC 4.0 export.</p>
-      <div class="kpi-strip">
-        <div class="kpi-box"><span>GFA Target</span><b>175,000 m²</b></div>
-        <div class="kpi-box"><span>Efficiency</span><b>84.2 %</b></div>
-        <div class="kpi-box"><span>BIM Export</span><b>IFC 4.0 / .bim</b></div>
-      </div>
+      <span class="showcase-badge">Early feasibility</span>
+      <h2>What fits on the plot, and does it pay?</h2>
+      <p>Draw the plot, compare designs, see what the land is worth and send the client a report.</p>
     </div>
   </section>
 
@@ -281,7 +272,7 @@
     const form = document.getElementById('loginForm');
     form?.addEventListener('submit', (e) => {
       e.preventDefault();
-      const name = document.getElementById('userName')?.value.trim() || 'Mohd';
+      const name = document.getElementById('userName')?.value.trim() || 'Guest';
       setMyName(name);
       location.href = '/';
     });

@@ -1367,7 +1367,7 @@ class Handler(SimpleHTTPRequestHandler):
                 self._json(401, {"detail": "Please sign in.", "login_url": self._login_url("/")})
                 return False
             return True
-        if path in ("/", "/index.html", "/app.html") and not st:
+        if path in ("/", "/index.html", "/app.html", "/login.html") and not st:
             here = self.path if self.path.startswith("/") else "/"
             self.send_response(303)
             self.send_header("Location", self._login_url(here))
@@ -1711,7 +1711,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             except Exception as e:
                 return self._err(500, f"Failed to read CAD file: {e}")
-        if path == "/" or path == "":
+        if path in ("/", "/login.html" if HOSTED else "/"):      # the local profile page has no use in the web version
             self.path = "/index.html"
         return super().do_GET()
 

@@ -63,8 +63,10 @@ export function openFirstRunGuide({ hosted = false, startStep = 0, onClose = nul
   backdrop.setAttribute('aria-modal', 'true');
   backdrop.style.cssText = 'position:fixed;inset:0;z-index:4500;background:rgba(15,23,42,.52);display:flex;align-items:center;justify-content:center;padding:12px;box-sizing:border-box;';
 
+  const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
   const close = async () => {
     unsub();
+    document.removeEventListener('keydown', onKey, true);
     backdrop.remove();
     if (dontShow) {
       await saveGuideDismissed(true, { hosted });
@@ -125,5 +127,7 @@ export function openFirstRunGuide({ hosted = false, startStep = 0, onClose = nul
   const unsub = onLocaleChange(paint);
   paint();
   document.body.appendChild(backdrop);
+  document.addEventListener('keydown', onKey, true);
+  backdrop.querySelector('#sgNext')?.focus();
   return { close };
 }

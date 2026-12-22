@@ -632,8 +632,8 @@
 
   <!-- Team Switcher -->
   <div class="team-switcher" id="teamSwitcherBtn" title="Local Workspace Profile">
-    <div class="team-badge-icon" id="teamInitial">M</div>
-    <span id="teamName">Mohd's Studio</span>
+    <div class="team-badge-icon" id="teamInitial">P</div>
+    <span id="teamName">My projects</span>
     <span style="font-size: 10px; color: #94a3b8;">▼</span>
   </div>
 
@@ -795,13 +795,13 @@ let allProjects = [];
 
 // Setup user identity
 function updateUserInfo() {
-  const initial = (ME.name || 'Mohd').charAt(0).toUpperCase();
+  const initial = (ME.name && ME.name !== 'Guest' ? ME.name : 'P').charAt(0).toUpperCase();
   const avatarEl = document.getElementById('avatarBtn');
   const teamInitialEl = document.getElementById('teamInitial');
   const teamNameEl = document.getElementById('teamName');
   if (avatarEl) avatarEl.textContent = initial;
   if (teamInitialEl) teamInitialEl.textContent = initial;
-  if (teamNameEl) teamNameEl.textContent = `${ME.name || 'Mohd'}'s Studio`;
+  if (teamNameEl) teamNameEl.textContent = ME.name && ME.name !== 'Guest' ? `${ME.name}'s projects` : 'My projects';
 }
 updateUserInfo();
 
@@ -816,7 +816,7 @@ document.getElementById('avatarBtn')?.addEventListener('click', async () => {
 });
 
 document.getElementById('teamSwitcherBtn')?.addEventListener('click', async () => {
-  toast(`Local Workspace: ${ME.name || 'Architect'}'s Studio (Single-user beta)`);
+  document.getElementById('avatarBtn')?.click();
 });
 
 // Where projects live: the server (cloud in the web version), this browser, or a folder on this computer
@@ -852,6 +852,7 @@ hostedInfo().then((h) => {
   const a = document.getElementById('signInLink');
   if (!h.hosted || !a || !h.account_url) return;
   const st = h.status || {};
+  if (st.user?.name && (!ME.name || ME.name === 'Guest')) { ME.name = st.user.name; setMyName(ME.name); updateUserInfo(); }
   a.href = h.account_url + '/';
   a.title = 'Your REA account';
   a.textContent = st.subscription?.active ? 'Account · subscribed' : `Account · ${st.credits ?? 0} credits`;

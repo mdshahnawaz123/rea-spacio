@@ -235,7 +235,9 @@ export function buildReport(project, rows, { pictures = {}, cover = null, recomm
       ['Homes', (o) => n0(o.D.units)], ...(shown.some((o) => o.D.keys) ? [['Hotel keys', (o) => n0(o.D.keys)]] : []),
       ['Floor area ratio', (o) => n0(o.D.far, 2)], ['Site coverage', (o) => `${n0(o.D.coverage, 1)}%`],
       ['Height', (o) => `${n0(o.D.height, 1)} m, ${o.D.storeys} storeys`], ['Parking, planned / needed', (o) => `${n0(o.D.parking.provided)} / ${n0(o.D.parking.required)}`],
-      ['Limits not met', (o) => (o.fails.length ? String(o.fails.length) : 'none')],
+      ['Planning limits not met', (o) => (o.fails.length ? String(o.fails.length) : 'none')],
+      // the same count as the checks page: target area, structure, homes and other design checks
+      ['Other checks not met', (o) => { const k = (o.D.checks || []).filter((c) => c.status === 'fail').length - o.fails.length; return k > 0 ? String(k) : 'none'; }],
       ...(hideFinance ? [] : [
         ...(renting ? [
           ['Net yearly income, AED', (o) => (o.r.rent.net === null ? 'rent not set' : aed(o.r.rent.net))],
@@ -250,7 +252,7 @@ export function buildReport(project, rows, { pictures = {}, cover = null, recomm
     const rh = Math.min(7, (h - 19 - y) / lines.length);
     for (const [label, get, strong] of lines) {
       s += T(m, y, label, { size: 3.5, fill: strong ? C.ink : C.mute, bold: !!strong });
-      shown.forEach((o, i) => { const v = get(o); s += T(cx(i), y, cut(v, 3.6, cw, true), { size: 3.6, bold: !!strong, fill: label === 'Limits not met' && v !== 'none' ? C.bad : C.ink }); });
+      shown.forEach((o, i) => { const v = get(o); s += T(cx(i), y, cut(v, 3.6, cw, true), { size: 3.6, bold: !!strong, fill: label.endsWith('not met') && v !== 'none' ? C.bad : C.ink }); });
       s += L(m, y + rh * 0.32, w - m, y + rh * 0.32); y += rh;
     }
     pages.push(page(ctx, shown.length > 1 ? 'The options compared' : 'The scheme in figures', s));
