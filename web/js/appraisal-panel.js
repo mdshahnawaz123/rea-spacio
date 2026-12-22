@@ -41,7 +41,7 @@ function chart(r) {
 }
 
 /**
- * deps: { state: () => S, rows: () => [{alt, D}], pictures: async (rows, coverId) => ({pictures, cover}), changed: () => void, choose: (altId) => void }
+ * deps: { note?: () => html under the answer, state: () => S, rows: () => [{alt, D}], pictures: async (rows, coverId) => ({pictures, cover}), changed: () => void, choose: (altId) => void }
  */
 export function renderAppraisal(host, deps) {
   if (!document.getElementById('ap-css')) { const st = document.createElement('style'); st.id = 'ap-css'; st.textContent = CSS; document.head.append(st); }
@@ -54,7 +54,7 @@ export function renderAppraisal(host, deps) {
     const all = work(), o = all.options.find((k) => k.id === picked) || all.best || all.options[0], r = o.r;
     const renting = appraisalMode(p) === 'rent', term = renting ? 'rent' : 'price';
     const start = renting ? [...startingRates(p).filter((n) => n !== 'sale price'), ...rentAssumptions(p).starting.map((n) => n.toLowerCase())] : startingRates(p);
-    let h = `<p class="ap-answer" id="apAnswer">${H(verdictText(r, o.name, tr))}</p>`;
+    let h = `<p class="ap-answer" id="apAnswer">${H(verdictText(r, o.name, tr))}</p>${deps.note?.() || ''}`;
     if (start.length) {
       const names = start.map((q) => tx('rate', q)), and = tr('verdict.and', ' and ');
       const what = names.length < 3 ? names.join(and) : `${names.slice(0, -1).join(tr('common.comma', ', '))}${and}${names.at(-1)}`;
@@ -140,7 +140,7 @@ export function renderAppraisal(host, deps) {
 
   $$('[data-ap-rate]', host).forEach((el) => (el.oninput = () => {
     const k = el.dataset.apRate, v = parseFloat(el.value);
-    if (el.value.trim() === '') f[k] = k === 'land_cost' ? 0 : k === 'sale_price' ? null : f[k];
+    if (el.value.trim() === '') f[k] = k === 'land_cost' ? 0 : null;
     else if (Number.isFinite(v) && v >= 0) f[k] = v; else return;
     deps.changed(); paint();
   }));

@@ -115,7 +115,7 @@ export function upgrade(p) {
   for (const k of ['brief', 'units', 'parking', 'rules', 'analysis', 'feasibility']) {
     for (const [key, def] of Object.entries(d[k] || {})) {
       const v = p[k][key];
-      if (key === 'sale_price' && v === null) continue;            // cleared on purpose: "rate not set", not the starting value
+      if ((key === 'sale_price' || key === 'build_cost') && v === null) continue;            // cleared on purpose: "not set", not the starting value
       if (typeof def === 'number' && !(typeof v === 'number' && Number.isFinite(v))) {
         const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
         p[k][key] = Number.isFinite(n) ? n : def;

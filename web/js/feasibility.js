@@ -298,7 +298,7 @@ export function feasibility(project, D, { costPlanResult = null, unitPremiums = 
   let construction = null;
   let costMethod = 'single construction rate';
 
-  if (basementArea !== null) {
+  if (basementArea !== null && (useElemental || Number(f.build_cost) > 0)) {      // no construction rate: no cost, never a part of it
     if (useElemental) {
       // Elemental total covers RICS NRM1 elements 1–5 (substructure incl. basement through services);
       // add element 8 external works (surface parking + landscape).

@@ -1,7 +1,7 @@
 {
   "_meta": {
     "note": "Every Arabic string starts with reviewed=false for native UAE AEC reviewer sign-off before production launch.",
-    "total_strings": 661
+    "total_strings": 782
   },
   "strings": {
     "app.title": {
@@ -65,8 +65,8 @@
       "reviewed": false
     },
     "nav.studio": {
-      "en": "Studio",
-      "ar": "الاستوديو",
+      "en": "Design tools",
+      "ar": "أدوات التصميم",
       "reviewed": false
     },
     "nav.design": {
@@ -3307,6 +3307,611 @@
     "verdict.rent_above_the_running_costs_and_vacancy": {
       "en": "rent above the running costs and vacancy",
       "ar": "إيجار يغطي تكاليف التشغيل والشواغر",
+      "reviewed": false
+    },
+    "top.quick": {
+      "en": "Quick start",
+      "ar": "بداية سريعة",
+      "reviewed": false
+    },
+    "top.quick_title": {
+      "en": "From plot size to building options and land value on one short form",
+      "ar": "من مقاس القطعة إلى خيارات المبنى وقيمة الأرض في نموذج قصير واحد",
+      "reviewed": false
+    },
+    "qs.err_number": {
+      "en": "Type a number here.",
+      "ar": "اكتب رقمًا هنا.",
+      "reviewed": false
+    },
+    "qs.err_range": {
+      "en": "Use a number from {min} to {max}.",
+      "ar": "استخدم رقمًا من {min} إلى {max}.",
+      "reviewed": false
+    },
+    "qs.err_whole": {
+      "en": "Use a whole number.",
+      "ar": "استخدم رقمًا صحيحًا.",
+      "reviewed": false
+    },
+    "qs.err_area": {
+      "en": "Type the plot area.",
+      "ar": "اكتب مساحة القطعة.",
+      "reviewed": false
+    },
+    "qs.err_width": {
+      "en": "Type the plot width.",
+      "ar": "اكتب عرض القطعة.",
+      "reviewed": false
+    },
+    "qs.err_depth": {
+      "en": "Type the plot depth.",
+      "ar": "اكتب عمق القطعة.",
+      "reviewed": false
+    },
+    "qs.err_mix": {
+      "en": "The shares must add up to 100%. Now they add up to {n}%.",
+      "ar": "يجب أن يكون مجموع النسب 100%. مجموعها الآن {n}%.",
+      "reviewed": false
+    },
+    "qs.far": {
+      "en": "FAR (plot ratio)",
+      "ar": "معامل البناء (FAR)",
+      "reviewed": false
+    },
+    "qs.gfa_short": {
+      "en": "floor area",
+      "ar": "المساحة الطابقية",
+      "reviewed": false
+    },
+    "qs.sqft": {
+      "en": "sq ft",
+      "ar": "قدم²",
+      "reviewed": false
+    },
+    "qs.floors_short": {
+      "en": "floors",
+      "ar": "الطوابق",
+      "reviewed": false
+    },
+    "qs.height_short": {
+      "en": "height",
+      "ar": "الارتفاع",
+      "reviewed": false
+    },
+    "qs.coverage_short": {
+      "en": "ground covered",
+      "ar": "نسبة التغطية",
+      "reviewed": false
+    },
+    "qs.front_short": {
+      "en": "front setback",
+      "ar": "الارتداد الأمامي",
+      "reviewed": false
+    },
+    "qs.side_short": {
+      "en": "side setback",
+      "ar": "الارتداد الجانبي",
+      "reviewed": false
+    },
+    "qs.rear_short": {
+      "en": "rear setback",
+      "ar": "الارتداد الخلفي",
+      "reviewed": false
+    },
+    "qs.gap_short": {
+      "en": "space between villas",
+      "ar": "المسافة بين الفلل",
+      "reviewed": false
+    },
+    "qs.studio": {
+      "en": "Studio",
+      "ar": "استوديو",
+      "reviewed": false
+    },
+    "qs.b1": {
+      "en": "1 bed",
+      "ar": "غرفة نوم",
+      "reviewed": false
+    },
+    "qs.b2": {
+      "en": "2 beds",
+      "ar": "غرفتا نوم",
+      "reviewed": false
+    },
+    "qs.b3": {
+      "en": "3 beds",
+      "ar": "3 غرف نوم",
+      "reviewed": false
+    },
+    "qs.b4": {
+      "en": "4 beds",
+      "ar": "4 غرف نوم",
+      "reviewed": false
+    },
+    "qs.title": {
+      "en": "What is my plot worth?",
+      "ar": "كم تساوي قطعتي؟",
+      "reviewed": false
+    },
+    "qs.lead": {
+      "en": "Type what you know about the plot. You get up to three buildings that fit it, and what the land is worth with each.",
+      "ar": "اكتب ما تعرفه عن القطعة. ستحصل على ما يصل إلى ثلاثة مبانٍ تناسبها، وعلى قيمة الأرض مع كل منها.",
+      "reviewed": false
+    },
+    "qs.unit": {
+      "en": "Areas and prices in",
+      "ar": "وحدة المساحات والأسعار",
+      "reviewed": false
+    },
+    "qs.papers_other": {
+      "en": "Read another PDF",
+      "ar": "قراءة ملف PDF آخر",
+      "reviewed": false
+    },
+    "qs.papers": {
+      "en": "Read the plot's papers (PDF)",
+      "ar": "قراءة أوراق القطعة (PDF)",
+      "reviewed": false
+    },
+    "qs.plot": {
+      "en": "Plot",
+      "ar": "القطعة",
+      "reviewed": false
+    },
+    "qs.by_size": {
+      "en": "Width and depth",
+      "ar": "العرض والعمق",
+      "reviewed": false
+    },
+    "qs.by_area": {
+      "en": "Area only",
+      "ar": "المساحة فقط",
+      "reviewed": false
+    },
+    "qs.by_project": {
+      "en": "Plot in this project",
+      "ar": "القطعة في هذا المشروع",
+      "reviewed": false
+    },
+    "qs.width": {
+      "en": "Width at the road",
+      "ar": "العرض على الطريق",
+      "reviewed": false
+    },
+    "qs.depth": {
+      "en": "Depth",
+      "ar": "العمق",
+      "reviewed": false
+    },
+    "qs.len_unit": {
+      "en": "Measured in",
+      "ar": "وحدة القياس",
+      "reviewed": false
+    },
+    "qs.metres": {
+      "en": "metres",
+      "ar": "متر",
+      "reviewed": false
+    },
+    "qs.feet": {
+      "en": "feet",
+      "ar": "قدم",
+      "reviewed": false
+    },
+    "qs.area": {
+      "en": "Plot area",
+      "ar": "مساحة القطعة",
+      "reviewed": false
+    },
+    "qs.square": {
+      "en": "The shape is unknown, so a square plot is assumed. Width and depth give a better answer.",
+      "ar": "الشكل غير معروف، لذلك نفترض قطعة مربعة. العرض والعمق يعطيان نتيجة أفضل.",
+      "reviewed": false
+    },
+    "qs.drawn": {
+      "en": "The plot that is drawn in this project is used, with its road side and its own setbacks.",
+      "ar": "تُستخدم القطعة المرسومة في هذا المشروع مع جهة الطريق وارتداداتها الخاصة.",
+      "reviewed": false
+    },
+    "qs.draw": {
+      "en": "Draw it or import a file instead",
+      "ar": "ارسمها أو استورد ملفًا بدلًا من ذلك",
+      "reviewed": false
+    },
+    "qs.limits": {
+      "en": "What the plot allows",
+      "ar": "ما تسمح به القطعة",
+      "reviewed": false
+    },
+    "qs.gfa": {
+      "en": "or total floor area",
+      "ar": "أو إجمالي المساحة الطابقية",
+      "reviewed": false
+    },
+    "qs.floors": {
+      "en": "Floors with ground",
+      "ar": "الطوابق مع الأرضي",
+      "reviewed": false
+    },
+    "qs.height": {
+      "en": "Height",
+      "ar": "الارتفاع",
+      "reviewed": false
+    },
+    "qs.coverage": {
+      "en": "Ground covered",
+      "ar": "نسبة التغطية",
+      "reviewed": false
+    },
+    "qs.front": {
+      "en": "Road setback",
+      "ar": "ارتداد الطريق",
+      "reviewed": false
+    },
+    "qs.side": {
+      "en": "Side setback",
+      "ar": "الارتداد الجانبي",
+      "reviewed": false
+    },
+    "qs.rear": {
+      "en": "Back setback",
+      "ar": "الارتداد الخلفي",
+      "reviewed": false
+    },
+    "qs.build": {
+      "en": "What to build",
+      "ar": "ماذا تبني",
+      "reviewed": false
+    },
+    "qs.homes": {
+      "en": "Apartments",
+      "ar": "شقق",
+      "reviewed": false
+    },
+    "qs.shops": {
+      "en": "Apartments with shops below",
+      "ar": "شقق مع محلات في الأسفل",
+      "reviewed": false
+    },
+    "qs.villas": {
+      "en": "Villas",
+      "ar": "فلل",
+      "reviewed": false
+    },
+    "qs.gap": {
+      "en": "Space between villas",
+      "ar": "المسافة بين الفلل",
+      "reviewed": false
+    },
+    "qs.villa_note": {
+      "en": "You get detached villas, twin villas and townhouses. The app counts each as a 4 bed home.",
+      "ar": "ستحصل على فلل منفصلة وفلل توأم وتاون هاوس. يحسب التطبيق كلًا منها منزلًا بأربع غرف نوم.",
+      "reviewed": false
+    },
+    "qs.mix": {
+      "en": "Home sizes",
+      "ar": "أحجام المساكن",
+      "reviewed": false
+    },
+    "qs.mix_small": {
+      "en": "Mostly small homes",
+      "ar": "معظمها مساكن صغيرة",
+      "reviewed": false
+    },
+    "qs.mix_balanced": {
+      "en": "A bit of everything",
+      "ar": "مزيج من كل الأحجام",
+      "reviewed": false
+    },
+    "qs.mix_family": {
+      "en": "Mostly family homes",
+      "ar": "معظمها مساكن عائلية",
+      "reviewed": false
+    },
+    "qs.mix_own": {
+      "en": "My own mix",
+      "ar": "المزيج الخاص بي",
+      "reviewed": false
+    },
+    "qs.money": {
+      "en": "Money",
+      "ar": "المال",
+      "reviewed": false
+    },
+    "qs.sale": {
+      "en": "Sale price, net area",
+      "ar": "سعر البيع، المساحة الصافية",
+      "reviewed": false
+    },
+    "qs.aed_sqft": {
+      "en": "AED per sq ft",
+      "ar": "درهم لكل قدم²",
+      "reviewed": false
+    },
+    "qs.aed_m2": {
+      "en": "AED per m²",
+      "ar": "درهم لكل م²",
+      "reviewed": false
+    },
+    "qs.cost": {
+      "en": "Building cost, gross area",
+      "ar": "تكلفة البناء، المساحة الإجمالية",
+      "reviewed": false
+    },
+    "qs.land": {
+      "en": "Land price, if you know it",
+      "ar": "سعر الأرض إن كنت تعرفه",
+      "reviewed": false
+    },
+    "qs.has": {
+      "en": "This project has designs. They stay, but are checked against the plot and limits above. Unchanged Quick start options are replaced. Ctrl+Z goes back.",
+      "ar": "يحتوي هذا المشروع على تصاميم. ستبقى، لكنها تُفحص وفق القطعة والحدود أعلاه. تُستبدل خيارات البداية السريعة التي لم تتغير. يعيدك Ctrl+Z إلى ما سبق.",
+      "reviewed": false
+    },
+    "qs.skip": {
+      "en": "Skip",
+      "ar": "تخطٍّ",
+      "reviewed": false
+    },
+    "qs.go": {
+      "en": "Show me the options",
+      "ar": "أرني الخيارات",
+      "reviewed": false
+    },
+    "qs.share": {
+      "en": "Share, %",
+      "ar": "النسبة، %",
+      "reviewed": false
+    },
+    "qs.home_size": {
+      "en": "Size",
+      "ar": "المساحة",
+      "reviewed": false
+    },
+    "qs.papers_help": {
+      "en": "An affection plan or site plan with real text in it. It is read on this computer and fills in the limits below.",
+      "ar": "خارطة مساحة أو مخطط موقع يحتوي على نص حقيقي. يُقرأ على هذا الجهاز ويملأ الحدود أدناه.",
+      "reviewed": false
+    },
+    "qs.papers_read": {
+      "en": "Read {name}: {n} figures filled in.",
+      "ar": "تمت قراءة {name}: مُلئ {n} من الأرقام.",
+      "reviewed": false
+    },
+    "qs.papers_none": {
+      "en": "No limits were found in {name}. Type them below.",
+      "ar": "لم يُعثر على حدود في {name}. اكتبها أدناه.",
+      "reviewed": false
+    },
+    "qs.papers_plot": {
+      "en": "Plot {n}.",
+      "ar": "القطعة {n}.",
+      "reviewed": false
+    },
+    "qs.papers_use": {
+      "en": "Land use in the papers: {use}.",
+      "ar": "استخدام الأرض في الأوراق: {use}.",
+      "reviewed": false
+    },
+    "qs.papers_unused": {
+      "en": "Read but not used here: {list}.",
+      "ar": "قُرئ ولم يُستخدم هنا: {list}.",
+      "reviewed": false
+    },
+    "qs.from_far": {
+      "en": "from the FAR",
+      "ar": "من معامل البناء",
+      "reviewed": false
+    },
+    "qs.from_gfa": {
+      "en": "from the floor area",
+      "ar": "من المساحة الطابقية",
+      "reviewed": false
+    },
+    "qs.from_floors": {
+      "en": "start, from the floors",
+      "ar": "قيمة أولية من عدد الطوابق",
+      "reviewed": false
+    },
+    "qs.from_height": {
+      "en": "start, from the height",
+      "ar": "قيمة أولية من الارتفاع",
+      "reviewed": false
+    },
+    "qs.src_start": {
+      "en": "starting value",
+      "ar": "قيمة أولية",
+      "reviewed": false
+    },
+    "qs.src_papers": {
+      "en": "from the plot's papers",
+      "ar": "من أوراق القطعة",
+      "reviewed": false
+    },
+    "qs.src_kept": {
+      "en": "from this project",
+      "ar": "من هذا المشروع",
+      "reviewed": false
+    },
+    "qs.own_total": {
+      "en": "Total {n}%. Empty sizes keep the grey starting size.",
+      "ar": "المجموع {n}%. المساحات الفارغة تبقى على القيمة الأولية الرمادية.",
+      "reviewed": false
+    },
+    "qs.no_price": {
+      "en": "Add your sale price and building cost to see the money. Left empty they stay empty: this app has no market prices.",
+      "ar": "أضف سعر البيع وتكلفة البناء لترى المال. إذا تركتهما فارغين يبقيان فارغين: لا يحتوي هذا التطبيق على أسعار السوق.",
+      "reviewed": false
+    },
+    "qs.need_plot": {
+      "en": "Start with the size of the plot.",
+      "ar": "ابدأ بمقاس القطعة.",
+      "reviewed": false
+    },
+    "qs.sum": {
+      "en": "Plot {plot}. Up to {gfa} of floor area.",
+      "ar": "القطعة {plot}. حتى {gfa} من المساحة الطابقية.",
+      "reviewed": false
+    },
+    "qs.papers_differ": {
+      "en": "The papers say {area}.",
+      "ar": "تذكر الأوراق {area}.",
+      "reviewed": false
+    },
+    "qs.plan_label": {
+      "en": "Plot plan. {area} is left to build on inside the setbacks.",
+      "ar": "مخطط القطعة. يتبقى {area} للبناء داخل الارتدادات.",
+      "reviewed": false
+    },
+    "qs.road": {
+      "en": "Thick line: road",
+      "ar": "الخط السميك: الطريق",
+      "reviewed": false
+    },
+    "qs.papers_scan": {
+      "en": "{name} is a scan without text, so nothing could be read. Type the figures below.",
+      "ar": "الملف {name} صورة ممسوحة بلا نص، فلم يمكن قراءة شيء. اكتب الأرقام أدناه.",
+      "reviewed": false
+    },
+    "qs.working": {
+      "en": "Working…",
+      "ar": "جارٍ العمل…",
+      "reviewed": false
+    },
+    "qs.drawing": {
+      "en": "Drawing the buildings that could fit…",
+      "ar": "جارٍ رسم المباني التي قد تناسب القطعة…",
+      "reviewed": false
+    },
+    "qs.measuring": {
+      "en": "Measuring building {i} of {of}: {name}",
+      "ar": "جارٍ قياس المبنى {i} من {of}: {name}",
+      "reviewed": false
+    },
+    "qs.why": {
+      "en": "Nothing fits yet. Finding out which limit stops it…",
+      "ar": "لا شيء يناسب بعد. جارٍ البحث عن الحد الذي يمنع ذلك…",
+      "reviewed": false
+    },
+    "qs.failed": {
+      "en": "The options could not be made",
+      "ar": "تعذر إعداد الخيارات",
+      "reviewed": false
+    },
+    "qs.stop_nothing_left": {
+      "en": "The setbacks ({front} m, {side} m and {rear} m) take the whole plot. Nothing is left to build on.",
+      "ar": "الارتدادات ({front} م و{side} م و{rear} م) تأخذ القطعة كلها. لم يبقَ شيء للبناء عليه.",
+      "reviewed": false
+    },
+    "qs.stop_left": {
+      "en": "After the setbacks {left} of the {plot} plot is left. No building with homes fits there within the limits.",
+      "ar": "بعد الارتدادات يتبقى {left} من قطعة مساحتها {plot}. لا يناسبها أي مبنى سكني ضمن الحدود.",
+      "reviewed": false
+    },
+    "qs.stop_near": {
+      "en": "Every building breaks a limit. The closest one, {name}, breaks:",
+      "ar": "كل مبنى يتجاوز حدًا. الأقرب، {name}، يتجاوز:",
+      "reviewed": false
+    },
+    "qs.ease_setbacks": {
+      "en": "Setbacks: something fits with {front} m at the road, {side} m at the sides and {rear} m at the back.",
+      "ar": "الارتدادات: يوجد ما يناسب مع {front} م من الطريق و{side} م من الجانبين و{rear} م من الخلف.",
+      "reviewed": false
+    },
+    "qs.ease_coverage": {
+      "en": "Ground covered: something fits when {n}% of the plot may be covered.",
+      "ar": "نسبة التغطية: يوجد ما يناسب إذا سُمح بتغطية {n}% من القطعة.",
+      "reviewed": false
+    },
+    "qs.ease_floors": {
+      "en": "Floors and height: something fits with {n} floors and {h} m.",
+      "ar": "الطوابق والارتفاع: يوجد ما يناسب مع {n} طوابق و{h} م.",
+      "reviewed": false
+    },
+    "qs.ease_far": {
+      "en": "Floor area: something fits with a FAR of {n}, which is {gfa}.",
+      "ar": "المساحة الطابقية: يوجد ما يناسب مع معامل بناء {n}، أي {gfa}.",
+      "reviewed": false
+    },
+    "qs.ease_basements": {
+      "en": "Parking: something fits with {n} basement levels. The limit of {max} is a starting value of this app.",
+      "ar": "المواقف: يوجد ما يناسب مع {n} طوابق قبو. الحد {max} قيمة أولية في هذا التطبيق.",
+      "reviewed": false
+    },
+    "qs.stop_change": {
+      "en": "Check these against the papers. Changing one of them is enough:",
+      "ar": "راجع هذه الحدود في الأوراق. يكفي تغيير واحد منها:",
+      "reviewed": false
+    },
+    "qs.stop_villas": {
+      "en": "Changing one limit alone does not help. The plot is too small for these villas: try apartments, or check its size.",
+      "ar": "تغيير حد واحد لا يكفي. القطعة أصغر من هذه الفلل: جرّب الشقق أو راجع مقاسها.",
+      "reviewed": false
+    },
+    "qs.stop_small": {
+      "en": "Changing one limit alone does not help. The plot may be too small for apartments: try villas, or check its size.",
+      "ar": "تغيير حد واحد لا يكفي. قد تكون القطعة أصغر من أن تتسع لشقق: جرّب الفلل أو راجع مقاسها.",
+      "reviewed": false
+    },
+    "qs.stop_title": {
+      "en": "Nothing fits these limits",
+      "ar": "لا شيء يناسب هذه الحدود",
+      "reviewed": false
+    },
+    "qs.anyway": {
+      "en": "Show them anyway",
+      "ar": "أظهرها على أي حال",
+      "reviewed": false
+    },
+    "qs.only_one": {
+      "en": "Only 1 kind of building fits this plot and these limits.",
+      "ar": "نوع واحد فقط من المباني يناسب هذه القطعة وهذه الحدود.",
+      "reviewed": false
+    },
+    "qs.only_two": {
+      "en": "Only 2 kinds of building fit this plot and these limits.",
+      "ar": "نوعان فقط من المباني يناسبان هذه القطعة وهذه الحدود.",
+      "reviewed": false
+    },
+    "qs.some_meet": {
+      "en": "{n} of the {of} options meet all limits. The table shows which.",
+      "ar": "{n} من {of} خيارات تستوفي كل الحدود. يبيّن الجدول أيها.",
+      "reviewed": false
+    },
+    "qs.used": {
+      "en": "The largest option uses {n}% of the floor area allowed. The setbacks leave {left} of the {plot} plot to build on.",
+      "ar": "يستخدم أكبر خيار {n}% من المساحة الطابقية المسموح بها. تترك الارتدادات {left} من قطعة مساحتها {plot} للبناء.",
+      "reviewed": false
+    },
+    "qs.add_both": {
+      "en": "Add your sale price and construction cost under Prices to see the money.",
+      "ar": "أضف سعر البيع وتكلفة الإنشاء ضمن الأسعار لترى المال.",
+      "reviewed": false
+    },
+    "qs.add_sale": {
+      "en": "Add your sale price under Prices to see the money.",
+      "ar": "أضف سعر البيع ضمن الأسعار لترى المال.",
+      "reviewed": false
+    },
+    "qs.add_cost": {
+      "en": "Add your construction cost under Prices to see the money.",
+      "ar": "أضف تكلفة الإنشاء ضمن الأسعار لترى المال.",
+      "reviewed": false
+    },
+    "qs.check_limits": {
+      "en": "Starting values, not from the plot's papers: {list}. Check them before you rely on this.",
+      "ar": "قيم أولية ليست من أوراق القطعة: {list}. راجعها قبل الاعتماد على هذه النتيجة.",
+      "reviewed": false
+    },
+    "qs.basement": {
+      "en": "Basements are priced at a starting value of AED {n} per m². Change it in the brief.",
+      "ar": "يُحسب القبو بقيمة أولية قدرها {n} درهم لكل م². غيّرها في الموجز.",
+      "reviewed": false
+    },
+    "qs.change": {
+      "en": "Change the plot or limits",
+      "ar": "تغيير القطعة أو الحدود",
       "reviewed": false
     }
   }

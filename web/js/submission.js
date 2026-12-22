@@ -124,7 +124,7 @@ export function costPlan(project, D) {
   const allPriced = elemental.every((r) => r.amount != null);
   const elementalTotal = allPriced ? elemental.reduce((t, r) => t + r.amount, 0) : null;
   // the feasibility's own above-ground construction figure: gross area × its single rate (feasibility.js)
-  const singleRate = (D.gross || 0) * (Number(f.build_cost ?? 4500) || 0);
+  const singleRate = (D.gross || 0) * (Number(f.build_cost === undefined ? 4500 : f.build_cost) || 0);
   return {
     rows, priced: elemental.filter((r) => r.amount != null).length, of: elemental.length,
     elementalTotal, singleRateTotal: r1(singleRate, 0), basementTotal: r1(basement * (Number(f.basement_cost ?? 2200) || 0), 0),

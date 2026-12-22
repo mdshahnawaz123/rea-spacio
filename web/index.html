@@ -1154,7 +1154,7 @@ document.getElementById('btnSubmitNewProject')?.addEventListener('click', async 
     });
     closeModal();
     toast('Creating project...');
-    location.href = `/app.html?p=${res.id}`;
+    location.href = `/app.html?p=${res.id}&start=1`;
   } catch (err) {
     toast(`Failed to create project: ${err.message}`);
   }
