@@ -67,7 +67,7 @@ class ServingTests(unittest.TestCase):
 
     def test_project_answers_follow_saves(self):
         headers = {"Content-Type": "application/json"}
-        r, data = self.get("/api/projects", "POST", json.dumps({"project": {"name": "A" * 3000}}), **headers)
+        r, data = self.get("/api/projects", "POST", json.dumps({"project": {"name": "A", "note": "A" * 3000}}), **headers)
         self.assertEqual((r.status, r.getheader("Connection")), (201, "close"))
         pid = json.loads(data)["id"]
         for version in (1, 2):
@@ -75,11 +75,11 @@ class ServingTests(unittest.TestCase):
             doc = json.loads(gzip.decompress(data))
             self.assertEqual(doc["version"], version)
             self.assertEqual(json.loads(self.get(f"/api/projects/{pid}/version")[1])["version"], version)
-            doc["project"]["name"] = "B" * 3000
+            doc["project"]["note"] = "B" * 3000
             r, _ = self.get(f"/api/projects/{pid}", "PUT", json.dumps({"base_version": version, "project": doc["project"]}), **headers)
             self.assertEqual(r.status, 200)
         r, data = self.get(f"/api/projects/{pid}", "PUT", json.dumps({"base_version": 1}), **headers)
-        self.assertEqual((r.status, json.loads(data)["current"]["project"]["name"]), (409, "B" * 3000))
+        self.assertEqual((r.status, json.loads(data)["current"]["project"]["note"]), (409, "B" * 3000))
         self.assertEqual(len(json.loads(self.get(f"/api/projects/{pid}/history")[1])), 3)
 
 
