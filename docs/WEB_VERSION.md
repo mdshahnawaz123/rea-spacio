@@ -56,4 +56,4 @@ The server refuses to start in hosted mode if any of these are missing.
   host checks, account deletion hook, rate limit.
 - `tests/browser_local_storage_playwright.js`: browser and folder projects; nothing reaches the server.
 
-Confidential projects (C3085 and others) stay on the desktop version. Never copy `data/` to a hosted server.
+Confidential projects stay on the desktop version. Never copy `data/` to a hosted server.
