@@ -92,6 +92,7 @@ import { analyzeDesignRooms, DBC_ROOM_RULES, DBC_UNVERIFIED_CLAUSES } from './fu
 import {
   buildOptionBoard, renderOptionBoardHTML, exportOptionBoardPDF, exportOptionBoardPNG,
 } from './option-board.js';
+import { openVersions, openOfficeSettings } from './project-tools.js';
 import { renderAppraisal, makeReport } from './appraisal-panel.js';
 import { buildFlythroughPath, recordOptionFlythrough, DEFAULT_FLYTHROUGH_SEC } from './flythrough.js';
 import {
@@ -3083,6 +3084,8 @@ document.addEventListener('click', (e) => { if (e.target.closest?.('[data-open-m
   document.addEventListener('click', (e) => { if (more && !more.contains(e.target) && (!e.target.closest('#top-tools') || e.target.closest('button'))) show(false); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bar?.classList.contains('tools-open')) { show(false); more.focus(); } });
 }
+document.getElementById('btn-versions')?.addEventListener('click', () => openVersions({ state: () => S, saveNow: () => save(), load: (doc) => { S.undo = []; S.redo = []; S.altId = null; loadDoc(doc); renderLeft(); } }));
+document.getElementById('btn-office')?.addEventListener('click', () => openOfficeSettings({ state: () => S, undoPoint: () => pushUndo(), changed: () => { siteDirty = true; markDirty(); refresh(); } }));
 window.__spacioMoney = { open: openAppraisal, report: (id) => makeReport(appraisalDeps, id) };
 function openOptionBoard() {
   if (!S.project.alternatives.length) { toast('There are no designs yet.'); return; }

@@ -1,7 +1,7 @@
 {
   "_meta": {
     "note": "Every Arabic string starts with reviewed=false for native UAE AEC reviewer sign-off before production launch.",
-    "total_strings": 572
+    "total_strings": 661
   },
   "strings": {
     "app.title": {
@@ -2862,6 +2862,451 @@
     "nav.schedule": {
       "en": "Schedule",
       "ar": "الجداول",
+      "reviewed": false
+    },
+    "rate.vacancy": {
+      "en": "vacancy",
+      "ar": "نسبة الشواغر",
+      "reviewed": false
+    },
+    "rate.running_costs": {
+      "en": "running costs",
+      "ar": "تكاليف التشغيل",
+      "reviewed": false
+    },
+    "field.homes_sold_by_handover": {
+      "en": "Homes sold by handover",
+      "ar": "المبيعات المحققة حتى التسليم",
+      "reviewed": false
+    },
+    "field.months_to_sell_the_rest": {
+      "en": "Months to sell the rest",
+      "ar": "مدة بيع المتبقي",
+      "reviewed": false
+    },
+    "field.yearly_rent": {
+      "en": "Yearly rent",
+      "ar": "الإيجار السنوي",
+      "reviewed": false
+    },
+    "field.vacancy": {
+      "en": "Vacancy",
+      "ar": "نسبة الشواغر",
+      "reviewed": false
+    },
+    "field.running_costs": {
+      "en": "Running costs",
+      "ar": "تكاليف التشغيل",
+      "reviewed": false
+    },
+    "field.exit_yield": {
+      "en": "Exit yield",
+      "ar": "عائد التخارج",
+      "reviewed": false
+    },
+    "unit.pct_of_sales_income": {
+      "en": "% of sales income",
+      "ar": "% من إيرادات البيع",
+      "reviewed": false
+    },
+    "unit.after_handover": {
+      "en": "after handover",
+      "ar": "شهراً بعد التسليم",
+      "reviewed": false
+    },
+    "unit.pct_of_rent": {
+      "en": "% of rent",
+      "ar": "% من الإيجار",
+      "reviewed": false
+    },
+    "unit.pct_of_rent_collected": {
+      "en": "% of rent collected",
+      "ar": "% من الإيجار المحصّل",
+      "reviewed": false
+    },
+    "verdict.rent_not_set": {
+      "en": "Rent not set. ",
+      "ar": "الإيجار غير محدد. ",
+      "reviewed": false
+    },
+    "verdict.kept": {
+      "en": " This assumes you keep and rent it.",
+      "ar": " ويفترض ذلك الاحتفاظ بالمبنى وتأجيره.",
+      "reviewed": false
+    },
+    "money.net_income": {
+      "en": "Net income a year",
+      "ar": "صافي الدخل السنوي",
+      "reviewed": false
+    },
+    "money.rent_not_set": {
+      "en": "rent not set",
+      "ar": "الإيجار غير محدد",
+      "reviewed": false
+    },
+    "money.exit_value": {
+      "en": "Value at exit",
+      "ar": "القيمة عند التخارج",
+      "reviewed": false
+    },
+    "money.yield": {
+      "en": "Yield on cost",
+      "ar": "العائد على التكلفة",
+      "reviewed": false
+    },
+    "money.completion_value": {
+      "en": "Value at completion",
+      "ar": "القيمة عند الإنجاز",
+      "reviewed": false
+    },
+    "money.kept": {
+      "en": "Kept and rented",
+      "ar": "الاحتفاظ والتأجير",
+      "reviewed": false
+    },
+    "money.gross_rent": {
+      "en": "Gross yearly rent, AED",
+      "ar": "إجمالي الإيجار السنوي (درهم)",
+      "reviewed": false
+    },
+    "money.net_rent": {
+      "en": "Net yearly income, AED",
+      "ar": "صافي الدخل السنوي (درهم)",
+      "reviewed": false
+    },
+    "money.valued": {
+      "en": "Valued at completion as fully let. Rent starts after construction.",
+      "ar": "قُيّم المبنى عند الإنجاز باعتباره مؤجراً بالكامل. يبدأ الإيجار بعد انتهاء الإنشاء.",
+      "reviewed": false
+    },
+    "money.move_rent": {
+      "en": "If rents or costs move",
+      "ar": "إذا تغيرت الإيجارات أو التكاليف",
+      "reviewed": false
+    },
+    "money.rent_move": {
+      "en": "Rent {p}",
+      "ar": "الإيجار {p}",
+      "reviewed": false
+    },
+    "money.rent_same": {
+      "en": "Rent as is",
+      "ar": "الإيجار الحالي",
+      "reviewed": false
+    },
+    "money.late": {
+      "en": "If construction runs late",
+      "ar": "إذا تأخر الإنشاء",
+      "reviewed": false
+    },
+    "money.months_longer": {
+      "en": "{n} months longer",
+      "ar": "تأخير {n} أشهر",
+      "reviewed": false
+    },
+    "money.as_planned": {
+      "en": "As planned",
+      "ar": "حسب الخطة",
+      "reviewed": false
+    },
+    "money.after": {
+      "en": "After construction",
+      "ar": "بعد الإنشاء",
+      "reviewed": false
+    },
+    "money.sell": {
+      "en": "Sell",
+      "ar": "البيع",
+      "reviewed": false
+    },
+    "money.keep_rent": {
+      "en": "Keep and rent",
+      "ar": "الاحتفاظ والتأجير",
+      "reviewed": false
+    },
+    "money.rent_head": {
+      "en": "Rent",
+      "ar": "الإيجار",
+      "reviewed": false
+    },
+    "money.pace": {
+      "en": "Sales pace",
+      "ar": "وتيرة البيع",
+      "reviewed": false
+    },
+    "money.cover": {
+      "en": "Report cover",
+      "ar": "غلاف التقرير",
+      "reviewed": false
+    },
+    "money.company": {
+      "en": "Company name",
+      "ar": "اسم الشركة",
+      "reviewed": false
+    },
+    "money.logo_alt": {
+      "en": "Logo on the report cover",
+      "ar": "الشعار على غلاف التقرير",
+      "reviewed": false
+    },
+    "money.logo_remove": {
+      "en": "Remove logo",
+      "ar": "إزالة الشعار",
+      "reviewed": false
+    },
+    "money.logo": {
+      "en": "Logo",
+      "ar": "الشعار",
+      "reviewed": false
+    },
+    "money.logo_types": {
+      "en": "PNG or JPEG, up to 300 KB",
+      "ar": "PNG أو JPEG، حتى 300 كيلوبايت",
+      "reviewed": false
+    },
+    "money.sqft": {
+      "en": "Report areas in sq ft",
+      "ar": "المساحات في التقرير بالقدم المربعة",
+      "reviewed": false
+    },
+    "money.logo_big": {
+      "en": "The logo is over 300 KB. Use a smaller file.",
+      "ar": "حجم الشعار يتجاوز 300 كيلوبايت. استخدم ملفاً أصغر.",
+      "reviewed": false
+    },
+    "money.logo_bad": {
+      "en": "The logo must be a PNG or JPEG picture.",
+      "ar": "يجب أن يكون الشعار صورة PNG أو JPEG.",
+      "reviewed": false
+    },
+    "share.button": {
+      "en": "Share live link",
+      "ar": "مشاركة رابط مباشر",
+      "reviewed": false
+    },
+    "share.button_one": {
+      "en": "Share live link ({n} answer)",
+      "ar": "مشاركة رابط مباشر (ردود: {n})",
+      "reviewed": false
+    },
+    "share.button_many": {
+      "en": "Share live link ({n} answers)",
+      "ar": "مشاركة رابط مباشر (ردود: {n})",
+      "reviewed": false
+    },
+    "share.confidential": {
+      "en": "This project is confidential, so it cannot be shared by link.",
+      "ar": "هذا المشروع سري، ولذلك لا يمكن مشاركته برابط.",
+      "reviewed": false
+    },
+    "share.money_out": {
+      "en": "Money is left out.",
+      "ar": "الأرقام المالية مستبعدة.",
+      "reviewed": false
+    },
+    "share.money_in": {
+      "en": "<b>The money figures are included.</b> Tick \"Leave money out of the report\" first if the client should not see them.",
+      "ar": "<b>الأرقام المالية مشمولة.</b> حدّد «استبعاد الأرقام المالية من التقرير» أولاً إن كان لا ينبغي للعميل رؤيتها.",
+      "reviewed": false
+    },
+    "share.title_have": {
+      "en": "Live link for this project",
+      "ar": "الرابط المباشر لهذا المشروع",
+      "reviewed": false
+    },
+    "share.title_new": {
+      "en": "Share a live link",
+      "ar": "مشاركة رابط مباشر",
+      "reviewed": false
+    },
+    "share.anyone": {
+      "en": "Anyone who has the link can open the report, without an account.",
+      "ar": "يمكن لكل من لديه الرابط فتح التقرير دون حساب.",
+      "reviewed": false
+    },
+    "share.link": {
+      "en": "Live link",
+      "ar": "الرابط المباشر",
+      "reviewed": false
+    },
+    "share.opened_one": {
+      "en": "Opened {n} time.",
+      "ar": "مرات الفتح: {n}.",
+      "reviewed": false
+    },
+    "share.opened_many": {
+      "en": "Opened {n} times.",
+      "ar": "مرات الفتح: {n}.",
+      "reviewed": false
+    },
+    "share.until": {
+      "en": "Works until {date}.",
+      "ar": "صالح حتى {date}.",
+      "reviewed": false
+    },
+    "share.answers": {
+      "en": "Answers from your client",
+      "ar": "ردود العميل",
+      "reviewed": false
+    },
+    "share.no_answers": {
+      "en": "No answers yet.",
+      "ar": "لا توجد ردود بعد.",
+      "reviewed": false
+    },
+    "share.thirty": {
+      "en": "It works for 30 days. You can update or stop it here at any time.",
+      "ar": "يعمل الرابط لمدة 30 يوماً، ويمكنك تحديثه أو إيقافه من هنا في أي وقت.",
+      "reviewed": false
+    },
+    "share.stop": {
+      "en": "Stop sharing",
+      "ar": "إيقاف المشاركة",
+      "reviewed": false
+    },
+    "share.copy": {
+      "en": "Copy link",
+      "ar": "نسخ الرابط",
+      "reviewed": false
+    },
+    "share.update": {
+      "en": "Update report",
+      "ar": "تحديث التقرير",
+      "reviewed": false
+    },
+    "share.create": {
+      "en": "Create link",
+      "ar": "إنشاء الرابط",
+      "reviewed": false
+    },
+    "share.stopped": {
+      "en": "Sharing stopped. The link no longer works.",
+      "ar": "أُوقفت المشاركة، ولم يعد الرابط يعمل.",
+      "reviewed": false
+    },
+    "share.copied": {
+      "en": "Link copied. Paste it into a message to your client.",
+      "ar": "نُسخ الرابط. الصقه في رسالة إلى عميلك.",
+      "reviewed": false
+    },
+    "share.yours": {
+      "en": "Your live link",
+      "ar": "رابطك المباشر",
+      "reviewed": false
+    },
+    "office.title": {
+      "en": "My office settings",
+      "ar": "إعدادات مكتبي",
+      "reviewed": false
+    },
+    "office.note": {
+      "en": "Keep your company name and logo, prices, finance terms, unit mix, parking rates, setbacks and storey heights, and use them in your next project. The plot, its limits, the land price and your designs are not included. They are stored in this browser only.",
+      "ar": "احفظ اسم شركتك وشعارها والأسعار وشروط التمويل ومزيج الوحدات ومعدلات المواقف والارتدادات وارتفاعات الطوابق لاستخدامها في مشروعك التالي. لا تشمل قطعة الأرض وحدودها وسعرها ولا تصاميمك. تُحفظ في هذا المتصفح فقط.",
+      "reviewed": false
+    },
+    "office.use": {
+      "en": "Use them here",
+      "ar": "استخدمها هنا",
+      "reviewed": false
+    },
+    "office.replace": {
+      "en": "Replace with this project",
+      "ar": "استبدالها بإعدادات هذا المشروع",
+      "reviewed": false
+    },
+    "office.save": {
+      "en": "Save from this project",
+      "ar": "حفظ من هذا المشروع",
+      "reviewed": false
+    },
+    "office.saved": {
+      "en": "Saved. Open another project and choose \"Use them here\".",
+      "ar": "تم الحفظ. افتح مشروعاً آخر واختر «استخدمها هنا».",
+      "reviewed": false
+    },
+    "office.in_use": {
+      "en": "Your office settings are in use. Ctrl+Z goes back.",
+      "ar": "إعدادات مكتبك مطبقة الآن. اضغط Ctrl+Z للتراجع.",
+      "reviewed": false
+    },
+    "office.no_save": {
+      "en": "This browser does not allow saving settings.",
+      "ar": "هذا المتصفح لا يسمح بحفظ الإعدادات.",
+      "reviewed": false
+    },
+    "versions.online_only": {
+      "en": "Earlier versions are kept for projects saved online, not for ones kept in this browser or a folder.",
+      "ar": "تُحفظ الإصدارات السابقة للمشاريع المحفوظة على الخادم فقط، لا المحفوظة في هذا المتصفح أو في مجلد.",
+      "reviewed": false
+    },
+    "versions.wait": {
+      "en": "Wait until the project is saved, then try again.",
+      "ar": "انتظر حتى يُحفظ المشروع ثم حاول مجدداً.",
+      "reviewed": false
+    },
+    "versions.none": {
+      "en": "There are no earlier versions yet.",
+      "ar": "لا توجد إصدارات سابقة بعد.",
+      "reviewed": false
+    },
+    "versions.title": {
+      "en": "Earlier versions",
+      "ar": "الإصدارات السابقة",
+      "reviewed": false
+    },
+    "versions.pick": {
+      "en": "Pick a version to go back to. The version you have now stays in this list.",
+      "ar": "اختر إصداراً للعودة إليه. يبقى إصدارك الحالي ضمن هذه القائمة.",
+      "reviewed": false
+    },
+    "versions.back": {
+      "en": "The earlier version is back.",
+      "ar": "تمت استعادة الإصدار السابق.",
+      "reviewed": false
+    },
+    "versions.failed": {
+      "en": "Versions could not be opened: {error}",
+      "ar": "تعذر فتح الإصدارات: {error}",
+      "reviewed": false
+    },
+    "top.versions": {
+      "en": "Earlier versions",
+      "ar": "الإصدارات السابقة",
+      "reviewed": false
+    },
+    "top.versions_title": {
+      "en": "Go back to a saved version",
+      "ar": "العودة إلى إصدار محفوظ",
+      "reviewed": false
+    },
+    "top.office": {
+      "en": "My office settings",
+      "ar": "إعدادات مكتبي",
+      "reviewed": false
+    },
+    "top.office_title": {
+      "en": "Use your own prices, unit mix and parking rates in every project",
+      "ar": "استخدم أسعارك ومزيج الوحدات ومعدلات المواقف في كل مشروع",
+      "reviewed": false
+    },
+    "verdict.rent": {
+      "en": "rent",
+      "ar": "الإيجار",
+      "reviewed": false
+    },
+    "verdict.net_area": {
+      "en": "net area",
+      "ar": "المساحة الصافية",
+      "reviewed": false
+    },
+    "verdict.exit_yield": {
+      "en": "exit yield",
+      "ar": "عائد التخارج",
+      "reviewed": false
+    },
+    "verdict.rent_above_the_running_costs_and_vacancy": {
+      "en": "rent above the running costs and vacancy",
+      "ar": "إيجار يغطي تكاليف التشغيل والشواغر",
       "reviewed": false
     }
   }

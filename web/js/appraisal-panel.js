@@ -1,10 +1,11 @@
 // "Money" screen: what the land is worth with each design, whether it pays, and the client report (PDF).
 import { H, N, $, $$, toast, download, slug, icon, useCredit } from './util.js';
 import { feasibility } from './feasibility.js';
-import { appraiseOptions, appraisalAssumptions, verdictText, startingRates, APPRAISAL_FIELDS, PRICE_STEPS, COST_STEPS } from './appraisal.js';
-import { buildReport, exportReportPDF, irrText } from './client-report.js';
+import { appraiseOptions, appraisalAssumptions, appraisalMode, listWords, verdictText, startingRates, rentAssumptions, APPRAISAL_FIELDS, PACE_FIELDS, RENT_FIELDS, PRICE_STEPS, COST_STEPS } from './appraisal.js';
+import { buildReport, exportReportPDF, irrText, logoInfo, LOGO_MAX_BYTES, COMPANY_MAX } from './client-report.js';
 import { isConfidential } from './confidential.js';
-import { tr, tx, ltr, isRTL, dirAuto } from './i18n.js';
+import { tr, tx, ltr, isRTL } from './i18n.js';
+import { mountShare } from './share-panel.js';
 
 const M = (v) => (!Number.isFinite(v) ? '–' : Math.abs(v) >= 1e6 ? tr('money.millions', '{n} M', { n: (v / 1e6).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }) : N(v));
 const RATE_FIELDS = [['land_cost', 'Land price asked (blank if unknown)', 'AED', 100000], ['sale_price', 'Sale price', 'AED/m² net', 100], ['build_cost', 'Construction above ground', 'AED/m² gross', 100]];
@@ -12,7 +13,9 @@ const RATE_FIELDS = [['land_cost', 'Land price asked (blank if unknown)', 'AED',
 const CSS = `
 .ap{display:grid;grid-template-columns:290px minmax(0,1fr);gap:20px;max-width:1240px;margin:0 auto}
 .ap-in{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;align-self:start}
-.ap-in h3{font-size:13px;margin:0 0 8px}.ap-in h3+h3,.ap-in .field+h3{margin-top:16px}
+.ap-in h3{font-size:13px;margin:0 0 8px}.ap-in h3+h3,.ap-in .field+h3,.ap-in div+h3{margin-top:16px}
+.ap-in select,.ap-in input[type=text],.ap-in input[type=file]{width:100%;box-sizing:border-box;min-width:0}.ap-in select,.ap-in .field input[type=file]{margin-top:3px}
+.ap-logo{display:flex;gap:10px;align-items:center;margin:0 0 6px}.ap-logo img{max-width:120px;max-height:44px;border:1px solid var(--line);background:#fff}
 .ap-in .field{display:block;margin:0 0 9px;font-size:12px;color:var(--text)}.ap-in .field input{margin-top:3px}
 .ap-answer{font-size:21px;line-height:1.35;font-weight:650;color:#0f4c4a;margin:2px 0 12px;max-width:62ch;text-wrap:balance}
 .ap-warn{background:var(--warn-weak);border:1px solid #ecd9a8;border-radius:6px;padding:8px 11px;margin:0 0 12px;color:#6b4a06}
@@ -21,7 +24,7 @@ const CSS = `
 .ap th{font-weight:600;color:var(--muted);font-size:12px}.ap th:first-child,.ap td:first-child{text-align:start}
 .ap tbody tr[data-ap-opt]{cursor:pointer}.ap tbody tr[data-ap-opt]:hover{background:var(--panel2)}.ap tr.on{background:#e6f0ee}
 .ap h3.t{font-size:14px;margin:22px 0 6px}.ap .grid td{text-align:center}.ap .good{background:#dcefe4}.ap .mid{background:#f8efdc}.ap .bad{background:#f6dfdc}.ap .now{outline:2px solid var(--text);outline-offset:-2px}
-.ap .grid th,.ap .grid td{padding:7px 5px}
+.ap .grid th,.ap .grid td{padding:7px 5px}#apOptions th,#apOptions td{padding-inline:5px}#apOptions th{white-space:normal;vertical-align:bottom}#apOptions td:first-child{white-space:normal}
 .ap-two{display:grid;grid-template-columns:minmax(0,.72fr) minmax(0,1fr);gap:20px}.ap-scroll{overflow-x:auto}
 @media(max-width:900px){.ap,.ap-two{grid-template-columns:minmax(0,1fr)}.ap-answer{font-size:18px}.ap-out{order:-1}}`;
 
@@ -49,23 +52,37 @@ export function renderAppraisal(host, deps) {
 
   const paint = () => {
     const all = work(), o = all.options.find((k) => k.id === picked) || all.best || all.options[0], r = o.r;
-    const start = startingRates(p);
+    const renting = appraisalMode(p) === 'rent', term = renting ? 'rent' : 'price';
+    const start = renting ? [...startingRates(p).filter((n) => n !== 'sale price'), ...rentAssumptions(p).starting.map((n) => n.toLowerCase())] : startingRates(p);
     let h = `<p class="ap-answer" id="apAnswer">${H(verdictText(r, o.name, tr))}</p>`;
     if (start.length) {
-      const what = start.map((q) => tx('rate', q)).join(tr('verdict.and', ' and '));
+      const names = start.map((q) => tx('rate', q)), and = tr('verdict.and', ' and ');
+      const what = names.length < 3 ? names.join(and) : `${names.slice(0, -1).join(tr('common.comma', ', '))}${and}${names.at(-1)}`;
       h += `<div class="ap-warn" id="apStart">${H(start.length > 1 ? tr('money.start_many', 'The {what} are starting values, not market data. Enter your own on the left before you rely on this.', { what }) : tr('money.start_one', 'The {what} is a starting value, not market data. Enter your own on the left before you rely on this.', { what }))}</div>`;
     }
     if (!all.bestMeetsLimits && all.best) h += `<div class="ap-warn">${tr('money.no_design', 'No design meets all planning, site and parking limits yet. See Checks.')}</div>`;
-    h += `<div class="ap-scroll"><table id="apOptions"><thead><tr><th>${tr('money.design', 'Design')}</th><th>${tr('money.homes', 'Homes')}</th><th>${tr('money.gfa', 'GFA m²')}</th><th>${tr('money.sales', 'Sales income')}</th><th>${tr('money.total_cost', 'Total cost')}</th><th>${tr('money.profit', 'Profit')}</th><th>${tr('money.return', 'Return a year')}</th><th>${tr('money.land_worth', 'Land worth up to')}</th><th>${tr('money.limits', 'Limits')}</th></tr></thead><tbody>${all.options.map((k) => {
+    const pc = (v) => `${N(v, 1)}%`, unset = () => tr('common.not_set_money', 'not set');
+    const cols = renting ? [
+      [tr('money.net_income', 'Net income a year'), (q, ok) => (q.rent.net === null ? tr('money.rent_not_set', 'rent not set') : M(q.rent.net))],
+      [tr('money.exit_value', 'Value at exit'), (q, ok) => (ok ? M(q.revenue) : unset())],
+      [tr('money.total_cost', 'Total cost'), (q, ok) => (ok ? M(q.totalCost) : unset())], [tr('money.profit', 'Profit'), (q, ok) => (ok ? pc(q.marginPct) : unset())],
+      [tr('money.yield', 'Yield on cost'), (q, ok) => (ok ? pc(q.yieldOnCostPct) : unset())],
+    ] : [
+      [tr('money.sales', 'Sales income'), (q, ok) => (ok ? M(q.revenue) : unset())], [tr('money.total_cost', 'Total cost'), (q, ok) => (ok ? M(q.totalCost) : unset())],
+      [tr('money.profit', 'Profit'), (q, ok) => (ok ? pc(q.marginPct) : unset())], [tr('money.return', 'Return a year'), (q, ok) => (ok && q.irrPct !== null ? tx('irr', irrText(q).replace(' a year', '')) : '–')],
+    ];
+    h += `<div class="ap-scroll"><table id="apOptions"><thead><tr><th>${tr('money.design', 'Design')}</th><th>${tr('money.homes', 'Homes')}</th><th>${tr('money.gfa', 'GFA m²')}</th>${cols.map(([t]) => `<th>${t}</th>`).join('')}<th>${tr('money.land_worth', 'Land worth up to')}</th><th>${tr('money.limits', 'Limits')}</th></tr></thead><tbody>${all.options.map((k) => {
       const q = k.r, ok = q.status === 'ready';
-      return `<tr data-ap-opt="${H(k.id)}" tabindex="0" class="${k.id === o.id ? 'on' : ''}"><td><b>${H(k.name)}</b>${all.best?.id === k.id ? ` <span class="pill ok">${tr('money.best', 'best')}</span>` : ''}</td><td>${N(k.D.units)}</td><td>${N(k.D.gfa)}</td><td>${ok ? M(q.revenue) : tr('common.not_set_money', 'not set')}</td><td>${ok ? M(q.totalCost) : tr('common.not_set_money', 'not set')}</td><td>${ok ? `${N(q.marginPct, 1)}%` : tr('common.not_set_money', 'not set')}</td><td>${ok && q.irrPct !== null ? tx('irr', irrText(q).replace(' a year', '')) : '–'}</td><td><b>${ok ? (q.reachable ? M(q.residualLand) : tr('money.below_zero', 'below zero')) : tr('common.not_set_money', 'not set')}</b></td><td>${k.fails.length ? `<span class="pill fail" title="${H(k.fails.map((c) => tx('checks.rule', c.rule)).join(tr('common.comma', ', ')))}">${tr('money.n_not_met', '{n} not met', { n: k.fails.length })}</span>` : tr('money.met', 'met')}</td></tr>`;
+      return `<tr data-ap-opt="${H(k.id)}" tabindex="0" class="${k.id === o.id ? 'on' : ''}"><td><b>${H(k.name)}</b>${all.best?.id === k.id ? ` <span class="pill ok">${tr('money.best', 'best')}</span>` : ''}</td><td>${N(k.D.units)}</td><td>${N(k.D.gfa)}</td>${cols.map(([, get]) => `<td>${get(q, ok)}</td>`).join('')}<td><b>${ok ? (q.reachable ? M(q.residualLand) : tr('money.below_zero', 'below zero')) : unset()}</b></td><td>${k.fails.length ? `<span class="pill fail" title="${H(k.fails.map((c) => tx('checks.rule', c.rule)).join(tr('common.comma', ', ')))}">${tr('money.n_not_met', '{n} not met', { n: k.fails.length })}</span>` : tr('money.met', 'met')}</td></tr>`;
     }).join('')}</tbody></table></div>`;
     if (r.status === 'ready') {
       const c = r.cost, line = (a, b, s = '') => `<tr><td>${s ? `<b>${a}</b>` : a}</td><td>${s ? `<b>${M(b)}</b>` : M(b)}</td></tr>`;
-      h += `<div class="ap-two"><div><h3 class="t">${tr('money.where', 'Where the money goes, AED')}</h3><table>${line(tr('money.sales', 'Sales income'), r.revenue, 1)}${line(r.landKnown ? tr('money.land_asked', 'Land, price asked') : tr('money.land_highest', 'Land, at the highest price'), c.land)}${line(tr('money.land_fee', 'Land transfer fee'), c.landFee)}${line(tr('money.construction', 'Construction'), c.construction)}${line(tr('money.soft', 'Soft costs'), c.soft)}${line(tr('money.contingency', 'Contingency'), c.contingency)}${line(tr('money.selling', 'Sales and marketing'), c.selling)}${line(tr('money.interest', 'Interest'), c.interest)}${line(tr('money.profit', 'Profit'), r.profit, 1)}</table></div>
+      h += `<div class="ap-two"><div><h3 class="t">${tr('money.where', 'Where the money goes, AED')}</h3><table>${line(renting ? tr('money.completion_value', 'Value at completion') : tr('money.sales', 'Sales income'), r.revenue, 1)}${line(r.landKnown ? tr('money.land_asked', 'Land, price asked') : tr('money.land_highest', 'Land, at the highest price'), c.land)}${line(tr('money.land_fee', 'Land transfer fee'), c.landFee)}${line(tr('money.construction', 'Construction'), c.construction)}${line(tr('money.soft', 'Soft costs'), c.soft)}${line(tr('money.contingency', 'Contingency'), c.contingency)}${renting ? '' : line(tr('money.selling', 'Sales and marketing'), c.selling)}${line(tr('money.interest', 'Interest'), c.interest)}${line(tr('money.profit', 'Profit'), r.profit, 1)}</table>
+        ${renting ? `<h3 class="t">${tr('money.kept', 'Kept and rented')}</h3><table id="apRent">${line(tr('money.gross_rent', 'Gross yearly rent, AED'), r.rent.gross)}${line(tr('money.net_rent', 'Net yearly income, AED'), r.rent.net)}<tr><td>${tr('money.yield', 'Yield on cost')}</td><td>${N(r.yieldOnCostPct, 1)}%</td></tr></table><p class="small muted">${tr('money.valued', 'Valued at completion as fully let. Rent starts after construction.')}</p>` : ''}</div>
         <div><h3 class="t">${tr('money.cash', 'Cash position by month')}</h3>${chart(r)}
-        <h3 class="t">${tr('money.move', 'If prices or costs move')}</h3><div class="small muted" style="margin-bottom:6px">${tr('money.sens_note', 'Highest land price for {target}% profit, AED. Profit at the land price above in brackets.', { target: r.a.target_margin_pct })}</div>
-        <div class="ap-scroll"><table class="grid" id="apSens"><tr><th></th>${COST_STEPS.map((q) => `<th style="text-align:center">${q ? tr('money.cost_move', 'Cost {p}', { p: ltr(`${q > 0 ? '+' : ''}${q}%`) }) : tr('money.cost_same', 'Cost as is')}</th>`).join('')}</tr>${r.sensitivity.map((row, i) => `<tr><td style="text-align:start">${PRICE_STEPS[i] ? tr('money.price_move', 'Price {p}', { p: ltr(`${PRICE_STEPS[i] > 0 ? '+' : ''}${PRICE_STEPS[i]}%`) }) : tr('money.price_same', 'Price as is')}</td>${row.map((k) => `<td class="${k.marginPct >= r.a.target_margin_pct - 1e-3 ? 'good' : k.marginPct < 0 ? 'bad' : 'mid'} ${!k.price && !k.cost ? 'now' : ''}"><b>${k.residualLand > 0 ? M(k.residualLand) : tr('money.none', 'none')}</b> <span class="small muted">(${ltr(`${N(k.marginPct, 0)}%`)})</span></td>`).join('')}</tr>`).join('')}</table></div></div></div>
+        <h3 class="t">${renting ? tr('money.move_rent', 'If rents or costs move') : tr('money.move', 'If prices or costs move')}</h3><div class="small muted" style="margin-bottom:6px">${tr('money.sens_note', 'Highest land price for {target}% profit, AED. Profit at the land price above in brackets.', { target: r.a.target_margin_pct })}</div>
+        <div class="ap-scroll"><table class="grid" id="apSens"><tr><th></th>${COST_STEPS.map((q) => `<th style="text-align:center">${q ? tr('money.cost_move', 'Cost {p}', { p: ltr(`${q > 0 ? '+' : ''}${q}%`) }) : tr('money.cost_same', 'Cost as is')}</th>`).join('')}</tr>${r.sensitivity.map((row, i) => `<tr><td style="text-align:start">${PRICE_STEPS[i] ? (term === 'rent' ? tr('money.rent_move', 'Rent {p}', { p: ltr(`${PRICE_STEPS[i] > 0 ? '+' : ''}${PRICE_STEPS[i]}%`) }) : tr('money.price_move', 'Price {p}', { p: ltr(`${PRICE_STEPS[i] > 0 ? '+' : ''}${PRICE_STEPS[i]}%`) })) : term === 'rent' ? tr('money.rent_same', 'Rent as is') : tr('money.price_same', 'Price as is')}</td>${row.map((k) => `<td class="${k.marginPct >= r.a.target_margin_pct - 1e-3 ? 'good' : k.marginPct < 0 ? 'bad' : 'mid'} ${!k.price && !k.cost ? 'now' : ''}"><b>${k.residualLand > 0 ? M(k.residualLand) : tr('money.none', 'none')}</b> <span class="small muted">(${ltr(`${N(k.marginPct, 0)}%`)})</span></td>`).join('')}</tr>`).join('')}</table></div>
+        <h3 class="t">${tr('money.late', 'If construction runs late')}</h3><div class="ap-scroll"><table id="apDelay"><tr><th>${tr('money.construction', 'Construction')}</th><th>${tr('money.profit', 'Profit')}</th><th>${tr('money.return', 'Return a year')}</th><th>${tr('money.land_worth', 'Land worth up to')}</th></tr>${r.delays.map((k) => `<tr><td>${k.extra ? tr('money.months_longer', '{n} months longer', { n: k.extra }) : tr('money.as_planned', 'As planned')}</td><td>${N(k.marginPct, 1)}%</td><td>${tx('irr', irrText(k).replace(' a year', ''))}</td><td>${k.reachable ? M(k.residualLand) : tr('money.below_zero', 'below zero')}</td></tr>`).join('')}</table></div></div></div>
         <p class="small muted" style="margin-top:14px;max-width:80ch">${H(tr('money.disclaimer', r.disclaimer))}</p>`;
     }
     $('#apOut', host).innerHTML = h;
@@ -77,10 +94,49 @@ export function renderAppraisal(host, deps) {
   };
 
   const f = p.feasibility, own = f.appraisal || {}, a = appraisalAssumptions(p).a, byType = Object.keys(f.sale_rates || {}).length;
-  host.innerHTML = `<div class="ap"><form class="ap-in" onsubmit="return false"><h3>${tr('money.prices', 'Prices')}</h3>${RATE_FIELDS.map(([k, l, u, st]) => (k === 'sale_price' && byType ? `<div class="note" style="margin-bottom:9px">${tr('money.by_type', 'Sale prices are set by home type in the brief.')}</div>` : field('data-ap-rate', k, l, u, st, k === 'land_cost' ? f[k] || '' : f[k]))).join('')}
-    <h3>${tr('money.target_head', 'Target, timing and finance')}</h3>${APPRAISAL_FIELDS.map(([k, l, u, st, , , def]) => field('data-ap-in', k, l, u, st, own[k] ?? '', String(def))).join('')}<div class="small muted">${tr('money.grey', 'Grey numbers are starting values. Type over them.')}</div></form>
-    <div class="ap-out"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><button class="btn primary" type="button" id="apReport">${icon('export')}${tr('money.download', 'Download client report (PDF)')}</button><label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="apHide" ${S.reportHideFinance ? 'checked' : ''}>${tr('money.hide', 'Leave money out of the report')}</label></div><div id="apOut" aria-live="polite"></div></div></div>`;
+  const mode = appraisalMode(p), brand = p.branding || {}, hasLogo = !!logoInfo(brand.logo);
+  const inputs = (list) => list.map(([k, l, u, st, , , def]) => field('data-ap-in', k, l, u, st, own[k] ?? '', def === null ? (k === 'rent_aed_m2' ? tr('money.rent_not_set', 'rent not set') : tr('common.not_set_money', 'not set')) : String(def))).join('');
+  const only = (m, html) => `<div data-ap-only="${m}" ${mode === m ? '' : 'hidden'}>${html}</div>`;
+  const sellOnly = ['selling_pct', 'during_pct'];
+  host.innerHTML = `<div class="ap"><form class="ap-in" onsubmit="return false"><label class="field">${tr('money.after', 'After construction')}<select id="apMode"><option value="sell" ${mode === 'sell' ? 'selected' : ''}>${tr('money.sell', 'Sell')}</option><option value="rent" ${mode === 'rent' ? 'selected' : ''}>${tr('money.keep_rent', 'Keep and rent')}</option></select></label>
+    <h3>${tr('money.prices', 'Prices')}</h3>${RATE_FIELDS.map(([k, l, u, st]) => {
+      const html = k === 'sale_price' && byType ? `<div class="note" style="margin-bottom:9px">${tr('money.by_type', 'Sale prices are set by home type in the brief.')}</div>` : field('data-ap-rate', k, l, u, st, k === 'land_cost' ? f[k] || '' : f[k]);
+      return k === 'sale_price' ? only('sell', html) : html;
+    }).join('')}
+    ${only('rent', `<h3>${tr('money.rent_head', 'Rent')}</h3>${inputs(RENT_FIELDS)}`)}
+    <h3>${tr('money.target_head', 'Target, timing and finance')}</h3>${APPRAISAL_FIELDS.map((q) => (sellOnly.includes(q[0]) ? only('sell', inputs([q])) : inputs([q]))).join('')}
+    ${only('sell', `<h3>${tr('money.pace', 'Sales pace')}</h3>${inputs(PACE_FIELDS)}`)}
+    <div class="small muted">${tr('money.grey', 'Grey numbers are starting values. Type over them.')}</div>
+    <h3>${tr('money.cover', 'Report cover')}</h3><label class="field">${tr('money.company', 'Company name')}<input type="text" id="apCompany" maxlength="${COMPANY_MAX}" value="${H(brand.company || '')}"></label>
+    ${hasLogo ? `<div class="ap-logo"><img id="apLogoShow" alt="${tr('money.logo_alt', 'Logo on the report cover')}" src="${H(brand.logo)}"><button class="btn ghost" type="button" id="apLogoRemove">${tr('money.logo_remove', 'Remove logo')}</button></div>` : ''}
+    <label class="field">${tr('money.logo', 'Logo')} <span class="u">(${tr('money.logo_types', 'PNG or JPEG, up to 300 KB')})</span><input type="file" id="apLogo" accept="image/png,image/jpeg"></label></form>
+    <div class="ap-out"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><button class="btn primary" type="button" id="apReport">${icon('export')}${tr('money.download', 'Download client report (PDF)')}</button><label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="apHide" ${S.reportHideFinance ? 'checked' : ''}>${tr('money.hide', 'Leave money out of the report')}</label><label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="apSqft" ${p.display?.area_unit === 'sqft' ? 'checked' : ''}>${tr('money.sqft', 'Report areas in sq ft')}</label><span id="apShare"></span></div><div id="apOut" aria-live="polite"></div></div></div>`;
   paint();
+
+  $('#apMode', host).onchange = (e) => {
+    f.appraisal = { ...(f.appraisal || {}) };
+    if (e.target.value === 'rent') f.appraisal.mode = 'rent'; else delete f.appraisal.mode;
+    $$('[data-ap-only]', host).forEach((el) => { el.hidden = el.dataset.apOnly !== e.target.value; });
+    deps.changed(); paint();
+  };
+  const setBrand = (k, v) => {
+    const next = { ...(p.branding || {}) };
+    if (v) next[k] = v; else delete next[k];
+    if (Object.keys(next).length) p.branding = next; else delete p.branding;
+    deps.changed();
+  };
+  $('#apCompany', host).oninput = (e) => setBrand('company', e.target.value.slice(0, COMPANY_MAX));
+  $('#apLogo', host).onchange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const url = file.size <= LOGO_MAX_BYTES ? await readDataUrl(file) : '';
+    // the header must be right and the browser must be able to draw it, or the PDF would fail later
+    const ok = !!logoInfo(url) && await new Promise((res) => { const img = new Image(); img.onload = () => res(true); img.onerror = () => res(false); img.src = url; });
+    if (!ok) { e.target.value = ''; toast(file.size > LOGO_MAX_BYTES ? tr('money.logo_big', 'The logo is over 300 KB. Use a smaller file.') : tr('money.logo_bad', 'The logo must be a PNG or JPEG picture.'), 5000); return; }
+    setBrand('logo', url); renderAppraisal(host, deps);
+  };
+  const remove = $('#apLogoRemove', host);
+  if (remove) remove.onclick = () => { setBrand('logo', null); renderAppraisal(host, deps); };
 
   $$('[data-ap-rate]', host).forEach((el) => (el.oninput = () => {
     const k = el.dataset.apRate, v = parseFloat(el.value);
@@ -89,13 +145,15 @@ export function renderAppraisal(host, deps) {
     deps.changed(); paint();
   }));
   $$('[data-ap-in]', host).forEach((el) => (el.oninput = () => {
-    const [, , , , min, max] = APPRAISAL_FIELDS.find((q) => q[0] === el.dataset.apIn), v = parseFloat(el.value);
+    const [, , , , min, max] = [...APPRAISAL_FIELDS, ...PACE_FIELDS, ...RENT_FIELDS].find((q) => q[0] === el.dataset.apIn), v = parseFloat(el.value);
     f.appraisal = { ...(f.appraisal || {}) };
     const bad = el.value.trim() !== '' && !(Number.isFinite(v) && v >= min && v <= max);
     el.setCustomValidity(bad ? tr('money.range', 'Use a number from {min} to {max}.', { min, max }) : ''); if (bad) { el.reportValidity(); return; }
     if (el.value.trim() === '') delete f.appraisal[el.dataset.apIn]; else f.appraisal[el.dataset.apIn] = v;
     deps.changed(); paint();
   }));
+  mountShare($('#apShare', host), { state: deps.state, build: async () => (await makeReport(deps, host.dataset.apChosen, false)).report });
+  $('#apSqft', host).onchange = (e) => { p.display = { ...(p.display || {}), area_unit: e.target.checked ? 'sqft' : 'm2' }; deps.changed(); };
   $('#apHide', host).onchange = (e) => { S.reportHideFinance = e.target.checked; };
   $('#apReport', host).onclick = async (e) => {
     const b = e.currentTarget; if (b.disabled) return;
@@ -108,12 +166,13 @@ export function renderAppraisal(host, deps) {
     } catch (err) { console.error(err); toast(tr('money.failed', 'The report could not be made: {error}', { error: err.message }), 5000); } finally { b.disabled = false; }
   };
 }
+const readDataUrl = (file) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => res(''); r.readAsDataURL(file); });
 const CSS_ESC = (s) => (window.CSS?.escape ? window.CSS.escape(s) : s);
 
-export async function makeReport(deps, recommendedId = null) {
+export async function makeReport(deps, recommendedId = null, pdf = true) {
   const S = deps.state(), p = S.project, rows = deps.rows().map(({ alt, D }) => ({ alt, D: { ...D, feasibility: feasibility(p, D) } }));
   const id = recommendedId || appraiseOptions(p, rows).best?.id || rows[0]?.alt.id;
   const pics = await deps.pictures(rows, id);
   const report = buildReport(p, rows, { ...pics, recommendedId: id, hideFinance: S.reportHideFinance ?? isConfidential(p), preparedBy: p.titleBlock?.drawnBy || '' });
-  return { bytes: await exportReportPDF(report.pages, `${p.name || 'Project'} feasibility study`), report };
+  return { bytes: pdf && await exportReportPDF(report.pages, `${p.name || 'Project'} feasibility study`), report };
 }

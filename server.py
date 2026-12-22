@@ -294,6 +294,124 @@ def _rate_ok(uid, per_min=30):
         _rate[uid] = q
         return True
 
+# ------------------------------------------------------------------ shared reports (web version)
+# A signed-in person can put the pages of a client report behind a private address that needs no account.
+# Pages are pictures (SVG) shown through <img>, with a content policy that runs no script, so a page made by one
+# user can never act on this site. The address is 256 random bits, ends by itself and can be stopped at any time.
+SHARE_RE = re.compile(r"[A-Za-z0-9_-]{43}")
+SHARE_LIMITS = {"pages": 12, "bytes": 8 * 1024 * 1024, "active": 50, "days": 90, "replies": 20}
+_share_lock = threading.Lock()
+_SVG_TAGS = {
+    "svg": {"xmlns", "xmlns:xlink", "viewBox", "width", "height", "role", "aria-label"},
+    "rect": {"x", "y", "width", "height", "fill", "stroke", "stroke-width"},
+    "line": {"x1", "y1", "x2", "y2", "stroke", "stroke-width"},
+    "path": {"d", "fill", "fill-rule", "fill-opacity", "stroke", "stroke-width", "stroke-dasharray"},
+    "circle": {"cx", "cy", "r", "fill"},
+    "text": {"x", "y", "font-family", "font-size", "font-weight", "fill", "text-anchor"},
+    "image": {"x", "y", "width", "height", "href", "xlink:href", "preserveAspectRatio"},
+}
+_SVG_PICTURE = re.compile(r"data:image/(?:png|jpeg);base64,[A-Za-z0-9+/=]*")
+
+def _share_dir():
+    return os.path.join(DATA, "shares")
+
+
+def _share_read(token):
+    if not SHARE_RE.fullmatch(token or ""):
+        return None
+    try:
+        with open(os.path.join(_share_dir(), token + ".json"), encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if d.get("expires", 0) < time.time():
+        try:
+            os.remove(os.path.join(_share_dir(), token + ".json"))
+        except OSError:
+            pass
+        return None
+    # the owner marked the project confidential after sharing it: the link closes
+    pid = str(d.get("project_id") or "")
+    own = os.path.join(DATA, "users", d["uid"], "projects", pid + ".json")
+    if ID_RE.match(pid) and os.path.exists(own):
+        try:
+            with open(own, encoding="utf-8") as f:
+                if (json.load(f).get("project") or {}).get("confidential") is True:
+                    return None
+        except (OSError, ValueError):
+            return None
+    return d
+
+
+def _share_write(token, d):
+    os.makedirs(_share_dir(), exist_ok=True)
+    p = os.path.join(_share_dir(), token + ".json")
+    with open(p + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(d, f)
+    os.replace(p + ".tmp", p)
+
+
+def _shares_of(uid):
+    out = []
+    if os.path.isdir(_share_dir()):
+        for fn in os.listdir(_share_dir()):
+            d = _share_read(fn[:-5]) if fn.endswith(".json") else None
+            if d and d.get("uid") == uid:
+                out.append((fn[:-5], d))
+    return out
+
+
+def _share_summary(token, d):
+    return {"token": token, "url": f"{PUBLIC_ORIGIN}/s/{token}", "title": d["title"], "project_id": d.get("project_id"), "pages": len(d["pages"]),
+            "updated": d["updated"], "expires": d["expires"], "opened": d.get("opened", 0), "last_opened": d.get("last_opened"), "replies": d.get("replies", [])}
+
+
+def _share_pages_error(pages):
+    """Why these pages cannot be shared, or None."""
+    if not isinstance(pages, list) or not 1 <= len(pages) <= SHARE_LIMITS["pages"] or not all(isinstance(p, str) for p in pages):
+        return "A report has 1 to 12 pages"
+    if sum(len(p.encode("utf-8")) for p in pages) > SHARE_LIMITS["bytes"]:
+        return "The report is too large to share"
+    from xml.parsers import expat
+
+    def start(tag, attrs):
+        if tag not in _SVG_TAGS or set(attrs) - _SVG_TAGS[tag]:
+            raise ValueError(tag)
+        for k, v in attrs.items():
+            if k.endswith("href") and not _SVG_PICTURE.fullmatch(v) or not k.endswith("href") and "url(" in v.lower():
+                raise ValueError(k)
+
+    def refuse(*_a):
+        raise ValueError("not allowed")
+    for p in pages:
+        x = expat.ParserCreate()
+        x.StartElementHandler, x.StartDoctypeDeclHandler, x.ProcessingInstructionHandler = start, refuse, refuse
+        try:
+            if not p.startswith("<svg "):
+                raise ValueError("svg")
+            x.Parse(p, True)
+        except (ValueError, expat.ExpatError):
+            return "Report pages may hold only text, shapes and pictures"
+    return None
+
+
+def _share_page_html(token, d, sent=False):
+    import html
+    t, day = html.escape(d["title"]), lambda s: time.strftime("%d %b %Y", time.gmtime(s))
+    imgs = "".join(f'<a href="/s/{token}/{i}.svg"><img src="/s/{token}/{i}.svg" alt="{t}, page {i} of {len(d["pages"])}" width="297" height="210"></a>' for i in range(1, len(d["pages"]) + 1))
+    opts = "".join(f'<label><input type="radio" name="choice" value="{html.escape(o)}" required> {html.escape(o)}</label>' for o in d.get("options", []))
+    if sent:
+        form = '<section role="status"><h2>Thank you</h2><p>Your answer was sent.</p></section>'
+    elif len(d.get("replies", [])) >= SHARE_LIMITS["replies"]:
+        form = ""
+    else:
+        form = f"""<section><h2>What do you think?</h2><form method="post" action="/s/{token}/reply"><fieldset><legend>I prefer</legend>{opts}<label><input type="radio" name="choice" value="Something else" required> Something else</label></fieldset>
+<label class="f">Your name<input name="name" maxlength="80" required autocomplete="name"></label><label class="f">Comment (optional)<textarea name="comment" maxlength="600" rows="3"></textarea></label><button>Send answer</button></form></section>"""
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>{t}</title>
+<style>body{{margin:0;background:#e4e9ea;color:#17252b;font:15px/1.5 system-ui,"Segoe UI",Arial,sans-serif}}header,main,footer{{max-width:1100px;margin:0 auto;padding:16px}}h1{{font-size:22px;margin:0;color:#0f4c4a;overflow-wrap:anywhere}}p{{margin:4px 0;color:#4a5a61}}a{{display:block;margin:0 0 16px}}a:focus-visible{{outline:3px solid #0f4c4a;outline-offset:3px}}img{{display:block;width:100%;height:auto;background:#fff;box-shadow:0 1px 6px rgba(20,40,50,.18)}}section{{max-width:1100px;margin:0 auto;padding:16px}}h2{{font-size:18px;margin:0 0 8px}}form{{background:#fff;padding:16px;border-radius:6px;max-width:560px}}fieldset{{border:0;padding:0;margin:0 0 12px}}legend{{font-weight:600;padding:0 0 4px}}fieldset label{{display:block;padding:6px 0}}.f{{display:block;margin:0 0 12px;font-weight:600}}.f input,.f textarea{{display:block;box-sizing:border-box;width:100%;margin-top:4px;padding:9px;font:16px/1.4 inherit;font-family:inherit;border:1px solid #9aa8ae;border-radius:5px}}button{{background:#0f4c4a;color:#fff;border:0;border-radius:6px;padding:11px 18px;font:600 16px inherit;font-family:inherit}}button:focus-visible,input:focus-visible,textarea:focus-visible{{outline:3px solid #b9812a;outline-offset:2px}}@media print{{header,footer,section{{display:none}}body{{background:#fff}}main{{padding:0;max-width:none}}a{{margin:0;break-after:page}}img{{box-shadow:none}}@page{{size:A4 landscape;margin:0}}}}</style></head>
+<body><header><h1>{t}</h1><p>Updated {day(d["updated"])}. This link works until {day(d["expires"])}. Tap a page to enlarge it.</p></header><main>{imgs}</main>{form}<footer><p>Concept study, not for construction. Made with REA Spacio.</p></footer></body></html>"""
+
+
 # ------------------------------------------------------------------ Masterplan Twin bridge
 # REA Spacio has no IFC engine: Masterplan Twin keeps the files, reads them and versions them, and hands over
 # the small part needed here (storeys, footprints, rooms, homes). The key is held by this server and never
@@ -700,6 +818,19 @@ def _validate_project_document(doc):
                 continue
             else:
                 return f"parking.{pk} has invalid type"
+    branding = doc.get("branding")
+    if branding is not None:
+        if not isinstance(branding, dict):
+            return "branding must be an object"
+        company = branding.get("company")
+        if company is not None and (not isinstance(company, str) or len(company) > 80):
+            return "branding.company must be a string up to 80 characters"
+        logo = branding.get("logo")
+        if logo is not None:
+            # 300 KB of picture is at most 409,600 base64 characters
+            if not isinstance(logo, str) or len(logo) > 409640 or \
+               not re.fullmatch(r"data:image/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}", logo):
+                return "branding.logo must be a PNG or JPEG data URL of at most 300 KB"
     feasibility = doc.get("feasibility")
     if feasibility is not None:
         if not isinstance(feasibility, dict):
@@ -1133,6 +1264,10 @@ class Handler(SimpleHTTPRequestHandler):
         if PUBLIC_ORIGIN and host != urllib.parse.urlsplit(PUBLIC_ORIGIN).netloc:
             self._err(403, "Invalid host")
             return False
+        if self.command == "GET" and re.fullmatch(r"/s/[A-Za-z0-9_-]{43}(/\d{1,2}\.svg)?", self._route()[0]):
+            return True        # a shared report: opened from a mail or a chat, without an account
+        if self.command == "POST" and re.fullmatch(r"/s/[A-Za-z0-9_-]{43}/reply", self._route()[0]) and self.headers.get("Origin") in (None, "null", PUBLIC_ORIGIN) and self.headers.get("Sec-Fetch-Site") != "cross-site":
+            return True        # the client's answer, sent from that page
         origin = self.headers.get("Origin")
         if origin and origin != PUBLIC_ORIGIN:
             self._err(403, "Cross-origin requests are not allowed")
@@ -1201,6 +1336,28 @@ class Handler(SimpleHTTPRequestHandler):
         if not self._allowed_request():
             return
         path, q = self._route()
+        m_page = re.fullmatch(r"/s/([A-Za-z0-9_-]{43})(?:/(\d{1,2})\.svg)?", path)
+        if m_page:
+            with _share_lock:
+                d = _share_read(m_page.group(1))
+                if d and not m_page.group(2) and not q.get("sent"):
+                    d["opened"], d["last_opened"] = d.get("opened", 0) + 1, time.time()
+                    _share_write(m_page.group(1), d)
+            n = int(m_page.group(2) or 0)
+            ok = d and (not m_page.group(2) or 1 <= n <= len(d["pages"]))
+            text = (d["pages"][n - 1] if n else _share_page_html(m_page.group(1), d, bool(q.get("sent")))) if ok else "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Link ended</title><p style='font:17px system-ui;margin:3em 1.5em'>This link has ended or was stopped. Ask the person who sent it for a new one."
+            data = text.encode("utf-8")
+            self.send_response(200 if ok else 404)
+            self.send_header("Content-Type", "image/svg+xml; charset=utf-8" if ok and n else "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action " + ("'none'; sandbox" if n else "'self'"))
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("X-Robots-Tag", "noindex, nofollow")
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        if path == "/api/shares":
+            return self._json(200, {"hosted": HOSTED, "shares": [_share_summary(t, d) for t, d in _shares_of(_ctx.uid)] if HOSTED else []})
         if path == "/api/hosted":
             return self._json(200, {"hosted": HOSTED, "account_url": ACCOUNT_URL or None, "status": getattr(_ctx, "status", None),
                                     "storage": "cloud" if HOSTED else "server"})
@@ -1492,11 +1649,41 @@ class Handler(SimpleHTTPRequestHandler):
             self.path = "/index.html"
         return super().do_GET()
 
+    def _share_reply(self, token):
+        """One answer from the client: a choice, a name and a comment, kept with the link for its owner."""
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = -1
+        if not 0 < n <= 16384:
+            self.close_connection = True
+            return self._err(400, "The answer is empty or too long")
+        form = urllib.parse.parse_qs(self.rfile.read(n).decode("utf-8", "replace"), max_num_fields=5)
+        get = lambda k, size: re.sub(r"[\x00-\x08\x0b-\x1f]", " ", (form.get(k) or [""])[0]).strip()[:size]
+        name, choice, comment = get("name", 80), get("choice", 120), get("comment", 600)
+        with _share_lock:
+            d = _share_read(token)
+            if not d:
+                return self._err(404, "This link has ended")
+            if not name or choice not in [*d.get("options", []), "Something else"]:
+                return self._err(400, "Choose an option and give your name")
+            if len(d.get("replies", [])) >= SHARE_LIMITS["replies"] or not _rate_ok("reply:" + token, 5):
+                return self._err(429, "No more answers can be sent on this link right now")
+            d.setdefault("replies", []).append({"at": time.time(), "name": name, "choice": choice, "comment": comment})
+            _share_write(token, d)
+        self.send_response(303)
+        self.send_header("Location", f"/s/{token}?sent=1")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     # -------------------------------------------------------------- POST / PUT / DELETE
     def do_POST(self):
         if not self._allowed_request():
             return
         path, _ = self._route()
+        m_reply = re.fullmatch(r"/s/([A-Za-z0-9_-]{43})/reply", path)
+        if m_reply:
+            return self._share_reply(m_reply.group(1))
         try:
             body = self._body()
         except Exception as e:
@@ -1534,6 +1721,49 @@ class Handler(SimpleHTTPRequestHandler):
             quality = "4k" if str(body.get("quality") or "hd") == "4k" else "hd"
             code, res = _call_google_nano_banana(raw_img, mime_type, style_key, user_prompt, geom_lock, quality)
             return self._json(code, res)
+        m_share = re.fullmatch(r"/api/shares(?:/([A-Za-z0-9_-]{43}))?(/stop)?", path)
+        if m_share:
+            if not HOSTED:
+                return self._err(403, "Live links work in the web version of REA Spacio. Here, send the PDF.")
+            uid, token = _ctx.uid, m_share.group(1)
+            with _share_lock:
+                old = _share_read(token) if token else None
+                if token and (not old or old.get("uid") != uid):
+                    return self._err(404, "This link does not exist or has ended")
+                if m_share.group(2):
+                    if not token:
+                        return self._err(404, "Which link?")
+                    os.remove(os.path.join(_share_dir(), token + ".json"))
+                    return self._json(200, {"ok": True})
+                pid = body.get("project_id")
+                if body.get("confidential") is True:
+                    return self._err(403, "A confidential project cannot be shared by link")
+                if pid is not None:
+                    if not isinstance(pid, str) or len(pid) > 80:
+                        return self._err(400, "project_id is not a valid project id")
+                    if ID_RE.match(pid) and os.path.exists(_path(pid)):
+                        refusal = _confidential_refusal(pid)
+                        if refusal:
+                            return self._err(403, "A confidential project cannot be shared by link")
+                bad = _share_pages_error(body.get("pages"))
+                if bad:
+                    return self._err(400, bad)
+                try:
+                    days = min(SHARE_LIMITS["days"], max(1, int(body.get("days") or 30)))
+                except (TypeError, ValueError):
+                    return self._err(400, "days must be a whole number")
+                options = body.get("options") or []
+                if not isinstance(options, list) or len(options) > 4 or not all(isinstance(o, str) and 0 < len(o) <= 120 for o in options):
+                    return self._err(400, "options must be up to four names")
+                if not old and len(_shares_of(uid)) >= SHARE_LIMITS["active"]:
+                    return self._err(409, "You have 50 live links. Stop one first.")
+                import secrets
+                now = time.time()
+                token = token or secrets.token_urlsafe(32)
+                d = {**(old or {"uid": uid, "created": now, "opened": 0}), "project_id": pid, "title": str(body.get("title") or "Feasibility study")[:120],
+                     "pages": body["pages"], "options": options, "updated": now, "expires": now + days * 86400}
+                _share_write(token, d)
+            return self._json(200 if old else 201, _share_summary(token, d))
         if path == "/api/credits/use":
             # a heavy action (generate, analyse, export): one credit, or free with the subscription
             action = str(body.get("action") or "")[:120]
@@ -1579,6 +1809,9 @@ class Handler(SimpleHTTPRequestHandler):
             if not re.fullmatch(r"[a-f0-9]{32}", uid):
                 return self._err(400, "Bad user id")
             shutil.rmtree(os.path.join(DATA, "users", uid), ignore_errors=True)
+            with _share_lock:
+                for token, _d in _shares_of(uid):
+                    os.remove(os.path.join(_share_dir(), token + ".json"))
             return self._json(200, {"ok": True})
         if path in ("/api/elevation", "/api/osm") and not self._hosted_rate_ok():
             return
