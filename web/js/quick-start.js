@@ -2,10 +2,8 @@
 // it only turns what the person typed into project settings and runs the app's own generators, checks and measures.
 import { H, N, $, $$ } from './util.js';
 import { newProject } from './model.js';
-import { buildable, plotArea, plotRegion } from './sitecalc.js';
-import { plotFromDimensions, roadFrameAngle } from './plot-edit.js';
-import { planningFails } from './appraisal.js';
-import { VILLA_MODES, subdivideVillaMasterplan, generateVillasAlongPath } from './villa-planner.js';
+import { buildable, plotArea } from './sitecalc.js';
+import { plotFromDimensions } from './plot-edit.js';
 import { extractPdfPlainText, parseAffectionPlanText } from './affection-plan.js';
 import { readPdfText } from './pdf-text.js';
 import { regionArea } from './poly.js';
