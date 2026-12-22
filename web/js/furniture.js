@@ -3,7 +3,7 @@
 // Room-size thresholds carry their exact Dubai Building Code (2021) clause; unverified thresholds
 // remain null ("not set" -> "not checked"), never invented from memory.
 import * as P from './poly.js';
-import { roomsForUnit, DBC_ROOMS } from './apartment-rooms.js';
+import { roomsForUnit, wallFrame, largestRect, DBC_ROOMS } from './apartment-rooms.js';
 import { UNIT_TYPES } from './model.js';
 import { floorUse, floorLayout } from './parametric.js';
 
@@ -112,18 +112,15 @@ function insideRoom(ring, roomShape, minRatio = 0.88) {
 }
 
 /**
- * Compute local frame of a room polygon (oriented along its minimum-area bounding rectangle).
+ * Local frame of a room, square to its walls. For a room that is not a rectangle the frame is the largest rectangle
+ * inside it, so furniture is set out against real walls instead of the corners of a bounding box outside the room.
  */
 function roomFrame(room) {
-  const pts = P.regionPts(room.shape || []);
-  if (pts.length < 3) return null;
-  const m = P.mrr(pts);
-  const c = m.c;
-  const ang = m.angle;
-  const toL = (p) => P.rot(p, c, -ang);
-  const toW = (p) => P.rot(p, c, ang);
-  const b = P.bbox(pts.map(toL));
-  return { b, toL, toW, w: b.w, h: b.h, minDim: Math.min(b.w, b.h), maxDim: Math.max(b.w, b.h) };
+  if (P.regionPts(room.shape || []).length < 3) return null;
+  const f = wallFrame(room.shape);
+  let b = f.b;
+  if (P.regionArea(room.shape) < 0.97 * b.w * b.h) b = largestRect(f.local, room.shape, f.toW, 0.9, 0.1)?.b || b;
+  return { b, toL: f.toL, toW: f.toW, w: b.w, h: b.h, minDim: Math.min(b.w, b.h), maxDim: Math.max(b.w, b.h) };
 }
 
 /**
@@ -160,6 +157,9 @@ export function furnishRoom(room, opts = {}) {
       fits: bodyFits && clrFits,
       bodyFits,
       clrFits,
+      // only a piece that is wholly inside the room is drawn, with its clearance zone cut off at the walls
+      inside: insideRoom(rect, room.shape, 0.995),
+      clearanceDrawn: clearanceRect && room.shape?.length ? P.intersect([{ outer: P.ccw(clearanceRect), holes: [] }], room.shape).map((sh) => sh.outer) : (clearanceRect ? [clearanceRect] : []),
     });
     return bodyFits && clrFits;
   };
@@ -398,9 +398,15 @@ export function checkRoom(room, opts = {}) {
 export function furniturePrims(furnResult, transformPt = null) {
   const mapPts = (pts) => (transformPt ? pts.map(transformPt) : pts);
   const out = [];
+  const drawn = [];
   for (const it of furnResult?.items || []) {
-    if (it.clearanceRect) {
-      out.push({ t: 'poly', pts: mapPts(it.clearanceRect), closed: true, cls: 'furnClr' });
+    // a block that would stand through a wall or on top of another is left out; the room is already marked FIT FAIL
+    // where the piece is one it needs
+    const body = [{ outer: P.ccw(it.rect), holes: [] }];
+    if (it.inside === false || drawn.some((d) => P.regionArea(P.intersect(body, d)) > 0.02)) continue;
+    drawn.push(body);
+    for (const ring of it.clearanceDrawn || (it.clearanceRect ? [it.clearanceRect] : [])) {
+      out.push({ t: 'poly', pts: mapPts(ring), closed: true, cls: 'furnClr' });
     }
     out.push({ t: 'poly', pts: mapPts(it.rect), closed: true, cls: 'furn' });
     for (const seg of it.details || []) {
