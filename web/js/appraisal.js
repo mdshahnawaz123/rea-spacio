@@ -25,6 +25,67 @@ export const APPRAISAL_FIELDS = [
 
 export const APPRAISAL_DEFAULTS = Object.fromEntries(APPRAISAL_FIELDS.map((f) => [f[0], f[6]]));
 
+/** Sales pace, used when selling. Same shape as APPRAISAL_FIELDS; the defaults are "all sold by handover". */
+export const PACE_FIELDS = [
+  ['sold_pct', 'Homes sold by handover', '% of sales income', 5, 0, 100, 100],
+  ['sell_months', 'Months to sell the rest', 'after handover', 1, 0, 120, 0],
+];
+
+/**
+ * Build to rent ("keep and rent"). A null default means there is no starting value: rent and exit yield are
+ * market figures, so the user must enter them. Vacancy and running costs start at the values shown.
+ */
+export const RENT_FIELDS = [
+  ['rent_aed_m2', 'Yearly rent', 'AED/m² net', 50, 0, 1000000, null],
+  ['vacancy_pct', 'Vacancy', '% of rent', 0.5, 0, 100, 5],
+  ['opex_pct', 'Running costs', '% of rent collected', 0.5, 0, 100, 15],
+  ['exit_yield_pct', 'Exit yield', '% a year', 0.25, 0.1, 50, null],
+];
+
+export const DELAY_MONTHS = [0, 6, 12];
+
+export const appraisalMode = (project) => (project?.feasibility?.appraisal?.mode === 'rent' ? 'rent' : 'sell');
+
+function readFields(own, fields) {
+  const v = {}, starting = [];
+  for (const [k, label, , , min, max, def] of fields) {
+    const raw = own[k], n = Number(raw);
+    const set = raw !== undefined && raw !== null && raw !== '' && Number.isFinite(n);
+    v[k] = set ? Math.min(max, Math.max(min, n)) : def;
+    if (!set && def !== null) starting.push(label);
+  }
+  return { v, starting };
+}
+
+/** Sales pace in use. */
+export function paceAssumptions(project) {
+  const { v } = readFields(project?.feasibility?.appraisal || {}, PACE_FIELDS);
+  v.sell_months = Math.round(v.sell_months);
+  return v;
+}
+
+/** Rent inputs in use (null = not set), plus which are still starting values. A rent of 0 counts as not set. */
+export function rentAssumptions(project) {
+  const { v, starting } = readFields(project?.feasibility?.appraisal || {}, RENT_FIELDS);
+  if (!(v.rent_aed_m2 > 0)) v.rent_aed_m2 = null;
+  return { v, starting };
+}
+
+/**
+ * Yearly income of a building kept and rented. One rent applies to all net area.
+ *   gross rent      = rent per m2 x net area
+ *   net income      = gross rent x (1 - vacancy) x (1 - running costs)   (running costs are a share of rent collected)
+ *   value           = net income / exit yield
+ */
+export function rentalIncome(nia, q) {
+  const gross = q.rent_aed_m2 * nia;
+  const net = gross * (1 - q.vacancy_pct / 100) * (1 - q.opex_pct / 100);
+  return { gross, net, value: q.exit_yield_pct > 0 ? net / (q.exit_yield_pct / 100) : null };
+}
+
+/** "a", "a and b", "a, b and c". */
+export const listWords = (w) => (w.length < 3 ? w.join(' and ') : `${w.slice(0, -1).join(', ')} and ${w.at(-1)}`);
+
 /** The assumptions in use, plus which of them are still the starting values rather than the user's own. */
 export function appraisalAssumptions(project) {
   const own = project?.feasibility?.appraisal || {};
@@ -61,23 +122,28 @@ export function spendShare(i, n) {
 /**
  * Monthly cash flow for a fixed land price.
  * x: { revenue, construction, softPct, contingencyPct, land }
+ * Sales pace (a.sold_pct, a.sell_months; 100 and 0 if absent): the share sold by handover is paid as buyers pay
+ * (a.during_pct during construction, the rest at handover). The unsold share pays in full, in equal parts over the
+ * months after handover (at handover if that is 0 months). Sales and marketing follows the money received.
  */
 export function cashFlow(x, a) {
   const pre = a.pre_months, n = a.build_months, last = pre + n;
   const soft = (x.construction * x.softPct) / 100, cont = (x.construction * x.contingencyPct) / 100;
   const landFee = (x.land * a.land_fee_pct) / 100, selling = (x.revenue * a.selling_pct) / 100;
   const during = a.during_pct / 100;
+  const sold = (a.sold_pct ?? 100) / 100, tail = sold < 1 ? a.sell_months ?? 0 : 0;
   const months = [];
   let balance = 0, interest = 0, peak = 0, peakMonth = 0;
-  for (let m = 0; m <= last; m++) {
+  for (let m = 0; m <= last + tail; m++) {
     const row = { m, land: 0, build: 0, soft: 0, selling: 0, revenue: 0, interest: 0 };
     if (m === 0) row.land = x.land + landFee;
-    if (m > 0) row.soft = soft / last;
-    if (m > pre) {
+    if (m > 0 && m <= last) row.soft = soft / last;
+    if (m > pre && m <= last) {
       row.build = (x.construction + cont) * spendShare(m - pre - 1, n);
-      row.revenue = (x.revenue * during) / n;
+      row.revenue = (x.revenue * sold * during) / n;
     }
-    if (m === last) row.revenue += x.revenue * (1 - during);
+    if (m === last) row.revenue += x.revenue * sold * (1 - during) + (tail ? 0 : x.revenue * (1 - sold));
+    if (m > last) row.revenue = (x.revenue * (1 - sold)) / tail;
     row.selling = x.revenue > 0 ? (selling * row.revenue) / x.revenue : 0;
     // interest on last month's shortfall, for the borrowed share of it
     if (balance < 0) row.interest = (-balance * (a.debt_pct / 100) * (a.interest_pct / 100)) / 12;
@@ -90,7 +156,7 @@ export function cashFlow(x, a) {
   }
   const cost = { land: x.land, landFee, construction: x.construction, contingency: cont, soft, selling, interest };
   const totalCost = Object.values(cost).reduce((t, v) => t + v, 0);
-  return { months, cost, totalCost, revenue: x.revenue, profit: x.revenue - totalCost, peakFunding: -peak, peakMonth, durationMonths: last };
+  return { months, cost, totalCost, revenue: x.revenue, profit: x.revenue - totalCost, peakFunding: -peak, peakMonth, durationMonths: last + tail };
 }
 
 /** Yearly IRR (%) of monthly net flows; null when the flows never turn from negative to positive or no rate fits. */
@@ -129,31 +195,62 @@ export const COST_STEPS = [-10, 0, 10, 20];
 /**
  * Full appraisal of one design option. `D` is computeDesign(); D.feasibility carries revenue and cost.
  * status 'ready' | 'needs_rates'. With land price 0 / blank the answer is the residual land value alone.
+ *
+ * Mode 'rent' (keep and rent). Assumption for the value date: the building is valued at completion (end of
+ * construction) as if already fully let, and rent is earned from the month after. No letting-up period is modelled.
+ * That value takes the place of sales income in the cash flow, all of it at completion, with no sales and
+ * marketing cost and no buyer payments. So:
+ *   total cost      = land + transfer fee + construction + contingency + soft costs + interest to completion
+ *   yield on cost   = net yearly income / total cost
+ *   profit          = value - total cost
+ *   land supporting the target = the land price where  value - total cost(land) = target % x value
  */
 export function appraise(project, D, f = D?.feasibility) {
   const { a, untouched } = appraisalAssumptions(project);
+  Object.assign(a, paceAssumptions(project));
   const pf = project?.feasibility || {};
+  const mode = appraisalMode(project), renting = mode === 'rent';
+  const rq = renting ? rentAssumptions(project) : null;
+  const nia = Number(D?.nia) || 0;
+  const income = renting && rq.v.rent_aed_m2 !== null && nia > 0 ? rentalIncome(nia, rq.v) : null;
+  const rent = renting ? { ...rq.v, nia, gross: income?.gross ?? null, net: income?.net ?? null, value: income?.value ?? null } : null;
+  const revenue = renting ? rent.value : f?.revenue;
+
   const missing = [];
-  if (!Number.isFinite(f?.revenue) || !(f.revenue > 0)) missing.push(f?.missingRates?.length ? `sale rate for ${f.missingRates.join(', ')}` : 'sale rates');
+  if (renting) {
+    if (rq.v.rent_aed_m2 === null) missing.push('rent');
+    else if (!(nia > 0)) missing.push('net area');
+    if (rq.v.exit_yield_pct === null) missing.push('exit yield');
+  } else if (!Number.isFinite(revenue) || !(revenue > 0)) missing.push(f?.missingRates?.length ? `sale rate for ${f.missingRates.join(', ')}` : 'sale rates');
   if (!Number.isFinite(f?.construction) || !(f.construction > 0)) missing.push('construction cost');
-  if (missing.length) return { status: 'needs_rates', missing, a, untouched, disclaimer: APPRAISAL_DISCLAIMER };
+  if (!missing.length && !(revenue > 0)) missing.push('rent above the running costs and vacancy');
+  if (missing.length) return { status: 'needs_rates', mode, rent, missing, a, untouched, disclaimer: APPRAISAL_DISCLAIMER };
 
   const pct = (v, d) => (Number.isFinite(Number(v)) && v !== '' && v !== null && v !== undefined ? Number(v) : d);
   const land = Math.max(0, Number(pf.land_cost) || 0);
-  const x = { revenue: f.revenue, construction: f.construction, softPct: pct(pf.soft_pct, 12), contingencyPct: pct(pf.contingency_pct, 10), land };
-  const rlv = residualLand(x, a);
+  const x = { revenue, construction: f.construction, softPct: pct(pf.soft_pct, 12), contingencyPct: pct(pf.contingency_pct, 10), land };
+  // the assumptions the cash flow runs on: a kept building has no sales, only its value at completion
+  const run = renting ? { ...a, selling_pct: 0, during_pct: 0, sold_pct: 100, sell_months: 0 } : a;
+  const rlv = residualLand(x, run);
   const landKnown = land > 0;
   // without an asking price, show the scheme bought at its residual value
   const used = landKnown ? land : rlv.land;
-  const cf = cashFlow({ ...x, land: used }, a);
+  const cf = cashFlow({ ...x, land: used }, run);
   const irr = annualIrr(cf.months.map((r) => r.net));
   const plotArea = Number(D?.plotArea) || 0, gfa = Number(D?.gfa) || 0;
 
   const sensitivity = PRICE_STEPS.map((p) => COST_STEPS.map((c) => {
     const y = { ...x, revenue: x.revenue * (1 + p / 100), construction: x.construction * (1 + c / 100) };
-    const r = cashFlow({ ...y, land: used }, a);
-    return { price: p, cost: c, marginPct: (100 * r.profit) / y.revenue, residualLand: residualLand(y, a).land };
+    const r = cashFlow({ ...y, land: used }, run);
+    return { price: p, cost: c, marginPct: (100 * r.profit) / y.revenue, residualLand: residualLand(y, run).land };
   }));
+
+  // construction running late: same prices and costs, spread over the longer programme
+  const delays = DELAY_MONTHS.map((extra) => {
+    const late = { ...run, build_months: run.build_months + extra };
+    const r = cashFlow({ ...x, land: used }, late), q = residualLand(x, late);
+    return { extra, buildMonths: late.build_months, marginPct: (100 * r.profit) / x.revenue, irrPct: annualIrr(r.months.map((k) => k.net)), residualLand: q.land, reachable: q.reachable };
+  });
 
   const marginPct = (100 * cf.profit) / cf.revenue;
   let verdict;
@@ -163,16 +260,19 @@ export function appraise(project, D, f = D?.feasibility) {
   else verdict = land <= rlv.land ? 'meets_target' : 'below_target';
 
   return {
-    status: 'ready', verdict, a, untouched, disclaimer: APPRAISAL_DISCLAIMER,
+    status: 'ready', mode, rent, verdict, a, untouched, disclaimer: APPRAISAL_DISCLAIMER,
     residualLand: rlv.land, reachable: rlv.reachable, shortfall: rlv.shortfall,
     residualPerPlotM2: plotArea ? rlv.land / plotArea : null,
     residualPerGfaSqft: gfa ? rlv.land / (gfa * SQFT_PER_M2) : null,
     landKnown, landUsed: used, headroom: landKnown ? rlv.land - land : null,
     revenue: cf.revenue, cost: cf.cost, totalCost: cf.totalCost, profit: cf.profit, marginPct,
     profitOnCostPct: (100 * cf.profit) / cf.totalCost,
+    yieldOnCostPct: renting ? (100 * rent.net) / cf.totalCost : null,
     irrPct: irr, peakFunding: cf.peakFunding, peakMonth: cf.peakMonth, durationMonths: cf.durationMonths,
-    months: cf.months, sensitivity,
-    startingRates: startingRates(project),
+    months: cf.months, sensitivity, delays,
+    startingRates: renting
+      ? [...startingRates(project).filter((n) => n !== 'sale price'), ...rq.starting.map((n) => n.toLowerCase())]
+      : startingRates(project),
   };
 }
 
@@ -180,7 +280,12 @@ const M = (v) => (Math.abs(v) >= 1e6 ? `${(v / 1e6).toLocaleString('en-US', { ma
 
 /** One plain sentence that answers the developer's question for this option. */
 export function verdictText(r, name = 'This option') {
-  if (r.status !== 'ready') return `Add the ${r.missing.join(' and ')} to see what the land is worth.`;
+  if (r.status !== 'ready') return `${r.missing.includes('rent') ? 'Rent not set. ' : ''}Add the ${r.missing.join(' and ')} to see what the land is worth.`;
+  const kept = r.mode === 'rent' ? ' This assumes you keep and rent it.' : '';
+  return sentence(r, name) + kept;
+}
+
+function sentence(r, name) {
   const t = `${r.a.target_margin_pct}% profit`;
   if (r.verdict === 'no_land_value') return `${name} misses the ${t} target by AED ${M(r.shortfall)} even if the land were free.`;
   if (r.verdict === 'max_price') return `For ${t}, pay no more than AED ${M(r.residualLand)} for the land with ${name}.`;
