@@ -20,10 +20,12 @@ p.site.plot = [[0, 0], [W, 0], [W, D0], [0, D0]]; p.site.frontEdges = [0];
 p.site.origin = { lat: 25.2048, lon: 55.2708 };
 Object.assign(p.brief, { target_gfa: W * D0 * FAR, max_far: FAR, max_floors: 10, max_height: 40, max_coverage: 45, setback_front: 6, setback_side: 4, setback_rear: 4, res_share: 100, office_share: 0, retail_share: 0 });
 for (const [k, v] of Object.entries({ studio: 15, b1: 40, b2: 35, b3: 10, b4: 0 })) p.units.mix[k].share = v;
+// invented prices for the sample, as its name says; never market data
+Object.assign(p.feasibility, { sale_price: 15500, build_cost: 4800 });
 const { region: B } = buildable(p.site, p.brief), ctx = { B, plotArea: plotArea(p.site), brief: p.brief, roadAngle: 0, project: p };
 const all = generateAll(ctx), short = (m) => JSON.parse(JSON.stringify(m, (_, v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v)));
-p.alternatives = [['u_block', 'Garden block'], ['slabs', 'Two bars'], ['l_block', 'Corner block']].map(([kind, name], i) => {
-  const [o] = selectThreeConcepts(all.filter((x) => x.kind === kind), ctx), a = { id: `sample_${'abc'[i]}`, name: `Option ${'ABC'[i]}: ${name}`, created: 0, masses: short(o.masses), from: kind };
+p.alternatives = [['l_block', 'Corner block'], ['slabs', 'Two bars'], ['u_block', 'Garden block']].map(([kind, name], i) => {
+  const [o] = selectThreeConcepts(all.filter((x) => x.kind === kind), ctx), a = { id: `sample_${'abc'[i]}`, name, created: 0, masses: short(o.masses), from: kind };
   a.masses.forEach((m, j) => { m.id = `${a.id}_${j + 1}`; });
   const D = computeDesign(p, a, {}), land = generateConcept(D, { theme: 'desert_garden', pattern: 'garden', seed: 3, mixes: plantsUae.MIXES, plants: plantsUae.PLANTS, streetPoint: [W / 2, 0] });
   a.landscape = short({ zones: land.zones, trees: land.trees });

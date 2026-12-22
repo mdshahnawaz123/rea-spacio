@@ -17,6 +17,52 @@ const PLANT_FORM = Object.fromEntries(PLANTS.map((p) => [p.id, p]));
 export const W = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
 const toPlan = (v) => [v.x, -v.z];
 
+/**
+ * Indicative windows for a massing that has no facade of its own yet, so a concept reads as a building in the view and in
+ * the report. A picture only: nothing is stored on the building and no figure uses it. Sizes in metres.
+ */
+const FACADES = {
+  residential: { bay: 3.6, wide: 2.2, sill: 0.35, head: 0.55, balcony: 3 }, hotel: { bay: 3.8, wide: 2.4, sill: 0.4, head: 0.6 },
+  office: { bay: 1.8, wide: 1.62, sill: 0.75, head: 0.45 }, retail: { bay: 5, wide: 4.4, sill: 0.15, head: 0.9 },
+};
+const MAX_WINDOWS = 9000;
+function conceptFacade(m, rings, clip, isSel) {
+  const F = FACADES[m.use], glass = [], slabs = [], rails = [];
+  if (!F) return [];
+  const edges = [];
+  rings.forEach((r, ri) => {
+    const area = r.reduce((t, p, i) => { const q = r[(i + 1) % r.length]; return t + p[0] * q[1] - q[0] * p[1]; }, 0), out = (area > 0 ? 1 : -1) * (ri ? -1 : 1);
+    r.forEach((p, i) => {
+      const q = r[(i + 1) % r.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.floor((len - 0.8) / F.bay);
+      if (n > 0) edges.push({ p, d: [(q[0] - p[0]) / len, (q[1] - p[1]) / len], o: [out * (q[1] - p[1]) / len, -out * (q[0] - p[0]) / len], n, start: (len - n * F.bay) / 2 });
+    });
+  });
+  const per = edges.reduce((t, e) => t + e.n, 0) * m.floors;
+  if (!per || per > MAX_WINDOWS) return [];
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  const put = (list, e, along, off, y, w, h, t) => { const c = W(e.p[0] + e.d[0] * along + e.o[0] * off, e.p[1] + e.d[1] * along + e.o[1] * off, y); Q.setFromAxisAngle(up, Math.atan2(e.d[1], e.d[0])); list.push(M.clone().compose(c, Q, new THREE.Vector3(w, h, t))); };
+  for (let k = 0; k < m.floors; k++) {
+    const y0 = floorBase(m, k), y1 = k + 1 < m.floors ? floorBase(m, k + 1) : massTop(m), h = y1 - y0 - F.sill - F.head;
+    if (h < 0.6) continue;
+    for (const e of edges) for (let i = 0; i < e.n; i++) {
+      const x = e.start + (i + 0.5) * F.bay, open = F.balcony && k > 0 && i % F.balcony === 1 && e.n > 2;
+      put(glass, e, x, 0.02, open ? y0 + (h + F.sill) / 2 + 0.1 : y0 + F.sill + h / 2, open ? F.bay * 0.78 : F.wide, open ? h + F.sill - 0.1 : h, 0.08);
+      if (open) { put(slabs, e, x, 0.65, y0 + 0.02, F.bay * 0.94, 0.18, 1.3); put(rails, e, x, 1.27, y0 + 0.62, F.bay * 0.94, 1.0, 0.05); }
+    }
+  }
+  const box = (list, material, shadow) => {
+    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, list.length);
+    list.forEach((x, i) => mesh.setMatrixAt(i, x));
+    mesh.castShadow = shadow; mesh.receiveShadow = true; mesh.raycast = () => {};           // picking and dragging see the building itself
+    return mesh;
+  };
+  const tint = isSel ? { emissive: 0x203060, emissiveIntensity: 0.5 } : {};
+  const all = [box(glass, new THREE.MeshStandardMaterial({ color: 0x5b7686, roughness: 0.25, metalness: 0.15, clippingPlanes: clip, ...tint }), false)];
+  if (slabs.length) all.push(box(slabs, new THREE.MeshStandardMaterial({ color: 0xf3efe8, roughness: 0.9, clippingPlanes: clip, ...tint }), true),
+    box(rails, new THREE.MeshStandardMaterial({ color: 0xb9ccd3, roughness: 0.3, transparent: true, opacity: 0.55, clippingPlanes: clip, ...tint }), false));
+  return all;
+}
+
 export class Scene3D {
   constructor(host, cb) {
     this.host = host; this.cb = cb;
@@ -313,6 +359,7 @@ export class Scene3D {
       const col = new THREE.Color(USES[m.use]?.color ?? 0xcccccc);
       const mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.85, metalness: 0, emissive: isSel ? new THREE.Color(0x203060) : 0x000000, emissiveIntensity: isSel ? 0.6 : 0 });
       if (this.overlayOn) { mat.color.set(0xf0f0f0); }
+      else if (!m.details && FACADES[m.use]) mat.color.lerp(new THREE.Color(0xffffff), 0.5);      // the use colour stays readable, the building looks like one
       const clip = this.clipH != null ? [new THREE.Plane(new THREE.Vector3(0, -1, 0), this.clipH)] : null;
       mat.clippingPlanes = clip; mat.side = clip ? THREE.DoubleSide : THREE.FrontSide;
       const h = bodyHeight(m);
@@ -333,6 +380,7 @@ export class Scene3D {
           const y = floorBase(m,k);
           for (const r of rings) for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length]; seg.push(W(a[0], a[1], y), W(b[0], b[1], y)); }
         }
+        if (!this.overlayOn) g.add(...conceptFacade(m, rings, clip, isSel));
         const lines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(seg), new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.16, clippingPlanes: clip }));
         g.add(lines);
         const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), new THREE.LineBasicMaterial({ color: bad ? 0xff2d20 : isSel ? 0x1d4ed8 : 0x40454f, transparent: !bad && !isSel, opacity: bad || isSel ? 1 : 0.55, clippingPlanes: clip }));
