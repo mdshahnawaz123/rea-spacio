@@ -208,6 +208,38 @@ class HostedTests(unittest.TestCase):
         self.assertEqual(self.req("POST", "/internal/delete-user", {"user_id": "b" * 32}, headers={"X-Service-Key": KEY})[0], 200)
         self.assertEqual(self.req("GET", sh["url"][len(self.origin):])[0], 404, "links go with the account")
 
+    def test_links_end_with_their_project_for_good(self):
+        doc = self.req("POST", "/api/projects", {"project": {"name": "P"}}, token="tok-ben")[1]
+        mk = lambda: self.req("POST", "/api/shares", {"title": "T", "pages": [self.PAGE], "project_id": doc["id"]}, token="tok-ben")
+        url = mk()[1]["url"][len(self.origin):]
+        self.assertEqual(self.req("GET", url + "/1.svg")[0], 200)
+        doc["project"]["confidential"] = True
+        self.req("PUT", "/api/projects/" + doc["id"], {"project": doc["project"], "base_version": 1}, token="tok-ben")
+        self.assertEqual(self.req("DELETE", "/api/projects/" + doc["id"], token="tok-ben")[0], 200)
+        self.assertEqual(self.req("GET", url)[0], 404)
+        self.assertEqual(self.req("GET", url + "/1.svg")[0], 404)
+        self.assertEqual(mk()[0], 404, "a deleted project cannot be shared")
+        self.assertEqual(os.listdir(os.path.join(self.tmp, "shares")), [], "nothing of the link is left on the disk")
+
+    def test_opening_a_page_from_another_site_works_but_its_requests_do_not(self):
+        h = {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}
+        self.assertEqual(self.req("GET", "/", token="tok-ana", headers=h)[0], 200)
+        self.assertEqual(self.req("GET", "/api/projects", token="tok-ana", headers=h)[0], 403)
+        self.assertEqual(self.req("GET", "/", token="tok-ana", headers={**h, "Sec-Fetch-Dest": "iframe"})[0], 403)
+        self.assertEqual(self.req("POST", "/api/projects", {}, token="tok-ana", headers=h)[0], 403)
+
+    def test_nothing_is_read_from_strangers_and_storage_has_a_limit(self):
+        for path in ("/nothing", "/api/health", "/api/hosted"):
+            self.assertEqual(self.req("POST", path, {"a": 1})[0], 401, path)
+        self.assertEqual(self.req("POST", "/api/projects", {"project": {"name": "P", "a": [[]] * 300001}}, token="tok-ana")[0], 400)
+        doc = self.req("POST", "/api/projects", {"project": {"name": "P"}}, token="tok-ana")[1]
+        with patch.object(server, "USER_BYTES", 100):
+            self.assertEqual(self.req("POST", "/api/projects", {"project": {"name": "Q"}}, token="tok-ana")[0], 413)
+            self.assertEqual(self.req("PUT", "/api/projects/" + doc["id"], {"project": {"name": "Q"}, "base_version": 1}, token="tok-ana")[0], 413)
+            self.assertEqual(self.req("DELETE", "/api/projects/" + doc["id"], token="tok-ana")[0], 200, "a full storage can always be emptied")
+        plot = [[i, i % 7] for i in range(1001)]
+        self.assertEqual(self.req("POST", "/api/projects", {"project": {"name": "P", "site": {"plot": plot}}}, token="tok-ana")[0], 400)
+
     def test_hosted_info(self):
         code, body, _ = self.req("GET", "/api/hosted", token="tok-ana")
         self.assertEqual(code, 200)

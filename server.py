@@ -204,6 +204,11 @@ BRIDGE_CACHE = os.path.join(BRIDGE, "cache")
 BRIDGE_CONTRACT = 1
 ID_RE = re.compile(r"^[a-f0-9]{12}$")
 MAX_BODY = 15 * 1024 * 1024
+MAX_BODY_HOSTED = 8 * 1024 * 1024       # the web version runs in a small memory cap
+USER_BYTES = int(os.environ.get("SPACIO_USER_MB") or 250) * 1024 * 1024      # projects, earlier versions, trash and links of one person
+HISTORY_BYTES = 30 * 1024 * 1024        # earlier versions kept for one project on the web version
+TRASH_DAYS = 30
+_big_body = threading.BoundedSemaphore(2)     # large requests are read one or two at a time
 
 # ------------------------------------------------------------------ hosted mode (public web, many users)
 # Off by default: the local app on this PC stays exactly as it was (127.0.0.1, one person, files in data/).
@@ -299,7 +304,7 @@ def _rate_ok(uid, per_min=30):
 # Pages are pictures (SVG) shown through <img>, with a content policy that runs no script, so a page made by one
 # user can never act on this site. The address is 256 random bits, ends by itself and can be stopped at any time.
 SHARE_RE = re.compile(r"[A-Za-z0-9_-]{43}")
-SHARE_LIMITS = {"pages": 12, "bytes": 8 * 1024 * 1024, "active": 50, "days": 90, "replies": 20}
+SHARE_LIMITS = {"pages": 12, "bytes": 4 * 1024 * 1024, "active": 20, "days": 90, "replies": 20}
 _share_lock = threading.Lock()
 _SVG_TAGS = {
     "svg": {"xmlns", "xmlns:xlink", "viewBox", "width", "height", "role", "aria-label"},
@@ -316,7 +321,22 @@ def _share_dir():
     return os.path.join(DATA, "shares")
 
 
+def _share_mark(uid, token):
+    """The person's own list of links, so finding them never reads other people's."""
+    return os.path.join(DATA, "users", uid, "shares", token)
+
+
+def _share_drop(token, uid):
+    for f in (os.path.join(_share_dir(), token + ".json"), _share_mark(uid, token)):
+        try:
+            os.remove(f)
+        except OSError:
+            pass
+    shutil.rmtree(os.path.join(_share_dir(), token), ignore_errors=True)
+
+
 def _share_read(token):
+    """The facts of a link (its pages are separate files), or None when it has ended."""
     if not SHARE_RE.fullmatch(token or ""):
         return None
     try:
@@ -324,27 +344,28 @@ def _share_read(token):
             d = json.load(f)
     except (OSError, ValueError):
         return None
-    if d.get("expires", 0) < time.time():
-        try:
-            os.remove(os.path.join(_share_dir(), token + ".json"))
-        except OSError:
-            pass
-        return None
-    # the owner marked the project confidential after sharing it: the link closes
     pid = str(d.get("project_id") or "")
-    own = os.path.join(DATA, "users", d["uid"], "projects", pid + ".json")
-    if ID_RE.match(pid) and os.path.exists(own):
-        try:
-            with open(own, encoding="utf-8") as f:
-                if (json.load(f).get("project") or {}).get("confidential") is True:
-                    return None
-        except (OSError, ValueError):
-            return None
+    # links end by themselves, and with their project
+    if d.get("expires", 0) < time.time() or ID_RE.match(pid) and not os.path.exists(os.path.join(DATA, "users", d["uid"], "projects", pid + ".json")):
+        _share_drop(token, d["uid"])
+        return None
     return d
 
 
-def _share_write(token, d):
+def _share_write(token, d, pages=None):
     os.makedirs(_share_dir(), exist_ok=True)
+    if pages is not None:
+        folder = os.path.join(_share_dir(), token)
+        os.makedirs(folder, exist_ok=True)
+        for old in os.listdir(folder):
+            os.remove(os.path.join(folder, old))
+        for n, page in enumerate(pages, 1):
+            with open(os.path.join(folder, f"{n}.svg"), "w", encoding="utf-8") as f:
+                f.write(page)
+        d["pages"], d["bytes"] = len(pages), sum(len(p.encode("utf-8")) for p in pages)
+        mark = _share_mark(d["uid"], token)
+        os.makedirs(os.path.dirname(mark), exist_ok=True)
+        open(mark, "w").close()
     p = os.path.join(_share_dir(), token + ".json")
     with open(p + ".tmp", "w", encoding="utf-8") as f:
         json.dump(d, f)
@@ -352,17 +373,46 @@ def _share_write(token, d):
 
 
 def _shares_of(uid):
-    out = []
-    if os.path.isdir(_share_dir()):
-        for fn in os.listdir(_share_dir()):
-            d = _share_read(fn[:-5]) if fn.endswith(".json") else None
-            if d and d.get("uid") == uid:
-                out.append((fn[:-5], d))
+    folder, out = os.path.join(DATA, "users", uid, "shares"), []
+    for token in os.listdir(folder) if os.path.isdir(folder) else []:
+        d = _share_read(token)
+        if d and d.get("uid") == uid:
+            out.append((token, d))
     return out
 
 
+def _shares_close(uid, pid):
+    """A project was deleted or marked confidential: its links end for good."""
+    with _share_lock:
+        for token, d in _shares_of(uid):
+            if d.get("project_id") == pid:
+                _share_drop(token, uid)
+
+
+def _storage_error(uid, adding):
+    """Why this much more cannot be saved, or None. Counts everything kept for one person."""
+    total = sum(d.get("bytes", 0) for _t, d in _shares_of(uid)) + adding
+    for folder, _dirs, files in os.walk(os.path.join(DATA, "users", uid)):
+        for fn in files:
+            try:
+                total += os.path.getsize(os.path.join(folder, fn))
+            except OSError:
+                pass
+    if total > USER_BYTES:
+        return f"Your cloud storage is full ({USER_BYTES // 1048576} MB). Delete projects or stop links you no longer need, or download this project to your computer."
+    return None
+
+
+def _trash_purge():
+    """Deleted projects are kept for 30 days on the web version."""
+    for fn in os.listdir(_trash()):
+        m = re.fullmatch(r"[a-f0-9]{12}-(\d+)\.json", fn)
+        if m and int(m.group(1)) < time.time() - TRASH_DAYS * 86400:
+            os.remove(os.path.join(_trash(), fn))
+
+
 def _share_summary(token, d):
-    return {"token": token, "url": f"{PUBLIC_ORIGIN}/s/{token}", "title": d["title"], "project_id": d.get("project_id"), "pages": len(d["pages"]),
+    return {"token": token, "url": f"{PUBLIC_ORIGIN}/s/{token}", "title": d["title"], "project_id": d.get("project_id"), "pages": d["pages"],
             "updated": d["updated"], "expires": d["expires"], "opened": d.get("opened", 0), "last_opened": d.get("last_opened"), "replies": d.get("replies", [])}
 
 
@@ -370,7 +420,11 @@ def _share_pages_error(pages):
     """Why these pages cannot be shared, or None."""
     if not isinstance(pages, list) or not 1 <= len(pages) <= SHARE_LIMITS["pages"] or not all(isinstance(p, str) for p in pages):
         return "A report has 1 to 12 pages"
-    if sum(len(p.encode("utf-8")) for p in pages) > SHARE_LIMITS["bytes"]:
+    try:
+        size = sum(len(p.encode("utf-8")) for p in pages)
+    except UnicodeEncodeError:
+        return "Report pages may hold only text, shapes and pictures"
+    if size > SHARE_LIMITS["bytes"]:
         return "The report is too large to share"
     from xml.parsers import expat
 
@@ -378,7 +432,7 @@ def _share_pages_error(pages):
         if tag not in _SVG_TAGS or set(attrs) - _SVG_TAGS[tag]:
             raise ValueError(tag)
         for k, v in attrs.items():
-            if k.endswith("href") and not _SVG_PICTURE.fullmatch(v) or not k.endswith("href") and "url(" in v.lower():
+            if k.endswith("href") and not _SVG_PICTURE.fullmatch(v) or not k.endswith("href") and ("url(" in v.lower() or "\\" in v and k != "aria-label"):
                 raise ValueError(k)
 
     def refuse(*_a):
@@ -398,7 +452,7 @@ def _share_pages_error(pages):
 def _share_page_html(token, d, sent=False):
     import html
     t, day = html.escape(d["title"]), lambda s: time.strftime("%d %b %Y", time.gmtime(s))
-    imgs = "".join(f'<a href="/s/{token}/{i}.svg"><img src="/s/{token}/{i}.svg" alt="{t}, page {i} of {len(d["pages"])}" width="297" height="210"></a>' for i in range(1, len(d["pages"]) + 1))
+    imgs = "".join(f'<a href="/s/{token}/{i}.svg"><img src="/s/{token}/{i}.svg" alt="{t}, page {i} of {d["pages"]}" width="297" height="210"></a>' for i in range(1, d["pages"] + 1))
     opts = "".join(f'<label><input type="radio" name="choice" value="{html.escape(o)}" required> {html.escape(o)}</label>' for o in d.get("options", []))
     if sent:
         form = '<section role="status"><h2>Thank you</h2><p>Your answer was sent.</p></section>'
@@ -592,6 +646,8 @@ def _write(pid, doc):
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(doc, f, ensure_ascii=False)
     os.replace(tmp, _path(pid))
+    if HOSTED and (doc.get("project") or {}).get("confidential") is True:
+        _shares_close(_ctx.uid, pid)
     # Preserve rotating revision history snapshot
     recovery_warning = None
     try:
@@ -612,8 +668,11 @@ def _write(pid, doc):
                 else:
                     snaps.append((0, 0, s))
         snaps.sort(key=lambda x: (x[0], x[1]))
-        while len(snaps) > 20:
+        size = lambda name: os.path.getsize(os.path.join(p_hist, name)) if HOSTED else 0
+        total = sum(size(x[2]) for x in snaps)
+        while len(snaps) > 20 or total > HISTORY_BYTES and len(snaps) > 3:
             old = snaps.pop(0)
+            total -= size(old[2])
             try:
                 os.remove(os.path.join(p_hist, old[2]))
             except OSError:
@@ -748,6 +807,8 @@ def _validate_project_document(doc):
                         return f"site.{field} coordinates out of reasonable bounds (-1e8 to 1e8)"
                 if len(poly) < 3:
                     return f"site.{field} must be a list of at least 3 points"
+                if len(poly) > 1000:
+                    return f"site.{field} has more than 1000 points: simplify the outline"
                 if _polygon_self_intersects(poly):
                     return f"site.{field} is self-intersecting"
         front_edges = site.get("frontEdges")
@@ -1193,6 +1254,7 @@ def _find_dwg_converter():
 
 class Handler(SimpleHTTPRequestHandler):
     server_version = "Siteform/1.0"
+    timeout = 60          # a connection that stops sending is closed
     # explicit types: the Windows registry often maps .js to text/plain, which breaks ES modules
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript", ".mjs": "text/javascript",
                       ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".wasm": "application/wasm",
@@ -1209,7 +1271,10 @@ class Handler(SimpleHTTPRequestHandler):
         if not self.path.startswith("/vendor/"):
             self.send_header("Cache-Control", "no-cache")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Referrer-Policy", "same-origin")
+        if not self.path.startswith("/s/"):
+            self.send_header("Referrer-Policy", "same-origin")
+            if HOSTED:
+                self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
         super().end_headers()
 
     # -------------------------------------------------------------- helpers
@@ -1272,10 +1337,12 @@ class Handler(SimpleHTTPRequestHandler):
         if origin and origin != PUBLIC_ORIGIN:
             self._err(403, "Cross-origin requests are not allowed")
             return False
-        if self.headers.get("Sec-Fetch-Site") == "cross-site":
+        path = self._route()[0]
+        # following a link here, or coming back from the sign-in of Google and others, is a cross-site page opening
+        opening = self.command == "GET" and not path.startswith(("/api/", "/internal/")) and self.headers.get("Sec-Fetch-Mode") == "navigate" and self.headers.get("Sec-Fetch-Dest") == "document"
+        if self.headers.get("Sec-Fetch-Site") == "cross-site" and not opening:
             self._err(403, "Cross-site requests are not allowed")
             return False
-        path = self._route()[0]
         if path.startswith("/internal/"):
             import hmac
             key = self.headers.get("X-Service-Key") or ""
@@ -1290,9 +1357,9 @@ class Handler(SimpleHTTPRequestHandler):
             d = _user_dirs(uid)
             _ctx.uid, _ctx.status, _ctx.token = uid, st, token
             _ctx.proj, _ctx.trash, _ctx.hist = d["projects"], d["trash"], d["history"]
-        if path in ("/api/health", "/api/hosted"):
+        if self.command == "GET" and path in ("/api/health", "/api/hosted"):
             return True
-        if path.startswith("/api/"):
+        if path.startswith("/api/") or self.command != "GET" and self.command != "HEAD":     # nothing is read from people who are not signed in
             if any(path.startswith(x) for x in HOSTED_OFF) and path != "/api/ai/status":
                 self._err(403, "This feature is available in the desktop version of REA Spacio only.")
                 return False
@@ -1317,9 +1384,17 @@ class Handler(SimpleHTTPRequestHandler):
 
     def _body(self):
         n = int(self.headers.get("Content-Length") or 0)
-        if n < 0 or n > MAX_BODY:
+        if n < 0 or n > (MAX_BODY_HOSTED if HOSTED else MAX_BODY):
+            self.close_connection = True
             raise ValueError("Request is too large")
-        raw = self.rfile.read(n) if n else b"{}"
+        if HOSTED and n > 1024 * 1024:
+            with _big_body:
+                return self._parse(self.rfile.read(n))
+        return self._parse(self.rfile.read(n) if n else b"{}")
+
+    def _parse(self, raw):
+        if HOSTED and raw.count(b"{") + raw.count(b"[") > 300000:
+            raise ValueError("Request is too large")
         def invalid_constant(value):
             raise ValueError("Non-finite JSON number")
         obj = json.loads(raw or b"{}", parse_constant=invalid_constant)
@@ -1343,9 +1418,17 @@ class Handler(SimpleHTTPRequestHandler):
                 if d and not m_page.group(2) and not q.get("sent"):
                     d["opened"], d["last_opened"] = d.get("opened", 0) + 1, time.time()
                     _share_write(m_page.group(1), d)
-            n = int(m_page.group(2) or 0)
-            ok = d and (not m_page.group(2) or 1 <= n <= len(d["pages"]))
-            text = (d["pages"][n - 1] if n else _share_page_html(m_page.group(1), d, bool(q.get("sent")))) if ok else "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Link ended</title><p style='font:17px system-ui;margin:3em 1.5em'>This link has ended or was stopped. Ask the person who sent it for a new one."
+            n, text = int(m_page.group(2) or 0), None
+            if d and m_page.group(2):
+                try:
+                    with open(os.path.join(_share_dir(), m_page.group(1), f"{n}.svg"), encoding="utf-8") as f:
+                        text = f.read()
+                except OSError:
+                    pass
+            elif d:
+                text = _share_page_html(m_page.group(1), d, bool(q.get("sent")))
+            ok = text is not None
+            text = text if ok else "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Link ended</title><p style='font:17px system-ui;margin:3em 1.5em'>This link has ended or was stopped. Ask the person who sent it for a new one."
             data = text.encode("utf-8")
             self.send_response(200 if ok else 404)
             self.send_header("Content-Type", "image/svg+xml; charset=utf-8" if ok and n else "text/html; charset=utf-8")
@@ -1383,6 +1466,8 @@ class Handler(SimpleHTTPRequestHandler):
             out.sort(key=lambda x: x.get("updated") or 0, reverse=True)
             return self._json(200, out)
         if path == "/api/trash":
+            if HOSTED:
+                _trash_purge()
             out = []
             if os.path.exists(_trash()):
                 for fn in os.listdir(_trash()):
@@ -1714,7 +1799,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if m_share.group(2):
                     if not token:
                         return self._err(404, "Which link?")
-                    os.remove(os.path.join(_share_dir(), token + ".json"))
+                    _share_drop(token, uid)
                     return self._json(200, {"ok": True})
                 pid = body.get("project_id")
                 if body.get("confidential") is True:
@@ -1722,10 +1807,10 @@ class Handler(SimpleHTTPRequestHandler):
                 if pid is not None:
                     if not isinstance(pid, str) or len(pid) > 80:
                         return self._err(400, "project_id is not a valid project id")
-                    if ID_RE.match(pid) and os.path.exists(_path(pid)):
-                        refusal = _confidential_refusal(pid)
-                        if refusal:
-                            return self._err(403, "A confidential project cannot be shared by link")
+                    if not ID_RE.match(pid) or not os.path.exists(_path(pid)):
+                        return self._err(404, "Save the project first, then share it")
+                    if _confidential_refusal(pid):
+                        return self._err(403, "A confidential project cannot be shared by link")
                 bad = _share_pages_error(body.get("pages"))
                 if bad:
                     return self._err(400, bad)
@@ -1737,13 +1822,16 @@ class Handler(SimpleHTTPRequestHandler):
                 if not isinstance(options, list) or len(options) > 4 or not all(isinstance(o, str) and 0 < len(o) <= 120 for o in options):
                     return self._err(400, "options must be up to four names")
                 if not old and len(_shares_of(uid)) >= SHARE_LIMITS["active"]:
-                    return self._err(409, "You have 50 live links. Stop one first.")
+                    return self._err(409, f"You have {SHARE_LIMITS['active']} live links. Stop one first.")
+                full = _storage_error(uid, sum(len(p) for p in body["pages"]))
+                if full:
+                    return self._err(413, full)
                 import secrets
                 now = time.time()
                 token = token or secrets.token_urlsafe(32)
                 d = {**(old or {"uid": uid, "created": now, "opened": 0}), "project_id": pid, "title": str(body.get("title") or "Feasibility study")[:120],
-                     "pages": body["pages"], "options": options, "updated": now, "expires": now + days * 86400}
-                _share_write(token, d)
+                     "options": options, "updated": now, "expires": now + days * 86400}
+                _share_write(token, d, body["pages"])
             return self._json(200 if old else 201, _share_summary(token, d))
         if path == "/api/credits/use":
             # a heavy action (generate, analyse, export): one credit, or free with the subscription
@@ -1789,13 +1877,17 @@ class Handler(SimpleHTTPRequestHandler):
             uid = str(body.get("user_id") or "")
             if not re.fullmatch(r"[a-f0-9]{32}", uid):
                 return self._err(400, "Bad user id")
-            shutil.rmtree(os.path.join(DATA, "users", uid), ignore_errors=True)
             with _share_lock:
                 for token, _d in _shares_of(uid):
-                    os.remove(os.path.join(_share_dir(), token + ".json"))
+                    _share_drop(token, uid)
+            shutil.rmtree(os.path.join(DATA, "users", uid), ignore_errors=True)
             return self._json(200, {"ok": True})
         if path in ("/api/elevation", "/api/osm") and not self._hosted_rate_ok():
             return
+        if HOSTED and (path == "/api/projects" or path.endswith("/duplicate")):
+            full = _storage_error(_ctx.uid, 2 * int(self.headers.get("Content-Length") or 0))
+            if full:
+                return self._err(413, full)
         if path == "/api/projects":
             pid = uuid.uuid4().hex[:12]
             now = time.time()
@@ -2480,6 +2572,9 @@ class Handler(SimpleHTTPRequestHandler):
             body = self._body()
         except Exception as e:
             return self._err(400, str(e))
+        full = _storage_error(_ctx.uid, int(self.headers.get("Content-Length") or 0)) if HOSTED else None
+        if full:
+            return self._err(413, full)
         with _lock:
             if not os.path.exists(_path(pid)):
                 return self._err(404, "Project not found")
@@ -2524,7 +2619,28 @@ class Handler(SimpleHTTPRequestHandler):
             if not os.path.exists(_path(pid)):
                 return self._err(404, "Project not found")
             os.replace(_path(pid), os.path.join(_trash(), f"{pid}-{int(time.time())}.json"))
+        if HOSTED:
+            _shares_close(_ctx.uid, pid)
+            _trash_purge()
         return self._json(200, {"ok": True})
+
+
+class LimitedServer(ThreadingHTTPServer):
+    """The web version answers at most this many requests at once; more wait in the listen queue."""
+    request_queue_size = 128
+    slots = threading.BoundedSemaphore(64)
+
+    def process_request(self, request, client_address):
+        if not self.slots.acquire(timeout=5):
+            self.shutdown_request(request)
+            return
+        super().process_request(request, client_address)
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
 
 
 def main():
@@ -2544,7 +2660,7 @@ def main():
             print("Hosted mode needs " + ", ".join(missing or ["ACCOUNT_SERVICE_KEY of 32+ characters"]) + ".")
             sys.exit(2)
         port = int(os.environ.get("PORT") or a.port)
-        srv = ThreadingHTTPServer(("0.0.0.0", port), Handler)
+        srv = LimitedServer(("0.0.0.0", port), Handler)
         srv.allow_lan = True
         print(f"REA Spacio (hosted) on port {port} for {PUBLIC_ORIGIN}")
         srv.serve_forever()
