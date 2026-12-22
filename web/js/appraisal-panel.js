@@ -4,6 +4,7 @@ import { feasibility } from './feasibility.js';
 import { appraiseOptions, appraisalAssumptions, verdictText, startingRates, APPRAISAL_FIELDS, PRICE_STEPS, COST_STEPS } from './appraisal.js';
 import { buildReport, exportReportPDF, irrText } from './client-report.js';
 import { isConfidential } from './confidential.js';
+import { mountShare } from './share-panel.js';
 
 const M = (v) => (!Number.isFinite(v) ? '–' : Math.abs(v) >= 1e6 ? `${(v / 1e6).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} M` : N(v));
 const RATE_FIELDS = [['land_cost', 'Land price asked (blank if unknown)', 'AED', 100000], ['sale_price', 'Sale price', 'AED/m² net', 100], ['build_cost', 'Construction above ground', 'AED/m² gross', 100]];
@@ -75,7 +76,7 @@ export function renderAppraisal(host, deps) {
   const f = p.feasibility, own = f.appraisal || {}, a = appraisalAssumptions(p).a, byType = Object.keys(f.sale_rates || {}).length;
   host.innerHTML = `<div class="ap"><form class="ap-in" onsubmit="return false"><h3>Prices</h3>${RATE_FIELDS.map(([k, l, u, st]) => (k === 'sale_price' && byType ? '<div class="note" style="margin-bottom:9px">Sale prices are set by home type in the brief.</div>' : field('data-ap-rate', k, l, u, st, k === 'land_cost' ? f[k] || '' : f[k]))).join('')}
     <h3>Target, timing and finance</h3>${APPRAISAL_FIELDS.map(([k, l, u, st, , , def]) => field('data-ap-in', k, l, u, st, own[k] ?? '', String(def))).join('')}<div class="small muted">Grey numbers are starting values. Type over them.</div></form>
-    <div class="ap-out"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><button class="btn primary" type="button" id="apReport">${icon('export')}Download client report (PDF)</button><label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="apHide" ${S.reportHideFinance ? 'checked' : ''}>Leave money out of the report</label></div><div id="apOut" aria-live="polite"></div></div></div>`;
+    <div class="ap-out"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><button class="btn primary" type="button" id="apReport">${icon('export')}Download client report (PDF)</button><label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="apHide" ${S.reportHideFinance ? 'checked' : ''}>Leave money out of the report</label><span id="apShare"></span></div><div id="apOut" aria-live="polite"></div></div></div>`;
   paint();
 
   $$('[data-ap-rate]', host).forEach((el) => (el.oninput = () => {
@@ -92,6 +93,7 @@ export function renderAppraisal(host, deps) {
     if (el.value.trim() === '') delete f.appraisal[el.dataset.apIn]; else f.appraisal[el.dataset.apIn] = v;
     deps.changed(); paint();
   }));
+  mountShare($('#apShare', host), { state: deps.state, build: async () => (await makeReport(deps, host.dataset.apChosen, false)).report });
   $('#apHide', host).onchange = (e) => { S.reportHideFinance = e.target.checked; };
   $('#apReport', host).onclick = async (e) => {
     const b = e.currentTarget; if (b.disabled) return;
@@ -106,10 +108,10 @@ export function renderAppraisal(host, deps) {
 }
 const CSS_ESC = (s) => (window.CSS?.escape ? window.CSS.escape(s) : s);
 
-export async function makeReport(deps, recommendedId = null) {
+export async function makeReport(deps, recommendedId = null, pdf = true) {
   const S = deps.state(), p = S.project, rows = deps.rows().map(({ alt, D }) => ({ alt, D: { ...D, feasibility: feasibility(p, D) } }));
   const id = recommendedId || appraiseOptions(p, rows).best?.id || rows[0]?.alt.id;
   const pics = await deps.pictures(rows, id);
   const report = buildReport(p, rows, { ...pics, recommendedId: id, hideFinance: S.reportHideFinance ?? isConfidential(p), preparedBy: p.titleBlock?.drawnBy || '' });
-  return { bytes: await exportReportPDF(report.pages, `${p.name || 'Project'} feasibility study`), report };
+  return { bytes: pdf && await exportReportPDF(report.pages, `${p.name || 'Project'} feasibility study`), report };
 }

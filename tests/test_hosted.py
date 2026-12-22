@@ -5,6 +5,7 @@ import os
 import shutil
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -126,6 +127,60 @@ class HostedTests(unittest.TestCase):
             self.assertEqual(self.req(method, path, {} if method == "POST" else None, token="tok-ana")[0], 403, path)
         st = self.req("GET", "/api/ai/status", token="tok-ana")[1]
         self.assertFalse(any(v["enabled"] for k, v in st.items() if isinstance(v, dict)))
+
+    PAGE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 297 210"><rect x="0" y="0" width="9" height="9" fill="#fff"/><text x="1" y="2">A &amp; B, online = yes</text><image x="0" y="0" width="5" height="5" href="data:image/png;base64,iVBORw0KGgo="/></svg>'
+
+    def test_shared_report_opens_without_an_account_and_can_be_stopped(self):
+        mk = lambda tok="tok-ben", path="/api/shares", **k: self.req("POST", path, {"title": "T <script>alert(1)</script>", "pages": [self.PAGE, self.PAGE], **k}, token=tok)
+        self.assertEqual(mk(tok=None)[0], 401)
+        code, sh, _ = mk(days=5)
+        self.assertEqual(code, 201, sh)
+        url = sh["url"][len(self.origin):]
+        code, html, h = self.req("GET", url, headers={"Sec-Fetch-Site": "cross-site"})       # tapped in a chat, not signed in
+        self.assertEqual(code, 200)
+        self.assertNotIn(b"<script", html)
+        self.assertIn("default-src 'none'", h["Content-Security-Policy"])
+        code, svg, h = self.req("GET", url + "/2.svg")
+        self.assertEqual((code, h["Content-Type"]), (200, "image/svg+xml; charset=utf-8"))
+        self.assertIn("sandbox", h["Content-Security-Policy"])
+        for bad in ("/3.svg", "/0.svg"):
+            self.assertEqual(self.req("GET", url + bad)[0], 404)
+        self.assertEqual(self.req("GET", "/s/" + "A" * 43)[0], 404)
+        mine = self.req("GET", "/api/shares", token="tok-ben")[1]["shares"]
+        self.assertEqual([(m["token"], m["opened"]) for m in mine], [(sh["token"], 1)])
+        self.assertEqual(self.req("GET", "/api/shares", token="tok-ana")[1]["shares"], [])
+        # another person can neither change nor stop it
+        self.assertEqual(mk(tok="tok-ana", path="/api/shares/" + sh["token"])[0], 404)
+        self.assertEqual(self.req("POST", f"/api/shares/{sh['token']}/stop", {}, token="tok-ana")[0], 404)
+        # updating keeps the address
+        code, again, _ = mk(path="/api/shares/" + sh["token"], pages=[self.PAGE])
+        self.assertEqual((code, again["url"], again["pages"], again["opened"]), (200, sh["url"], 1, 1))
+        self.assertEqual(self.req("POST", f"/api/shares/{sh['token']}/stop", {}, token="tok-ben")[0], 200)
+        self.assertEqual(self.req("GET", url)[0], 404)
+
+    def test_shared_report_refuses_active_content_confidential_projects_and_ends(self):
+        def mk(**k):
+            return self.req("POST", "/api/shares", {"title": "T", "pages": [self.PAGE], **k}, token="tok-ben")
+        for bad in ("<script>1</script>", '<rect onload="x()"/>', '<image href="https://evil.example/x.png"/>', '<image href="data:image/svg+xml;base64,AA=="/>',
+                    "<foreignObject/>", '<rect fill="url(https://evil.example)"/>', '<a href="javascript:1"/>', "<style>*{}</style>", "<use/>"):
+            self.assertEqual(mk(pages=[self.PAGE.replace("</svg>", bad + "</svg>")])[0], 400, bad)
+        for pages in ([], ["x"], [self.PAGE] * 13, "x", [1], ['<!DOCTYPE svg [<!ENTITY a "b">]>' + self.PAGE], [self.PAGE + "<b/>"]):
+            self.assertEqual(mk(pages=pages)[0], 400)
+        self.assertEqual(mk(confidential=True)[0], 403)
+        pid = self.req("POST", "/api/projects", {"project": {"name": "P", "confidential": True}}, token="tok-ben")[1]["id"]
+        self.assertEqual(mk(project_id=pid)[0], 403)
+        doc = self.req("POST", "/api/projects", {"project": {"name": "P"}}, token="tok-ben")[1]
+        url = mk(project_id=doc["id"])[1]["url"][len(self.origin):]
+        self.assertEqual(self.req("GET", url)[0], 200)
+        doc["project"]["confidential"] = True
+        self.assertEqual(self.req("PUT", "/api/projects/" + doc["id"], {"project": doc["project"], "base_version": 1}, token="tok-ben")[0], 200)
+        self.assertEqual(self.req("GET", url)[0], 404, "marking the project confidential closes its link")
+        sh = mk()[1]
+        with patch.object(server.time, "time", return_value=time.time() + 31 * 86400):
+            self.assertIsNone(server._share_read(sh["token"]), "links end by themselves")
+        sh = mk()[1]
+        self.assertEqual(self.req("POST", "/internal/delete-user", {"user_id": "b" * 32}, headers={"X-Service-Key": KEY})[0], 200)
+        self.assertEqual(self.req("GET", sh["url"][len(self.origin):])[0], 404, "links go with the account")
 
     def test_hosted_info(self):
         code, body, _ = self.req("GET", "/api/hosted", token="tok-ana")
