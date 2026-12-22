@@ -109,7 +109,19 @@ export function parkingEntry(points) {
   return structuredClone(points);
 }
 
+// A layout takes hundreds of milliseconds on a large plot and is asked for again and again with the same inputs
+// (dragging, typing, comparing). It depends only on these five, so the last ones are kept; callers get a copy.
+const layouts = new Map();
 export function basementLayout(project,plotRegion,coreRegion,frontMid,options={}) {
+  const key = JSON.stringify([project.parking,plotRegion,coreRegion,frontMid,options], (_, v) => (typeof v === 'number' && !Number.isFinite(v) ? String(v) : v));
+  let hit = layouts.get(key);
+  if (hit) layouts.delete(key);
+  else hit = computeLayout(project,plotRegion,coreRegion,frontMid,options);
+  layouts.set(key, hit);
+  if (layouts.size > 24) layouts.delete(layouts.keys().next().value);
+  return structuredClone(hit);
+}
+function computeLayout(project,plotRegion,coreRegion,frontMid,options) {
   parkingEntry(options.entry||[]);
   if(!['legacy','grid','island','optimized'].includes(options.style||'legacy'))throw new Error('Choose an available parking layout style.');
   if(options.angle!=null&&!Number.isFinite(options.angle)||options.setback!=null&&(!Number.isFinite(options.setback)||options.setback<0))throw new Error('Use a finite row angle and nonnegative boundary inset.');
