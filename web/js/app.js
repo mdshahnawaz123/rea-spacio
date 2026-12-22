@@ -59,6 +59,7 @@ import { USES, UNIT_TYPES, BRIEF_FIELDS, UNIT_FIELDS, PARKING_FIELDS, RULE_FIELD
 import { buildable, plotArea, plotHolesArea, plotNetArea, validPlotHoles, clipPlotHolesToPlot, edgeRoles } from './sitecalc.js';
 import { plotRing, edgeLength, setPlotEdgeLength, addPlotCorner, deletePlotCorner, reverseEdgeSetbacks, frontEdgeAngle, roadFrameAngle, plotFromDimensions, PLOT_SHAPES } from './plot-edit.js';
 import { generateAll, selectThreeConcepts } from './generate.js';
+import { runJob } from './design-jobs.js';
 import { computeDesign, settleBases, designHash, standsOn } from './metrics.js';
 import { failCount } from './checks.js';
 import { unitLabel } from './layout.js';
@@ -216,7 +217,7 @@ let revitLive = null;
 let revitChangesBtn = null;
 let revitLiveChip = null;
 let revitLiveBtn = null;
-function compute() {
+function compute(ready) {        // ready: this design's figures, already worked out in the background
   if(S.editing) updateSelectedType();
   syncBuildingTypes(S.project);
   const ms = masses();
@@ -226,7 +227,7 @@ function compute() {
   const changed=S.hash!=null&&S.hash!==hash;S.hash=hash;
   // pass the whole design (its saved surface-parking stalls etc.), not just the buildings
   const src = S.preview != null && S.options ? S.options[S.preview] : alt();
-  try { S.D = computeDesign(S.project, { ...(src || {}), masses: ms }, analysisSummary()); S.computeError = null; }
+  try { S.D = ready || computeDesign(S.project, { ...(src || {}), masses: ms }, analysisSummary()); S.computeError = null; }
   catch (e) {
     // one bad setting must not lock the whole project: show the reason and keep the last good figures
     console.error(e); S.computeError = e.message || String(e);
@@ -257,7 +258,7 @@ function syncZoningEnvelope() {
 }
 function refresh(opts = {}) {
   window.__confidentialRefresh?.();
-  compute();
+  compute(opts.design);
   if (siteDirty || opts.site) { scene.setSite(S.project, S.D); siteDirty = false; }
   syncZoningEnvelope();
   scene.setMasses(masses(), S.sel, { preview: S.preview != null, bad: badIds() });
@@ -285,12 +286,12 @@ let conflictServerDoc = null;
 
 const saveSoon = debounce(save, 900);
 window.__saveNow = () => { markDirty(); saveSoon.flush(); }; // the Confidential switch saves at once, even with no design yet
-function markDirty() {
+function markDirty({ thumb = true } = {}) {
   S.revision++;
   S.dirty = true;
   setSave('Unsaved…');
   if (!conflictActive) saveSoon();
-  thumbSoon();
+  if (thumb) thumbSoon();
   if (S.d5AutoSync && S.d5FileHandle) scheduleD5AutoSync();
 }
 
@@ -2086,23 +2087,39 @@ function bindDesign() {
   $$('[data-m]').forEach((b) => (b.onclick = () => selectBuilding(b.dataset.m)));
 }
 async function generateOptions(kinds) {
+  if (S.generating) return;
   const p = S.project;
   const { region: B } = buildable(p.site, p.brief);
   if (!P.regionArea(B)) { toast('Nothing is left to build on after the setbacks.'); return; }
   const ctx = { B, plotArea: plotArea(p.site), brief: p.brief, roadAngle: roadFrame() };
-  const opts = kinds === 'three' ? selectThreeConcepts(generateAll(ctx), { ...ctx, project: p }) : generateAll(ctx, kinds);
-  if (!opts.length) { toast('No building typology fits inside the setback boundary.'); return; }
-  if (kinds === 'three' && opts.length < 3) toast(`Only ${opts.length} building form${opts.length > 1 ? 's fit' : ' fits'} this plot.`);
-  S.options = opts;
-  const keepSel = S.sel; S.sel = null;
-  for (let i = 0; i < opts.length; i++) {
-    settleBases(opts[i].masses);
-    opts[i].D = computeDesign(p, { masses: opts[i].masses });
-    S.preview = i; compute(); scene.setMasses(opts[i].masses, null, { preview: true }); scene.fit();
-    opts[i].thumb = scene.snapshot(240, 160);
+  const inputs = () => JSON.stringify([p.site, p.brief, p.units, p.parking, p.rules, p.feasibility]);
+  const asked = inputs();
+  syncBuildingTypes(p);
+  const busy = document.createElement('div');
+  busy.id = 'genBusy'; busy.setAttribute('role', 'status');
+  busy.style.cssText = 'position:fixed;left:50%;bottom:72px;transform:translateX(-50%);z-index:200;background:#17252b;color:#fff;padding:10px 16px;border-radius:8px;font-size:13px';
+  busy.textContent = 'Making the designs…';
+  document.body.append(busy);
+  S.generating = true;
+  try {
+    const { opts, designs } = await runJob({ type: 'generate', kinds, ctx, project: p, analysis: analysisSummary() },
+      (n, of) => { busy.textContent = `Working out design ${n} of ${of}…`; });
+    if (S.project !== p || inputs() !== asked) { toast('The project changed while the designs were being made. Generate again.'); return; }
+    if (!opts.length) { toast('No building typology fits inside the setback boundary.'); return; }
+    if (kinds === 'three' && opts.length < 3) toast(`Only ${opts.length} building form${opts.length > 1 ? 's fit' : ' fits'} this plot.`);
+    S.options = opts;
+    const keepSel = S.sel; S.sel = null;
+    for (let i = 0; i < opts.length; i++) {
+      S.preview = i; compute(designs[i]); scene.setMasses(opts[i].masses, null, { preview: true }); scene.fit();
+      opts[i].thumb = scene.snapshot(240, 160);
+    }
+    S.preview = 0; S.sel = keepSel;
+    refresh({ design: designs[0] }); scene.fit();
+  } catch (e) {
+    console.error(e); toast(`The designs could not be made: ${e.message}`, 6000);
+  } finally {
+    S.generating = false; busy.remove();
   }
-  S.preview = 0; S.sel = keepSel;
-  refresh(); scene.fit();
 }
 async function runParetoOptimizer() {
   const p = S.project;
@@ -2988,14 +3005,14 @@ function showOver(kind) {
     o.style.zIndex = '120';
     o.innerHTML = `<div class="over-h"><h2>${tr('top.money_report', 'Money and report')}</h2><button class="btn ghost" id="overClose" aria-label="Close">${icon('close')}</button></div><div class="over-b" id="apBody" style="padding:16px 24px 48px;overflow:auto;"></div>`;
     (document.getElementById('vpExtra') || document.body).appendChild(o);
-    renderAppraisal($('#apBody', o), appraisalDeps);
+    withFigures(o, $('#apBody', o), () => renderAppraisal($('#apBody', o), appraisalDeps));
   } else {
     o.style.position = 'fixed';
     o.style.inset = '52px 0 0 0';
     o.style.zIndex = '120';
     o.innerHTML = `<div class="over-h"><h2>${tr('compare.title_html', 'Compare designs &amp; investment')}</h2><button class="btn ghost" id="overClose">${icon('close')}</button></div><div class="over-b" id="cmpBody" style="padding:16px 24px 48px;overflow:auto;"></div>`;
     (document.getElementById('vpExtra') || document.body).appendChild(o);
-    renderCompareOverlay(o);
+    withFigures(o, $('#cmpBody', o), () => renderCompareOverlay(o));
   }
   $('#overClose').onclick = () => { closeOver(); if (S.panel === 'drawings' || S.panel === 'compare') { S.panel = 'design'; renderLeft(); } };
 }
@@ -3083,7 +3100,7 @@ async function reportPictures(rows, coverId) {
 let appraisalRefresh = null;
 const appraisalDeps = {
   state: () => S, rows: () => computeAllOptions(), pictures: reportPictures, note: () => quickStartNote(S.project),
-  changed: () => { markDirty(); clearTimeout(appraisalRefresh); appraisalRefresh = setTimeout(() => refresh({ keepLeft: true }), 400); },
+  changed: () => { markDirty({ thumb: false }); clearTimeout(appraisalRefresh); appraisalRefresh = setTimeout(() => refresh({ keepLeft: true }), 900); },
 };
 function openAppraisal() {
   if (!S.project.alternatives.some((a) => a.masses.length)) { toast('Create a design first, then see what the land is worth.'); return; }
@@ -3123,8 +3140,7 @@ function applyQuickStart(q, options) {
   S.analysis = {}; clearOverlay();
   showVillaSite(made[0]);
   siteDirty = true; markDirty(); refresh(); scene.fit();
-  quickFigures.clear();
-  made.forEach((a, i) => quickFigures.set(a.id, { key: figuresKey(a), D: options[i].D }));
+  made.forEach((a, i) => keepFigures(figuresKey(a), options[i].D));        // Money need not measure again
 }
 setupQuickStart({
   state: () => S, changed: () => markDirty(), apply: applyQuickStart, money: openAppraisal,
@@ -3234,17 +3250,33 @@ function openCompare() {
   if (!S.project.alternatives.length) { toast('There are no designs yet.'); return; }
   showOver('compare');
 }
+// Figures of every option, kept until the project changes (thumbnails and their captions do not count).
+const optionFigures = new Map();
 /** Everything about the project that a design's figures depend on. */
 const figuresKey = (a) => { const { alternatives, name, quickStart, branding, activeAlt, ...rest } = S.project, { thumb, thumbKey, kpi, ...own } = a; return JSON.stringify([rest, own]); };
-const quickFigures = new Map();                  // design id -> { key, D } measured by Quick start, so Money need not measure again
+const settledCopy = (a) => { const ms = JSON.parse(JSON.stringify(a.masses)); settleBases(ms); return { ...a, masses: ms }; };
+function keepFigures(key, D) {
+  optionFigures.delete(key); optionFigures.set(key, D);
+  while (optionFigures.size > Math.max(8, S.project.alternatives.length)) optionFigures.delete(optionFigures.keys().next().value);
+}
 function computeAllOptions() {
   return S.project.alternatives.map((a) => {
-    const known = quickFigures.get(a.id);
-    if (known?.key === figuresKey(a)) return { a, alt: a, D: known.D };
-    const ms = JSON.parse(JSON.stringify(a.masses)); settleBases(ms);
-    const D = computeDesign(S.project, { ...a, masses: ms }, {});
+    const key = figuresKey(a);
+    const D = optionFigures.get(key) || computeDesign(S.project, settledCopy(a), {});
+    keepFigures(key, D);
     return { a, alt: a, D };
   });
+}
+/** Draws a screen that needs every option's figures: at once when they are known, else after working them out in the background. */
+async function withFigures(o, body, draw) {
+  const missing = S.project.alternatives.map((a) => ({ a, key: figuresKey(a) })).filter((x) => !optionFigures.has(x.key));
+  if (!missing.length) return draw();
+  body.innerHTML = '<div class="note" role="status">Working out the figures…</div>';
+  try {
+    const designs = await runJob({ type: 'figures', project: S.project, alts: missing.map((x) => settledCopy(x.a)) });
+    missing.forEach((x, i) => keepFigures(x.key, designs[i]));
+  } catch (e) { console.error(e); }
+  if (document.body.contains(o)) draw();
 }
 function renderScorecardOverlay(o) {
   const sc = S.scorecard?.data;

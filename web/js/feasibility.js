@@ -281,16 +281,22 @@ export function computeRevenue(project, D, { unitPremiums = null } = {}) {
   };
 }
 
+// The union of all surface bays and aisles is slow and feasibility runs on every price typed; a design's
+// surface parking does not change once worked out.
+const surfaceAreas = new WeakMap();
+function surfaceAreaOf(surface) {
+  if (!surface) return 0;
+  let area = surfaceAreas.get(surface);
+  if (area === undefined) surfaceAreas.set(surface, (area = regionArea(union([...(surface.bays || []), ...(surface.aisles || []), ...(surface.accessAisles || [])]))));
+  return area;
+}
+
 export function feasibility(project, D, { costPlanResult = null, unitPremiums = null } = {}) {
   const f = { ...FEASIBILITY_DEFAULTS, ...project.feasibility };
   const basementArea = Number.isFinite(D.parking.basements)
     ? D.parking.basements * regionArea(D.parking.layout.region)
     : null;
-  const surfaceParkingArea = regionArea(union([
-    ...(D.parking.surface?.bays || []),
-    ...(D.parking.surface?.aisles || []),
-    ...(D.parking.surface?.accessAisles || []),
-  ]));
+  const surfaceParkingArea = surfaceAreaOf(D.parking.surface);
   const surfaceParkingCost = surfaceParkingArea * f.surface_parking_cost;
   const landscapeCost = D.landscape?.cost || 0; // on the user's landscape rates; 0 when there is no landscape
 

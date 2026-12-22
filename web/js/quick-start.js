@@ -4,13 +4,14 @@ import { H, N, $, $$ } from './util.js';
 import { newProject } from './model.js';
 import { buildable, plotArea, plotRegion } from './sitecalc.js';
 import { plotFromDimensions, roadFrameAngle } from './plot-edit.js';
-import { generateAll, selectThreeConcepts } from './generate.js';
-import { computeDesign, settleBases } from './metrics.js';
 import { planningFails } from './appraisal.js';
 import { VILLA_MODES, subdivideVillaMasterplan, generateVillasAlongPath } from './villa-planner.js';
 import { extractPdfPlainText, parseAffectionPlanText } from './affection-plan.js';
 import { readPdfText } from './pdf-text.js';
 import { regionArea } from './poly.js';
+import { runJob } from './design-jobs.js';
+import { closest, tick } from './quick-options.js';
+export { makeOptions, whatStops } from './quick-options.js';
 import { tr, tx, ltr, onLocaleChange } from './i18n.js';
 
 export const SQFT = 0.09290304, FOOT = 0.3048;
@@ -21,9 +22,8 @@ export const MIXES = {
   balanced: { studio: 15, b1: 40, b2: 35, b3: 10, b4: 0 },
   family: { studio: 0, b1: 20, b2: 45, b3: 30, b4: 5 },
 };
-const VILLA_KINDS = ['detached', 'twin', 'townhouse'];
 /** Concept assumptions for villas: ground + one floor, 4 m between houses, room for a car in front. */
-const VILLA_FLOORS = 2, VILLA_GAP = 4, VILLA_FRONT = 5;
+const VILLA_FLOORS = 2, VILLA_GAP = 4;
 /** form field -> [brief field, lowest, highest, whole number] ; metres except coverage, far and floors */
 const LIMITS = {
   far: ['max_far', 0.05, 40], gfa: ['target_gfa', 20, 5e6], floors: ['max_floors', 1, 250, true], height: ['max_height', 3, 1000], coverage: ['max_coverage', 1, 100],
@@ -193,67 +193,6 @@ export function startingLimits(limits, area_unit, project = null) {
   return Object.entries(limits).filter(([k, l]) => l.source === 'start' && !(k === 'gfa' && l.follows)
     && !(project && LIMITS[k] && Math.abs(project.brief[LIMITS[k][0]] - l.value) > 1e-3)).map(([k, l]) => [names[k][0], names[k][1](l.value)]);
 }
-
-const tick = () => new Promise((r) => setTimeout(r, 0));
-
-/** Up to three options for the project, measured with the app's own checks. `step(done, of, name)` is told of progress. */
-export async function makeOptions(p, build, step = null) {
-  const { region: B } = buildable(p.site, p.brief);
-  if (!regionArea(B)) return [];
-  const brief = p.brief, road = roadFrameAngle(p.site.plot, p.site.frontEdges), villas = build === 'villas';
-  const ctx = { B, plotArea: plotArea(p.site), brief, roadAngle: road == null ? undefined : road };
-  let options = villas ? villaOptions(p, B) : generateAll(ctx).filter((o) => o.masses.length);
-  for (let i = 0; i < options.length; i++) {
-    const o = options[i];
-    if (step) { step(i, options.length, o.name); await tick(); }
-    settleBases(o.masses);
-    o.D = computeDesign(p, { masses: o.masses });
-  }
-  options = options.filter((o) => o.D.units > 0);
-  if (villas) options.sort((a, b) => planningFails(a.D).length - planningFails(b.D).length || b.D.units - a.D.units);
-  else options = selectThreeConcepts(options, { ...ctx, project: p });
-  return options.map((o) => ({ ...o, fails: planningFails(o.D) }));
-}
-
-/** Villa layouts by the villa planner: rows with an inner road, or one row on the road edge when that holds more homes. */
-function villaOptions(p, B) {
-  const plotR = plotRegion(p.site), i = p.site.frontEdges?.[0] || 0, n = p.site.plot.length, out = [];
-  for (const mode of VILLA_KINDS) {
-    const opts = { mode, floors: Math.min(4, p.brief.max_floors), sideGap: p.rules.min_separation, frontOffset: Math.max(VILLA_FRONT, VILLA_MODES[mode].frontOffset) };
-    const rows = subdivideVillaMasterplan(p.site, p.brief, opts);
-    const edge = generateVillasAlongPath([p.site.plot[i], p.site.plot[(i + 1) % n]], { ...opts, sideGap: Math.max(opts.sideGap, 2 * p.brief.setback_side), frontOffset: Math.max(opts.frontOffset, p.brief.setback_front), clipToBuildable: true, buildableRegion: B, plotRegion: plotR });
-    const best = edge.masses.length > rows.masses.length ? { ...edge, roads: [] } : rows;
-    // half a twin villa or a lone townhouse is not an option
-    if (best.masses.length >= (mode === 'detached' ? 1 : 2)) out.push({ kind: mode, name: VILLA_MODES[mode].label, masses: best.masses, villaSite: { villaSubPlots: best.subPlots, villaRoads: best.roads } });
-  }
-  return out;
-}
-
-/**
- * Which one limit stops everything: each is eased alone, in steps, until something fits. `options` are the ones that break
- * a limit; then only the limits that matter for what the closest one breaks are tried. Stops after `ms`, with what it has.
- */
-export async function whatStops(p, build, options = [], ms = 15000) {
-  const b = p.brief, until = Date.now() + ms, broken = closest(options)?.fails.map((c) => c.rule) || [];
-  const brief = (x) => ({ brief: { ...b, ...x } }), cut = (k) => brief({ setback_front: b.setback_front * k, setback_side: b.setback_side * k, setback_rear: b.setback_rear * k });
-  const far = (k) => brief({ max_far: b.max_far * k, target_gfa: b.target_gfa * k }), any = !broken.length, hit = (...r) => any || r.some((x) => broken.includes(x));
-  const tries = [
-    ['setbacks', any && b.setback_front + b.setback_side + b.setback_rear > 0 ? [0.75, 0.5, 0.25, 0].map(cut) : []],
-    ['coverage', hit('Site coverage') && b.max_coverage < 100 ? [1.5, 2, 3, 5].map((k) => brief({ max_coverage: Math.min(100, b.max_coverage * k) })) : []],
-    ['floors', hit('Building height', 'Storeys') ? [2, 4, 8].map((n) => brief({ max_floors: b.max_floors + n, max_height: b.max_height + n * b.typical_ftf + 1.5 })) : []],
-    ['far', any ? [1.5, 2, 3, 5].map(far) : [0.85, 0.7, 0.5, 0.35].map(far)],
-    ['basements', !any && hit('Parking provided') ? [1, 2, 3].map((n) => ({ rules: { ...p.rules, max_basements: p.rules.max_basements + n } })) : []],
-  ];
-  const found = [];
-  for (const [limit, steps] of tries) for (const change of steps) {
-    if (Date.now() > until) return found;
-    await tick();
-    const q = { ...p, ...change };
-    if ((await makeOptions(q, build)).some((o) => !o.fails.length)) { found.push({ limit, brief: q.brief, rules: q.rules }); break; }
-  }
-  return found;
-}
-const closest = (options) => [...options].sort((x, y) => x.fails.length - y.fails.length)[0] || null;
 
 /** Whether a design made here is untouched since, so that running again may replace it. */
 export const massKey = (masses) => JSON.stringify((masses || []).map((m) => [m.use, m.floors, m.ftf, ringKey(m.shapes?.[0]?.outer), m.shapes?.length, m.details || null, m.floorOverrides || null]));
@@ -497,11 +436,11 @@ async function run() {
     go.textContent = tr('qs.working', 'Working…');
     say(tr('qs.drawing', 'Drawing the buildings that could fit…'));
     await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-    const options = await makeOptions(q.project, input.build, (i, of, name) => say(tr('qs.measuring', 'Measuring building {i} of {of}: {name}', { i: i + 1, of, name })));
+    const options = await runJob({ type: 'quick', project: q.project, build: input.build }, (i, of, name) => say(tr('qs.measuring', 'Measuring building {i} of {of}: {name}', { i: i + 1, of, name })));
     if (options.some((o) => !o.fails.length)) after = () => finish({ q, options });
     else {
       say(tr('qs.why', 'Nothing fits yet. Finding out which limit stops it…')); await tick();
-      const free = await whatStops(q.project, input.build, options);
+      const free = await runJob({ type: 'quick-why', project: q.project, build: input.build, options });
       after = () => explain(q, options, free);
     }
   } catch (err) {
