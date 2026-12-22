@@ -3,6 +3,7 @@
 import * as P from './poly.js';
 import { uid } from './model.js';
 import { computeDesign, settleBases } from './metrics.js';
+import { fitColumnGrids } from './column-grid.js';
 
 export const TYPOLOGIES = [
   ['podium_towers', 'Podium + towers'],
@@ -43,24 +44,38 @@ export function sweepRegion(R, v) {
 }
 const contains = (outer, inner) => P.regionArea(P.difference(inner, outer)) < 0.05;
 
-/** Largest rectangle (w = aspect·d) up to `area` that fits in L (local frame), pushed to `anchor`. */
+/** Narrowest tower plate offered when the preferred proportion does not fit (m): homes both sides of a corridor. Concept assumption. */
+const MIN_TOWER_W = 14;
+/**
+ * Largest rectangle up to `area` that fits in L (local frame), pushed to `anchor`. It has the asked proportion
+ * (w = aspect·d) when that fits; otherwise the nearest proportion that keeps the floor area (narrow plots).
+ */
 function fitRect(L, area, aspect, anchor) {
-  const b = P.bbox(P.regionPts(L));
-  for (let a = area; a > 120; a *= 0.93) {
-    const d = Math.sqrt(a / aspect), w = aspect * d;
-    if (w > b.w + 1e-6 || d > b.h + 1e-6) continue;
+  const b = P.bbox(P.regionPts(L)), near = (q) => Math.abs(Math.log(q / aspect));
+  const own = Math.min(3, Math.max(1 / 3, b.w / Math.max(1e-6, b.h)));
+  const shapes = [aspect, ...[own, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 1 / 1.25, 1 / 1.5, 1 / 1.75, 1 / 2, 1 / 2.5, 1 / 3].sort((p, q) => near(p) - near(q))];
+  for (let a = area; a > 120; a *= 0.97) for (const q of shapes) {
+    const d = Math.sqrt(a / q), w = q * d;
+    if (w > b.w + 1e-6 || d > b.h + 1e-6 || (q !== aspect && Math.min(w, d) < MIN_TOWER_W)) continue;
     const xs = [];
     const step = Math.max(1, (b.w - w) / 40);
     for (let x = b.x0; x + w <= b.x1 + 1e-6; x += step) xs.push(x);
     if (anchor === 'right') xs.reverse();
-    if (anchor === 'center') { const mid = (b.x0 + b.x1 - w) / 2; xs.sort((p, q) => Math.abs(p - mid) - Math.abs(q - mid)); }
+    if (anchor === 'center') { const mid = (b.x0 + b.x1 - w) / 2; xs.push(mid); xs.sort((p, q2) => Math.abs(p - mid) - Math.abs(q2 - mid)); }
     const cy = (b.y0 + b.y1) / 2;
     for (const x0 of xs) for (const dy of [0, -2, 2, -4, 4, -7, 7, -10, 10]) {
+      if (cy - d / 2 + dy < b.y0 - 1e-6 || cy + d / 2 + dy > b.y1 + 1e-6) continue;
       const r = P.rect(x0, cy - d / 2 + dy, x0 + w, cy + d / 2 + dy);
       if (contains(L, r)) return r;
     }
   }
   return null;
+}
+/** The tower plate: a rectangle, or the outline of L itself where a rectangle loses much of a plate that needs nearly all of it. */
+function fitPlate(L, area, aspect, anchor) {
+  const r = fitRect(L, area, aspect, anchor), A = P.regionArea(L), got = r ? P.regionArea(r) : 0;
+  if (L.length === 1 && !L[0].holes?.length && area >= 0.75 * A && got < 0.95 * Math.min(area, A) && 2 * P.halfWidth(L) >= MIN_TOWER_W) return A <= area ? L : P.intersect(scaleAbout(L, ...Array(2).fill(Math.sqrt(area / A)), P.regionCentroid(L)), L);
+  return r;
 }
 
 function scaleAbout(R, sx, sy, c) { return P.mapRegion(R, (p) => [c[0] + (p[0] - c[0]) * sx, c[1] + (p[1] - c[1]) * sy]); }
@@ -90,8 +105,7 @@ export function buildTypology(kind, ctx) {
   const F = frame(B, ctx.roadAngle), L = F.toL(B), lb = P.bbox(P.regionPts(L)), lc = [(lb.x0 + lb.x1) / 2, (lb.y0 + lb.y1) / 2];
   const res = p.office_share > p.res_share ? 'office' : 'residential';
   const upFtf = p.typical_ftf, podFtf = p.podium_ftf;
-  const podH = p.podium_floors * podFtf;
-  const maxFl = (base) => Math.max(1, Math.min(p.max_floors - (base > 0 ? p.podium_floors : 0), Math.floor((p.max_height - base) / upFtf)));
+  const maxFl = (base, below = base > 0 ? 1 : 0) => Math.max(1, Math.min(p.max_floors - below, Math.floor((p.max_height - base) / upFtf)));
   const wantRetail = p.retail_share > 0 && p.podium_floors > 0;
   const masses = [];
 
@@ -127,30 +141,56 @@ export function buildTypology(kind, ctx) {
   };
 
   if (kind === 'podium_towers' || kind === 'point_tower') {
+    if (kind === 'point_tower' && !wantRetail) {
+      // no shops asked for: the tower stands on the ground, so its homes, cores and columns run through every floor
+      const lim = maxFl(0), want = Math.max(p.tower_floorplate * 0.9, target / lim * 1.02);
+      const t = fitPlate(L, Math.min(want, Math.max(p.tower_floorplate * 0.9, 2200), capCov, target), 1.25, 'center');
+      if (!t) { notes.push('No tower floor plate fits after the setbacks.'); return { masses, notes }; }
+      const need = Math.ceil(target / P.regionArea(t) - 1e-6);
+      if (need > lim) notes.push('Height limit reached: the target GFA cannot be fully met.');
+      masses.push(mass(res, Math.max(1, Math.min(lim, need)), upFtf, 0, F.toW(t)));
+      return { masses, notes };
+    }
     let pod;
+    const podUse = wantRetail ? 'retail' : res;
+    const podFloors = Math.max(1, p.podium_floors), lim = maxFl(podFloors * podFtf, podFloors), most = kind === 'point_tower' ? 2200 : 1800;
+    let n = 1, rest = 0, plate = 0;
+    const size = () => {
+      rest = Math.max(0, target - P.regionArea(pod) * podFloors);
+      plate = p.tower_floorplate * (kind === 'point_tower' ? 0.9 : 1);
+      if (rest > 0) plate = Math.min(Math.max(plate, (rest / (n * lim)) * 1.02), Math.max(plate, most));
+    };
     if (kind === 'podium_towers') {
       pod = L;
       if (P.regionArea(pod) > capCov) pod = P.intersect(scaleAbout(L, ...Array(2).fill(Math.sqrt(capCov / P.regionArea(L))), lc), L);
-    } else pod = P.intersect(scaleAbout(L, 0.55, 0.6, lc), L);
-    const podUse = wantRetail ? 'retail' : res;
-    const podFloors = Math.max(1, p.podium_floors);
-    const podGfa = P.regionArea(pod) * podFloors;
-    const rest = Math.max(0, target - podGfa);
-    const pbb = P.bbox(P.regionPts(pod));
-    const n = kind === 'podium_towers' && (pbb.w - 22) / 2 >= Math.sqrt(p.tower_floorplate * 1.5) * 0.95 && pbb.h >= Math.sqrt(p.tower_floorplate / 1.5) * 0.95 ? 2 : 1;
-    let plate = p.tower_floorplate * (kind === 'point_tower' ? 0.9 : 1);
-    const lim = maxFl(podH);
-    if (rest > 0) plate = Math.min(Math.max(plate, (rest / (n * lim)) * 1.02), Math.max(plate, kind === 'point_tower' ? 2200 : 1800));
+      const pbb = P.bbox(P.regionPts(pod));
+      n = (pbb.w - 22) / 2 >= Math.sqrt(p.tower_floorplate * 1.5) * 0.95 && pbb.h >= Math.sqrt(p.tower_floorplate / 1.5) * 0.95 ? 2 : 1;
+      size();
+    } else {
+      pod = P.intersect(scaleAbout(L, 0.55, 0.6, lc), L);
+      size();
+      // small plot: a base of about half the plot is narrower than the tower it carries, so the base follows the tower
+      const r = rest > 0 ? fitPlate(pod, plate, 1.25, 'center') : null;
+      if (rest > 0 && (r ? P.regionArea(r) : 0) < 0.97 * plate) {
+        const t = fitPlate(L, Math.min(plate, capCov), 1.25, 'center');
+        if (t && P.regionArea(t) > (r ? P.regionArea(r) : 0)) {
+          const wide = P.intersect(P.offset(t, 3), L);
+          pod = P.regionArea(wide) <= capCov ? wide : t;
+          size(); plate = Math.min(plate, P.regionArea(t));
+        }
+      }
+      if (P.regionArea(pod) > capCov) { pod = P.intersect(scaleAbout(pod, ...Array(2).fill(Math.sqrt(capCov / P.regionArea(pod))), lc), pod); size(); }
+    }
     const towers = [];
     if (n === 2) {
       const pb = P.bbox(P.regionPts(pod)), gap = 22;
       for (const [x0, x1, anc] of [[pb.x0, (pb.x0 + pb.x1 - gap) / 2, 'left'], [(pb.x0 + pb.x1 + gap) / 2, pb.x1, 'right']]) {
         const half = P.intersect(pod, P.rect(x0, pb.y0, x1, pb.y1));
-        const r = P.regionArea(half) ? fitRect(half, plate, 1.5, anc) : null;
+        const r = P.regionArea(half) ? fitPlate(half, plate, 1.5, anc) : null;
         if (r) towers.push(r);
       }
     } else {
-      const r = fitRect(pod, plate, 1.25, 'center');
+      const r = fitPlate(pod, plate, 1.25, 'center');
       if (r) towers.push(r);
     }
     masses.push(mass(podUse, podFloors, podFtf, 0, F.toW(pod)));
@@ -195,17 +235,32 @@ export function buildTypology(kind, ctx) {
     }
     if (d < p.bar_depth && masses.length) notes.push(`Wings are ${d} m deep instead of ${p.bar_depth} m, so the ${kind === 'courtyard' ? 'court' : 'middle'} stays open.`);
   } else if (kind === 'slabs') {
-    const d = p.bar_depth, gap = p.bar_spacing;
-    const at = (t) => {
-      const bars = [];
-      const len = (lb.w) * t, x0 = lc[0] - len / 2;
-      for (let y = lb.y0; y + d <= lb.y1 + 1e-6; y += d + gap) {
-        const bar = P.intersect(L, P.rect(x0, y, x0 + len, y + d));
-        if (P.regionArea(bar) > 80) bars.push(...bar);
+    const gap = p.bar_spacing;
+    // bars along the road (or the long side); `across` turns them square to it
+    const bars = (d, across) => (t) => {
+      const out = [], [u0, u1, v0, v1] = across ? [lb.y0, lb.y1, lb.x0, lb.x1] : [lb.x0, lb.x1, lb.y0, lb.y1];
+      const len = (u1 - u0) * t, s0 = (u0 + u1) / 2 - len / 2;
+      for (let v = v0; v + d <= v1 + 1e-6; v += d + gap) {
+        const bar = P.intersect(L, across ? P.rect(v, s0, v + d, s0 + len) : P.rect(s0, v, s0 + len, v + d));
+        if (P.regionArea(bar) > 80) out.push(...bar);
       }
-      return bars;
+      return out;
     };
+    // floor area a set of bars can hold inside the coverage, height and target
+    const holds = (at) => Math.min(target, Math.min(P.regionArea(at(1)), capCov) * (maxFl(wantRetail ? podFtf : 0) + (wantRetail ? 1 : 0)));
+    let d = p.bar_depth, at = bars(d, false);
+    // no bar of the asked depth fits: a shallower one is offered, down to the thinnest wing with homes on both sides
+    while (!at(1).length && d > MIN_WING) { d = Math.max(MIN_WING, d - 1); at = bars(d, false); }
+    let turned = false;
+    // turned round only when the limits leave clearly more floor area that way
+    if (holds(at) < 0.97 * target) for (let e = p.bar_depth; ; e = Math.max(MIN_WING, e - 1)) {
+      const q = bars(e, true);
+      if (holds(q) > 1.1 * holds(at)) { at = q; d = e; turned = true; }
+      if (q(1).length || e <= MIN_WING) break;
+    }
     if (!at(1).length) { notes.push('No slab fits: reduce the bar depth or spacing.'); return { masses, notes }; }
+    if (d < p.bar_depth) notes.push(`Bars are ${d} m deep instead of ${p.bar_depth} m to fit between the setbacks.`);
+    if (turned) notes.push('Bars stand square to the road: along it they would leave allowed floor area unused.');
     // one mass per bar so each can be edited on its own
     const before = masses.length;
     linear(at, wantRetail);
@@ -219,9 +274,11 @@ export function buildTypology(kind, ctx) {
 function keepWithinFar(o, ctx) {
   const limit = ctx.brief?.max_far > 0 && ctx.plotArea > 0 ? ctx.brief.max_far * ctx.plotArea : Infinity;
   const total = () => o.masses.reduce((t, m) => t + P.regionArea(m.shapes) * m.floors, 0);
-  for (let i = 0; i < 500 && o.masses?.length && total() > limit * 1.0005; i++) {
+  for (let i = 0; i < 500 && o.masses?.length && total() > limit * (1 + 1e-7); i++) {
     const m = o.masses.filter((x) => x.floors > 1).sort((a, b) => b.floors - a.floors)[0];
     if (!m) break;
+    // a hair over (rounded outlines): trim the plates by millimetres rather than lose a floor
+    if (total() < limit * 1.0005) { const f = Math.sqrt(limit / total()) * 0.99999; for (const x of o.masses) x.shapes = scaleAbout(x.shapes, f, f, P.regionCentroid(x.shapes)); break; }
     m.floors -= 1;
   }
   return o;
@@ -312,7 +369,7 @@ function rankEntries(a, b) {
  * Attaches a one-line `reason` explaining why each concept was chosen, naming the limits it breaks.
  */
 export function selectThreeConcepts(options, ctx) {
-  if (ctx?.project) for (const o of options || []) if (o.masses?.length && !o.D) { settleBases(o.masses); o.D = computeDesign(ctx.project, { masses: o.masses }); }
+  if (ctx?.project) for (const o of options || []) if (o.masses?.length && !o.D) { settleBases(o.masses); fitColumnGrids(o.masses, ctx.project); o.D = computeDesign(ctx.project, { masses: o.masses }); }
   const valid = (options || [])
     .map((o, order) => ({ o, order, family: formFamily(o.kind), m: optionMetrics(o, ctx) }))
     .filter((e) => e.o.masses && e.o.masses.length > 0);

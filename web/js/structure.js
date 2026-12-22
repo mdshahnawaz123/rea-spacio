@@ -6,6 +6,9 @@
 // columns do not land on the grid of the building below (a transfer structure). Indicative only: it does not size
 // anything, and the real grid follows the architecture and the engineer's design.
 //
+// A generated building brings its own grid lines (m.columnGrid, column-grid.js), set out on its party walls, corridor and
+// core walls. They are tested here with the same limits; once the outline changes, the even grid is used again.
+//
 // Span limits are the economic spans in The Concrete Centre's "Economic Concrete Frame Elements to Eurocode 2"
 // (Goodchild, Webster and Elliott, 2009): in-situ RC flat slabs up to about 8-9 m, post-tensioned flat slabs up to
 // 12-13 m, ribbed slabs 8-12 m. The default limit is 9 m (RC flat slab); the rule set's 'max_span' changes it.
@@ -17,24 +20,31 @@ export const SYSTEMS = [
   { key: 'rc_ribbed', label: 'RC ribbed slab', max: 12 },
   { key: 'pt_flat_slab', label: 'Post-tensioned flat slab', max: 13 },
 ];
-const DEFAULT_SPAN = 9;
-const ON_LINE = 0.75;      // a core wall within this of a grid line counts as on the grid
+export const DEFAULT_SPAN = 9;
+export const ON_LINE = 0.75;      // a core wall within this of a grid line counts as on the grid
 const LAND = 0.6;          // an upper column within this of a lower column lands on it
-const IN_HOME = 0.45;      // a column further than this inside a home stands in the room, not in its walls
+export const IN_HOME = 0.45;      // a column further than this inside a home stands in the room, not in its walls
 
 function largestShape(F) {
   return (F || []).reduce((b, s) => (!b || P.shapeArea(s) > P.shapeArea(b) ? s : b), null);
 }
 
 // grid on one plate: lines in the plate's own frame, columns inside the plate
-export function plateGrid(F, maxSpan = DEFAULT_SPAN) {
+export function plateGrid(F, maxSpan = DEFAULT_SPAN, own = null) {
   const s = largestShape(F);
   if (!s || s.outer.length < 3) return null;
   const k = P.mrr(s.outer);
-  const nx = Math.max(1, Math.ceil(k.w / maxSpan - 1e-6)), ny = Math.max(1, Math.ceil(k.d / maxSpan - 1e-6));
-  const sx = k.w / nx, sy = k.d / ny;
+  const given = own && Math.abs(own.w - k.w) < 0.05 && Math.abs(own.d - k.d) < 0.05 && Math.abs(own.area - P.regionArea(F)) < 1 && [own.xs, own.ys].every((l) => Array.isArray(l) && l.length > 1 && l.every(Number.isFinite)) ? own : null;
+  let nx = Math.max(1, Math.ceil(k.w / maxSpan - 1e-6)), ny = Math.max(1, Math.ceil(k.d / maxSpan - 1e-6));
+  let sx = k.w / nx, sy = k.d / ny;
   const toWorld = (x, y) => P.rot([k.c[0] + x, k.c[1] + y], k.c, k.angle);
-  const xs = Array.from({ length: nx + 1 }, (_, i) => -k.w / 2 + i * sx), ys = Array.from({ length: ny + 1 }, (_, j) => -k.d / 2 + j * sy);
+  let xs = Array.from({ length: nx + 1 }, (_, i) => -k.w / 2 + i * sx), ys = Array.from({ length: ny + 1 }, (_, j) => -k.d / 2 + j * sy);
+  if (given) {
+    // the largest gap counts, also between the last line and the edge of the plate
+    const widest = (l, h) => [-h, ...l, h].reduce((t, v, i, a) => (i ? Math.max(t, v - a[i - 1]) : t), 0);
+    xs = [...given.xs].sort((a, b) => a - b); ys = [...given.ys].sort((a, b) => a - b);
+    nx = xs.length - 1; ny = ys.length - 1; sx = widest(xs, k.w / 2); sy = widest(ys, k.d / 2);
+  }
   const columns = [], dropped = [];
   for (const x of xs) for (const y of ys) {
     const p = toWorld(x, y);
@@ -42,7 +52,7 @@ export function plateGrid(F, maxSpan = DEFAULT_SPAN) {
   }
   const lines = [...xs.map((x) => [toWorld(x, -k.d / 2), toWorld(x, k.d / 2)]), ...ys.map((y) => [toWorld(-k.w / 2, y), toWorld(k.w / 2, y)])];
   const fill = P.regionArea(F) / (k.w * k.d || 1);
-  return { frame: k, nx, ny, spans: [sx, sy], xs, ys, columns, dropped: dropped.length, lines, irregular: fill < 0.85 || dropped.length > 0, maxSpan };
+  return { frame: k, nx, ny, spans: [sx, sy], xs, ys, columns, dropped: dropped.length, lines, irregular: fill < 0.85 || dropped.length > 0, maxSpan, fitted: !!given };
 }
 
 function local(g, p) {
@@ -63,7 +73,7 @@ export function buildingGrid(x, project) {
     (x.floorData || [])[0] || { layout: x.layout };
   const L = floor.layout || x.layout || {};
   const F = x.m?.shapes || [];
-  const g = plateGrid(F, maxSpan);
+  const g = plateGrid(F, maxSpan, x.m?.columnGrid);
   if (!g) return null;
   const homes = (L.units || []).flatMap((u) => (Array.isArray(u.shape) ? u.shape : [u.shape])).filter((h) => h && h.outer);
   const homeCount = (L.units || []).length;

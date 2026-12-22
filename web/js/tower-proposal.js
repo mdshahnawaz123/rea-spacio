@@ -12,6 +12,8 @@ function frame(B, roadAngle) {
   const toW = (R) => P.mapRegion(R, (p) => P.rot(p, c, a));
   return { c, a, toL, toW };
 }
+/** Narrowest tower offered when the usual proportion does not fit (m). Concept assumption, as in generate.js. */
+const MIN_TOWER_W = 14;
 const contains = (outer, inner) => P.regionArea(P.difference(inner, outer)) < 0.05;
 const mass = (use, floors, ftf, base, shapes, autoBase = false) => ({ id: uid(), use, floors, ftf, base, autoBase, shapes: P.clean(shapes) });
 const scaleAbout = (R, s, c) => P.mapRegion(R, (p) => [c[0] + (p[0] - c[0]) * s, c[1] + (p[1] - c[1]) * s]);
@@ -67,12 +69,19 @@ function plan(ctx, opts) {
   }
   out.pod = pod;
   const inside = pod || L, ib = P.bbox(P.regionPts(inside.length ? inside : L));
-  const w = Math.sqrt(plate * aspect), d = plate / w;
+  let w = Math.sqrt(plate * aspect), d = plate / w;
   const fits = (r) => contains(inside, r);
   const find = (n, s) => {
     const a = arrange(n, w, d, ib, fits, s), b = arrange(n, d, w, ib, fits, s);
     return a && b ? (b.gap > a.gap + 1e-9 ? b : a) : a || b;   // keep the more evenly spread orientation
   };
+  // narrow plot: when the usual proportion does not fit but the same floor plate does in another, that one is used
+  if (opts.aspect == null && !find(1, sep)) for (const q of [1, 1.2, 1.7, 2, 2.5, 3]) {
+    const w0 = w, d0 = d;
+    w = Math.sqrt(plate * q); d = plate / w;
+    if (d >= MIN_TOWER_W && find(1, sep)) { out.notes.push(`Towers are ${w.toFixed(0)} × ${d.toFixed(0)} m: the usual proportion does not fit between the setbacks.`); break; }
+    w = w0; d = d0;
+  }
   let covBlocked = false;
   for (let n = 1; n <= maxT; n++) {
     const a = find(n, sep);

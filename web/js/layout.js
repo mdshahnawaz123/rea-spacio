@@ -853,6 +853,65 @@ function squareShare(units, axis) {
   return all ? sq / all : 1;
 }
 /**
+ * Corner homes of deep plates. The square of floor outside a corner of the corridor goes whole to one home, so on a deep
+ * plate every corner home is a large one (12 × 12 m before it has a front door) and the homes beside them stay small.
+ * Here the home round the corner may take a strip of that square along the wall the two share: the wall moves out from the
+ * corridor corner by t metres and stays square to the facade. Both homes keep their front doors. `cost(homes)` rates a list
+ * of homes; strips are moved only where it falls. Returns new homes, or null when nothing is gained.
+ */
+function shareCorners(units, corridor, cost) {
+  const moves = [], at = (p) => units.findIndex((u) => P.inRegion(p, u.shape));
+  for (const { outer } of corridor) {
+    const ring = P.ccw(outer).filter((q, i, r) => Math.hypot(q[0] - r[(i + 1) % r.length][0], q[1] - r[(i + 1) % r.length][1]) > 0.02);
+    ring.forEach((p, i) => {
+      const a = ring[(i - 1 + ring.length) % ring.length], b = ring[(i + 1) % ring.length], la = Math.hypot(p[0] - a[0], p[1] - a[1]), lb = Math.hypot(b[0] - p[0], b[1] - p[1]);
+      const ua = [(p[0] - a[0]) / la, (p[1] - a[1]) / la], ub = [(b[0] - p[0]) / lb, (b[1] - p[1]) / lb];
+      if (ua[0] * ub[1] - ua[1] * ub[0] < 0.99) return;            // only square corners that stick out
+      const n1 = [ua[1], -ua[0]], n2 = [ub[1], -ub[0]], pt = (x, y) => [p[0] + n1[0] * x + n2[0] * y, p[1] + n1[1] * x + n2[1] * y];
+      const from = at(pt(3, 3));
+      if (from < 0) return;
+      for (const turn of [false, true]) {
+        const q = (x, y) => (turn ? pt(y, x) : pt(x, y)), to = at(q(3, -0.4));                // the home beyond the wall that runs out from the corner
+        if (to < 0 || to === from || at(q(3, 0.4)) !== from) continue;
+        // how far the corner home reaches past the wall: it keeps at least CORNER_ROOM of that, and more than it gives
+        const deep = Math.max(...P.regionPts(units[from].shape).map((v) => { const n = turn ? n1 : n2; return (v[0] - p[0]) * n[0] + (v[1] - p[1]) * n[1]; }));
+        const strips = [];
+        for (let t = 1; t <= Math.min(0.55 * deep, deep - CORNER_ROOM); t += 0.5) {
+          const strip = P.intersect(units[from].shape, [{ outer: P.ccw([q(0, 0), q(60, 0), q(60, t), q(0, t)]), holes: [] }]);
+          strips.push({ t, strip, area: P.regionArea(strip) });
+        }
+        if (strips.length) moves.push({ from, to, strips, pick: null });
+      }
+    });
+  }
+  if (!moves.length) return null;
+  const homes = () => { const h = units.map((u) => ({ area: u.area })); for (const m of moves) if (m.pick) { h[m.from].area -= m.pick.area; h[m.to].area += m.pick.area; } return h; };
+  const start = cost(homes());
+  let best = start;
+  for (let pass = 0; pass < 3; pass++) {
+    let moved = false;
+    for (const m of moves) {
+      if (moves.some((o) => o !== m && o.pick && (o.from === m.from || o.to === m.from || o.from === m.to))) continue;      // one strip per corner home
+      const was = m.pick; let keep = was;
+      for (const o of [null, ...m.strips]) { m.pick = o; const c = cost(homes()); if (c < best - 1e-6) { best = c; keep = o; } }
+      m.pick = keep; if (keep !== was) moved = true;
+    }
+    if (!moved) break;
+  }
+  if (best >= start - 1e-6) return null;
+  const out = units.map((u) => ({ ...u }));
+  for (const m of moves) if (m.pick) {
+    const rest = P.difference(out[m.from].shape, m.pick.strip), grown = P.offset(P.offset(P.union(out[m.to].shape, m.pick.strip), 0.01), -0.01);
+    if (rest.length !== 1 || grown.length !== 1) continue;         // never a home in two pieces
+    out[m.from].shape = rest; out[m.from].area = P.regionArea(rest);
+    out[m.to].shape = P.difference(grown, rest); out[m.to].area = P.regionArea(out[m.to].shape);
+  }
+  return out;
+}
+/** Least depth a corner home keeps behind the wall that moves (m): a room and a passage. Concept assumption. */
+const CORNER_ROOM = 5;
+
+/**
  * Homes of a corridor plate, set out so the BUILT homes match the asked mix.
  * On a plate with few homes the corners decide much of the sizes (a corner home cannot be cut smaller), so a plan
  * that starts with exactly the asked homes can end with twice the asked 2- and 3-beds. When the built mix is further
@@ -869,7 +928,7 @@ function tileForMix(I, unitZone, d, mix, cores) {
   const measure = (units) => {
     const t = assignTypes(units, mix), out = units.filter((u, i) => { const b = bounds[t[i]]; return !b || u.area < b.minArea || u.area > b.maxArea; }).length;
     const dev = mixDeviation(t, mix), drift = Math.abs(units.reduce((n, u) => n + u.area, 0) / units.length / askedArea - 1);
-    return { units, cost: dev + 40 * (out / units.length + drift), spare: dev - leastDeviation(units.length, mix) + 40 * out / units.length };
+    return { units, drift, cost: dev + 40 * (out / units.length + drift), spare: dev - leastDeviation(units.length, mix) + 40 * out / units.length };
   };
   let best = measure(first);
   if (best.spare <= MIX_SPARE) return first;
@@ -877,12 +936,21 @@ function tileForMix(I, unitZone, d, mix, cores) {
   const byShare = [...types].sort((a, b) => b[1].share - a[1].share).map(([k]) => k), small = types[0][0], ends = new Set([small, types.at(-1)[0]]);
   const programme = (share, size) => Object.fromEntries(types.map(([k, v]) => [k, { share: share(k, v), area: v.area * size }]).filter(([, v]) => v.share > 0));
   const asked = (k, v) => v.share, noSmall = (k, v) => (k === small ? 0 : v.share), top = (n) => (k, v) => (byShare.indexOf(k) < n ? v.share : 0), outer = (k, v) => (ends.has(k) ? 2 * v.share : v.share);
+  const rate = (homes) => measure(homes).cost, corners = (units) => shareCorners(units, I, rate);
+  const consider = (units) => {
+    if (!units) return;
+    for (const v of [units, corners(units)]) {
+      const m = v && measure(v);
+      if (m && m.cost < best.cost - 1e-6 && squareShare(v, axis) >= square - 0.002) best = m;
+    }
+  };
+  consider(first);
+  const good = () => best.spare <= MIX_SPARE && best.drift <= 0.15;   // near the asked mix, and homes of about the asked average size
+  if (good()) return best.units;
   for (const [share, size] of [[asked, 0.9], [noSmall, 0.9], [top(1), 1], [top(2), 1], [outer, 1.1], [asked, 1.1], [outer, 0.9]]) {
     const units = tileFromCorridor(I, unitZone, d, programme(share, size), cores);
-    if (!units) continue;
-    const m = measure(units);
-    if (m.cost < best.cost - 1e-6 && squareShare(units, axis) >= square - 0.002) best = m;
-    if (best.spare <= MIX_SPARE) break;
+    consider(units);
+    if (good()) break;
   }
   return best.units;
 }
