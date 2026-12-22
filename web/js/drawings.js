@@ -1,5 +1,5 @@
 import { buildingGrid } from './structure.js';
-import { roomsForUnit } from './apartment-rooms.js';
+import { roomsForUnit, wallFrame, largestRect, trimSpurs } from './apartment-rooms.js';
 import { checkRoom, furniturePrims, analyzeDesignRooms } from './furniture.js';
 import { floorBase, bodyHeight, storeyHeight, buildingParts, roofFrame, roofElevation, detailsOf, floorUse, floorIndex, floorLayout } from './parametric.js';
 // Automatic drawings: numbered A3 / A1 sheets (cover, sheet list, area schedule, site plan, parking,
@@ -311,12 +311,14 @@ function floorPlan(project, D, group, opts = {}) {
       const ub = P.bbox(P.regionPts(u.shape));
       const uId = unitCode(massIdx, k, uIdx);
       const niaVal = u.areas && Number.isFinite(u.areas.internal) ? u.areas.internal : u.area;
-      const tFull = u.module ? u.module : unitLabel(u.type);
+      // a home of a fixed size is known by its size: module name and its two sides
+      const sizeText = u.module ? `${u.module} ${N(u.length, 1)}×${N(u.width, 1)}` : null;
+      const tFull = sizeText || unitLabel(u.type);
       const tShort = SHORT_TYPE[u.type] || tFull;
       // Short 2-line unit tag (unit code on line 1, type + NIA on line 2); falls back to key number + key table if unit is too small at sheet scale
       o.push({
         t: 'text', p: c, s: uId, size: 2.5, bold: true, tagKind: 'unit',
-        unitSeq, unitId: uId, unitTypeLabel: tFull, unitShortType: tShort, unitNia: niaVal, unitBox: ub,
+        unitSeq, unitId: uId, unitTypeLabel: tFull, unitShortType: tShort, unitNia: niaVal, unitBox: ub, unitSizeText: sizeText,
       });
       o.push({
         t: 'text', p: c, s: `${tShort} · ${N(niaVal, 1)} m²${u.areas ? ' int.' : ''}`, size: 2.5, dy: 3.0, tagKind: 'unit-area',
@@ -362,6 +364,9 @@ function floorPlan(project, D, group, opts = {}) {
         const gux = [Math.cos(g.frame.angle), Math.sin(g.frame.angle)];
         const guy = [-Math.sin(g.frame.angle), Math.cos(g.frame.angle)];
         for (const [a, b] of g.lines) o.push({ t: 'poly', pts: [a, b], closed: false, cls: 'grid' });
+        // the drawing must say what the grid is: a guide for planning, not a structure that has been designed
+        const low = P.bbox([cBL, cBR, cTR, toWorld(-fr.w / 2, fr.d / 2)]);
+        o.push({ t: 'text', p: [low.x0, low.y0 - 8], s: `INDICATIVE GRID ${N(g.spans[0], 1)} × ${N(g.spans[1], 1)} m · limit ${N(sg.maxSpan, 1)} m · not a structural design`, size: 2.5, anchor: 'start', rot: 0, dimKind: 'grid-note' });
         for (const c of g.columns) o.push({ t: 'poly', pts: [[c[0] - .3, c[1] - .3], [c[0] + .3, c[1] - .3], [c[0] + .3, c[1] + .3], [c[0] - .3, c[1] + .3]], closed: true, cls: 'core' });
         // Grid bay dimensions along X (bottom, closer than overall dim) + grid labels A, B, C...
         for (let i = 0; i < g.xs.length; i++) {
@@ -608,14 +613,15 @@ function typicalUnitViews(D) {
     const item = picked.get(t.key);
     if (!item) continue;
     const { u, L, massIdx, floorIdx, uIdx, buildingName } = item;
-    // Rotate unit into its own axis-aligned frame so dimensions & room labels are upright and crisp
-    const pts = P.regionPts(u.shape);
-    const m = P.mrr(pts);
+    // Turn the home square to the sheet, along its own walls, with its longer side across
+    const outline = trimSpurs(u.shape);
+    const f = wallFrame(outline);
+    const turn = f.angle + (f.b.h > f.b.w ? Math.PI / 2 : 0);
     const toLocal = (p) => {
-      const q = P.rot(p, m.c, -m.angle);
-      return [q[0] - m.c[0], q[1] - m.c[1]];
+      const q = P.rot(p, f.c, -turn);
+      return [q[0] - f.c[0], q[1] - f.c[1]];
     };
-    const localShape = P.mapRegion(u.shape, toLocal);
+    const localShape = P.mapRegion(outline, toLocal);
     const b = P.bbox(P.regionPts(localShape));
     const o = [];
     for (const s of localShape) o.push(shapeFill(s, 'unit', (UCOL[u.type] || '#e2e8f0') + '77'));
@@ -632,10 +638,15 @@ function typicalUnitViews(D) {
       if (chk.status === 'fail') {
         for (const s of rLocal) o.push({ t: 'poly', pts: s.outer, closed: true, cls: 'roomFail' });
       }
-      const rc = P.regionCentroid(rLocal);
+      // The tag sits in the largest clear rectangle of the room, which for an L-shaped room is not its centroid
+      const rf = P.bbox(P.regionPts(rLocal));
+      const clear = P.regionArea(rLocal) < 0.97 * rf.w * rf.h ? largestRect(P.regionPts(rLocal), rLocal, (p) => p, 0.9, 0.1)?.b : null;
+      const box = clear || rf;
       const ra = Number.isFinite(rm.area) ? rm.area : P.regionArea(rLocal);
-      o.push({ t: 'text', p: rc, s: rm.label || rm.kind, size: 2.6, bold: true, color: chk.status === 'fail' ? '#b91c1c' : '#0f172a', tagKind: 'room' });
-      o.push({ t: 'text', p: rc, s: `${N(ra, 1)} m²${chk.fitOk ? '' : ' · FIT FAIL'}`, size: 2.5, dy: 3.1, color: chk.status === 'fail' ? '#b91c1c' : '#475569', tagKind: 'room-area' });
+      o.push({
+        t: 'text', p: [box.x0 + box.w / 2, box.y0 + box.h / 2], s: rm.label || rm.kind, size: 2.6, bold: true, color: chk.status === 'fail' ? '#b91c1c' : '#0f172a', tagKind: 'room-tag',
+        roomBox: { w: box.w, h: box.h }, extra: [`${N(ra, 1)} m²`, ...(chk.fitOk ? [] : ['FIT FAIL'])],
+      });
     }
     // Overall unit dimensions on A-DIMS
     addDimension(o, [b.x0, b.y0], [b.x1, b.y0], 1.1, { normal: [0, -1], size: 2.5, kind: 'unit-overall' });
@@ -653,6 +664,7 @@ function typicalUnitViews(D) {
       plan: true,
       unitPlan: true,
       unitType: t.key,
+      north: turn,        // the plan is turned by this much, so the north arrow turns with it
     });
   }
   return views;
@@ -871,6 +883,21 @@ function scaleBarMeters(scale) {
   return scale <= 100 ? 5 : scale <= 200 ? 10 : scale <= 500 ? 20 : scale <= 1000 ? 50 : 100;
 }
 
+const TAG_LEAD = 3.2;   // paper mm between the lines of a room tag (2.5 mm text)
+
+/** The lines of a room tag, set out so they fit a room of rw x rh paper mm: across if possible, else upright,
+ *  breaking "Open kitchen" and similar into two lines before turning. */
+function roomTagLines(p, rw, rh) {
+  const width = (s) => textBoxPaper(0, 0, s, 2.5).w;
+  const rows = (name) => [...name.map((s) => ({ s, bold: true, kind: 'room' })), ...p.extra.map((s) => ({ s, bold: false, kind: 'room-area' }))];
+  const options = [rows([p.s])];
+  if (p.s.includes(' ')) options.push(rows(p.s.split(' ')));
+  const fits = (list, along, across) => Math.max(...list.map((r) => width(r.s))) <= along - 0.6 && list.length * TAG_LEAD <= across - 0.4;
+  for (const list of options) if (fits(list, rw, rh)) return { rows: list, vertical: false };
+  for (const list of options) if (fits(list, rh, rw)) return { rows: list, vertical: true };
+  return { rows: options[options.length - 1], vertical: rh > rw };
+}
+
 /** Measure paper-mm bounding boxes of a view's title, scale text, and scale bar. */
 export function measureViewHeaderBoxes(v, PAPER) {
   const titleY = v.box.y + v.box.h - 8.2;
@@ -926,7 +953,7 @@ function layoutViewTexts(v, PAPER) {
   // Pass 1: Dimensions, grid bubbles, datums, and stair annotations (place secondary labels like CORE after stairs so stairs are never suppressed)
   const datumYs = [];
   const pass1Prims = [
-    ...v.prims.filter((p) => p.t === 'text' && !p.secondaryLabel && p.tagKind !== 'unit' && p.tagKind !== 'unit-area' && p.tagKind !== 'room' && p.tagKind !== 'room-area'),
+    ...v.prims.filter((p) => p.t === 'text' && !p.secondaryLabel && p.tagKind !== 'unit' && p.tagKind !== 'unit-area' && p.tagKind !== 'room' && p.tagKind !== 'room-area' && p.tagKind !== 'room-tag'),
     ...v.prims.filter((p) => p.t === 'text' && p.secondaryLabel),
   ];
   for (const p of pass1Prims) {
@@ -1001,6 +1028,30 @@ function layoutViewTexts(v, PAPER) {
     }
   }
 
+  // Fixed-size homes: the size goes on a third line where the home is large enough, else in the Unit Key
+  for (const p of v.prims) {
+    if (p.t !== 'text' || p.tagKind !== 'unit' || !p.unitSizeText) continue;
+    const x = X(p.p[0]), y = Y(p.p[1]) + 4.6;
+    const box = textBoxPaper(x, y, p.unitSizeText, 2.5);
+    const inUnit = p.unitBox && box.w <= p.unitBox.w * k - 1 && (y - Y(p.p[1])) + box.h / 2 <= (p.unitBox.h * k) / 2 && canPlace(box, 0.3);
+    if (inUnit) addPlaced({ x, y, s: p.unitSizeText, size: 2.5, anchor: 'middle', color: '#334155', bold: false, ang: 0, box, kind: 'unit-size' });
+    else if (!unitKeyRows.some((r) => r.unitId === p.unitId)) unitKeyRows.push({ num: `U${String(p.unitSeq).padStart(2, '0')}`, unitId: p.unitId, typeLabel: p.unitSizeText, nia: p.unitNia });
+  }
+
+  // Unit-plan room tags: name, area and any note, broken into lines and turned upright so they stay inside the room
+  for (const p of v.prims) {
+    if (p.t !== 'text' || p.tagKind !== 'room-tag') continue;
+    const x = X(p.p[0]), y = Y(p.p[1]);
+    const rw = p.roomBox.w * k, rh = p.roomBox.h * k;
+    const lines = roomTagLines(p, rw, rh);
+    lines.rows.forEach((row, i) => {
+      const off = (i - (lines.rows.length - 1) / 2) * TAG_LEAD;
+      const lx = lines.vertical ? x + off : x, ly = lines.vertical ? y : y + off;
+      const ang = lines.vertical ? -90 : 0;
+      addPlaced({ x: lx, y: ly, s: row.s, size: 2.5, anchor: 'middle', color: p.color, bold: row.bold, ang, box: textBoxPaper(lx, ly, row.s, 2.5, 'middle', ang), kind: row.kind, room: { x, y, w: rw, h: rh } });
+    });
+  }
+
   // Pass 3: Room name + area tags (always collision-checked so zero text boxes overlap)
   for (const p of v.prims) {
     if (p.t !== 'text' || (p.tagKind !== 'room' && p.tagKind !== 'room-area')) continue;
@@ -1039,6 +1090,8 @@ export function measureSheetTextBoxes(sh) {
       title: v.title,
       scale: v.scale,
       textCount: lay.placed.length,
+      // room tag lines that are wider or taller than the room they name
+      tagsOutsideRoom: lay.placed.filter((t) => t.room && (t.box.x0 < t.room.x - t.room.w / 2 - 0.1 || t.box.x1 > t.room.x + t.room.w / 2 + 0.1 || t.box.y0 < t.room.y - t.room.h / 2 - 0.1 || t.box.y1 > t.room.y + t.room.h / 2 + 0.1)).map((t) => t.s),
       unitKeyCount: lay.unitKeyRows.length,
       overlaps,
       titleScaleOverlap,
@@ -1081,7 +1134,8 @@ export function sheetSVG(sh) {
 
     // Compact Unit Key table on floor-plan sheets when any unit fell back to short code / number
     if (unitKeyRows.length) {
-      const kw = 68;
+      const wide = unitKeyRows.some((r) => String(r.typeLabel).length > 12) ? 16 : 0;   // room for "Bedroom 12.8×9.3"
+      const kw = 68 + wide;
       const rowH = 3.8;
       const maxK = Math.min(unitKeyRows.length, Math.floor((drawH - 18) / rowH));
       const kh = 6.5 + maxK * rowH;
@@ -1107,7 +1161,7 @@ export function sheetSVG(sh) {
     // View title on line 1; scale text + scale bar on line 2 (guaranteed zero overlap)
     body += `<text x="${v.box.x}" y="${hdr.titleY.toFixed(2)}" font-size="3.2" font-weight="700" dominant-baseline="middle" fill="#111">${esc(v.title)}</text>`;
     body += `<text x="${v.box.x}" y="${hdr.scaleY.toFixed(2)}" font-size="2.5" dominant-baseline="middle" fill="#555">Scale 1:${v.scale} at ${PAPER.name}</text>`;
-    if (v.plan) body += northArrow(v.box.x + v.box.w - 10, v.box.y + 10) + scaleBar(hdr.barX, hdr.scaleY + 0.4, v.scale);
+    if (v.plan) body += northArrow(v.box.x + v.box.w - 10, v.box.y + 10, v.north) + scaleBar(hdr.barX, hdr.scaleY + 0.4, v.scale);
   });
   if (sh.extra.cover) body += coverBody(project, D, sh.opts, AREA);
   if (sh.extra.sheetList) body += sheetListBody(sh, AREA);
@@ -1119,7 +1173,11 @@ export function sheetSVG(sh) {
     ${body}${titleBlock(sh)}</svg>`;
 }
 
-function northArrow(x, y) { return `<g><path d="M${x},${y - 6} L${x + 3},${y + 4} L${x},${y + 2} L${x - 3},${y + 4}Z" fill="#111"/><text x="${x}" y="${y - 8}" font-size="3" text-anchor="middle" font-weight="700">N</text></g>`; }
+function northArrow(x, y, turn = 0) {
+  // a plan turned by `turn` radians (anticlockwise model axes) has north that far clockwise of up on paper
+  const deg = (turn * 180) / Math.PI;
+  return `<g${Math.abs(deg) > 0.05 ? ` transform="rotate(${deg.toFixed(1)} ${x} ${y})"` : ''}><path d="M${x},${y - 6} L${x + 3},${y + 4} L${x},${y + 2} L${x - 3},${y + 4}Z" fill="#111"/><text x="${x}" y="${y - 8}" font-size="3" text-anchor="middle" font-weight="700">N</text></g>`;
+}
 function scaleBar(x, y, scale) {
   const m = scale <= 100 ? 5 : scale <= 200 ? 10 : scale <= 500 ? 20 : scale <= 1000 ? 50 : 100, len = (m * 1000) / scale;
   return `<g><rect x="${x}" y="${y - 2}" width="${len / 2}" height="1.4" fill="#111"/><rect x="${x + len / 2}" y="${y - 2}" width="${len / 2}" height="1.4" fill="#fff" stroke="#111" stroke-width=".2"/><text x="${x}" y="${y - 3}" font-size="2.5">0</text><text x="${x + len}" y="${y - 3}" font-size="2.5" text-anchor="end">${m} m</text></g>`;

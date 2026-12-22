@@ -111,6 +111,8 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     check(await page.getAttribute('#mt-token', 'type') === 'password', 'the key is not shown on screen');
     await page.click('#mt-connect');
     await page.waitForFunction(() => /Connected/.test(document.getElementById('mt-conn').textContent), null, { timeout: 8000 });
+    // "Connected" is drawn before the model list has been fetched, so wait for the list itself
+    await page.waitForFunction(() => /Tower AR/.test(document.getElementById('mt-list').textContent), null, { timeout: 8000 }).catch(() => {});
     check((await page.textContent('#mt-list')).includes('Tower AR'), 'the models it can see are listed');
 
     // 3. read the model: what arrived is reported, including what could not be read
@@ -203,7 +205,8 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     const state = () => page.evaluate(() => ({ id: window.S.project.id, name: window.S.project.name, alts: window.S.project.alternatives.length,
       masses: window.alt().masses.length, ctx: (window.S.project.site.context?.buildings || []).length }));
     const s0 = await state();
-    await drop('photo.png', 'not a drawing');
+    // .png is no longer unsupported: a dropped image is a site underlay (commit 5572026), so use a text file here
+    await drop('notes.txt', 'not a drawing');
     await page.waitForFunction(() => /cannot be read here/.test(document.querySelector('.toast')?.textContent || ''), null, { timeout: 4000 });
     check(JSON.stringify(await state()) === JSON.stringify(s0), 'an unsupported file adds nothing (no made-up block)');
     await drop('broken.json', '{not json');

@@ -14,9 +14,42 @@ export const DBC_ROOMS = {
 };
 /** Concept modules (not code values): entry hall and bathroom widths along the corridor wall. */
 export const ROOM_MODULES = { hall: 1.4, bath: 1.9 };
+/** A home filling at least this share of its bounding rectangle is set out as that rectangle. */
+const SQUARE_FILL = 0.97;
 const BEDS = { studio: 0, b1: 1, b2: 2, b3: 3, b4: 4 };
 const BATHS = { studio: 1, b1: 1, b2: 2, b3: 2, b4: 3 };
 const r2 = (v) => Math.round(v * 100) / 100;
+
+/** A home's outline without the hairline spurs (under 12 cm wide) a floor layout can leave behind: they are not
+ *  floor space, but they stretch the bounding box and draw as a stray wall. */
+export function trimSpurs(region) {
+  const out = P.offset(P.offset(region, -0.06), 0.06);
+  return out.length && P.regionArea(out) > 0.9 * P.regionArea(region) ? out : region;
+}
+
+/** The direction most of the walls run in (radians, within ±45°). Unlike the minimum-area rectangle, this does not
+ *  tilt for an L-shaped or notched outline whose walls are straight and square. */
+export function wallAngle(region) {
+  const Q = Math.PI / 2, edges = [];
+  for (const s of region) for (const ring of [s.outer, ...(s.holes || [])]) for (let i = 0; i < ring.length; i++) {
+    const p = ring[i], q = ring[(i + 1) % ring.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (len > 1e-6) edges.push({ len, a: Math.atan2(q[1] - p[1], q[0] - p[0]) });
+  }
+  const off = (x, y) => { const d = x - y; return d - Q * Math.round(d / Q); };      // difference between two directions, mod 90°
+  let best = 0, bw = 0;
+  for (const e of edges) {
+    const w = edges.reduce((t, f) => t + (Math.abs(off(f.a, e.a)) < 0.02 ? f.len : 0), 0);
+    if (w > bw + 1e-9) { bw = w; best = off(e.a, 0); }
+  }
+  return best;
+}
+
+/** A frame square to a shape's walls: local bounding box (b) and the transforms to and from the world. */
+export function wallFrame(region) {
+  const pts = P.regionPts(region), a = wallAngle(region), c = P.mrr(pts).c;
+  const toL = (p) => P.rot(p, c, -a), toW = (p) => P.rot(p, c, a), local = pts.map(toL);
+  return { angle: a, c, toL, toW, local, b: P.bbox(local) };
+}
 
 /** The side of the home's bounding frame nearest the corridor or core: 'bottom' | 'top' | 'left' | 'right' (local frame). */
 function entrySide(local, access) {
@@ -36,50 +69,81 @@ function entrySide(local, access) {
  * others: the shapes of the neighbouring homes (so living rooms and bedrooms are only put on a real outside wall).
  * Returns { rooms: [{kind, label, shape, area, width, depth}], checks: [{rule, clause, ok, value}], ok, frame: {width, depth, side} }
  */
-export function roomsForUnit(unit, access, others = []) {
-  const pts = P.regionPts(unit.shape), m = P.mrr(pts), c = m.c, a = m.angle;
-  const toL = (p) => P.rot(p, c, -a), toW = (p) => P.rot(p, c, a);
-  const local = { b: P.bbox(pts.map(toL)), toW };
-  const near = access?.length ? entrySide(local, access) : 'bottom', b = local.b;
+export function roomsForUnit(home, access, others = []) {
+  const unit = { ...home, shape: trimSpurs(home.shape) };
+  const { toL, toW, local: localPts, b } = wallFrame(unit.shape);
+  const local = { b, toW };
+  const near = access?.length ? entrySide(local, access) : 'bottom';
   const flagged = (fill) => ({ rooms: [], checks: [{ rule: 'Regular outline', clause: 'Rooms are set out as rectangles; this home is too irregular for a reliable room layout', ok: false, value: `${Math.round(fill * 100)}% of its bounding rectangle` }], ok: false, irregular: true, frame: { width: r2(b.w), depth: r2(b.h), side: near } });
   const fill = unit.area / Math.max(0.01, b.w * b.h);
-  if (fill < 0.8) {
-    // An L-shaped home (typically a corner home wrapping the end of the corridor): its largest rectangle is set out
-    // as the main part, and the other leg becomes one more room: a bedroom if it reaches the code size, else a store.
-    const main = largestRect(pts.map(toL), unit.shape, toW);
-    if (!main || main.area < 0.55 * unit.area) return flagged(fill);
-    const mainShape = P.intersect([{ outer: main.ring, holes: [] }], unit.shape), legs = P.difference(unit.shape, mainShape).filter((x) => P.shapeArea(x) >= 1);
-    const H = DBC_ROOMS.habitable, extra = [];
-    let bedsLeft = BEDS[unit.type] ?? 1;
-    for (const leg of legs) {
-      const lb = P.bbox(leg.outer.map(toL)), area = r2(P.shapeArea(leg)), dim = Math.min(lb.w, lb.h);
-      // a bedroom needs a part at least 3 m wide of at least 10.5 m² (the part of the leg that survives a 1.5 m inset and outset)
-      const wide = P.regionArea(P.offset(P.offset([leg], -(H.dim / 2 - 0.02)), H.dim / 2 - 0.02));
-      const isBed = bedsLeft > 0 && wide >= H.area;
-      if (isBed) bedsLeft--;
-      extra.push({ kind: isBed ? 'bedroom' : 'store', label: isBed ? 'Bed' : 'Store', shape: [leg], area, width: r2(Math.max(lb.w, lb.h)), depth: r2(dim), full: r2(lb.w * lb.h) });
-    }
-    const sub = roomsForRect({ ...unit, shape: mainShape, area: P.regionArea(mainShape) }, main.b, toW, access, others, bedsLeft, entrySide({ b: main.b, toW }, access || []));
-    const rooms = [...sub.rooms, ...extra], bedsAll = rooms.filter((x) => x.kind === 'bedroom');
-    if (bedsAll.length > 1) bedsAll.forEach((x, i) => { x.label = `Bed ${i + 1}`; });
-    const want = BEDS[unit.type] ?? 1;
-    const checks = sub.checks.filter((x) => x.rule !== 'Bedrooms that fit').map((x) => ({ ...x }));
-    for (const x of extra.filter((r) => r.kind === 'bedroom')) checks.push({ rule: `${x.label} size`, clause: H.clause, ok: true, value: `${x.area} m², ${x.depth} m wide` });
-    if (want) checks.push({ rule: 'Bedrooms that fit', clause: H.clause, ok: bedsAll.length === want, value: `${bedsAll.length} of ${want}` });
-    return { rooms, checks, ok: checks.every((x) => x.ok), lShaped: true, frame: sub.frame };
+  if (fill >= SQUARE_FILL) return roomsForRect(unit, b, toW, access, others, null, near);
+  // A home that is not a rectangle (typically a corner home wrapping the end of the corridor, or one with a notch):
+  // its largest rectangle is set out as the main part, so no room is cut through by the outline. Each other part
+  // becomes one more room (a bedroom if it reaches the code size, else a store); a strip too narrow to be a room
+  // is added to the room beside it. Where the outline only steps or chamfers, setting out the whole bounding
+  // rectangle can keep more bedrooms whole; then that is used.
+  const whole = () => { const r = roomsForRect(unit, b, toW, access, others, null, near); return { ...r, rooms: absorbStrips(r.rooms) }; };
+  const main = largestRect(localPts, unit.shape, toW);
+  if (!main || main.area < (fill < 0.8 ? 0.55 : 0.75) * unit.area) return fill < 0.8 ? flagged(fill) : whole();
+  const mainShape = P.intersect([{ outer: main.ring, holes: [] }], unit.shape);
+  const pieces = P.difference(unit.shape, mainShape).filter((x) => P.shapeArea(x) >= 0.05);
+  const H = DBC_ROOMS.habitable, extra = [], strips = [];
+  let bedsLeft = BEDS[unit.type] ?? 1;
+  for (const leg of pieces) {
+    if (isStrip([leg])) { strips.push(leg); continue; }
+    const lb = P.bbox(leg.outer.map(toL)), area = r2(P.shapeArea(leg)), dim = Math.min(lb.w, lb.h);
+    // a bedroom needs a part at least 3 m wide of at least 10.5 m² (the part of the leg that survives a 1.5 m inset and outset)
+    const wide = P.regionArea(P.offset(P.offset([leg], -(H.dim / 2 - 0.02)), H.dim / 2 - 0.02));
+    const isBed = bedsLeft > 0 && wide >= H.area;
+    if (isBed) bedsLeft--;
+    extra.push({ kind: isBed ? 'bedroom' : 'store', label: isBed ? 'Bed' : 'Store', shape: [leg], area, width: r2(Math.max(lb.w, lb.h)), depth: r2(dim), full: r2(lb.w * lb.h) });
   }
-  return roomsForRect(unit, b, toW, access, others, null, near);
+  const sub = roomsForRect({ ...unit, shape: mainShape, area: P.regionArea(mainShape) }, main.b, toW, access, others, bedsLeft, entrySide({ b: main.b, toW }, access || []));
+  const rooms = [...sub.rooms, ...extra], bedsAll = rooms.filter((x) => x.kind === 'bedroom');
+  attachStrips(rooms, strips);
+  if (bedsAll.length > 1) bedsAll.forEach((x, i) => { x.label = `Bed ${i + 1}`; });
+  const want = BEDS[unit.type] ?? 1;
+  const checks = sub.checks.filter((x) => x.rule !== 'Bedrooms that fit').map((x) => ({ ...x }));
+  for (const x of extra.filter((r) => r.kind === 'bedroom')) checks.push({ rule: `${x.label} size`, clause: H.clause, ok: true, value: `${x.area} m², ${x.depth} m wide` });
+  if (want) checks.push({ rule: 'Bedrooms that fit', clause: H.clause, ok: bedsAll.length === want, value: `${bedsAll.length} of ${want}` });
+  if (fill >= 0.8) {
+    const plain = whole();
+    if (plain.rooms.filter((x) => x.kind === 'bedroom' && x.area >= 0.85 * x.full).length > bedsAll.length) return plain;
+  }
+  return { rooms, checks, ok: checks.every((x) => x.ok), lShaped: true, frame: sub.frame };
+}
+
+/** Too narrow to be a room: less than 1 m² of it is at least 1 m wide. */
+function isStrip(shape) { return P.regionArea(P.offset(P.offset(shape, -0.5), 0.5)) < 1; }
+
+/** Adds each strip of floor to the room it shares the most wall with. */
+function attachStrips(rooms, strips) {
+  for (const strip of strips) {
+    const grown = P.offset([strip], 0.05);
+    let host = null, most = 0;
+    for (const room of rooms) { const t = P.regionArea(P.intersect(grown, room.shape)); if (t > most) { most = t; host = room; } }
+    if (!host) continue;
+    const joined = P.union(host.shape, [strip]);
+    if (joined.length === 1) { host.shape = joined; host.area = r2(P.regionArea(joined)); }
+  }
+}
+
+/** Rooms cut down to a strip by the home's outline are not rooms: their floor goes to the room beside them. */
+function absorbStrips(rooms) {
+  const kept = rooms.filter((r) => !isStrip(r.shape));
+  attachStrips(kept, rooms.filter((r) => isStrip(r.shape)).flatMap((r) => r.shape));
+  return kept;
 }
 
 /** Largest rectangle (in the home's own axes) that lies inside the home. Returns { b, ring (world), area } or null. */
-function largestRect(localPts, shape, toW) {
-  const uniq = (vals) => { const out = []; for (const v of vals.slice().sort((p, q) => p - q)) if (!out.length || v - out[out.length - 1] > 0.8) out.push(v); return out; };
+export function largestRect(localPts, shape, toW, minSide = 3, snap = 0.8) {
+  const uniq = (vals) => { const out = []; for (const v of vals.slice().sort((p, q) => p - q)) if (!out.length || v - out[out.length - 1] > snap) out.push(v); return out; };
   const xs = uniq(localPts.map((p) => p[0])), ys = uniq(localPts.map((p) => p[1]));
   if (xs.length > 18 || ys.length > 18) return null;
   let best = null;
   for (let i = 0; i < xs.length; i++) for (let j = i + 1; j < xs.length; j++) for (let k = 0; k < ys.length; k++) for (let l = k + 1; l < ys.length; l++) {
     const w = xs[j] - xs[i], h = ys[l] - ys[k], A = w * h;
-    if (w < 3 || h < 3 || (best && A <= best.area)) continue;
+    if (w < minSide || h < minSide || (best && A <= best.area)) continue;
     const ring = [[xs[i], ys[k]], [xs[j], ys[k]], [xs[j], ys[l]], [xs[i], ys[l]]].map(toW);
     if (P.regionArea(P.intersect([{ outer: ring, holes: [] }], shape)) < 0.97 * A) continue;
     best = { area: A, ring, b: { x0: xs[i], y0: ys[k], x1: xs[j], y1: ys[l], w, h } };
