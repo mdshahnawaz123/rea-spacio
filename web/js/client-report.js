@@ -4,7 +4,7 @@
 import * as P from './poly.js';
 import { UNIT_TYPES, USES } from './model.js';
 import { INVESTMENT_DISCLAIMER } from './feasibility.js';
-import { appraiseOptions, verdictText, appraisalMode, listWords, APPRAISAL_FIELDS, RENT_FIELDS, PRICE_STEPS, COST_STEPS } from './appraisal.js';
+import { appraiseOptions, verdictText, appraisalMode, listWords, APPRAISAL_FIELDS, RENT_FIELDS, PRICE_STEPS, COST_STEPS, SQFT_PER_M2 } from './appraisal.js';
 import { ensurePdfLibs } from './drawings-pdf.js';
 
 export const PAGE = { w: 297, h: 210, m: 16 };
@@ -13,6 +13,12 @@ const USE_COL = { residential: '#d9a45b', office: '#5f94c4', retail: '#c0708b', 
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const n0 = (v, d = 0) => (Number.isFinite(v) ? v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }) : '-');
+/** Areas in m² or, when the reader thinks in them, sq ft. Set at the start of each report. */
+let sqft = false;
+const unit = () => (sqft ? 'sq ft' : 'm²'), per = () => (sqft ? SQFT_PER_M2 : 1);
+const area = (v) => (Number.isFinite(v) ? `${n0(v * per())} ${unit()}` : '-');
+/** The checks write their own m² figures. */
+const inUnit = (t) => (sqft ? String(t ?? '').replace(/([\d][\d,.]*)\s*m²/g, (_, v) => area(Number(v.replace(/,/g, '')))) : t);
 /** Money in millions so columns line up; small sums in full. */
 const aed = (v) => (!Number.isFinite(v) ? 'not set' : Math.abs(v) >= 1e6 ? `${n0(v / 1e6, 1)} M` : n0(Math.round(v)));
 
@@ -143,7 +149,7 @@ function floorPlan(x, px, py, w, h) {
   for (const u of l.units) {
     s += draw(u.shape, TYPE_COL[u.type] || C.soft);
     const big = [...u.shape].sort((p, q) => P.regionArea([q]) - P.regionArea([p]))[0], [cu, cv] = rot(P.centroid(big.outer)), t = UNIT_TYPES.find((q) => q.key === u.type)?.label || '';
-    const size = Math.min(3.4, Math.sqrt(P.regionArea([big])) * k * 0.17), at = `${n0(u.areas?.internal || u.area)} m²`;
+    const size = Math.min(3.4, Math.sqrt(P.regionArea([big])) * k * 0.17), at = `${area(u.areas?.internal || u.area)}`;
     if (size > 1.5) s += T(ox + cu * k, oy - cv * k, t, { size, bold: true, anchor: 'middle' }) + T(ox + cu * k, oy - cv * k + size * 1.25, at, { size: size * 0.9, anchor: 'middle' });
   }
   s += draw(l.cores, '#7c888d');
@@ -176,13 +182,14 @@ function cashChart(r, x, y, w, h) {
 
 /** Past 100% a year the rate says little: almost no money is tied up. */
 export const irrText = (r) => (r.irrPct === null ? 'none' : r.irrPct > 100 ? 'over 100% a year' : `${n0(r.irrPct, 1)}% a year`);
-const unitsText = (D) => (D.units ? `${n0(D.units)} homes` : D.keys ? `${n0(D.keys)} hotel keys` : `${n0(D.nia)} m² net`);
+const unitsText = (D) => (D.units ? `${n0(D.units)} homes` : D.keys ? `${n0(D.keys)} hotel keys` : `${area(D.nia)} net`);
 
 /**
  * rows: [{ alt, D }]. pictures: { [altId]: dataUrl (16:10) }, cover: dataUrl (297:118) of the chosen option.
  * opts: { recommendedId, optionIds, hideFinance, preparedBy, date }
  */
 export function buildReport(project, rows, { pictures = {}, cover = null, recommendedId = null, optionIds = null, hideFinance = false, preparedBy = '', date = new Date().toISOString().slice(0, 10) } = {}) {
+  sqft = project.display?.area_unit === 'sqft';
   const all = appraiseOptions(project, rows);
   if (!all.options.length) throw new Error('Create a design first.');
   const chosen = all.options.find((o) => o.id === recommendedId) || all.best || all.options[0];
@@ -202,11 +209,11 @@ export function buildReport(project, rows, { pictures = {}, cover = null, recomm
     y += name.length * 11 - 1;
     if (project.site?.address) { s += T(m, y, cut(project.site.address, 3.8, W * 0.6), { size: 3.8, fill: C.mute }); y += 7; }
     const answer = hideFinance || !money
-      ? `${chosen.name}: ${unitsText(D)}, ${n0(D.gfa)} m² GFA, ${n0(D.height, 1)} m high.`
+      ? `${chosen.name}: ${unitsText(D)}, ${area(D.gfa)} GFA, ${n0(D.height, 1)} m high.`
       : verdictText(r, chosen.name);
     s += para(m, y + 2, answer, W * 0.6, { size: 5, lh: 6.8, max: 4 }).svg;
     const fx = m + W * 0.69, fw = W * 0.31;
-    const facts = [['Plot', `${n0(D.plotArea)} m²`], ['GFA', `${n0(D.gfa)} m²`], [D.units || !D.keys ? 'Homes' : 'Hotel keys', n0(D.units || D.keys)], ['Height', `${n0(D.height, 1)} m, ${D.storeys} storeys`]];
+    const facts = [['Plot', `${area(D.plotArea)}`], ['GFA', `${area(D.gfa)}`], [D.units || !D.keys ? 'Homes' : 'Hotel keys', n0(D.units || D.keys)], ['Height', `${n0(D.height, 1)} m, ${D.storeys} storeys`]];
     if (money) facts.push(['Land worth up to', `AED ${aed(r.residualLand)}`]);
     s += table(fx, ph + 14, [fw * 0.44, fw * 0.56], facts.map((c, i) => ({ cells: c, bold: money && i === facts.length - 1 })), { size: 3.8, rh: 7.6 }).svg;
     if (preparedBy) s += T(fx, h - 17, `Prepared by ${cut(preparedBy, 3.2, fw - 20)}`, { size: 3.2, fill: C.mute });
@@ -224,7 +231,7 @@ export function buildReport(project, rows, { pictures = {}, cover = null, recomm
       if (o.id === chosen.id) s += T(cx(i), top + ph + 12, 'Recommended', { size: 3.3, bold: true, fill: C.deep });
     });
     const lines = [
-      ['GFA', (o) => `${n0(o.D.gfa)} m²`], ['Net area', (o) => `${n0(o.D.nia)} m² (${n0(100 * o.D.efficiency)}%)`],
+      ['GFA', (o) => `${area(o.D.gfa)}`], ['Net area', (o) => `${area(o.D.nia)} (${n0(100 * o.D.efficiency)}%)`],
       ['Homes', (o) => n0(o.D.units)], ...(shown.some((o) => o.D.keys) ? [['Hotel keys', (o) => n0(o.D.keys)]] : []),
       ['Floor area ratio', (o) => n0(o.D.far, 2)], ['Site coverage', (o) => `${n0(o.D.coverage, 1)}%`],
       ['Height', (o) => `${n0(o.D.height, 1)} m, ${o.D.storeys} storeys`], ['Parking, planned / needed', (o) => `${n0(o.D.parking.provided)} / ${n0(o.D.parking.required)}`],
@@ -258,8 +265,8 @@ export function buildReport(project, rows, { pictures = {}, cover = null, recomm
     s += L(kx + 1, top + ph + 5.2, kx + 8, top + ph + 5.2, C.bad, 0.4) + T(kx + 10, top + ph + 6.3, 'Setback line', { size: 3.1 });
     const x = m + pw + 12, cw = W - pw - 12;
     const a = table(x, top + 4, [cw * 0.52, cw * 0.48], [
-      ['Plot area', `${n0(D.plotArea)} m²`], ['Gross floor area (GFA)', `${n0(D.gfa)} m²`], ['Net area', `${n0(D.nia)} m²`],
-      ['Buildings', n0(D.masses.length)], ['Open space at ground', `${n0(D.plotArea - D.footprint)} m² (${n0(D.openSpace)}%)`],
+      ['Plot area', `${area(D.plotArea)}`], ['Gross floor area (GFA)', `${area(D.gfa)}`], ['Net area', `${area(D.nia)}`],
+      ['Buildings', n0(D.masses.length)], ['Open space at ground', `${area(D.plotArea - D.footprint)} (${n0(D.openSpace)}%)`],
       ['Parking planned / needed', `${n0(D.parking.provided)} / ${n0(D.parking.required)}`], ['Basement levels', Number.isFinite(D.parking.basements) ? n0(D.parking.basements) : 'does not fit'],
     ].map((cells) => ({ cells })));
     s += a.svg;
@@ -272,7 +279,7 @@ export function buildReport(project, rows, { pictures = {}, cover = null, recomm
         s += T(x, y, label, { size: 3.5 }) + R(x + 22, y - 3.2, bw, 4.2, USE_COL.residential) + T(x + 24.5 + bw, y, `${n0(c)}  (${n0((100 * c) / D.units)}%)`, { size: 3.5 });
         y += 6.6;
       }
-      s += T(x, y + 0.5, `Average home ${n0(D.masses.flatMap((k) => k.floorData || []).filter((f) => f.use === 'residential').reduce((t, f) => t + f.nia, 0) / D.units)} m² net`, { size: 3.3, fill: C.mute });
+      s += T(x, y + 0.5, `Average home ${area(D.masses.flatMap((k) => k.floorData || []).filter((f) => f.use === 'residential').reduce((t, f) => t + f.nia, 0) / D.units)} net`, { size: 3.3, fill: C.mute });
     }
     pages.push(page(ctx, `Recommended scheme: ${cut(chosen.name, 7.4, 150, true)}`, s));
   }
@@ -296,7 +303,7 @@ export function buildReport(project, rows, { pictures = {}, cover = null, recomm
     let s = t.svg, y = t.y + 4;
     const facts = [...(renting ? [['Net yearly income', `AED ${aed(r.rent.net)}`], ['Yield on cost', `${n0(r.yieldOnCostPct, 1)}%`]] : []),
       [renting ? 'Profit on value' : 'Profit on income', `${n0(r.marginPct, 1)}%`], ['Profit on cost', `${n0(r.profitOnCostPct, 1)}%`], ['Project return (IRR, before interest)', irrText(r)],
-      ['Land value per m² of plot', `AED ${n0(r.residualPerPlotM2)}`], ['Land value per sq ft of GFA', `AED ${n0(r.residualPerGfaSqft)}`]];
+      [`Land value per ${unit()} of plot`, `AED ${n0(r.residualPerPlotM2 / per(), sqft ? 1 : 0)}`], [`Land value per ${unit()} of GFA`, `AED ${n0(r.residualPerGfaSqft * (sqft ? 1 : SQFT_PER_M2), sqft ? 1 : 0)}`]];
     const ft = table(m, y + 2, [lw * 0.62, lw * 0.38], facts.map((cells) => ({ cells })), { rh: 6.6 });
     s += ft.svg + T(m, ft.y + 3, 'If construction runs late', { size: 4.2, bold: true, fill: C.deep });
     s += table(m, ft.y + 9, [lw * 0.34, lw * 0.19, lw * 0.25, lw * 0.22], r.delays.map((k) => ({
@@ -328,7 +335,7 @@ export function buildReport(project, rows, { pictures = {}, cover = null, recomm
     const list = [...fails, ...key];
     let used = 0;
     for (const c of list) {
-      const f = c.status === 'fail', cells = [[c.rule, 16, 40], [c.limit, 58, 34], [c.value, 94, 34]].map(([t, dx, cw]) => [wrap(t, 3.2, cw).slice(0, 3), dx]);
+      const f = c.status === 'fail', cells = [[c.rule, 16, 40], [inUnit(c.limit), 58, 34], [inUnit(c.value), 94, 34]].map(([t, dx, cw]) => [wrap(t, 3.2, cw).slice(0, 3), dx]);
       const lines = Math.max(1, ...cells.map((k) => k[0].length)), rh = 2.6 + lines * 3.9;
       if (y + rh > h - 22) break;
       s += T(m, y, f ? 'Not met' : 'Met', { size: 3.2, bold: true, fill: f ? C.bad : C.ok });
@@ -342,9 +349,9 @@ export function buildReport(project, rows, { pictures = {}, cover = null, recomm
     item(`Planning limits are those entered in the brief: FAR ${n0(project.brief?.max_far, 2)}, coverage ${n0(project.brief?.max_coverage)}%, height ${n0(project.brief?.max_height)} m. Confirm them against the plot's affection plan.`);
     if (project.compliance?.reference) item(`Authority reference: ${project.compliance.reference}.`);
     if (money) {
-      const rates = Object.keys(f.sale_rates || {}).length ? 'by home type, as entered' : `AED ${n0(Number(f.sale_price))} per m² of net area`;
-      const income = renting ? `Yearly rent AED ${n0(r.rent.rent_aed_m2)} per m² of net area` : `Sale price ${rates}`;
-      item(`${income}. Construction AED ${n0(Number(f.build_cost))} per m² gross above ground and AED ${n0(Number(f.basement_cost))} per m² in basements. Soft costs ${n0(Number(f.soft_pct), 1)}%, contingency ${n0(Number(f.contingency_pct), 1)}%.`);
+      const rates = Object.keys(f.sale_rates || {}).length ? 'by home type, as entered' : `AED ${n0(Number(f.sale_price) / per())} per ${unit()} of net area`;
+      const income = renting ? `Yearly rent AED ${n0(r.rent.rent_aed_m2 / per())} per ${unit()} of net area` : `Sale price ${rates}`;
+      item(`${income}. Construction AED ${n0(Number(f.build_cost) / per())} per ${unit()} gross above ground and AED ${n0(Number(f.basement_cost) / per())} per ${unit()} in basements. Soft costs ${n0(Number(f.soft_pct), 1)}%, contingency ${n0(Number(f.contingency_pct), 1)}%.`);
       if (r.startingRates.length) { const q = para(x, y, `The ${listWords(r.startingRates)} ${r.startingRates.length > 1 ? 'are starting values of the program' : "is the program's starting value"}, not market data. Replace before relying on the money figures.`, rw, { size: 3.2, lh: 4.5, bold: true, fill: C.bad }); s += q.svg; y = q.y + 1.9; }
       const say = (v, [k, label, unit]) => `${label} ${n0(v[k], v[k] % 1 ? 2 : 0)}${unit.startsWith('%') ? unit : ` ${unit}`}`;
       item(APPRAISAL_FIELDS.filter(([k]) => !renting || (k !== 'selling_pct' && k !== 'during_pct')).map((q) => say(r.a, q)).join('. ') + '.');

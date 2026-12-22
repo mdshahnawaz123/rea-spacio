@@ -105,7 +105,7 @@ export function renderAppraisal(host, deps) {
     <h3>Report cover</h3><label class="field">Company name<input type="text" id="apCompany" maxlength="${COMPANY_MAX}" value="${H(brand.company || '')}"></label>
     ${hasLogo ? `<div class="ap-logo"><img id="apLogoShow" alt="Logo on the report cover" src="${H(brand.logo)}"><button class="btn ghost" type="button" id="apLogoRemove">Remove logo</button></div>` : ''}
     <label class="field">Logo <span class="u">(PNG or JPEG, up to 300 KB)</span><input type="file" id="apLogo" accept="image/png,image/jpeg"></label></form>
-    <div class="ap-out"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><button class="btn primary" type="button" id="apReport">${icon('export')}Download client report (PDF)</button><label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="apHide" ${S.reportHideFinance ? 'checked' : ''}>Leave money out of the report</label><span id="apShare"></span></div><div id="apOut" aria-live="polite"></div></div></div>`;
+    <div class="ap-out"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><button class="btn primary" type="button" id="apReport">${icon('export')}Download client report (PDF)</button><label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="apHide" ${S.reportHideFinance ? 'checked' : ''}>Leave money out of the report</label><label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="apSqft" ${p.display?.area_unit === 'sqft' ? 'checked' : ''}>Report areas in sq ft</label><span id="apShare"></span></div><div id="apOut" aria-live="polite"></div></div></div>`;
   paint();
 
   $('#apMode', host).onchange = (e) => {
@@ -148,6 +148,7 @@ export function renderAppraisal(host, deps) {
     deps.changed(); paint();
   }));
   mountShare($('#apShare', host), { state: deps.state, build: async () => (await makeReport(deps, host.dataset.apChosen, false)).report });
+  $('#apSqft', host).onchange = (e) => { p.display = { ...(p.display || {}), area_unit: e.target.checked ? 'sqft' : 'm2' }; deps.changed(); };
   $('#apHide', host).onchange = (e) => { S.reportHideFinance = e.target.checked; };
   $('#apReport', host).onclick = async (e) => {
     const b = e.currentTarget; if (b.disabled) return;
