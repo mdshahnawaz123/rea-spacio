@@ -2751,7 +2751,9 @@ body.spacio-presentation-mode .floating-drawer {
 #spacio-top-bar .btn-upgrade { margin-left: 0 !important; background: #fff !important; color: #1e3a5f !important; border: 1px solid #d5dce5 !important; box-shadow: none !important; font-weight: 600 !important; padding: 5px 9px !important; }
 #spacio-top-bar .btn-upgrade:hover { background: #f3f6fa !important; }
 #spacio-top-bar .btn-upgrade.primary { order: -1; background: #0f4c4a !important; border-color: #0f4c4a !important; color: #fff !important; }
-#tools-more { flex: 0 0 auto; border: 1px solid #d5dce5; background: #fff; border-radius: 8px; padding: 6px 10px; font: 600 12px/1.2 inherit; font-family: inherit; color: #1e3a5f; }
+#btn-quick-start { flex: 0 0 auto; border: 1px solid #0f4c4a; background: #fff; border-radius: 8px; padding: 6px 10px; font-size: 12px; line-height: 1.2; font-weight: 600; color: #0f4c4a; white-space: nowrap; }
+#btn-quick-start:hover { background: #e6f0ee; }
+#tools-more { white-space: nowrap; flex: 0 0 auto; border: 1px solid #d5dce5; background: #fff; border-radius: 8px; padding: 6px 10px; font: 600 12px/1.2 inherit; font-family: inherit; color: #1e3a5f; }
 #spacio-top-bar.tools-open .top-right-section { position: absolute; top: calc(100% + 8px); inset-inline-end: 0; z-index: 90; width: min(430px, 94vw); flex-wrap: wrap; overflow: visible; background: #fff; border: 1px solid #d5dce5; border-radius: 10px; padding: 12px; box-shadow: 0 12px 32px rgba(15, 35, 60, .18); }
 #spacio-top-bar.tools-open .top-right-section > :first-child { margin-left: 0; }
 #spacio-top-bar.tools-open { overflow: visible !important; }
@@ -2760,9 +2762,13 @@ body.spacio-presentation-mode .floating-drawer {
 @media (max-width: 760px) { #spacio-top-bar .pinned-metrics-row, #spacio-top-bar .alts-container { display: none !important; } #spacio-top-bar .top-left-section { max-width: 45%; } }
 #spacio-top-bar.tools-open .top-right-section { inset-inline-end: 56px; }
 #spacio-top-bar > * { margin-inline-end: 6px; }
-@media (max-width: 1500px) { #spacio-top-bar:not(.tools-open) .top-right-section { flex-basis: 128px !important; } }
+@media (max-width: 1500px) { #spacio-top-bar:not(.tools-open) .top-right-section { flex: 0 0 132px !important; } }
+#spacio-top-bar [hidden] { display: none !important; }
 @media (max-width: 760px) {
-  #spacio-top-bar .top-left-section { min-width: 96px !important; max-width: none; }
+  #spacio-top-bar { padding: 0 8px !important; }
+  #spacio-top-bar > * { margin-inline-end: 4px; }
+  #btn-quick-start, #tools-more { padding: 6px 7px; }
+  #spacio-top-bar .top-left-section { min-width: 84px !important; max-width: none; }
   #spacio-top-bar:not(.tools-open) .top-right-section { flex-basis: 0 !important; }
   #spacio-top-bar { overflow: visible !important; }
   #spacio-top-bar [id*="live"], #spacio-top-bar .revit-live-btn { display: none !important; }

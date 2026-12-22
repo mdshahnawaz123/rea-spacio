@@ -94,6 +94,7 @@ import {
 } from './option-board.js';
 import { openVersions, openOfficeSettings } from './project-tools.js';
 import { renderAppraisal, makeReport } from './appraisal-panel.js';
+import { setupQuickStart, openQuickStart, isNewEmpty, quickStartNote, massKey } from './quick-start.js';
 import { buildFlythroughPath, recordOptionFlythrough, DEFAULT_FLYTHROUGH_SEC } from './flythrough.js';
 import {
   initI18n, mountLangToggle, setLocale, getLocale, isRTL, t as i18nT,
@@ -168,6 +169,7 @@ const snap = () => JSON.stringify({
   sel: S.sel,
   residentialWorkflow: S.project?.residentialWorkflow,
   brief: S.project?.brief,
+  rules: S.project?.rules,
   feasibility: S.project?.feasibility,
   landscape: S.project?.landscape ?? null
 });
@@ -182,6 +184,7 @@ function restore(s) {
   if (o.parking) S.project.parking = o.parking;
   if (o.residentialWorkflow) S.project.residentialWorkflow = o.residentialWorkflow;
   if (o.brief) S.project.brief = o.brief;
+  if (o.rules) S.project.rules = o.rules;
   if (o.feasibility) S.project.feasibility = o.feasibility;
   if ('landscape' in o) { if (o.landscape) S.project.landscape = o.landscape; else delete S.project.landscape; }
   if (o.altId) {
@@ -652,7 +655,14 @@ function switchAlt(id) {
     S.project.site.context.greens = targetAlt.curvedGreens;
     siteDirty = true;
   }
+  showVillaSite(targetAlt);
   refresh();
+}
+/** Villa plots and inner roads belong to one design (made by Quick start): show the ones of the design in view. */
+function showVillaSite(a) {
+  if (!S.project.alternatives.some((x) => x.villaSite)) return;
+  Object.assign(S.project.site, a?.villaSite ? structuredClone(a.villaSite) : { villaSubPlots: [], villaRoads: [] });
+  siteDirty = true;
 }
 async function altMenu(a) {
   const v = await modal(a.name, '<p class="muted">What would you like to do with this design?</p>', [
@@ -3055,6 +3065,7 @@ async function reportPictures(rows, coverId) {
   let cover = null;
   try {
     for (const r of rows) {
+      if (r.alt.villaSite) scene.setSite({ ...S.project, site: { ...S.project.site, ...r.alt.villaSite } }, r.D);
       scene.setMasses(r.D.masses.map((x) => x.m), null, { preview: true });
       scene.fit();
       scene.r.render(scene.scene, scene.cam);
@@ -3062,6 +3073,7 @@ async function reportPictures(rows, coverId) {
       if (r.alt.id === coverId) cover = closeUp(r, 1782, 708);
     }
   } finally {
+    if (savedD && rows.some((r) => r.alt.villaSite)) scene.setSite(S.project, savedD);
     scene.setMasses(savedMasses, S.sel, {});
     if (savedD) scene.design = savedD;
     scene.need = true;
@@ -3070,7 +3082,7 @@ async function reportPictures(rows, coverId) {
 }
 let appraisalRefresh = null;
 const appraisalDeps = {
-  state: () => S, rows: () => computeAllOptions(), pictures: reportPictures,
+  state: () => S, rows: () => computeAllOptions(), pictures: reportPictures, note: () => quickStartNote(S.project),
   changed: () => { markDirty(); clearTimeout(appraisalRefresh); appraisalRefresh = setTimeout(() => refresh({ keepLeft: true }), 400); },
 };
 function openAppraisal() {
@@ -3088,6 +3100,37 @@ document.addEventListener('click', (e) => { if (e.target.closest?.('[data-open-m
 document.getElementById('btn-versions')?.addEventListener('click', () => openVersions({ state: () => S, saveNow: () => save(), load: (doc) => { S.undo = []; S.redo = []; S.altId = null; loadDoc(doc); renderLeft(); } }));
 document.getElementById('btn-office')?.addEventListener('click', () => openOfficeSettings({ state: () => S, undoPoint: () => pushUndo(), changed: () => { siteDirty = true; markDirty(); refresh(); } }));
 window.__spacioMoney = { open: openAppraisal, report: (id) => makeReport(appraisalDeps, id) };
+/** Quick start's options as designs. Plot, limits, prices and designs change together: one undo step. */
+function applyQuickStart(q, options) {
+  const before = snap(), steps = S.undo.slice(), p = S.project, n = q.project;
+  S.options = null; S.preview = null; S.sel = null; S.scope = null;
+  S.altId = null;
+  if (!q.sameRing) setPlot(undefined, q.ring);
+  for (const k of ['brief', 'units', 'rules', 'feasibility', 'display', 'compliance']) p[k] = n[k];
+  p.alternatives = p.alternatives.filter((a) => !a.quick || a.quick !== massKey(a.masses));   // options made here before and not touched since
+  const taken = new Set(p.alternatives.map((a) => a.name));
+  const made = options.map((o) => {
+    let name = o.name;
+    for (let i = 2; taken.has(name); i++) name = `${o.name} ${i}`;
+    taken.add(name);
+    const a = { id: uid(), name, created: Date.now(), masses: structuredClone(o.masses), from: o.kind, kpi: kpiOf(o.D), quick: massKey(o.masses) };
+    if (o.villaSite) a.villaSite = o.villaSite;
+    return a;
+  });
+  p.alternatives.push(...made);
+  S.altId = p.activeAlt = made[0].id;
+  S.undo = steps; pushUndo(before);
+  S.analysis = {}; clearOverlay();
+  showVillaSite(made[0]);
+  siteDirty = true; markDirty(); refresh(); scene.fit();
+  quickFigures.clear();
+  made.forEach((a, i) => quickFigures.set(a.id, { key: figuresKey(a), D: options[i].D }));
+}
+setupQuickStart({
+  state: () => S, changed: () => markDirty(), apply: applyQuickStart, money: openAppraisal,
+  drawPlot: () => document.querySelector('.spacio-dock-btn[data-drawer="plot"]')?.click(),
+});
+window.__quickStart = { open: openQuickStart };
 function openOptionBoard() {
   if (!S.project.alternatives.length) { toast('There are no designs yet.'); return; }
   showOver('board');
@@ -3191,8 +3234,13 @@ function openCompare() {
   if (!S.project.alternatives.length) { toast('There are no designs yet.'); return; }
   showOver('compare');
 }
+/** Everything about the project that a design's figures depend on. */
+const figuresKey = (a) => { const { alternatives, name, quickStart, branding, activeAlt, ...rest } = S.project, { thumb, thumbKey, kpi, ...own } = a; return JSON.stringify([rest, own]); };
+const quickFigures = new Map();                  // design id -> { key, D } measured by Quick start, so Money need not measure again
 function computeAllOptions() {
   return S.project.alternatives.map((a) => {
+    const known = quickFigures.get(a.id);
+    if (known?.key === figuresKey(a)) return { a, alt: a, D: known.D };
     const ms = JSON.parse(JSON.stringify(a.masses)); settleBases(ms);
     const D = computeDesign(S.project, { ...a, masses: ms }, {});
     return { a, alt: a, D };
@@ -4159,7 +4207,6 @@ async function start() {
   setHint();
   poll(); setInterval(poll, 1500);
   window.addEventListener('beforeunload', (e) => { if (S.dirty) { save(); e.preventDefault(); e.returnValue = ''; } });
-  if (S.panel === 'site' && !S.project.site.origin) setTimeout(() => toast('Start by finding the site: search the address, then draw the plot on the map.', 5000), 400);
 }
 async function setupI18nAndGuide() {
   const h = await hostedInfo().catch(() => ({ hosted: false }));
@@ -4221,7 +4268,7 @@ async function setupI18nAndGuide() {
       gbtn.style.cssText = 'padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;';
       gbtn.textContent = i18nT('top.guide');
       gbtn.onclick = () => openFirstRunGuide({ hosted });
-      topBar.appendChild(gbtn);
+      (document.getElementById('top-tools') || topBar).append(gbtn);
     }
     mountLangToggle(topBar, {
       onAfterChange: (next) => {
@@ -4328,7 +4375,11 @@ async function setupI18nAndGuide() {
 
   // Auto-open the 7-step first-run guide unless dismissed (never auto-pop if user suppressed or welcome modal active in tests)
   const dismissed = await readGuideDismissed({ hosted });
-  if (!dismissed && !document.getElementById('spacio-first-run-guide') && !new URLSearchParams(location.search).has('noguide')) {
+  const query = new URLSearchParams(location.search);
+  // a new empty project starts with the short form (always after "New project"; otherwise unless help was switched off)
+  if (isNewEmpty(S.project) && !S.project.quickStart?.skipped && !query.has('noguide') && !document.querySelector('.modal-bg,#over') && (query.has('start') || !dismissed)) { openQuickStart(); return; }
+  if (S.panel === 'site' && !S.project.site.origin && !S.project.alternatives.length) toast('Start by finding the site: search the address, then draw the plot on the map.', 5000);
+  if (!dismissed && !document.getElementById('spacio-first-run-guide') && !query.has('noguide')) {
     if (S.project?.is_demo || hosted) {
       openFirstRunGuide({ hosted });
     }
