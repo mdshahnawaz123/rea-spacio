@@ -1,6 +1,6 @@
 """Server load check: 20 people load a project, save it, poll presence, list their links and open a 6-page shared report.
 
-    python3 tests/tools/load_server.py [--users 20] [--doc-kb 1500] [--page-kb 700] [--root DIR]
+    python3 tests/tools/load_server.py [--users 20] [--doc-kb 1500] [--page-kb 500] [--root DIR]
 
 Starts server.py in hosted mode with a stand-in account service and a temporary data folder. Prints times,
 bytes on the wire and the server's peak memory (VmHWM, Linux only)."""
@@ -24,7 +24,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--users", type=int, default=20)
 ap.add_argument("--rounds", type=int, default=3)
 ap.add_argument("--doc-kb", type=int, default=1500)
-ap.add_argument("--page-kb", type=int, default=700)
+ap.add_argument("--page-kb", type=int, default=500)
 ap.add_argument("--root", default=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 a = ap.parse_args()
 
