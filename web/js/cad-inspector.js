@@ -87,7 +87,7 @@ export class CadInspector {
             <div class="cad-selected-card" id="cad-selected-card" style="display:none;">
               <div class="cad-selected-header">
                 <span class="cad-selected-badge" id="cad-prop-layer">LAYER</span>
-                <h4 id="cad-prop-id">EH.12.M.01</h4>
+                <h4 id="cad-prop-id">–</h4>
               </div>
 
               <div id="cad-landuse-advisory" class="cad-landuse-warning" style="display:none;">

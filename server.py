@@ -1601,30 +1601,11 @@ class Handler(SimpleHTTPRequestHandler):
                 "vram_free_mb": vram
             })
         if path == "/api/cad/samples":
-            samples = [
-                {
-                    "id": "EH.12.M.01",
-                    "name": "EH.12.M.01 — Parcel Boundary (DXF)",
-                    "file": "output/parcel-review/EH.12.M.01-boundary.dxf",
-                    "source": "CAD survey file",
-                    "area_m2": 37710.62,
-                    "layer": "PLOT_EH_12_M_01",
-                    "units": "m",
-                    "coordinate_system": "DLTM",
-                    "description": "Expo City Dubai parcel boundary with curved corners and source origin"
-                },
-                {
-                    "id": "synthetic_irregular",
-                    "name": "Synthetic Irregular Site (Test)",
-                    "file": "output/parcel-review/synthetic-irregular.dxf",
-                    "source": "Generated irregular test polygon",
-                    "area_m2": 15420.0,
-                    "layer": "PLOT_BOUNDARY",
-                    "units": "m",
-                    "coordinate_system": "Local Metric",
-                    "description": "Non-orthogonal polygonal boundary for testing irregular parcel adaptation"
-                }
-            ]
+            # whatever boundary files this computer keeps for trying the inspector; none are part of the program
+            folder = os.path.join(ROOT, "output", "parcel-review")
+            names = sorted(f for f in (os.listdir(folder) if os.path.isdir(folder) else []) if f.lower().endswith(".dxf"))
+            samples = [{"id": n[:-4], "name": n[:-4].replace("-", " ") + " (DXF)", "file": "output/parcel-review/" + n, "source": "File on this computer",
+                        "units": "m", "description": "Boundary file on this computer"} for n in names]
             return self._json(200, {"ok": True, "samples": samples})
         if path == "/api/cad/file":
             q_file = q.get("file", [""])[0]
