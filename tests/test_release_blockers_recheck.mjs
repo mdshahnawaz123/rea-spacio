@@ -88,7 +88,8 @@ assert.equal(homeSpaces, 15, `IFC must contain exactly 15 apartment spaces, foun
 // --- 4. CANONICAL UNIT TYPES & PARKING RATE SENSITIVITY ---
 console.log('4. Verifying canonical unit types and parking sensitivity...');
 const initialParkingReq = D.parking.required;
-assert.equal(initialParkingReq, 29, `Initial parking required should be 29, got ${initialParkingReq}`);
+// (8 b2 × 1 + 7 b3 × 2) × 1.10 = 24.2. It was 29 with the app's own 1.5 bays per 2-bed; Dubai Building Code 2021 Table B.13 asks for 1.
+assert.equal(initialParkingReq, 25, `Initial parking required should be 25, got ${initialParkingReq}`);
 
 // Alter b2 and b3 rates:
 project.parking.b2 = 9;
