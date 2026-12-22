@@ -2080,8 +2080,9 @@ async function generateOptions(kinds) {
   const { region: B } = buildable(p.site, p.brief);
   if (!P.regionArea(B)) { toast('Nothing is left to build on after the setbacks.'); return; }
   const ctx = { B, plotArea: plotArea(p.site), brief: p.brief, roadAngle: roadFrame() };
-  const opts = kinds === 'three' ? selectThreeConcepts(generateAll(ctx), ctx) : generateAll(ctx, kinds);
+  const opts = kinds === 'three' ? selectThreeConcepts(generateAll(ctx), { ...ctx, project: p }) : generateAll(ctx, kinds);
   if (!opts.length) { toast('No building typology fits inside the setback boundary.'); return; }
+  if (kinds === 'three' && opts.length < 3) toast(`Only ${opts.length} building form${opts.length > 1 ? 's fit' : ' fits'} this plot.`);
   S.options = opts;
   const keepSel = S.sel; S.sel = null;
   for (let i = 0; i < opts.length; i++) {
@@ -4743,7 +4744,7 @@ const atelier = setupAtelier({
     if (!list.length) throw new Error('The current design has no residential building. Draw or generate one first.');
     const m = list.find((x) => x.id === buildingId) || list[0];
     const req = String(prompt || '').trim() ? parsePlanPrompt(prompt, S.project.units) : null;
-    const { options, notes } = planOptions(m, S.project, req);
+    const { options, notes } = planOptions(m, S.project, req, alt().masses);
     if (!options.length) throw new Error(notes[0] || 'No floor plan could be drawn in this outline.');
     if (req?.empty) notes.unshift('Nothing in the text was understood, so these are the best-fit plans for the project unit mix.');
     const images = [];

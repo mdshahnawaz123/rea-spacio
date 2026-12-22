@@ -785,8 +785,116 @@ const classify = (area, mix) => {
   return best;
 };
 
+/**
+ * The type of every home of a floor. A built home seldom has the exact size it was planned with, and its size often
+ * suits two types (a 100 m² home can be a 2-bed or a 3-bed): labelling each home on its own let the mix drift, always
+ * towards the types whose size range is widest. Here the homes are labelled together: every home gets a type whose
+ * size range it lies in, larger homes never get a smaller type than smaller homes, and among those the labelling
+ * nearest the asked shares wins, then the one nearest the target sizes. A home outside every range gets the type
+ * nearest its size. Returns the types in the order of `units`.
+ */
+export function assignTypes(units, mix) {
+  const types = Object.entries(mix).filter(([, v]) => v.share > 0 && v.area > 0).map(([k, v]) => ({ k, share: v.share, ...unitBounds(v) })).sort((a, b) => a.area - b.area);
+  const out = units.map((u) => classify(u.area, mix));
+  const fits = units.map((u, i) => ({ i, a: u.area })).filter(({ a }) => types.some((t) => a >= t.minArea && a <= t.maxArea)).sort((x, y) => x.a - y.a || x.i - y.i);
+  const n = fits.length, N = units.length, tot = types.reduce((t, v) => t + v.share, 0);
+  if (!n) return out;
+  // homes outside every range are already given: they count towards the shares
+  const inFits = new Set(fits.map((f) => f.i)), given = (k) => out.filter((t, i) => t === k && !inFits.has(i)).length;
+  // best[j] = cheapest labelling of the j smallest homes with the types so far
+  let best = new Float64Array(n + 1).fill(Infinity), back = [];
+  best[0] = 0;
+  for (const t of types) {
+    const want = N * t.share / tot - given(t.k), next = new Float64Array(n + 1).fill(Infinity), from = new Int32Array(n + 1).fill(-1);
+    for (let i = 0; i <= n; i++) {
+      if (best[i] === Infinity) continue;
+      let size = 0;
+      for (let j = i; j <= n; j++) {
+        if (j > i) { const a = fits[j - 1].a; if (a < t.minArea || a > t.maxArea) break; size += SIZE_WEIGHT * ((a - t.area) / t.area) ** 2; }
+        const c = best[i] + Math.abs(j - i - want) + size;
+        if (c < next[j] - 1e-9) { next[j] = c; from[j] = i; }
+      }
+    }
+    best = next; back.push(from);
+  }
+  if (best[n] === Infinity) return out;                // the size ranges leave gaps no ordered labelling can bridge
+  for (let k = types.length - 1, j = n; k >= 0; k--) { const i = back[k][j]; for (let q = i; q < j; q++) out[fits[q].i] = types[k].k; j = i; }
+  return out;
+}
+/** How much a home away from its type's target size counts against one home too many or too few of a type. */
+const SIZE_WEIGHT = 2;
+
+/** Lifts and stairs of a floor whose cores also serve the building standing on it: never fewer than that building has. */
+const atLeast = (own, above) => (above ? { ...own, ...Object.fromEntries(['lifts', 'service', 'fire', 'stairs', 'area'].map((k) => [k, Math.max(own[k] || 0, above[k] || 0)])) } : own);
+
+/** Mix deviation of a list of homes: half the sum of |built share − asked share|, in percentage points. */
+export function mixDeviation(types, mix) {
+  const active = Object.entries(mix).filter(([, v]) => v.share > 0 && v.area > 0), tot = active.reduce((t, [, v]) => t + v.share, 0) || 1, n = types.length;
+  if (!n) return 0;
+  const built = {}; for (const t of types) built[t] = (built[t] || 0) + 1;
+  const want = Object.fromEntries(active.map(([k, v]) => [k, v.share / tot]));
+  return 50 * [...new Set([...Object.keys(built), ...Object.keys(want)])].reduce((t, k) => t + Math.abs((built[k] || 0) / n - (want[k] || 0)), 0);
+}
+/** The smallest deviation n homes can have at all (whole homes only). */
+function leastDeviation(n, mix) {
+  const active = Object.entries(mix).filter(([, v]) => v.share > 0 && v.area > 0), tot = active.reduce((t, [, v]) => t + v.share, 0) || 1;
+  const rows = active.map(([k, v]) => ({ k, w: n * v.share / tot })), list = rows.flatMap(({ k, w }) => Array(Math.floor(w + 1e-9)).fill(k));
+  for (const { k } of rows.sort((a, b) => (b.w % 1) - (a.w % 1))) { if (list.length >= n) break; list.push(k); }
+  return mixDeviation(list, mix);
+}
+/** Share of the homes' wall length that runs along the plate's axes. */
+function squareShare(units, axis) {
+  let sq = 0, all = 0;
+  for (const u of units) for (const { outer: o } of u.shape) o.forEach((a, i) => {
+    const b = o[(i + 1) % o.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (len < 0.05) return;
+    const q = (Math.atan2(b[1] - a[1], b[0] - a[0]) - axis) / (Math.PI / 2);
+    all += len; if (Math.abs(q - Math.round(q)) * 90 < 1.5) sq += len;
+  });
+  return all ? sq / all : 1;
+}
+/**
+ * Homes of a corridor plate, set out so the BUILT homes match the asked mix.
+ * On a plate with few homes the corners decide much of the sizes (a corner home cannot be cut smaller), so a plan
+ * that starts with exactly the asked homes can end with twice the asked 2- and 3-beds. When the built mix is further
+ * from the asked one than whole homes explain, the plate is set out again from a few other starting programmes and
+ * the result nearest the asked mix and average size is kept. Only the starting programme changes: every result is measured against
+ * the asked mix and sizes, and one whose walls are less square than the first is never taken.
+ */
+function tileForMix(I, unitZone, d, mix, cores) {
+  const first = tileFromCorridor(I, unitZone, d, mix, cores);
+  const types = Object.entries(mix).filter(([, v]) => v.share > 0 && v.area > 0).sort((a, b) => a[1].area - b[1].area);
+  if (!first || types.length < 2) return first;
+  const bounds = Object.fromEntries(types.map(([k, v]) => [k, unitBounds(v)]));
+  const askedArea = types.reduce((t, [, v]) => t + v.share * v.area, 0) / types.reduce((t, [, v]) => t + v.share, 0);
+  const measure = (units) => {
+    const t = assignTypes(units, mix), out = units.filter((u, i) => { const b = bounds[t[i]]; return !b || u.area < b.minArea || u.area > b.maxArea; }).length;
+    const dev = mixDeviation(t, mix), drift = Math.abs(units.reduce((n, u) => n + u.area, 0) / units.length / askedArea - 1);
+    return { units, cost: dev + 40 * (out / units.length + drift), spare: dev - leastDeviation(units.length, mix) + 40 * out / units.length };
+  };
+  let best = measure(first);
+  if (best.spare <= MIX_SPARE) return first;
+  const axis = plateAxis(unitZone), square = squareShare(first, axis);
+  const byShare = [...types].sort((a, b) => b[1].share - a[1].share).map(([k]) => k), small = types[0][0], ends = new Set([small, types.at(-1)[0]]);
+  const programme = (share, size) => Object.fromEntries(types.map(([k, v]) => [k, { share: share(k, v), area: v.area * size }]).filter(([, v]) => v.share > 0));
+  const asked = (k, v) => v.share, noSmall = (k, v) => (k === small ? 0 : v.share), top = (n) => (k, v) => (byShare.indexOf(k) < n ? v.share : 0), outer = (k, v) => (ends.has(k) ? 2 * v.share : v.share);
+  for (const [share, size] of [[asked, 0.9], [noSmall, 0.9], [top(1), 1], [top(2), 1], [outer, 1.1], [asked, 1.1], [outer, 0.9]]) {
+    const units = tileFromCorridor(I, unitZone, d, programme(share, size), cores);
+    if (!units) continue;
+    const m = measure(units);
+    if (m.cost < best.cost - 1e-6 && squareShare(units, axis) >= square - 0.002) best = m;
+    if (best.spare <= MIX_SPARE) break;
+  }
+  return best.units;
+}
+/** Deviation (percentage points, beyond what whole homes explain) that is good enough to stop looking. */
+const MIX_SPARE = 3;
+
 // ---------------------------------------------------------------- floor layout
-export function layoutMass(m, project, floor=0) {
+/**
+ * `above` is what the buildings standing on this one bring down: { cores, zone (their cores and corridors), stairs, core }.
+ * Lifts and stairs run through to the ground, so those cores are kept here at the same place and size.
+ */
+export function layoutMass(m, project, floor=0, above=null) {
   const kind = m.use;
   const F = m.shapes;
   const gross = P.regionArea(F);
@@ -796,8 +904,8 @@ export function layoutMass(m, project, floor=0) {
   if (!gross) {if(m.corePlan){const access=coreGeometry(m.corePlan,floor,F);return {...base,access,core:access.core};}return base;}
   if (kind === 'parking') {
     if(m.corePlan){const access=coreGeometry(m.corePlan,floor,F),usable=Math.max(0,gross-P.regionArea([...access.cores,...access.corridor]));return {...base,cores:access.cores,corridor:access.corridor,core:access.core,access,bays:Math.floor(usable*.85/30),nia:usable*.85,eff:usable*.85/gross};}
-    const bays = Math.floor((gross * 0.85) / 30);
-    return { ...base, bays, nia: gross * 0.85, eff: 0.85 };
+    const through = above ? P.intersect(above.cores, F) : [], usable = Math.max(0, gross - P.regionArea(through));
+    return { ...base, cores: through, core: through.length ? above.core : null, bays: Math.floor((usable * 0.85) / 30), nia: usable * 0.85, eff: usable * 0.85 / gross };
   }
   // homes of fixed sizes fitted to the plot (module-fit.js): the stored plan is the floor, while the outline is unchanged
   if (kind === 'residential') {
@@ -877,6 +985,19 @@ export function layoutMass(m, project, floor=0) {
   // escape: a building that needs two stairs gets them apart, with no dead end longer than the rule allows
   const esc = { dead: rules.max_dead_end ?? 15, twoWays: need.stairs >= 2, axis: plateAxis(Fs) };
   let cores = [], corridor = [];
+  // cores of the buildings standing on this one: the corridor zone here grows to take in theirs, so homes keep off both
+  const through = above ? P.clean(P.intersect(above.cores, F)) : [], carries = P.regionArea(through) > 0.5;
+  if (carries && !singleAspect && I.length) {
+    const own = I;
+    let zone = P.intersect(P.union(above.zone, through), F);
+    // a zone standing clear of the corridor here is linked to it
+    for (const z of zone) if (P.regionDistance([z], own) > 0.05) {
+      const a = P.centroid(z.outer), pts = gridIn(own, 0.9), b = pts.reduce((t, q) => (Math.hypot(q[0] - a[0], q[1] - a[1]) < Math.hypot(t[0] - a[0], t[1] - a[1]) ? q : t), pts[0] || a);
+      if (b !== a) zone = P.union(zone, P.intersect(P.strip([a, b], c), F));
+    }
+    I = P.union(own, zone);
+    R = R.length ? P.offset(P.offset(P.difference(R, zone), -0.9), 0.9) : [];   // what the middle of a deep floor still has to spare
+  }
   const central = R.length && P.regionArea(R) >= 0.45 * need.area;
   if (singleAspect) {
     // thin wing: homes span the full depth, cores cut across it
@@ -906,6 +1027,15 @@ export function layoutMass(m, project, floor=0) {
     }
     cores = P.union(cores);
     corridor = P.difference(corr, cores);
+  }
+  if (carries) {
+    // the cores from above serve this building too; its own are kept only where theirs are out of reach
+    const pts = gridIn(I.length ? I : F, I.length ? 0.9 : 4), mid = through.map((s) => P.centroid(s.outer));
+    const reach = Math.max(8, rules.max_travel - (I.length ? d / 2 : 0)), near = (q) => Math.min(...through.map((s) => (P.inShape(q, s) ? 0 : P.ringDist(q, s.outer))));
+    const short = pts.some((q) => near(q) > reach) || (kind !== 'retail' && kind !== 'office' && esc.twoWays && I.length && mid.length > 1 && deadEndLength(pts, mid, { step: 0.9, stairShapes: through }) > esc.dead + 0.5);
+    const own = central ? R : short ? cores.filter((s) => P.regionDistance([s], through) > 2 * CORE_HALF) : [];
+    cores = P.union(through, own);
+    corridor = I.length ? P.difference(I, cores) : [];
   }
   if(m.details) {
     const cfg=detailsOf(m);
@@ -938,7 +1068,7 @@ export function layoutMass(m, project, floor=0) {
   if (kind === 'office' || kind === 'retail') {
     out.nia = Math.max(0, gross - P.regionArea(cores) - (explicitAccess?P.regionArea(corridor):0));
     out.eff = out.nia / gross;
-    out.core = out.access?.core||need;
+    out.core = out.access?.core||atLeast(need, carries && above.core);
     out.maxTravel = travel(out, F, rules);
     return out;
   }
@@ -961,7 +1091,7 @@ export function layoutMass(m, project, floor=0) {
   //      when the corridor cannot tile the plate.
   const corrForTiling = corridor.length ? corridor : I;
   let units = (!singleAspect && !explicitAccess && corrForTiling.length && (kind === 'residential' || kind === 'hotel'))
-    ? tileFromCorridor(corrForTiling, unitZone, d, mix, cores) : null;
+    ? tileForMix(corrForTiling, unitZone, d, mix, cores) : null;
   const tiled = !!units;
   if (!units) {
     // ---- homes along the facade
@@ -1110,18 +1240,14 @@ export function layoutMass(m, project, floor=0) {
       }
     }
   }
-  // keep the planned type unless the home ended up clearly the size of another type
-  units.forEach((u, i) => {
-    const want = mix[u.planned]?.area;
-    const bounds=mix[u.planned]&&unitBounds(mix[u.planned]);
-    u.type = want && u.area >= bounds.minArea && u.area <= bounds.maxArea ? u.planned : classify(u.area, mix);
-    u.id = i + 1;
-  });
+  // the type of each home, from its built size: as close to the asked mix as the sizes allow
+  assignTypes(units, mix).forEach((type, i) => { units[i].type = type; units[i].id = i + 1; });
   out.units = units;
   out.mix = units.reduce((t, u) => ((t[u.type] = (t[u.type] || 0) + 1), t), {});
   out.nia = units.reduce((t, u) => t + u.area, 0);
   out.eff = out.nia / gross;
-  out.core = out.access?.core||coreNeed(kind, m.floors, units.length, gross, top, rules);
+  out.core = out.access?.core||atLeast(coreNeed(kind, m.floors, units.length, gross, top, rules), carries && above.core);
+  if (carries && !explicitAccess && above.stairs && !out.stairs && above.stairs.shapes.every((q) => P.regionArea(P.difference([q], cores)) < 0.5)) out.stairs = above.stairs;
   Object.assign(out, walkTravel(out, F));
   Object.assign(out, escape(out, F));
   return out;

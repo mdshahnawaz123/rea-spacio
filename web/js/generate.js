@@ -2,6 +2,7 @@
 // Every option is an ordinary list of masses, so it can be edited afterwards like any other design.
 import * as P from './poly.js';
 import { uid } from './model.js';
+import { computeDesign, settleBases } from './metrics.js';
 
 export const TYPOLOGIES = [
   ['podium_towers', 'Podium + towers'],
@@ -66,9 +67,20 @@ function scaleAbout(R, sx, sy, c) { return P.mapRegion(R, (p) => [c[0] + (p[0] -
 
 const mass = (use, floors, ftf, base, shapes, autoBase = false) => ({ id: uid(), use, floors, ftf, base, autoBase, shapes: P.clean(shapes) });
 
+/** Narrowest open court (or open side of a U or L) that counts as one (m). Concept assumption, not a code value. */
+export const MIN_COURT = 6;
+/** Shallowest wing with homes on both sides of a corridor: 2 × 6 m + 1.8 m (m). Concept assumption. */
+export const MIN_WING = 14;
+/** True when a courtyard, U or L block really is open in the middle: a court or an open side at least MIN_COURT wide. */
+export function hasOpenSpace(kind, R) {
+  const open = kind === 'courtyard' ? R.flatMap((s) => (s.holes || []).map((h) => ({ outer: P.ccw(h), holes: [] })))
+    : P.difference(R.map((s) => ({ outer: P.convexHull(s.outer), holes: [] })), R);
+  return P.regionArea(P.offset(open, -(MIN_COURT / 2 - 0.05))) > 0;
+}
+
 /**
  * Build one typology. Returns {masses, notes}.
- * ctx: {plot (region), B (buildable region), plotArea, brief}
+ * ctx: {plot (region), B (buildable region), plotArea, brief, minWing (thinnest wing of a courtyard, U or L; default MIN_WING)}
  */
 export function buildTypology(kind, ctx) {
   const { B, plotArea, brief: p } = ctx;
@@ -149,7 +161,7 @@ export function buildTypology(kind, ctx) {
       if (rest > 0) masses.push(mass(res, fl, upFtf, podFloors * podFtf, F.toW(t), true));
     }
   } else if (kind === 'courtyard' || kind === 'u_block' || kind === 'l_block') {
-    const d = p.bar_depth;
+    let d = p.bar_depth;
     const outline = P.clean(L, 0.3);
     const cut = (ring, hole) => {
       if (kind === 'courtyard') return ring;
@@ -159,6 +171,7 @@ export function buildTypology(kind, ctx) {
         if (kind === 'u_block') return P.difference(ring, sweepRegion(hole, [0, far]));                       // open to the rear
         return P.difference(ring, sweepRegion(sweepRegion(hole, [far, 0]), [0, far]));                       // two wings, along the road and one side
       }
+      if (kind === 'u_block' && b.w <= 2 * d) return ring;       // two wings of this depth already fill the width
       if (kind === 'u_block') return P.difference(ring, P.rect(b.x0 + d, b.y1 - d - 0.01, b.x1 - d, b.y1 + 1));
       return P.difference(ring, P.rect(b.x0 + d, b.y0 + d, b.x1 + 1, b.y1 + 1));
     };
@@ -171,8 +184,16 @@ export function buildTypology(kind, ctx) {
       const hole = P.offset(o, -d);
       return cut(P.regionArea(hole) ? P.difference(o, hole) : o, hole);
     };
-    if (!P.regionArea(P.offset(outline, -d))) notes.push('The plot is too narrow for a courtyard; this became a solid block.');
-    linear(at, wantRetail);
+    const least = ctx.minWing || MIN_WING;
+    // the block must stay open in the middle: wings of the asked depth if they leave a court, else the deepest that do
+    for (; ; d = Math.max(least, d - 1)) {
+      masses.length = notes.length = 0;
+      linear(at, wantRetail);
+      if (!masses.length || hasOpenSpace(kind, masses.at(-1).shapes)) break;
+      // a block that closed up is not the form it is named after: leave the place to another form
+      if (d <= least) return { masses: [], notes: [`No ${kind === 'courtyard' ? 'courtyard' : kind === 'u_block' ? 'U-block' : 'L-block'}: this plot and floor area leave no open ${kind === 'courtyard' ? 'court' : 'side'} at least ${MIN_COURT} m wide between wings ${d} m deep.`] };
+    }
+    if (d < p.bar_depth && masses.length) notes.push(`Wings are ${d} m deep instead of ${p.bar_depth} m, so the ${kind === 'courtyard' ? 'court' : 'middle'} stays open.`);
   } else if (kind === 'slabs') {
     const d = p.bar_depth, gap = p.bar_spacing;
     const at = (t) => {
@@ -239,15 +260,39 @@ function optionMetrics(o, ctx) {
   const gfaDiff = isFinite(target) && target > 0 ? Math.abs(gfa - target) : 0;
   const gfaRelErr = isFinite(target) && target > 0 ? gfaDiff / target : 0;
   const covRatio = coverage / Math.max(1, maxCov);
+  const breaks = limitBreaks(o, brief, ctx?.project?.rules, { coverage, far: gfa / plotA });
+  const extraBasements = o.D ? Math.min(99, Math.max(0, o.D.parking.basements - (ctx?.project?.rules?.max_basements ?? Infinity))) || 0 : 0;
   const score = gfaRelErr + 0.15 * covRatio;
-  return { gfa, footprint, coverage, openSpace, overCoverage, target, gfaDiff, gfaRelErr, covRatio, score };
+  return { gfa, footprint, coverage, openSpace, overCoverage, target, gfaDiff, gfaRelErr, covRatio, score, breaks, extraBasements, escapeFails: (o.D?.checks || []).filter((c) => c.status === 'fail' && c.group === 'Fire & escape').length };
 }
 
+/**
+ * The planning, site and parking limits an option breaks, in words ([] = none). With a measured design (o.D) these are
+ * the app's own checks; without one only what the outline and the brief tell. The target GFA is a wish, not a limit.
+ */
+function limitBreaks(o, brief, rules, { coverage, far }) {
+  if (o.D?.checks) {
+    return o.D.checks.filter((c) => c.status === 'fail' && ((c.group === 'Planning' && c.rule !== 'Target GFA') || c.group === 'Site' || (c.group === 'Parking' && c.rule === 'Parking provided')))
+      .map((c) => (c.rule === 'Parking provided' ? parkingBreak(o.D.parking, rules) : `${c.rule.toLowerCase()} ${c.value} (limit ${c.limit})`));
+  }
+  const out = [], masses = o.masses || [], tops = masses.map((m) => (m.base || 0) + m.floors * m.ftf);
+  if (coverage > (brief.max_coverage ?? 50) + 0.5) out.push(`site coverage ${coverage.toFixed(0)}% (limit ${brief.max_coverage ?? 50}%)`);
+  if (brief.max_far > 0 && far > brief.max_far * 1.0005) out.push(`floor area ratio ${far.toFixed(2)} (limit ${brief.max_far})`);
+  if (brief.max_height > 0 && Math.max(...tops) > brief.max_height + 1e-6) out.push(`height ${Math.max(...tops).toFixed(0)} m (limit ${brief.max_height} m)`);
+  return out;
+}
+
+const parkingBreak = (pk, rules) => (Number.isFinite(pk.basements) && pk.basements > (rules?.max_basements ?? Infinity)
+  ? `${pk.required} parking bays need ${pk.basements} basement levels (limit ${rules.max_basements})` : `no room for the ${pk.required} parking bays required`);
+
 function rankEntries(a, b) {
+  if (a.m.breaks.length !== b.m.breaks.length) return a.m.breaks.length - b.m.breaks.length;
+  if (a.m.extraBasements !== b.m.extraBasements) return a.m.extraBasements - b.m.extraBasements;
   const aOver = a.m.overCoverage > 0.5 ? a.m.overCoverage : 0;
   const bOver = b.m.overCoverage > 0.5 ? b.m.overCoverage : 0;
   if (Math.abs(aOver - bOver) > 1e-4) return aOver - bOver;
   if (Math.abs(a.m.score - b.m.score) > 1e-4) return a.m.score - b.m.score;
+  if (a.m.escapeFails !== b.m.escapeFails) return a.m.escapeFails - b.m.escapeFails;
   return a.order - b.order;
 }
 
@@ -257,10 +302,16 @@ function rankEntries(a, b) {
  * - at most one tower form (point_tower or podium_towers)
  * - at most one bar form (slabs)
  * - at least one of courtyard / u_block / l_block when available
- * Ranked by GFA closeness to target and coverage under the limit; ties break in original order.
- * Attaches a one-line `reason` explaining why each concept was chosen.
+ * - options that meet the planning, site and parking limits come before those that do not; a second tower form is
+ *   offered only when fewer than three other forms fit the plot and it holds at least half the floor area of the
+ *   largest option; small plots can give fewer than three concepts
+ * With ctx.project every option is measured (areas, parking, checks) before it is ranked; without it only the limits
+ * of the brief can be tested. Then ranked by GFA closeness to target and coverage; ties go to the option with fewer
+ * escape problems, then to the original order.
+ * Attaches a one-line `reason` explaining why each concept was chosen, naming the limits it breaks.
  */
 export function selectThreeConcepts(options, ctx) {
+  if (ctx?.project) for (const o of options || []) if (o.masses?.length && !o.D) { settleBases(o.masses); o.D = computeDesign(ctx.project, { masses: o.masses }); }
   const valid = (options || [])
     .map((o, order) => ({ o, order, family: formFamily(o.kind), m: optionMetrics(o, ctx) }))
     .filter((e) => e.o.masses && e.o.masses.length > 0);
@@ -271,9 +322,9 @@ export function selectThreeConcepts(options, ctx) {
   const usedKinds = new Set();
   const familyCount = { tower: 0, bar: 0, perimeter: 0 };
 
-  const take = (entry) => {
+  const take = (entry, secondTower = false) => {
     if (!entry || usedKinds.has(entry.o.kind)) return false;
-    if (entry.family === 'tower' && familyCount.tower >= 1) return false;
+    if (!secondTower && entry.family === 'tower' && familyCount.tower >= 1) return false;
     if (entry.family === 'bar' && familyCount.bar >= 1) return false;
     usedKinds.add(entry.o.kind);
     familyCount[entry.family] = (familyCount[entry.family] || 0) + 1;
@@ -286,14 +337,15 @@ export function selectThreeConcepts(options, ctx) {
   const bestTower = ranked.find((e) => e.family === 'tower');
   const bestBar = ranked.find((e) => e.family === 'bar');
   const familyWinners = [bestPerimeter, bestTower, bestBar].filter(Boolean).sort(rankEntries);
-  for (const w of familyWinners) {
-    if (picked.length < 3) take(w);
-  }
-  // If a family had no valid masses (e.g. slabs didn't fit), fill remaining slots without violating family caps
-  for (const e of ranked) {
+  // options inside the limits first; then the others, and if a family had no valid masses (e.g. slabs didn't fit)
+  // the remaining slots are filled without violating the family caps
+  const meets = (e) => !e.m.breaks.length;
+  for (const e of [...familyWinners.filter(meets), ...ranked.filter(meets), ...familyWinners, ...ranked]) {
     if (picked.length >= 3) break;
     take(e);
   }
+  const most = Math.max(...valid.map((e) => e.m.gfa));
+  for (const e of ranked) if (picked.length < 3 && e.m.gfa >= 0.5 * most) take(e, true);
   picked.sort(rankEntries);
 
   // Assign a concise, truthful one-line reason to each selected concept
@@ -331,6 +383,9 @@ export function selectThreeConcepts(options, ctx) {
     } else {
       reason = `balanced fit at ${covPct}% coverage`;
     }
-    return { ...e.o, reason };
+    if (e.m.gfaRelErr > 0.05) reason += `; reaches ${Math.round(100 * e.m.gfa / e.m.target)}% of the target GFA`;
+    if (!valid.some(meets)) reason = `no option meets every limit; this one breaks: ${e.m.breaks.join(', ')} · ${reason}`;
+    else if (!meets(e)) reason = `breaks a limit: ${e.m.breaks.join(', ')} · ${reason}`;
+    return { ...e.o, reason, breaks: e.m.breaks };
   });
 }

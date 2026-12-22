@@ -68,6 +68,10 @@ export const RULE_PRESETS = {
   RULE_PRESETS.ibc = { label: 'International Building Code 2021 (screening)', ...codePreset('ibc', base) };
 }
 
+/** Bays per home for new projects: Dubai Building Code 2021, B.7.2.6.1, Table B.13. The plot's affection plan or development control
+ *  regulations take precedence. Table B.13 lists no visitor bays for homes; the 10% visitor allowance is the app's own. */
+export const HOME_BAYS = { studio: 1, b1: 1, b2: 1, b3: 2, b4: 2 };
+
 export function newProject(name = 'Untitled project') {
   return {
     name,
@@ -87,7 +91,7 @@ export function newProject(name = 'Untitled project') {
       mix: { studio: { share: 15, area: 40 }, b1: { share: 40, area: 62 }, b2: { share: 35, area: 95 }, b3: { share: 10, area: 130 }, b4: {share:0,area:170} },
       unit_depth: 9, office_depth: 12, corridor_w: 1.8, wwr: 40,
     },
-    parking: { studio: 0.5, b1: 1, b2: 1.5, b3: 2, b4:2.5, visitor_pct: 10, office_m2_per_bay: 50, retail_m2_per_bay: 40, hotel_keys_per_bay: 4,
+    parking: { ...HOME_BAYS, visitor_pct: 10, office_m2_per_bay: 50, retail_m2_per_bay: 70, hotel_keys_per_bay: 4,
       bay_w: 2.5, bay_l: 5.5, aisle_w: 6, basement_h: 3.4, surface_enabled:false, surface_primary_enabled:true, surface_lots:[], surface_boundary:[], basement_boundary:[], layout_angle:null, layout_style:'legacy', boundary_setback:.6, surface_entry:[], basement_entry:[], ramp_design:false, ramp_vehicle_route:false, ramp_width:7, ramp_ratio:7, ramp_landing:3, ramp_transition:0, ramp_clearance_check:false, ramp_headroom:2.4, vehicle_height:1.8, vehicle_wheelbase:2.8, vehicle_ground:.15, vehicle_bottom_margin:.03, vehicle_roof_margin:.2, vehicle_check:false, vehicle_length:4.8, vehicle_width:1.9, vehicle_margin:.25, vehicle_radius:5, accessible_bays:0, ev_bays:0, accessible_width:3.6, accessible_aisle:1.2 },
     rules: { min_open_space: 0, min_bay_w: 2.5, min_bay_l: 5.5, min_aisle_w: 6, preset: 'dubai', ...RULE_PRESETS.dubai },
     feasibility: { ...FEASIBILITY_DEFAULTS },

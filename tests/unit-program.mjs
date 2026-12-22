@@ -15,7 +15,7 @@ const project=newProject('Unit programme regression');
 const legacyMix={studio:{share:15,area:40},b1:{share:40,area:62},b2:{share:35,area:95},b3:{share:10,area:130}};
 assert.deepEqual(optimiseMix(100,9,project.units.mix),optimiseMix(100,9,legacyMix));
 assert.equal(unitLabel('b4'),'4 Bed');assert.equal(UNIT_TYPES.length,5);
-const old={name:'Old',units:{mix:legacyMix}};upgrade(old);assert.equal(old.units.mix.b4.share,0);assert.equal(old.parking.b4,2.5);assert.deepEqual(old.units.mix.b1,{share:40,area:62});
+const old={name:'Old',units:{mix:legacyMix}};upgrade(old);assert.equal(old.units.mix.b4.share,0);assert.equal(old.parking.b4,2);/* 2.5 was the app's own guess; Dubai Building Code 2021 Table B.13 asks for 2 bays per 4-bed home */assert.deepEqual(old.units.mix.b1,{share:40,area:62});
 assert.deepEqual(unitBounds({share:20,area:40}),{share:20,area:40,minShare:0,maxShare:100,minArea:30,maxArea:54});
 const mix=Object.fromEntries(Object.entries(project.units.mix).map(([k,row])=>[k,unitBounds(row)]));
 validateUnitMix(mix);
