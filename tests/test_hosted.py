@@ -158,6 +158,32 @@ class HostedTests(unittest.TestCase):
         self.assertEqual(self.req("POST", f"/api/shares/{sh['token']}/stop", {}, token="tok-ben")[0], 200)
         self.assertEqual(self.req("GET", url)[0], 404)
 
+    def test_client_can_answer_on_a_shared_report(self):
+        sh = self.req("POST", "/api/shares", {"title": "T", "pages": [self.PAGE], "options": ["Option A", "B <b>"]}, token="tok-ben")[1]
+        url = sh["url"][len(self.origin):]
+        self.assertIn(b"B &lt;b&gt;", self.req("GET", url)[1])
+
+        def send(fields, **h):
+            r = urllib.request.Request(self.origin + url + "/reply", data=urllib.parse.urlencode(fields).encode(), method="POST", headers={"Content-Type": "application/x-www-form-urlencoded", **h})
+            try:
+                with urllib.request.build_opener(NoRedirect()).open(r, timeout=10) as x:
+                    return x.status
+            except urllib.error.HTTPError as e:
+                e.read()
+                return e.code
+        ok = {"choice": "Option A", "name": "Sara", "comment": "Nice <script>"}
+        self.assertEqual(send({**ok, "choice": "Option Z"}), 400)
+        self.assertEqual(send({**ok, "name": " "}), 400)
+        self.assertEqual(send({**ok, "comment": "x" * 20000}), 400)
+        self.assertEqual(send(ok, Origin="https://evil.example"), 403)
+        self.assertEqual(send(ok), 303)
+        got = self.req("GET", "/api/shares", token="tok-ben")[1]["shares"][0]
+        self.assertEqual([(r["choice"], r["name"], r["comment"]) for r in got["replies"]], [("Option A", "Sara", "Nice <script>")])
+        self.assertNotIn(b"Sara", self.req("GET", url)[1], "answers are shown to the owner only")
+        codes = [send(ok) for _ in range(6)]
+        self.assertIn(429, codes)
+        self.assertEqual(self.req("POST", "/api/shares/" + sh["token"], {"pages": [self.PAGE]}, token="tok-ben")[1]["replies"][0]["name"], "Sara", "an update keeps the answers")
+
     def test_shared_report_refuses_active_content_confidential_projects_and_ends(self):
         def mk(**k):
             return self.req("POST", "/api/shares", {"title": "T", "pages": [self.PAGE], **k}, token="tok-ben")

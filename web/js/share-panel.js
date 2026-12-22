@@ -5,12 +5,13 @@ import { isConfidential } from './confidential.js';
 
 const day = (s) => new Date(s * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 /** The report draws pictures with both href forms; the server allows each only as embedded pictures. */
-export const shareBody = (project, id, report, days) => ({ project_id: id ?? null, confidential: isConfidential(project), title: `${project.name || 'Project'}: feasibility study`, days, pages: report.pages });
+export const shareBody = (project, id, report, days) => ({ project_id: id ?? null, confidential: isConfidential(project), title: `${project.name || 'Project'}: feasibility study`, days, pages: report.pages, options: [...new Set(report.shownNames.map((n) => n.slice(0, 120)))] });
 
 export async function mountShare(host, { state, build }) {
   const info = await hostedInfo();
   if (!info.hosted || !host.isConnected) return;                    // on this computer the PDF is the way to send it
   host.innerHTML = '<button class="btn" type="button">Share live link</button>';
+  api('/api/shares').then(({ shares }) => { const n = shares.filter((x) => x.project_id === state().id).reduce((t, x) => t + x.replies.length, 0), b = $('button', host); if (n && b) b.textContent = `Share live link (${n} answer${n === 1 ? '' : 's'})`; }).catch(() => {});
   $('button', host).onclick = async (e) => {
     const b = e.currentTarget, S = state();
     if (isConfidential(S.project)) { toast('This project is confidential, so it cannot be shared by link.'); return; }
@@ -18,7 +19,7 @@ export async function mountShare(host, { state, build }) {
     try {
       const mine = (await api('/api/shares')).shares.filter((x) => x.project_id === S.id).sort((x, y) => y.updated - x.updated)[0];
       const money = S.reportHideFinance ? 'Money is left out.' : '<b>The money figures are included.</b> Tick "Leave money out of the report" first if the client should not see them.';
-      const go = await modal(mine ? 'Live link for this project' : 'Share a live link', `<div class="note">Anyone who has the link can open the report, without an account. ${money}</div>${mine ? `<p><input type="text" readonly value="${H(mine.url)}" aria-label="Live link" onfocus="this.select()"></p><p class="small muted">Opened ${mine.opened} time${mine.opened === 1 ? '' : 's'}. Works until ${H(day(mine.expires))}.</p>` : '<p class="small muted">It works for 30 days. You can update or stop it here at any time.</p>'}`,
+      const go = await modal(mine ? 'Live link for this project' : 'Share a live link', `<div class="note">Anyone who has the link can open the report, without an account. ${money}</div>${mine ? `<p><input type="text" readonly value="${H(mine.url)}" aria-label="Live link" onfocus="this.select()"></p><p class="small muted">Opened ${mine.opened} time${mine.opened === 1 ? '' : 's'}. Works until ${H(day(mine.expires))}.</p>${mine.replies.length ? `<h4 style="margin:10px 0 4px">Answers from your client</h4><div style="max-height:32vh;overflow:auto">${[...mine.replies].reverse().map((a) => `<div class="card" style="margin-bottom:6px"><b>${H(a.choice)}</b><div class="small muted">${H(a.name)}, ${H(day(a.at))}</div>${a.comment ? `<div style="white-space:pre-wrap;overflow-wrap:anywhere">${H(a.comment)}</div>` : ''}</div>`).join('')}</div>` : '<p class="small muted">No answers yet.</p>'}` : '<p class="small muted">It works for 30 days. You can update or stop it here at any time.</p>'}`,
         mine ? [{ label: 'Close', value: null }, { label: 'Stop sharing', value: 'stop' }, { label: 'Copy link', value: 'copy' }, { label: 'Update report', value: 'send', primary: true }] : [{ label: 'Cancel', value: null }, { label: 'Create link', value: 'send', primary: true }]);
       if (go === 'copy') return copy(mine.url);
       if (go === 'stop') { await api(`/api/shares/${mine.token}/stop`, { method: 'POST', body: '{}' }); toast('Sharing stopped. The link no longer works.'); return; }

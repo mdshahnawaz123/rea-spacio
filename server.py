@@ -299,7 +299,7 @@ def _rate_ok(uid, per_min=30):
 # Pages are pictures (SVG) shown through <img>, with a content policy that runs no script, so a page made by one
 # user can never act on this site. The address is 256 random bits, ends by itself and can be stopped at any time.
 SHARE_RE = re.compile(r"[A-Za-z0-9_-]{43}")
-SHARE_LIMITS = {"pages": 12, "bytes": 8 * 1024 * 1024, "active": 50, "days": 90}
+SHARE_LIMITS = {"pages": 12, "bytes": 8 * 1024 * 1024, "active": 50, "days": 90, "replies": 20}
 _share_lock = threading.Lock()
 _SVG_TAGS = {
     "svg": {"xmlns", "xmlns:xlink", "viewBox", "width", "height", "role", "aria-label"},
@@ -363,7 +363,7 @@ def _shares_of(uid):
 
 def _share_summary(token, d):
     return {"token": token, "url": f"{PUBLIC_ORIGIN}/s/{token}", "title": d["title"], "project_id": d.get("project_id"), "pages": len(d["pages"]),
-            "updated": d["updated"], "expires": d["expires"], "opened": d.get("opened", 0), "last_opened": d.get("last_opened")}
+            "updated": d["updated"], "expires": d["expires"], "opened": d.get("opened", 0), "last_opened": d.get("last_opened"), "replies": d.get("replies", [])}
 
 
 def _share_pages_error(pages):
@@ -395,13 +395,21 @@ def _share_pages_error(pages):
     return None
 
 
-def _share_page_html(token, d):
+def _share_page_html(token, d, sent=False):
     import html
     t, day = html.escape(d["title"]), lambda s: time.strftime("%d %b %Y", time.gmtime(s))
     imgs = "".join(f'<a href="/s/{token}/{i}.svg"><img src="/s/{token}/{i}.svg" alt="{t}, page {i} of {len(d["pages"])}" width="297" height="210"></a>' for i in range(1, len(d["pages"]) + 1))
+    opts = "".join(f'<label><input type="radio" name="choice" value="{html.escape(o)}" required> {html.escape(o)}</label>' for o in d.get("options", []))
+    if sent:
+        form = '<section role="status"><h2>Thank you</h2><p>Your answer was sent.</p></section>'
+    elif len(d.get("replies", [])) >= SHARE_LIMITS["replies"]:
+        form = ""
+    else:
+        form = f"""<section><h2>What do you think?</h2><form method="post" action="/s/{token}/reply"><fieldset><legend>I prefer</legend>{opts}<label><input type="radio" name="choice" value="Something else" required> Something else</label></fieldset>
+<label class="f">Your name<input name="name" maxlength="80" required autocomplete="name"></label><label class="f">Comment (optional)<textarea name="comment" maxlength="600" rows="3"></textarea></label><button>Send answer</button></form></section>"""
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>{t}</title>
-<style>body{{margin:0;background:#e4e9ea;color:#17252b;font:15px/1.5 system-ui,"Segoe UI",Arial,sans-serif}}header,main,footer{{max-width:1100px;margin:0 auto;padding:16px}}h1{{font-size:22px;margin:0;color:#0f4c4a;overflow-wrap:anywhere}}p{{margin:4px 0;color:#4a5a61}}a{{display:block;margin:0 0 16px}}a:focus-visible{{outline:3px solid #0f4c4a;outline-offset:3px}}img{{display:block;width:100%;height:auto;background:#fff;box-shadow:0 1px 6px rgba(20,40,50,.18)}}@media print{{header,footer{{display:none}}body{{background:#fff}}main{{padding:0;max-width:none}}a{{margin:0;break-after:page}}img{{box-shadow:none}}@page{{size:A4 landscape;margin:0}}}}</style></head>
-<body><header><h1>{t}</h1><p>Updated {day(d["updated"])}. This link works until {day(d["expires"])}. Tap a page to enlarge it.</p></header><main>{imgs}</main><footer><p>Concept study, not for construction. Made with REA Spacio.</p></footer></body></html>"""
+<style>body{{margin:0;background:#e4e9ea;color:#17252b;font:15px/1.5 system-ui,"Segoe UI",Arial,sans-serif}}header,main,footer{{max-width:1100px;margin:0 auto;padding:16px}}h1{{font-size:22px;margin:0;color:#0f4c4a;overflow-wrap:anywhere}}p{{margin:4px 0;color:#4a5a61}}a{{display:block;margin:0 0 16px}}a:focus-visible{{outline:3px solid #0f4c4a;outline-offset:3px}}img{{display:block;width:100%;height:auto;background:#fff;box-shadow:0 1px 6px rgba(20,40,50,.18)}}section{{max-width:1100px;margin:0 auto;padding:16px}}h2{{font-size:18px;margin:0 0 8px}}form{{background:#fff;padding:16px;border-radius:6px;max-width:560px}}fieldset{{border:0;padding:0;margin:0 0 12px}}legend{{font-weight:600;padding:0 0 4px}}fieldset label{{display:block;padding:6px 0}}.f{{display:block;margin:0 0 12px;font-weight:600}}.f input,.f textarea{{display:block;box-sizing:border-box;width:100%;margin-top:4px;padding:9px;font:16px/1.4 inherit;font-family:inherit;border:1px solid #9aa8ae;border-radius:5px}}button{{background:#0f4c4a;color:#fff;border:0;border-radius:6px;padding:11px 18px;font:600 16px inherit;font-family:inherit}}button:focus-visible,input:focus-visible,textarea:focus-visible{{outline:3px solid #b9812a;outline-offset:2px}}@media print{{header,footer,section{{display:none}}body{{background:#fff}}main{{padding:0;max-width:none}}a{{margin:0;break-after:page}}img{{box-shadow:none}}@page{{size:A4 landscape;margin:0}}}}</style></head>
+<body><header><h1>{t}</h1><p>Updated {day(d["updated"])}. This link works until {day(d["expires"])}. Tap a page to enlarge it.</p></header><main>{imgs}</main>{form}<footer><p>Concept study, not for construction. Made with REA Spacio.</p></footer></body></html>"""
 
 
 # ------------------------------------------------------------------ Masterplan Twin bridge
@@ -1245,6 +1253,8 @@ class Handler(SimpleHTTPRequestHandler):
             return False
         if self.command == "GET" and re.fullmatch(r"/s/[A-Za-z0-9_-]{43}(/\d{1,2}\.svg)?", self._route()[0]):
             return True        # a shared report: opened from a mail or a chat, without an account
+        if self.command == "POST" and re.fullmatch(r"/s/[A-Za-z0-9_-]{43}/reply", self._route()[0]) and self.headers.get("Origin") in (None, "null", PUBLIC_ORIGIN) and self.headers.get("Sec-Fetch-Site") != "cross-site":
+            return True        # the client's answer, sent from that page
         origin = self.headers.get("Origin")
         if origin and origin != PUBLIC_ORIGIN:
             self._err(403, "Cross-origin requests are not allowed")
@@ -1317,17 +1327,17 @@ class Handler(SimpleHTTPRequestHandler):
         if m_page:
             with _share_lock:
                 d = _share_read(m_page.group(1))
-                if d and not m_page.group(2):
+                if d and not m_page.group(2) and not q.get("sent"):
                     d["opened"], d["last_opened"] = d.get("opened", 0) + 1, time.time()
                     _share_write(m_page.group(1), d)
             n = int(m_page.group(2) or 0)
             ok = d and (not m_page.group(2) or 1 <= n <= len(d["pages"]))
-            text = (d["pages"][n - 1] if n else _share_page_html(m_page.group(1), d)) if ok else "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Link ended</title><p style='font:17px system-ui;margin:3em 1.5em'>This link has ended or was stopped. Ask the person who sent it for a new one."
+            text = (d["pages"][n - 1] if n else _share_page_html(m_page.group(1), d, bool(q.get("sent")))) if ok else "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Link ended</title><p style='font:17px system-ui;margin:3em 1.5em'>This link has ended or was stopped. Ask the person who sent it for a new one."
             data = text.encode("utf-8")
             self.send_response(200 if ok else 404)
             self.send_header("Content-Type", "image/svg+xml; charset=utf-8" if ok and n else "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
-            self.send_header("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" + ("; sandbox" if n else ""))
+            self.send_header("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action " + ("'none'; sandbox" if n else "'self'"))
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("X-Robots-Tag", "noindex, nofollow")
             self.end_headers()
@@ -1626,11 +1636,41 @@ class Handler(SimpleHTTPRequestHandler):
             self.path = "/index.html"
         return super().do_GET()
 
+    def _share_reply(self, token):
+        """One answer from the client: a choice, a name and a comment, kept with the link for its owner."""
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = -1
+        if not 0 < n <= 16384:
+            self.close_connection = True
+            return self._err(400, "The answer is empty or too long")
+        form = urllib.parse.parse_qs(self.rfile.read(n).decode("utf-8", "replace"), max_num_fields=5)
+        get = lambda k, size: re.sub(r"[\x00-\x08\x0b-\x1f]", " ", (form.get(k) or [""])[0]).strip()[:size]
+        name, choice, comment = get("name", 80), get("choice", 120), get("comment", 600)
+        with _share_lock:
+            d = _share_read(token)
+            if not d:
+                return self._err(404, "This link has ended")
+            if not name or choice not in [*d.get("options", []), "Something else"]:
+                return self._err(400, "Choose an option and give your name")
+            if len(d.get("replies", [])) >= SHARE_LIMITS["replies"] or not _rate_ok("reply:" + token, 5):
+                return self._err(429, "No more answers can be sent on this link right now")
+            d.setdefault("replies", []).append({"at": time.time(), "name": name, "choice": choice, "comment": comment})
+            _share_write(token, d)
+        self.send_response(303)
+        self.send_header("Location", f"/s/{token}?sent=1")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     # -------------------------------------------------------------- POST / PUT / DELETE
     def do_POST(self):
         if not self._allowed_request():
             return
         path, _ = self._route()
+        m_reply = re.fullmatch(r"/s/([A-Za-z0-9_-]{43})/reply", path)
+        if m_reply:
+            return self._share_reply(m_reply.group(1))
         try:
             body = self._body()
         except Exception as e:
@@ -1699,13 +1739,16 @@ class Handler(SimpleHTTPRequestHandler):
                     days = min(SHARE_LIMITS["days"], max(1, int(body.get("days") or 30)))
                 except (TypeError, ValueError):
                     return self._err(400, "days must be a whole number")
+                options = body.get("options") or []
+                if not isinstance(options, list) or len(options) > 4 or not all(isinstance(o, str) and 0 < len(o) <= 120 for o in options):
+                    return self._err(400, "options must be up to four names")
                 if not old and len(_shares_of(uid)) >= SHARE_LIMITS["active"]:
                     return self._err(409, "You have 50 live links. Stop one first.")
                 import secrets
                 now = time.time()
                 token = token or secrets.token_urlsafe(32)
                 d = {**(old or {"uid": uid, "created": now, "opened": 0}), "project_id": pid, "title": str(body.get("title") or "Feasibility study")[:120],
-                     "pages": body["pages"], "updated": now, "expires": now + days * 86400}
+                     "pages": body["pages"], "options": options, "updated": now, "expires": now + days * 86400}
                 _share_write(token, d)
             return self._json(200 if old else 201, _share_summary(token, d))
         if path == "/api/credits/use":

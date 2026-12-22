@@ -304,7 +304,7 @@ export function buildReport(project, rows, { pictures = {}, cover = null, recomm
     item('Checks are automatic concept checks, not an approval. A licensed consultant must confirm the design with the authority.');
     pages.push(page(ctx, 'Checks and assumptions', s));
   }
-  return { pages, chosenId: chosen.id, chosenName: chosen.name, shownIds: shown.map((o) => o.id), bestMeetsLimits: all.bestMeetsLimits, noteExcludes: INVESTMENT_DISCLAIMER };
+  return { pages, chosenId: chosen.id, chosenName: chosen.name, shownIds: shown.map((o) => o.id), shownNames: shown.map((o) => o.name), bestMeetsLimits: all.bestMeetsLimits, noteExcludes: INVESTMENT_DISCLAIMER };
 }
 
 async function rasterise(svg, px = 2600) {
