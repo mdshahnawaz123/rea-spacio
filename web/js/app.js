@@ -54,7 +54,7 @@ try {
   localStorage.removeItem('claude_api_key');
   localStorage.removeItem('spacio_ai_key');
 } catch (_) {}
-import { H, N, $, $$, api, debounce, throttle, toast, modal, promptText, icon, download, slug, me, setMyName, colorFor, canUseCredit, useCredit, hostedInfo } from './util.js';
+import { H, N, $, $$, api, debounce, throttle, toast, modal, promptText, icon, download, slug, me, setMyName, colorFor, canUseCredit, useCredit, hostedInfo, loadXLSX } from './util.js';
 import { USES, UNIT_TYPES, BRIEF_FIELDS, UNIT_FIELDS, PARKING_FIELDS, RULE_FIELDS, RULE_PRESETS, upgrade, uid, massTop, newProject } from './model.js';
 import { buildable, plotArea, plotHolesArea, plotNetArea, validPlotHoles, clipPlotHolesToPlot, edgeRoles } from './sitecalc.js';
 import { plotRing, edgeLength, setPlotEdgeLength, addPlotCorner, deletePlotCorner, reverseEdgeSetbacks, frontEdgeAngle, roadFrameAngle, plotFromDimensions, PLOT_SHAPES } from './plot-edit.js';
@@ -2010,9 +2010,9 @@ function renderScheduleDock() {
   $('#expandSchedule').onclick=()=>{scheduleOptions.expanded=!scheduleOptions.expanded;renderScheduleDock();};
   const context=()=>({project:S.project.name,design:scheduleDesignName(),scope:scheduleScope()});
   $('#scheduleCsv').onclick=()=>download(`${slug(S.project.name)}_${slug(scheduleDesignName())}_schedule.csv`,scheduleCSV(currentSchedule(),context()),'text/csv;charset=utf-8');
-  $('#scheduleXlsx').onclick=()=>{
-    if(!window.XLSX){toast('The Excel export library has not loaded.');return;}
-    const X=window.XLSX,book=X.utils.book_new(),sheet=X.utils.aoa_to_sheet(scheduleMatrix(currentSchedule(),context()).map(row=>row.map(spreadsheetText)));
+  $('#scheduleXlsx').onclick=async()=>{
+    let X;try{X=await loadXLSX();}catch(e){toast(e.message);return;}
+    const book=X.utils.book_new(),sheet=X.utils.aoa_to_sheet(scheduleMatrix(currentSchedule(),context()).map(row=>row.map(spreadsheetText)));
     X.utils.book_append_sheet(book,sheet,'Building schedule');download(`${slug(S.project.name)}_${slug(scheduleDesignName())}_schedule.xlsx`,new Blob([X.write(book,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
   };
   $$('[data-schedule-select],[data-schedule-edit]').forEach(b=>b.onclick=()=>{
@@ -3276,7 +3276,7 @@ function renderScorecardOverlay(o) {
   const xlBtn = $('#scExportXlsx', o);
   if (xlBtn) xlBtn.onclick = async () => {
     if (!(await useCredit('export scorecard'))) return;
-    if (!window.XLSX) { toast('The Excel export library has not loaded.'); return; }
+    try { await loadXLSX(); } catch (e) { toast(e.message); return; }
     const bytes = buildScorecardXLSX(sc, S.project, window.XLSX, { hideFinance });
     download(`${slug(S.project.name)}_views_scorecard.xlsx`, new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
     toast('Exported per-home views & value scorecard (.xlsx).');
@@ -3312,7 +3312,7 @@ function renderCompareOverlay(o) {
     if (xlBtn) {
       xlBtn.onclick = async () => {
         if (!(await useCredit('export investment_compare'))) return;
-        if (!window.XLSX) { toast('The Excel export library has not loaded.'); return; }
+        try { await loadXLSX(); } catch (e) { toast(e.message); return; }
         const bytes = buildInvestmentComparisonXLSX(report, window.XLSX, { hideFinance });
         download(`${slug(S.project.name)}_investment_comparison.xlsx`, new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
         toast('Exported investment comparison Excel (.xlsx).');
@@ -3588,7 +3588,7 @@ function bindExport() {
     if (k !== 'json' && !masses().length) { toast('The design has no buildings.'); return; }
     try {
       if (k === 'ifc') download(`${base}.ifc`, toIFC(S.project, S.D, alt()?.name), 'application/x-step');
-      if (k === 'xlsx') { if (!window.XLSX) throw new Error('The Excel library did not load.'); download(`${base}.xlsx`, new Blob([toXLSX(S.project, S.D, alt()?.name, analysisSummary())], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); }
+      if (k === 'xlsx') { await loadXLSX(); download(`${base}.xlsx`, new Blob([toXLSX(S.project, S.D, alt()?.name, analysisSummary())], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); }
       if (k === 'dxf') download(`${base}_3D.dxf`, toDXF3D(S.project, S.D), 'application/dxf');
       if (k === 'obj') download(`${base}.obj`, toOBJ(S.project, S.D), 'text/plain');
       if (k === 'bim') download(`${base}.bim`, toDotBIM(S.project, S.D), 'application/json');
@@ -8231,11 +8231,11 @@ function setupSpacioControls() {
     }
   });
 
-  document.getElementById('btn-export-xlsx')?.addEventListener('click', () => {
+  document.getElementById('btn-export-xlsx')?.addEventListener('click', async () => {
     if (!S.D) compute();
     const base = getExportBase();
     try {
-      if (!window.XLSX) throw new Error('Excel library (xlsx) not loaded.');
+      await loadXLSX();
       const xlsxBytes = toXLSX(S.project, S.D, alt()?.name, analysisSummary());
       download(`${base}.xlsx`, new Blob([xlsxBytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
       toast(`Exported Excel: ${base}.xlsx`);
