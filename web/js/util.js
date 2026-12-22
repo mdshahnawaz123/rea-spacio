@@ -177,3 +177,18 @@ export function me() {
 }
 export function setMyName(n) { try { localStorage.setItem('sf.name', n); } catch (e) { /* ignore */ } }
 export const colorFor = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return `hsl(${h} 55% 45%)`; };
+
+// The Excel library is large, so it is fetched the first time a spreadsheet is made.
+let xlsxLoading = null;
+export function loadXLSX() {
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  xlsxLoading ||= new Promise((resolve, reject) => {
+    const el = document.createElement('script');
+    const fail = () => { xlsxLoading = null; el.remove(); reject(new Error('The Excel library did not load.')); };
+    el.src = '/vendor/xlsx.full.min.js';
+    el.onload = () => (window.XLSX ? resolve(window.XLSX) : fail());
+    el.onerror = fail;
+    document.head.appendChild(el);
+  });
+  return xlsxLoading;
+}

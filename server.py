@@ -13,6 +13,8 @@ import base64
 import ipaddress
 import socket
 import json
+import hashlib
+import gzip
 import math
 import os
 import random
@@ -204,6 +206,85 @@ BRIDGE_CACHE = os.path.join(BRIDGE, "cache")
 BRIDGE_CONTRACT = 1
 ID_RE = re.compile(r"^[a-f0-9]{12}$")
 MAX_BODY = 15 * 1024 * 1024
+BIG_BODY = 256 * 1024
+_big_requests = threading.BoundedSemaphore(2)    # large uploads are parsed two at a time, so memory stays small
+
+
+class _Cache:
+    """A small thread-safe cache with a limit in bytes; the oldest entry goes first."""
+
+    def __init__(self, limit):
+        self.limit, self.used, self.items, self.lock = limit, 0, {}, threading.Lock()
+
+    def get(self, key, stamp):
+        with self.lock:
+            hit = self.items.pop(key, None)
+            if hit:
+                self.items[key] = hit
+            return hit[1] if hit and hit[0] == stamp else None
+
+    def put(self, key, stamp, value, size):
+        with self.lock:
+            old = self.items.pop(key, None)
+            self.used -= old[2] if old else 0
+            if size > self.limit:
+                return
+            self.items[key] = (stamp, value, size)
+            self.used += size
+            while self.used > self.limit:
+                self.used -= self.items.pop(next(iter(self.items)))[2]
+
+    def drop(self, key):
+        with self.lock:
+            old = self.items.pop(key, None)
+            self.used -= old[2] if old else 0
+
+
+_static_cache = _Cache(12 * 1024 * 1024)     # app files, compressed once
+_data_cache = _Cache(16 * 1024 * 1024)       # compressed project answers
+_meta_cache = _Cache(8 * 1024 * 1024)        # small facts about project, history and share files
+_parse_lock = threading.RLock()              # one large file is read into memory at a time
+
+
+def _stamp(path):
+    st = os.stat(path)
+    return st.st_mtime_ns, st.st_ctime_ns, st.st_size, st.st_ino
+
+
+def _meta(kind, path, make):
+    """make(parsed file), remembered until the file changes. Raises like reading the file does."""
+    stamp = _stamp(path)
+    hit = _meta_cache.get((kind, path), stamp)
+    if hit is None:
+        with _parse_lock:
+            hit = _meta_cache.get((kind, path), stamp)
+            if hit is None:
+                with open(path, encoding="utf-8") as f:
+                    hit = make(json.load(f))
+                _meta_cache.put((kind, path), stamp, hit, len(repr(hit)) + 300)
+    return hit
+
+
+def _forget(path):
+    for kind in ("head", "summary", "confidential", "snapshot", "share"):
+        _meta_cache.drop((kind, path))
+
+
+def _head(path):
+    """The stored document without its project: id, version, times and who saved it."""
+    return _meta("head", path, lambda d: {k: (None if k == "project" else v) for k, v in d.items()})
+
+
+def _is_confidential(path):
+    return _meta("confidential", path, lambda d: (d.get("project") or {}).get("confidential") is True)
+
+
+def _accepts_gzip(header):
+    for part in (header or "").lower().split(","):
+        name, _, q = part.strip().partition(";")
+        if name.strip() == "gzip":
+            return q.replace(" ", "") not in ("q=0", "q=0.0", "q=0.00", "q=0.000")
+    return False
 
 # ------------------------------------------------------------------ hosted mode (public web, many users)
 # Off by default: the local app on this PC stays exactly as it was (127.0.0.1, one person, files in data/).
@@ -324,6 +405,11 @@ def _share_read(token):
             d = json.load(f)
     except (OSError, ValueError):
         return None
+    return _share_checked(token, d)
+
+
+def _share_checked(token, d):
+    """The link's record if it may still be used, else None."""
     if d.get("expires", 0) < time.time():
         try:
             os.remove(os.path.join(_share_dir(), token + ".json"))
@@ -335,9 +421,8 @@ def _share_read(token):
     own = os.path.join(DATA, "users", d["uid"], "projects", pid + ".json")
     if ID_RE.match(pid) and os.path.exists(own):
         try:
-            with open(own, encoding="utf-8") as f:
-                if (json.load(f).get("project") or {}).get("confidential") is True:
-                    return None
+            if _is_confidential(own):
+                return None
         except (OSError, ValueError):
             return None
     return d
@@ -347,15 +432,30 @@ def _share_write(token, d):
     os.makedirs(_share_dir(), exist_ok=True)
     p = os.path.join(_share_dir(), token + ".json")
     with open(p + ".tmp", "w", encoding="utf-8") as f:
-        json.dump(d, f)
+        f.write(json.dumps(d))
     os.replace(p + ".tmp", p)
+    _forget(p)
+
+
+def _share_listed(d):
+    """A link's record without the page pictures (only their number is listed)."""
+    return {**d, "pages": [""] * len(d.get("pages") or [])}
 
 
 def _shares_of(uid):
     out = []
     if os.path.isdir(_share_dir()):
         for fn in os.listdir(_share_dir()):
-            d = _share_read(fn[:-5]) if fn.endswith(".json") else None
+            if not fn.endswith(".json") or not SHARE_RE.fullmatch(fn[:-5]):
+                continue
+            try:
+                d = _meta("share", os.path.join(_share_dir(), fn), _share_listed)
+            except (OSError, ValueError):
+                continue
+            # other people's links are only looked at when they have run out (they are removed then)
+            if d.get("uid") != uid and d.get("expires", 0) >= time.time():
+                continue
+            d = _share_checked(fn[:-5], d)
             if d and d.get("uid") == uid:
                 out.append((fn[:-5], d))
     return out
@@ -588,10 +688,12 @@ def _confidential_refusal(pid):
 
 
 def _write(pid, doc):
+    text = json.dumps(doc, ensure_ascii=False)       # encoded once, used for the file and its snapshot
     tmp = _path(pid) + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(doc, f, ensure_ascii=False)
+        f.write(text)
     os.replace(tmp, _path(pid))
+    _forget(_path(pid))
     # Preserve rotating revision history snapshot
     recovery_warning = None
     try:
@@ -601,7 +703,8 @@ def _write(pid, doc):
         ts = int(doc.get("updated") or time.time())
         snap_path = os.path.join(p_hist, f"{pid}_v{ver}_{ts}.json")
         with open(snap_path, "w", encoding="utf-8") as f:
-            json.dump(doc, f, ensure_ascii=False)
+            f.write(text)
+        _forget(snap_path)
         # Parse and sort snapshots numerically by (version, timestamp)
         snaps = []
         for s in os.listdir(p_hist):
@@ -1197,6 +1300,29 @@ class Handler(SimpleHTTPRequestHandler):
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript", ".mjs": "text/javascript",
                       ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".wasm": "application/wasm",
                       ".png": "image/png", ".html": "text/html"}
+    protocol_version = "HTTP/1.1"      # one connection serves the many small app files
+    timeout = 120                      # longest one request may take to arrive or be sent
+    idle_timeout = 20                  # an unused connection is closed after this
+    disable_nagle_algorithm = True     # headers and body are separate writes: do not wait between them
+
+    def handle_one_request(self):
+        self.connection.settimeout(self.idle_timeout)
+        try:
+            super().handle_one_request()
+        finally:
+            if getattr(self, "_big", False):
+                self._big = False
+                _big_requests.release()
+
+    def parse_request(self):
+        self.connection.settimeout(self.timeout)
+        ok = super().parse_request()
+        # anything that may carry a body ends its connection, so unread bytes are never taken for a next request
+        if ok and (self.command not in ("GET", "HEAD") or self.headers.get("Content-Length") or self.headers.get("Transfer-Encoding")):
+            self.close_connection = self._last = True
+        else:
+            self._last = False
+        return ok
 
     def __init__(self, *a, **k):
         super().__init__(*a, directory=WEB, **k)
@@ -1206,20 +1332,75 @@ class Handler(SimpleHTTPRequestHandler):
             super().log_message(fmt, *args)
 
     def end_headers(self):
-        if not self.path.startswith("/vendor/"):
-            self.send_header("Cache-Control", "no-cache")
+        # every file is checked with the server before reuse, so an update is picked up at once
+        self.send_header("Cache-Control", "no-cache")
+        if getattr(self, "_last", False):
+            self.send_header("Connection", "close")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "same-origin")
         super().end_headers()
 
     # -------------------------------------------------------------- helpers
     def _json(self, code, obj):
-        b = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self._send_json(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"))
+
+    def _send_json(self, code, b, key=None, stamp=None):
+        gz = None
+        if len(b) > 1400 and _accepts_gzip(self.headers.get("Accept-Encoding")):
+            gz = _data_cache.get(key, stamp) if key else None
+            if gz is None:
+                gz = gzip.compress(b, 3)
+                if key:
+                    _data_cache.put(key, stamp, gz, len(gz))
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(b)))
+        if gz is not None:
+            self.send_header("Content-Encoding", "gzip")
+        self.send_header("Vary", "Accept-Encoding")
+        self.send_header("Content-Length", str(len(gz if gz is not None else b)))
         self.end_headers()
-        self.wfile.write(b)
+        self.wfile.write(gz if gz is not None else b)
+
+    def _static(self):
+        """App files: compressed once and kept in memory, confirmed by the browser with an ETag of the content."""
+        path = self.translate_path(self.path)
+        if os.path.isdir(path) and urllib.parse.urlsplit(self.path).path.endswith("/"):
+            path = os.path.join(path, "index.html")
+        ext = os.path.splitext(path)[1].lower()
+        if ext not in (".js", ".mjs", ".css", ".html", ".json", ".svg", ".wasm") or path.endswith(("/", os.sep)) or not os.path.isfile(path):
+            return super().do_GET()
+        try:
+            stamp = _stamp(path)
+            hit = _static_cache.get(path, stamp)
+            if hit is None:
+                with _parse_lock:
+                    hit = _static_cache.get(path, stamp)
+                    if hit is None:
+                        with open(path, "rb") as f:
+                            raw = f.read()
+                        hit = (hashlib.sha256(raw).hexdigest()[:24], gzip.compress(raw, 6, mtime=0))
+                        _static_cache.put(path, stamp, hit, len(hit[1]) + 200)
+        except OSError:
+            return super().do_GET()
+        tag, gz = hit
+        zipped = _accepts_gzip(self.headers.get("Accept-Encoding"))
+        etag = f'"{tag}{"-gz" if zipped else ""}"'
+        known = [t.strip().removeprefix("W/") for t in (self.headers.get("If-None-Match") or "").split(",")]
+        if etag in known:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Vary", "Accept-Encoding")
+            return self.end_headers()
+        data = gz if zipped else gzip.decompress(gz)
+        self.send_response(200)
+        self.send_header("Content-Type", self.guess_type(path))
+        if zipped:
+            self.send_header("Content-Encoding", "gzip")
+        self.send_header("Vary", "Accept-Encoding")
+        self.send_header("ETag", etag)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
 
     def _err(self, code, msg):
         self._json(code, {"detail": msg})
@@ -1320,6 +1501,9 @@ class Handler(SimpleHTTPRequestHandler):
         if n < 0 or n > MAX_BODY:
             raise ValueError("Request is too large")
         raw = self.rfile.read(n) if n else b"{}"
+        if n > BIG_BODY and self.command == "PUT" or n > BIG_BODY and self._route()[0] in ("/api/projects", "/api/shares"):
+            _big_requests.acquire()      # released when the request ends
+            self._big = True
         def invalid_constant(value):
             raise ValueError("Non-finite JSON number")
         obj = json.loads(raw or b"{}", parse_constant=invalid_constant)
@@ -1377,7 +1561,7 @@ class Handler(SimpleHTTPRequestHandler):
             for fn in os.listdir(_proj()):
                 if fn.endswith(".json"):
                     try:
-                        out.append(_summary(_read(fn[:-5])))
+                        out.append(_meta("summary", _path(fn[:-5]), _summary))
                     except Exception:
                         pass
             out.sort(key=lambda x: x.get("updated") or 0, reverse=True)
@@ -1405,7 +1589,12 @@ class Handler(SimpleHTTPRequestHandler):
         if m:
             if not os.path.exists(_path(m.group(1))):
                 return self._err(404, "Project not found")
-            return self._json(200, _read(m.group(1)))
+            # the stored file is already the answer: send it without reading it into objects
+            p = _path(m.group(1))
+            stamp = _stamp(p)
+            with open(p, "rb") as f:
+                data = f.read()
+            return self._send_json(200, data, p, stamp)
         m_pkg = re.fullmatch(r"/api/projects/([a-f0-9]{12}|latest)/concept-package", path)
         if m_pkg:
             pid = m_pkg.group(1)
@@ -1447,7 +1636,7 @@ class Handler(SimpleHTTPRequestHandler):
         if m:
             if not os.path.exists(_path(m.group(1))):
                 return self._err(404, "Project not found")
-            d = _read(m.group(1))
+            d = _head(_path(m.group(1)))
             return self._json(200, {"version": d.get("version", 0), "updated": d.get("updated"), "by": d.get("by")})
         m_hist = re.fullmatch(r"/api/projects/([a-f0-9]{12})/history", path)
         if m_hist:
@@ -1459,14 +1648,12 @@ class Handler(SimpleHTTPRequestHandler):
             for fn in sorted(os.listdir(p_hist), reverse=True):
                 if fn.endswith(".json"):
                     try:
-                        with open(os.path.join(p_hist, fn), encoding="utf-8") as fh:
-                            snap = json.load(fh)
-                        items.append({
+                        items.append(_meta("snapshot", os.path.join(p_hist, fn), lambda snap, fn=fn: {
                             "file": fn,
                             "version": snap.get("version"),
                             "updated": snap.get("updated"),
                             "by": snap.get("by", "")
-                        })
+                        }))
                     except Exception:
                         pass
             return self._json(200, items)
@@ -1647,7 +1834,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._err(500, f"Failed to read CAD file: {e}")
         if path == "/" or path == "":
             self.path = "/index.html"
-        return super().do_GET()
+        return self._static()
 
     def _share_reply(self, token):
         """One answer from the client: a choice, a name and a comment, kept with the link for its owner."""
@@ -2502,7 +2689,7 @@ class Handler(SimpleHTTPRequestHandler):
         with _lock:
             if not os.path.exists(_path(pid)):
                 return self._err(404, "Project not found")
-            cur = _read(pid)
+            cur = dict(_head(_path(pid)))     # the stored project is only read when the answer needs it
             base = body.get("base_version")
             if base is None and not body.get("force"):
                 return self._err(400, "base_version is required for updates (or specify force=true for explicit overwrite)")
@@ -2518,8 +2705,8 @@ class Handler(SimpleHTTPRequestHandler):
                 if val_err:
                     return self._err(400, f"Invalid project document: {val_err}")
             if base is not None and base != int(cur.get("version", 0)) and not body.get("force"):
-                return self._json(409, {"detail": "Someone else saved this project first.", "current": cur})
-            cur["project"] = body.get("project") or cur.get("project")
+                return self._json(409, {"detail": "Someone else saved this project first.", "current": _read(pid)})
+            cur["project"] = body.get("project") or _read(pid).get("project")
             cur["version"] = int(cur.get("version", 0)) + 1
             cur["updated"] = time.time()
             cur["by"] = str(body.get("client_name") or "")[:40]
@@ -2546,6 +2733,16 @@ class Handler(SimpleHTTPRequestHandler):
         return self._json(200, {"ok": True})
 
 
+def _limit_malloc():
+    """Linux: keep the memory allocator from holding a separate pool for every thread (small servers)."""
+    try:
+        import ctypes
+        ctypes.CDLL(None).mallopt(-8, 2)          # M_ARENA_MAX
+        ctypes.CDLL(None).mallopt(-3, 256 * 1024)  # M_MMAP_THRESHOLD: large buffers go back to the system
+    except (OSError, AttributeError, TypeError):
+        pass
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=int(os.environ.get("SITEFORM_PORT", 8777)))
@@ -2553,6 +2750,8 @@ def main():
     ap.add_argument("--insecure-lan", action="store_true", help="explicitly confirm unauthenticated LAN access")
     ap.add_argument("--open", action="store_true", help="open the browser")
     a = ap.parse_args()
+    ThreadingHTTPServer.request_queue_size = 64       # many people arriving at once are queued, not refused
+    _limit_malloc()
     os.makedirs(PROJ, exist_ok=True)
     os.makedirs(TRASH, exist_ok=True)
     os.makedirs(HIST, exist_ok=True)
