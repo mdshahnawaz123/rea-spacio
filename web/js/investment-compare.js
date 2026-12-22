@@ -5,6 +5,7 @@ import { UNIT_TYPES } from './model.js';
 import { INVESTMENT_DISCLAIMER, feasibility } from './feasibility.js';
 import { isConfidential } from './confidential.js';
 import { planningFails } from './appraisal.js';
+import { tr, tx, dirAuto } from './i18n.js';
 
 export const RANK_MEASURES = [
   { key: 'surplus', label: 'Surplus (AED)', dir: 'max' },
@@ -245,7 +246,7 @@ export function buildInvestmentComparisonXLSX(report, XLSX, { hideFinance = fals
  */
 export function renderSurplusBarChartSVG(report, { hideFinance = false } = {}) {
   if (hideFinance) {
-    return `<div class="note" style="margin:8px 0">Financial figures are hidden (confidential view). Untick "Hide financial figures" to show the surplus bar chart.</div>`;
+    return `<div class="note" style="margin:8px 0">${tr('compare.hidden', 'Financial figures are hidden (confidential view). Untick "Hide financial figures" to show the surplus bar chart.')}</div>`;
   }
   const opts = report.options || [];
   if (!opts.length) return '';
@@ -280,7 +281,7 @@ export function renderSurplusBarChartSVG(report, { hideFinance = false } = {}) {
     const label = esc(o.name.length > 18 ? `${o.name.slice(0, 17)}…` : o.name);
     if (o.surplus == null || !Number.isFinite(o.surplus)) {
       bars += `<rect x="${x.toFixed(1)}" y="${(zeroY - 22).toFixed(1)}" width="${barW.toFixed(1)}" height="22" rx="4" fill="#e2e8f0" stroke="#94a3b8" stroke-dasharray="3 2"/>`;
-      bars += `<text x="${cx.toFixed(1)}" y="${(zeroY - 8).toFixed(1)}" text-anchor="middle" font-size="10" fill="#64748b">rate not set</text>`;
+      bars += `<text x="${cx.toFixed(1)}" y="${(zeroY - 8).toFixed(1)}" text-anchor="middle" font-size="10" fill="#64748b">${tr('compare.rate_not_set', 'rate not set')}</text>`;
     } else {
       const isPos = o.surplus >= 0;
       const bh = Math.max(4, Math.abs(o.surplus) * (isPos ? posScale : negScale));
@@ -290,15 +291,15 @@ export function renderSurplusBarChartSVG(report, { hideFinance = false } = {}) {
       const ty = isPos ? y - 6 : y + bh + 12;
       bars += `<text x="${cx.toFixed(1)}" y="${ty.toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" fill="${o.isBest ? '#15803d' : '#0f172a'}">${esc(fmtShort(o.surplus))}</text>`;
     }
-    bars += `<text x="${cx.toFixed(1)}" y="${(h - 14).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="${o.isBest ? '700' : '500'}" fill="#334155">${label}</text>`;
+    bars += `<text x="${cx.toFixed(1)}" y="${(h - 14).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="${o.isBest ? '700' : '500'}"${dirAuto() ? ' direction="ltr"' : ''} fill="#334155">${label}</text>`;
   });
 
   return `<div class="inv-chart" style="margin:12px 0;padding:12px;border:1px solid #e2e8f0;border-radius:10px;background:#ffffff;overflow-x:auto;">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-      <b style="font-size:13px;color:#0f172a;">Surplus by design option (AED)</b>
-      <span class="small muted">Estimate from your assumptions · green = best on ${esc(report.measureLabel)}</span>
+      <b style="font-size:13px;color:#0f172a;">${tr('compare.chart_title', 'Surplus by design option (AED)')}</b>
+      <span class="small muted">${tr('compare.chart_note', 'Estimate from your assumptions · green = best on {measure}', { measure: esc(tx('compare.measure', report.measureLabel)) })}</span>
     </div>
-    <svg id="inv-surplus-chart" viewBox="0 0 ${w} ${h}" width="100%" style="max-width:${w}px;height:auto;display:block;" role="img" aria-label="Surplus bar chart per design option">
+    <svg id="inv-surplus-chart" viewBox="0 0 ${w} ${h}" width="100%" style="max-width:${w}px;height:auto;display:block;" role="img" aria-label="${tr('compare.chart_label', 'Surplus bar chart per design option')}">
       <line x1="${padL}" y1="${zeroY.toFixed(1)}" x2="${w - padR}" y2="${zeroY.toFixed(1)}" stroke="#94a3b8" stroke-width="1"/>
       <text x="${padL - 8}" y="${(zeroY + 4).toFixed(1)}" text-anchor="end" font-size="10" fill="#64748b">0</text>
       ${bars}
@@ -311,63 +312,63 @@ export function renderSurplusBarChartSVG(report, { hideFinance = false } = {}) {
  */
 export function renderInvestmentComparisonHTML(report, { hideFinance = false } = {}) {
   const opts = report.options || [];
-  const maskVal = (fn) => (hideFinance ? '<span class="muted">Confidential (hidden)</span>' : fn());
+  const maskVal = (fn) => (hideFinance ? `<span class="muted">${tr('compare.confidential_hidden', 'Confidential (hidden)')}</span>` : fn());
 
   const confBanner = report.confidential
     ? `<div class="note" id="inv-confidential-banner" style="background:#fef2f2;border-color:#fca5a5;color:#991b1b;display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;">
-        <span><b>Confidential project:</b> financial figures follow confidential handling (local only, never sent to cloud AI).</span>
+        <span><b>${tr('compare.confidential_project', 'Confidential project:')}</b> ${tr('compare.confidential_note', 'financial figures follow confidential handling (local only, never sent to cloud AI).')}</span>
         <label style="display:flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer;font-weight:600;">
-          <input type="checkbox" id="invHideFinance" ${hideFinance ? 'checked' : ''}/> Hide financial figures
+          <input type="checkbox" id="invHideFinance" ${hideFinance ? 'checked' : ''}/> ${tr('compare.hide', 'Hide financial figures')}
         </label>
       </div>`
     : '';
 
   const controls = `<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-      <label for="invRankMeasure" style="font-size:12px;font-weight:600;color:#334155;">Highlight best option by:</label>
+      <label for="invRankMeasure" style="font-size:12px;font-weight:600;color:#334155;">${tr('compare.rank_by', 'Highlight best option by:')}</label>
       <select id="invRankMeasure" style="padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;background:#fff;">
-        ${RANK_MEASURES.map((m) => `<option value="${m.key}" ${m.key === report.measure ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}
+        ${RANK_MEASURES.map((m) => `<option value="${m.key}" ${m.key === report.measure ? 'selected' : ''}>${esc(tx('compare.measure', m.label))}</option>`).join('')}
       </select>
-      ${report.bestName ? `<span id="invBestBadge" style="background:#dcfce7;color:#166534;border:1px solid #86efac;border-radius:999px;padding:3px 10px;font-size:11.5px;font-weight:700;">Best: ${esc(report.bestName)}</span>` : ''}
+      ${report.bestName ? `<span id="invBestBadge" style="background:#dcfce7;color:#166534;border:1px solid #86efac;border-radius:999px;padding:3px 10px;font-size:11.5px;font-weight:700;">${tr('compare.best_named', 'Best: {name}', { name: esc(report.bestName) })}</span>` : ''}
     </div>
-    <button type="button" class="btn primary sm" id="invExportXlsx">Export Excel (.xlsx)</button>
+    <button type="button" class="btn primary sm" id="invExportXlsx">${tr('compare.export', 'Export Excel (.xlsx)')}</button>
   </div>`;
 
   const disclaimer = `<div class="note" id="inv-disclaimer" style="margin-bottom:10px;">
-    <b>Estimate from your assumptions.</b> Excludes finance, tax, phasing and transaction costs. Blank sale rates show <b>rate not set</b>, not zero.
+    <b>${tr('compare.estimate_head', 'Estimate from your assumptions.')}</b> ${tr('compare.estimate_body', 'Excludes finance, tax, phasing and transaction costs. Blank sale rates show <b>rate not set</b>, not zero.')}
   </div>`;
 
   const chart = renderSurplusBarChartSVG(report, { hideFinance });
 
   const tableRows = opts.map((o) => {
-    const mixText = UNIT_TYPES.map((t) => `${t.label}: ${o.mix[t.key] || 0}`).join(' · ');
+    const mixText = UNIT_TYPES.map((t) => `${tx('unittype', t.label)}: ${o.mix[t.key] || 0}`).join(' · ');
     const rowCls = o.isBest ? ' class="inv-best-row" style="background:#f0fdf4;"' : '';
-    const limitPill = o.limitsNotMet?.length ? ` <span class="pill fail" title="${esc(o.limitsNotMet.join(', '))}">${o.limitsNotMet.length} limit${o.limitsNotMet.length === 1 ? '' : 's'} not met</span>` : '';
+    const limitPill = o.limitsNotMet?.length ? ` <span class="pill fail" title="${esc(o.limitsNotMet.map((q) => tx('checks.rule', q)).join(tr('common.comma', ', ')))}">${o.limitsNotMet.length === 1 ? tr('compare.limit_not_met', '{n} limit not met', { n: 1 }) : tr('compare.limits_not_met', '{n} limits not met', { n: o.limitsNotMet.length })}</span>` : '';
     const bestPill = o.isBest
-      ? `<span style="display:inline-block;margin-left:6px;background:${o.limitsNotMet?.length ? '#b45309' : '#15803d'};color:#fff;border-radius:999px;padding:1px 7px;font-size:10px;font-weight:700;">${o.limitsNotMet?.length ? 'Best figure, but not allowed yet' : 'BEST'}</span>`
+      ? `<span style="display:inline-block;margin-left:6px;background:${o.limitsNotMet?.length ? '#b45309' : '#15803d'};color:#fff;border-radius:999px;padding:1px 7px;font-size:10px;font-weight:700;">${o.limitsNotMet?.length ? tr('compare.best_not_allowed', 'Best figure, but not allowed yet') : tr('compare.best', 'BEST')}</span>`
       : '';
     const tierLine = o.tierCounts?.length
-      ? `<div class="small muted" style="margin-top:2px;">Tiers: ${o.tierCounts.map((t) => `${esc(t.name)} ${t.count}`).join(' · ')}</div>`
+      ? `<div class="small muted" style="margin-top:2px;">${tr('compare.tiers', 'Tiers:')} ${o.tierCounts.map((t) => `${esc(t.name)} ${t.count}`).join(' · ')}</div>`
       : '';
     const premLine = o.tierPremiumStatus
       ? (hideFinance
-        ? '<div class="small muted">Tier premium: Confidential (hidden)</div>'
-        : `<div class="small muted">${o.tierPremiumStatus === 'applied' ? `Tier uplift: ${o.tierPremiumUplift >= 0 ? '+' : ''}${esc(fmtNum(Math.round(o.tierPremiumUplift), 0))} AED` : 'Tier premium: premium not set'}</div>`)
+        ? `<div class="small muted">${tr('compare.premium_hidden', 'Tier premium: Confidential (hidden)')}</div>`
+        : `<div class="small muted">${o.tierPremiumStatus === 'applied' ? tr('compare.uplift', 'Tier uplift: {amount} AED', { amount: `${o.tierPremiumUplift >= 0 ? '+' : ''}${esc(fmtNum(Math.round(o.tierPremiumUplift), 0))}` }) : tr('compare.premium_not_set', 'Tier premium: premium not set')}</div>`)
       : '';
     return `<tr data-alt-id="${esc(o.id)}"${rowCls}>
       <td style="text-align:left;font-weight:700;white-space:nowrap;">
         <div>${esc(o.name)}${bestPill}${limitPill}</div>
-        <button type="button" class="btn sm" data-open="${esc(o.id)}" style="margin-top:4px;">Open</button>
+        <button type="button" class="btn sm" data-open="${esc(o.id)}" style="margin-top:4px;">${tr('compare.open', 'Open')}</button>
       </td>
       <td>${fmtNum(o.gfa, 0)}</td>
       <td>${fmtNum(o.nia, 0)}</td>
       <td style="text-align:left;font-size:11.5px;min-width:190px;"><b>${fmtNum(o.units, 0)}</b><div class="small muted">${esc(mixText)}</div>${tierLine}</td>
-      <td style="white-space:nowrap;">${fmtNum(o.parkingProvided, 0)} / ${fmtNum(o.parkingRequired, 0)}<div class="small muted">${o.basements != null ? `${o.basements}B` : 'n/a'}</div></td>
-      <td style="white-space:nowrap;">${maskVal(() => `<b>${esc(fmtAed(o.revenue))}</b><div class="small muted">${esc(o.revenueMethod)}</div>${premLine}`)}</td>
-      <td style="white-space:nowrap;">${maskVal(() => `<b>${o.cost != null ? esc(fmtNum(Math.round(o.cost), 0)) : 'n/a'}</b><div class="small muted">${esc(o.costMethod)}</div>`)}</td>
-      <td style="white-space:nowrap;font-weight:700;${o.surplus != null && o.surplus < 0 && !hideFinance ? 'color:#b91c1c;' : ''}">${maskVal(() => esc(fmtAed(o.surplus)))}</td>
-      <td style="white-space:nowrap;">${maskVal(() => esc(fmtPct(o.margin)))}</td>
-      <td style="white-space:nowrap;">${maskVal(() => (o.breakEven != null ? esc(fmtNum(Math.round(o.breakEven), 0)) : 'n/a'))}</td>
+      <td style="white-space:nowrap;">${fmtNum(o.parkingProvided, 0)} / ${fmtNum(o.parkingRequired, 0)}<div class="small muted">${o.basements != null ? `${o.basements}B` : tr('compare.na', 'n/a')}</div></td>
+      <td style="white-space:nowrap;">${maskVal(() => `<b>${esc(tx('compare', fmtAed(o.revenue)))}</b><div class="small muted">${esc(tx('method', o.revenueMethod))}</div>${premLine}`)}</td>
+      <td style="white-space:nowrap;">${maskVal(() => `<b>${o.cost != null ? esc(fmtNum(Math.round(o.cost), 0)) : tr('compare.na', 'n/a')}</b><div class="small muted">${esc(tx('method', o.costMethod))}</div>`)}</td>
+      <td style="white-space:nowrap;font-weight:700;${o.surplus != null && o.surplus < 0 && !hideFinance ? 'color:#b91c1c;' : ''}">${maskVal(() => esc(tx('compare', fmtAed(o.surplus))))}</td>
+      <td style="white-space:nowrap;">${maskVal(() => esc(tx('compare', fmtPct(o.margin))))}</td>
+      <td style="white-space:nowrap;">${maskVal(() => (o.breakEven != null ? esc(fmtNum(Math.round(o.breakEven), 0)) : tr('compare.na', 'n/a')))}</td>
     </tr>`;
   }).join('');
 
@@ -380,16 +381,16 @@ export function renderInvestmentComparisonHTML(report, { hideFinance = false } =
       <table class="inv-table" style="width:100%;border-collapse:collapse;">
         <thead>
           <tr>
-            <th style="text-align:left;">Design option</th>
-            <th>GFA (m²)</th>
-            <th>NIA (m²)</th>
-            <th style="text-align:left;">Homes by type</th>
-            <th>Parking (prov / req)</th>
-            <th>Revenue (AED)<div class="small muted">estimate from your assumptions</div></th>
-            <th>Cost (AED)<div class="small muted">estimate from your assumptions</div></th>
-            <th>Surplus (AED)<div class="small muted">estimate from your assumptions</div></th>
-            <th>Margin %<div class="small muted">estimate from your assumptions</div></th>
-            <th>Break-even (AED/m²)<div class="small muted">estimate from your assumptions</div></th>
+            <th style="text-align:left;">${tr('compare.design_option', 'Design option')}</th>
+            <th>${tr('compare.gfa', 'GFA (m²)')}</th>
+            <th>${tr('compare.nia', 'NIA (m²)')}</th>
+            <th style="text-align:left;">${tr('compare.by_type', 'Homes by type')}</th>
+            <th>${tr('compare.parking', 'Parking (prov / req)')}</th>
+            <th>${tr('compare.revenue', 'Revenue (AED)')}<div class="small muted">${tr('compare.from_assumptions', 'estimate from your assumptions')}</div></th>
+            <th>${tr('compare.cost', 'Cost (AED)')}<div class="small muted">${tr('compare.from_assumptions', 'estimate from your assumptions')}</div></th>
+            <th>${tr('compare.surplus', 'Surplus (AED)')}<div class="small muted">${tr('compare.from_assumptions', 'estimate from your assumptions')}</div></th>
+            <th>${tr('compare.margin', 'Margin %')}<div class="small muted">${tr('compare.from_assumptions', 'estimate from your assumptions')}</div></th>
+            <th>${tr('compare.breakeven', 'Break-even (AED/m²)')}<div class="small muted">${tr('compare.from_assumptions', 'estimate from your assumptions')}</div></th>
           </tr>
         </thead>
         <tbody>${tableRows}</tbody>

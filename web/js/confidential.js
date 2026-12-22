@@ -4,6 +4,7 @@
 //  2. on the server: server.py reads the saved project and refuses cloud AI calls that name it.
 // Local rendering on this PC (provider "comfyui"/"local") is still allowed: nothing leaves the machine.
 
+import { tr } from './i18n.js';
 export const CONFIDENTIAL_MSG = 'This project is marked confidential: it is never sent to cloud AI. Untick "Confidential" in the top bar if that changes.';
 
 export const isConfidential = (project) => project?.confidential === true;
@@ -29,10 +30,10 @@ export function setupConfidential({ toast } = {}) {
   const paint = () => {
     const on = isConfidential(window.S?.project);
     const lock = '<svg width="10" height="11" viewBox="0 0 10 11" style="vertical-align:-1px;margin-right:4px" aria-hidden="true"><rect x="1" y="5" width="8" height="6" rx="1" fill="currentColor"/><path d="M3 5V3.5a2 2 0 0 1 4 0V5" stroke="currentColor" stroke-width="1.4" fill="none"/></svg>';
-    chip.innerHTML = on ? `${lock}Confidential` : 'Not confidential';
+    chip.innerHTML = on ? `${lock}${tr('common.confidential', 'Confidential')}` : tr('common.notConfidential', 'Not confidential');
     chip.title = on
-      ? 'Confidential: this project is never sent to cloud AI. Click to allow cloud AI again.'
-      : 'Cloud AI may be used for this project if it is switched on for the server. Click to mark the project confidential.';
+      ? tr('top.conf_on_title', 'Confidential: this project is never sent to cloud AI. Click to allow cloud AI again.')
+      : tr('top.conf_off_title', 'Cloud AI may be used for this project if it is switched on for the server. Click to mark the project confidential.');
     chip.setAttribute('aria-pressed', String(on));
     chip.style.background = on ? '#fee2e2' : '#f8fafc';
     chip.style.color = on ? '#991b1b' : '#64748b';

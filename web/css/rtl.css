@@ -117,3 +117,24 @@ body {
     padding-inline: 12px !important;
   }
 }
+
+/* Numbers, names and English text kept in data must read in their own order inside Arabic screens */
+html[dir="rtl"] .metric-pill-inner,
+html[dir="rtl"] .val,
+html[dir="rtl"] .alt { unicode-bidi: isolate; }
+html[dir="rtl"] .spacio-top-bar input.pname-input,
+html[dir="rtl"] .spacio-top-bar .project-sub { unicode-bidi: plaintext; text-align: right; }
+html[dir="rtl"] .ap th, html[dir="rtl"] .ap .grid td:first-child { text-align: start !important; }
+html[dir="rtl"] .ap td { text-align: start; }
+html[dir="rtl"] .inv-table th, html[dir="rtl"] .inv-table td { text-align: start !important; padding: 6px; vertical-align: top; }
+
+/* Phone width: keep the drawers and the "All tools" menu inside the screen */
+@media (max-width: 640px) {
+  html[dir="rtl"] .floating-drawer { width: calc(100vw - 80px) !important; max-width: calc(100vw - 80px) !important; }
+  html[dir="rtl"] #spacio-top-bar.tools-open .top-right-section { position: fixed; top: 68px; left: 12px; right: 12px; width: auto; }
+}
+
+/* Arabic labels are longer: tighten the price / cost grid, let long buttons wrap, keep the open menu above the side rails */
+html[dir="rtl"] .ap .grid th, html[dir="rtl"] .ap .grid td { padding: 7px 2px; font-size: 12px; }
+html[dir="rtl"] .floating-drawer .btn { white-space: normal; max-width: 100%; }
+@media (max-width: 640px) { html[dir="rtl"] #spacio-top-bar.tools-open { z-index: 1000 !important; } }

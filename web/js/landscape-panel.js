@@ -21,6 +21,7 @@ export function setupLandscape({ toast } = {}) {
   btn.className = 'btn sm';
   btn.title = 'Landscape: lawns, planting, paving, water, play areas, roof gardens and trees';
   btn.textContent = 'Landscape';
+  btn.dataset.i18n = 'top.landscape'; btn.dataset.i18nTitle = 'top.landscape_title';
   host.prepend(btn);
 
   const style = document.createElement('style');

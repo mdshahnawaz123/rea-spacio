@@ -96,7 +96,7 @@ import { renderAppraisal, makeReport } from './appraisal-panel.js';
 import { buildFlythroughPath, recordOptionFlythrough, DEFAULT_FLYTHROUGH_SEC } from './flythrough.js';
 import {
   initI18n, mountLangToggle, setLocale, getLocale, isRTL, t as i18nT,
-  formatNumber as i18nFormatNumber, formatDate as i18nFormatDate, onLocaleChange,
+  formatNumber as i18nFormatNumber, formatDate as i18nFormatDate, onLocaleChange, tr, tx, dirAuto, applyTranslations,
 } from './i18n.js';
 import {
   openFirstRunGuide, readGuideDismissed, saveGuideDismissed, GUIDE_STEPS,
@@ -293,7 +293,8 @@ function markDirty() {
 function setSave(t) {
   const el = $('#save');
   if (el) {
-    el.textContent = t;
+    el.textContent = tx('save', t);
+    el.dataset.state = t;
     el.classList.toggle('conflict', t === 'Conflict');
     el.classList.toggle('degraded', t === 'Saved (Degraded)');
     if (t === 'Conflict') {
@@ -669,8 +670,8 @@ function renderAlts() {
   const list = S.project.alternatives;
   el.innerHTML = list.map((a) => {
     const fails = a.id === S.altId && S.D ? failCount(S.D.checks) : a.kpi?.fails;
-    return `<button class="alt ${a.id === S.altId && S.preview == null ? 'on' : ''}" data-id="${a.id}" title="Click to open · double-click for options"><span class="dot ${fails ? 'bad' : ''}"></span>${H(a.name)}</button>`;
-  }).join('') + `<button class="btn sm" id="newAlt" title="New empty design">${icon('plus')}Design</button>`;
+    return `<button class="alt ${a.id === S.altId && S.preview == null ? 'on' : ''}" data-id="${a.id}" title="${tr('top.alt_title', 'Click to open · double-click for options')}"><span class="dot ${fails ? 'bad' : ''}"></span>${H(a.name)}</button>`;
+  }).join('') + `<button class="btn sm" id="newAlt" title="${tr('top.new_design_title', 'New empty design')}">${icon('plus')}${tr('nav.design', 'Design')}</button>`;
   el.querySelectorAll('.alt').forEach((b) => {
     b.onclick = () => switchAlt(b.dataset.id);
     b.ondblclick = () => altMenu(list.find((a) => a.id === b.dataset.id));
@@ -690,7 +691,7 @@ function renderPeople() {
 // ================================================================== rail + left panel
 const PANELS = [['site', 'Site'], ['brief', 'Brief'], ['design', 'Design'], ['building', 'Building'], ['objects','Objects'], ['parking','Parking'], ['schedule', 'Schedule'], ['analyse', 'Analyse'], ['checks', 'Checks'], ['drawings', 'Drawings'], ['compare', 'Compare'], ['export', 'Export']];
 function renderRail() {
-  $('#rail').innerHTML = PANELS.map(([k, l]) => `<button data-k="${k}" class="${S.panel === k ? 'on' : ''}">${icon(['building','objects','parking'].includes(k) ? 'cube' : k === 'schedule' ? 'compare' : k==='parking'?'building':k)}${l}</button>`).join('');
+  $('#rail').innerHTML = PANELS.map(([k, l]) => `<button data-k="${k}" class="${S.panel === k ? 'on' : ''}">${icon(['building','objects','parking'].includes(k) ? 'cube' : k === 'schedule' ? 'compare' : k==='parking'?'building':k)}${tr(`nav.${k}`, l)}</button>`).join('');
   $$('#rail button').forEach((b) => (b.onclick = () => { S.panel = b.dataset.k; if (S.panel !== 'site') map?.show(false); renderRail(); renderLeft(); if (S.panel === 'drawings') openDrawings(); if (S.panel === 'compare') openCompare(); }));
 }
 function renderLeft() {
@@ -775,7 +776,7 @@ function bindObjects() {
 }
 const num = (k, l, u, st, v, attrs = '') => {
   const safeV = (typeof v === 'number' && Number.isFinite(v)) ? v : (v == null ? '' : String(v).replace(/[<>"'&]/g, c => ({ '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '&': '&amp;' }[c])));
-  return `<label class="field">${H(l)}${u ? ` <span class="u">(${H(u)})</span>` : ''}<input type="number" step="${H(st)}" data-k="${H(k)}" value="${safeV}" ${attrs}></label>`;
+  return `<label class="field">${H(tx('field', l))}${u ? ` <span class="u">(${H(tx('unit', u))})</span>` : ''}<input type="number" step="${H(st)}" data-k="${H(k)}" value="${safeV}" ${attrs}></label>`;
 };
 
 // ---------------------------------------------------------------- site
@@ -1581,62 +1582,62 @@ async function importContext(radius) {
 // ---------------------------------------------------------------- brief
 function unitProgramResults() {
   const r=S.D.unitProgram;if(!r)return '';
-  return `<div id="unitProgramResults"><h3>Generated vs target <span class="muted small">${r.total} residential homes</span></h3>${UNIT_TYPES.map(t=>{
+  return `<div id="unitProgramResults"><h3>${tr('brief.generated', 'Generated vs target')} <span class="muted small">${tr('brief.res_homes', '{n} residential homes', { n: r.total })}</span></h3>${UNIT_TYPES.map(t=>{
     const v=r.rows.find(r=>r.key===t.key);if(!v)return '';
-    return `<div class="note" style="margin-top:6px"><b>${t.label} · ${v.count} homes</b><br>Share ${N(v.actualShare,1)}% · target ${N(v.target,1)}% · bounds ${N(v.minShare,1)}–${N(v.maxShare,1)}%<br>${v.averageArea==null?'No measured homes':`Average ${N(v.averageArea,1)} m² · ${v.outsideSize} outside size bounds`}<br>${v.shareOK===null?'No homes to assess':v.shareOK?'Share within bounds':'Share outside bounds'}</div>`;
-  }).join('')}<div class="note" style="margin-top:8px">Measured results include residential floors only, after wall offsets. Geometry and integer counts may prevent a match. Target sizes guide partitioning; no result is altered to claim a pass.</div></div>`;
+    return `<div class="note" style="margin-top:6px"><b>${tr('brief.type_homes', '{type} · {n} homes', { type: tx('unittype', t.label), n: v.count })}</b><br>${tr('brief.share_line', 'Share {share}% · target {target}% · bounds {min}–{max}%', { share: N(v.actualShare,1), target: N(v.target,1), min: N(v.minShare,1), max: N(v.maxShare,1) })}<br>${v.averageArea==null?tr('brief.no_measured', 'No measured homes'):tr('brief.average', 'Average {area} m² · {n} outside size bounds', { area: N(v.averageArea,1), n: v.outsideSize })}<br>${v.shareOK===null?tr('brief.no_assess', 'No homes to assess'):v.shareOK?tr('brief.share_in', 'Share within bounds'):tr('brief.share_out', 'Share outside bounds')}</div>`;
+  }).join('')}<div class="note" style="margin-top:8px">${tr('brief.measured_note', 'Measured results include residential floors only, after wall offsets. Geometry and integer counts may prevent a match. Target sizes guide partitioning; no result is altered to claim a pass.')}</div></div>`;
 }
 function unitProgramEditor() {
   const mix=S.project.units.mix;
-  return `<div class="sec" id="unitProgram"><h3>Unit types and mix targets</h3><div class="note">Project-wide settings for all residential floors and designs. A zero target disables a type. Targets must total 100%. Edit the draft below, then apply all changes together. Existing geometry recalculates on apply.</div>
-    ${UNIT_TYPES.map(t=>{const v=unitBounds(mix[t.key]);return `<details class="sec" ${t.key==='studio'?'open':''}><summary style="cursor:pointer;font-weight:600"><i style="display:inline-block;width:9px;height:9px;background:${t.css};margin-right:6px"></i>${t.label} · target ${N(v.share)}%</summary><div class="fields" style="margin-top:8px">${[['minShare','Minimum share (%)'],['share','Target share (%)'],['maxShare','Maximum share (%)'],['minArea','Minimum net size (m²)'],['area','Target net size (m²)'],['maxArea','Maximum net size (m²)']].map(([k,l])=>`<label class="field">${l}<input type="number" step="0.1" min="${k.includes('Share')||k==='share'?0:10}" max="${k.includes('Share')||k==='share'?100:1000}" data-unit-key="${t.key}" data-unit-field="${k}" value="${Math.round(v[k]*100)/100}"></label>`).join('')}</div></details>`;}).join('')}
-    <div class="note">Draft target total: <b id="unitTargetTotal">${N(Object.values(mix).reduce((t,v)=>t+v.share,0),2)}%</b></div><div id="unitProgramError" class="note warn" role="alert" hidden></div><button class="btn primary" id="applyUnitProgram" style="margin:8px 0">Apply unit types</button>
+  return `<div class="sec" id="unitProgram"><h3>${tr('brief.unit_head', 'Unit types and mix targets')}</h3><div class="note">${tr('brief.unit_note', 'Project-wide settings for all residential floors and designs. A zero target disables a type. Targets must total 100%. Edit the draft below, then apply all changes together. Existing geometry recalculates on apply.')}</div>
+    ${UNIT_TYPES.map(t=>{const v=unitBounds(mix[t.key]);return `<details class="sec" ${t.key==='studio'?'open':''}><summary style="cursor:pointer;font-weight:600"><i style="display:inline-block;width:9px;height:9px;background:${t.css};margin-right:6px"></i>${tr('brief.type_target', '{type} · target {n}%', { type: tx('unittype', t.label), n: N(v.share) })}</summary><div class="fields" style="margin-top:8px">${[['minShare','Minimum share (%)'],['share','Target share (%)'],['maxShare','Maximum share (%)'],['minArea','Minimum net size (m²)'],['area','Target net size (m²)'],['maxArea','Maximum net size (m²)']].map(([k,l])=>`<label class="field">${tx('field', l)}<input type="number" step="0.1" min="${k.includes('Share')||k==='share'?0:10}" max="${k.includes('Share')||k==='share'?100:1000}" data-unit-key="${t.key}" data-unit-field="${k}" value="${Math.round(v[k]*100)/100}"></label>`).join('')}</div></details>`;}).join('')}
+    <div class="note">${tr('brief.draft_total', 'Draft target total:')} <b id="unitTargetTotal">${N(Object.values(mix).reduce((t,v)=>t+v.share,0),2)}%</b></div><div id="unitProgramError" class="note warn" role="alert" hidden></div><button class="btn primary" id="applyUnitProgram" style="margin:8px 0">${tr('brief.apply_units', 'Apply unit types')}</button>
     ${unitProgramResults()}</div>`;
 }
 function showUnitProgram() { S.panel='brief';renderLeft();$('#unitProgram')?.scrollIntoView({block:'start'}); }
 function paneBrief() {
   const p = S.project, b = p.brief;
-  let h = `<h2>Brief</h2><div class="sub">Targets and limits. Defaults update as you edit; unit-type drafts apply together.</div>
-    <div class="row" style="margin-bottom:10px;gap:6px"><button class="btn primary sm" id="affectionPlanBtn">Import Affection Plan (PDF / Text)</button></div>`;
-  for (const [title, list] of BRIEF_FIELDS) h += `<div class="sec"><h3>${title}</h3><div class="fields">${list.map(([k, l, u, st]) => num('brief.' + k, l, u, st, b[k])).join('')}</div></div>`;
+  let h = `<h2>${tr('nav.brief', 'Brief')}</h2><div class="sub">${tr('brief.sub', 'Targets and limits. Defaults update as you edit; unit-type drafts apply together.')}</div>
+    <div class="row" style="margin-bottom:10px;gap:6px"><button class="btn primary sm" id="affectionPlanBtn">${tr('brief.affection', 'Import Affection Plan (PDF / Text)')}</button></div>`;
+  for (const [title, list] of BRIEF_FIELDS) h += `<div class="sec"><h3>${tx('head', title)}</h3><div class="fields">${list.map(([k, l, u, st]) => num('brief.' + k, l, u, st, b[k])).join('')}</div></div>`;
   const envChk = checkZoningEnvelope(masses(), p.site, b, envelopeSettings);
   const envData = buildZoningEnvelope(p.site, b, envelopeSettings);
-  h += `<div class="sec"><h3>3D Legal Zoning Envelope <span class="pill ${envChk.compliant ? 'ok' : 'bad'}">${envChk.compliant ? 'Inside envelope' : `${envChk.violations.length} exceed`}</span></h3>
-    <label class="chk small"><input type="checkbox" id="envToggle" ${envelopeSettings.enabled ? 'checked' : ''}> Show 3D legal envelope cage in viewport</label>
-    <label class="chk small" style="margin-top:4px"><input type="checkbox" id="envSkyPlane" ${envelopeSettings.skyPlane ? 'checked' : ''}> Enable angular sky-exposure (daylight) plane</label>
+  h += `<div class="sec"><h3>${tr('brief.envelope', '3D Legal Zoning Envelope')} <span class="pill ${envChk.compliant ? 'ok' : 'bad'}">${envChk.compliant ? tr('brief.inside', 'Inside envelope') : tr('brief.exceed', '{n} exceed', { n: envChk.violations.length })}</span></h3>
+    <label class="chk small"><input type="checkbox" id="envToggle" ${envelopeSettings.enabled ? 'checked' : ''}> ${tr('brief.show_cage', 'Show 3D legal envelope cage in viewport')}</label>
+    <label class="chk small" style="margin-top:4px"><input type="checkbox" id="envSkyPlane" ${envelopeSettings.skyPlane ? 'checked' : ''}> ${tr('brief.sky_plane', 'Enable angular sky-exposure (daylight) plane')}</label>
     <div class="fields" style="margin-top:6px">
-      <label class="field">Plane start height (m)<input type="number" id="envBaseH" step="1" min="0" max="200" value="${envelopeSettings.skyPlaneBaseH}" ${envelopeSettings.skyPlane ? '' : 'disabled'}></label>
-      <label class="field">Plane angle (°)<input type="number" id="envAngle" step="5" min="15" max="85" value="${envelopeSettings.skyPlaneAngle}" ${envelopeSettings.skyPlane ? '' : 'disabled'}></label>
+      <label class="field">${tr('brief.plane_start', 'Plane start height (m)')}<input type="number" id="envBaseH" step="1" min="0" max="200" value="${envelopeSettings.skyPlaneBaseH}" ${envelopeSettings.skyPlane ? '' : 'disabled'}></label>
+      <label class="field">${tr('brief.plane_angle', 'Plane angle (°)')}<input type="number" id="envAngle" step="5" min="15" max="85" value="${envelopeSettings.skyPlaneAngle}" ${envelopeSettings.skyPlane ? '' : 'disabled'}></label>
     </div>
-    <div class="small muted" style="margin-top:4px">Envelope max height ${N(envData.maxHeight, 1)} m · base ${N(envData.baseArea)} m² · vol ${N(envData.maxVolume)} m³${!envChk.compliant ? ` · ${envChk.violations.map((v) => `${H(v.name)}${v.heightOver > 0 ? ` (+${N(v.heightOver, 1)} m high)` : ''}${v.skyPlaneOut > 0.5 ? ` (${N(v.skyPlaneOut)} m² past L${v.worstFloor} sky plane)` : ''}`).join('; ')}` : ''}</div></div>`;
+    <div class="small muted" style="margin-top:4px">${tr('brief.env_figures', 'Envelope max height {h} m · base {a} m² · vol {v} m³', { h: N(envData.maxHeight, 1), a: N(envData.baseArea), v: N(envData.maxVolume) })}${!envChk.compliant ? ` · ${envChk.violations.map((v) => `${H(v.name)}${v.heightOver > 0 ? ` (+${N(v.heightOver, 1)} m high)` : ''}${v.skyPlaneOut > 0.5 ? ` (${N(v.skyPlaneOut)} m² past L${v.worstFloor} sky plane)` : ''}`).join('; ')}` : ''}</div></div>`;
   h+=unitProgramEditor();
-  h+=`<div class="sec"><h3>Floor layout settings</h3><div class="fields">${UNIT_FIELDS.map(([k,l,u,st])=>num('units.'+k,l,u,st,p.units[k])).join('')}</div></div>`;
-  h += `<div class="sec"><h3>Parking</h3><div class="fields">${PARKING_FIELDS.map(([k, l, u, st]) => num('parking.' + k, l, u, st, p.parking[k])).join('')}</div></div>`;
-  h += `<div class="sec"><h3>Rule set</h3><select id="preset">${Object.entries(RULE_PRESETS).map(([k, v]) => `<option value="${k}" ${p.rules.preset === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select>
-    <div class="note warn" style="margin-top:8px">Rule values are editable concept assumptions. Confirm Dubai Building Code, plot conditions, parking, fire and accessibility requirements with the competent authority.</div>`;
+  h+=`<div class="sec"><h3>${tr('brief.floor_layout', 'Floor layout settings')}</h3><div class="fields">${UNIT_FIELDS.map(([k,l,u,st])=>num('units.'+k,l,u,st,p.units[k])).join('')}</div></div>`;
+  h += `<div class="sec"><h3>${tr('nav.parking', 'Parking')}</h3><div class="fields">${PARKING_FIELDS.map(([k, l, u, st]) => num('parking.' + k, l, u, st, p.parking[k])).join('')}</div></div>`;
+  h += `<div class="sec"><h3>${tr('brief.rule_set', 'Rule set')}</h3><select id="preset">${Object.entries(RULE_PRESETS).map(([k, v]) => `<option value="${k}" ${p.rules.preset === k ? 'selected' : ''}>${tx('preset', v.label)}</option>`).join('')}</select>
+    <div class="note warn" style="margin-top:8px">${tr('brief.rule_warn', 'Rule values are editable concept assumptions. Confirm Dubai Building Code, plot conditions, parking, fire and accessibility requirements with the competent authority.')}</div>`;
   if (CODE_BASIS[p.rules.preset]) {
     const cb = CODE_BASIS[p.rules.preset], names = Object.fromEntries(RULE_FIELDS.flatMap(([, l]) => l.map(([k, n]) => [k, n])));
-    h += `<details id="code-basis" style="margin-top:8px"><summary style="cursor:pointer;font-weight:600">Where these values come from</summary>
-      <div class="small" style="margin-top:6px">${Object.entries(cb).map(([k, v]) => `<div style="margin-bottom:6px"><b>${H(names[k] || k)}: ${v.value}</b>${p.rules[k] !== v.value ? ` <span style="color:#b45309">(you changed it to ${H(String(p.rules[k]))})</span>` : ''}<br>${H(v.clause)} <span class="muted">· ${H(gradeLabel(v.grade))}</span>${v.caveat ? `<br><span class="muted">${H(v.caveat)}</span>` : ''}</div>`).join('')}
+    h += `<details id="code-basis" style="margin-top:8px"><summary style="cursor:pointer;font-weight:600">${tr('brief.where_from', 'Where these values come from')}</summary>
+      <div class="small"${dirAuto()} style="margin-top:6px">${Object.entries(cb).map(([k, v]) => `<div style="margin-bottom:6px"><b>${H(tx('field', names[k] || k))}: ${v.value}</b>${p.rules[k] !== v.value ? ` <span style="color:#b45309">(you changed it to ${H(String(p.rules[k]))})</span>` : ''}<br>${H(v.clause)} <span class="muted">· ${H(gradeLabel(v.grade))}</span>${v.caveat ? `<br><span class="muted">${H(v.caveat)}</span>` : ''}</div>`).join('')}
       <div style="margin-top:8px"><b>Also in this code (for reference)</b></div>${(CODE_REFERENCE[p.rules.preset] || []).map(([t, v, c, g]) => `<div style="margin-top:4px"><b>${H(t)}:</b> ${H(v)}${c ? ` <span class="muted">· ${H(c)} · ${H(gradeLabel(g))}</span>` : ''}</div>`).join('')}
       <div class="muted" style="margin-top:8px">Daylight, noise and basement values in this rule set are concept values, not code values. Full table and sources: docs/CODE_RULES_IBC_DBC.md.</div></div></details>`;
   }
-  for (const [title, list] of RULE_FIELDS) h += `<div style="margin-top:10px" class="small muted"><b>${title}</b></div><div class="fields" style="margin-top:4px">${list.map(([k, l, u, st]) => num('rules.' + k, l, u, st, p.rules[k])).join('')}</div>`;
+  for (const [title, list] of RULE_FIELDS) h += `<div style="margin-top:10px" class="small muted"><b>${tx('head', title)}</b></div><div class="fields" style="margin-top:4px">${list.map(([k, l, u, st]) => num('rules.' + k, l, u, st, p.rules[k])).join('')}</div>`;
   const saleRates = p.feasibility?.sale_rates || {};
   const saleRateRows = SALE_RATE_TYPES.map((st) => {
     const cur = saleRates[st.key];
     const rVal = cur && typeof cur === 'object' ? (cur.rate ?? '') : (cur ?? '');
     const basis = cur && typeof cur === 'object' && (cur.basis === 'per_unit' || cur.basis === 'per_m2') ? cur.basis : st.defaultBasis;
     return `<div style="display:grid;grid-template-columns:1fr 110px 96px;gap:6px;align-items:center;margin-bottom:6px;">
-      <span class="small">${H(st.label)}</span>
-      <input type="number" min="0" step="100" placeholder="not set" data-sale-rate="${st.key}" value="${rVal === null || rVal === undefined ? '' : H(String(rVal))}" style="width:100%;">
+      <span class="small">${H(tx('unittype', st.label))}</span>
+      <input type="number" min="0" step="100" placeholder="${tr('common.notSet', 'not set')}" data-sale-rate="${st.key}" value="${rVal === null || rVal === undefined ? '' : H(String(rVal))}" style="width:100%;">
       <select data-sale-basis="${st.key}" style="width:100%;">
-        <option value="per_unit" ${basis === 'per_unit' ? 'selected' : ''}>AED/unit</option>
-        <option value="per_m2" ${basis === 'per_m2' ? 'selected' : ''}>AED/m²</option>
+        <option value="per_unit" ${basis === 'per_unit' ? 'selected' : ''}>${tx('unit', 'AED/unit')}</option>
+        <option value="per_m2" ${basis === 'per_m2' ? 'selected' : ''}>${tx('unit', 'AED/m²')}</option>
       </select>
     </div>`;
   }).join('');
-  h += `<div class="sec"><h3>Area and feasibility assumptions</h3><div class="note">${H(INVESTMENT_DISCLAIMER)} GIA deducts external walls from gross area. GFA uses the parking inclusion below. Basements are costed separately. Clear Fallback sale value to treat unrated types as "rate not set".</div><div class="fields">${FEASIBILITY_FIELDS.map(([k,l,u,st]) => num('feasibility.' + k,l,u,st,p.feasibility[k] ?? '')).join('')}</div></div><div class="sec"><h3>Sale rates by unit type (optional)</h3><div class="note">Enter rates in AED per unit or AED per m² from your own assumptions. Blank rates fall back to the single sale value above, or show "rate not set" (never zero) when both are blank.</div><div id="saleRateEditor">${saleRateRows}</div></div><div class="sec"><h3>Elemental rates (optional)</h3><div class="note">For the elemental cost plan (Export → Elemental cost plan) and investment comparison, in RICS NRM1 element order. An element is priced only when its rate is entered here; the single construction rate above is never split by assumed shares.</div><div class="fields">${ELEMENT_RATE_FIELDS.map(([k,l,u,st]) => num('feasibility.' + k,l,u,st,p.feasibility[k])).join('')}</div></div><div class="sec"><h3>Authority reference</h3><label class="field">Plot approval / code edition<input id="authorityRef" value="${H(p.compliance.reference)}"></label><div class="note">Dubai Municipality concept checks use editable assumptions. Authority review is required.</div></div>`;
+  h += `<div class="sec"><h3>${tr('brief.feas_head', 'Area and feasibility assumptions')}</h3><div class="note">${H(tr('brief.disclaimer', INVESTMENT_DISCLAIMER))} ${tr('brief.feas_note', 'GIA deducts external walls from gross area. GFA uses the parking inclusion below. Basements are costed separately. Clear Fallback sale value to treat unrated types as "rate not set".')}</div><div class="fields">${FEASIBILITY_FIELDS.map(([k,l,u,st]) => num('feasibility.' + k,l,u,st,p.feasibility[k] ?? '')).join('')}</div></div><div class="sec"><h3>${tr('brief.sale_head', 'Sale rates by unit type (optional)')}</h3><div class="note">${tr('brief.sale_note', 'Enter rates in AED per unit or AED per m² from your own assumptions. Blank rates fall back to the single sale value above, or show "rate not set" (never zero) when both are blank.')}</div><div id="saleRateEditor">${saleRateRows}</div></div><div class="sec"><h3>${tr('brief.elem_head', 'Elemental rates (optional)')}</h3><div class="note">${tr('brief.elem_note', 'For the elemental cost plan (Export → Elemental cost plan) and investment comparison, in RICS NRM1 element order. An element is priced only when its rate is entered here; the single construction rate above is never split by assumed shares.')}</div><div class="fields">${ELEMENT_RATE_FIELDS.map(([k,l,u,st]) => num('feasibility.' + k,l,u,st,p.feasibility[k])).join('')}</div></div><div class="sec"><h3>${tr('brief.authority_head', 'Authority reference')}</h3><label class="field">${tr('brief.approval', 'Plot approval / code edition')}<input id="authorityRef" value="${H(p.compliance.reference)}"></label><div class="note">${tr('brief.authority_note', 'Dubai Municipality concept checks use editable assumptions. Authority review is required.')}</div></div>`;
   return h + '</div>';
 }
 function openAffectionPlanModal() {
@@ -2707,20 +2708,21 @@ const liveAnalysis = debounce(() => {
 function paneChecks() {
   const D = S.D, groups = {};
   D.checks.forEach((c) => (groups[c.group] = groups[c.group] || []).push(c));
-  return `<h2>Checks</h2><div class="sub">Live checks against the brief and the <b>${H(RULE_PRESETS[S.project.rules.preset]?.label || 'custom')}</b> rule set. Change the values in Brief.</div>
-    ${Object.entries(groups).map(([g, list]) => `<div class="sec"><h3>${H(g)}</h3>${list.map((c) => `<div class="check"><div><b>${H(c.rule)}</b><div class="lim">${H(c.limit)}</div>${c.note ? `<div class="lim">${H(c.note)}</div>` : ''}</div>
-      <div style="text-align:right">${pill(c)}<div class="val">${H(c.value)}</div></div></div>`).join('')}</div>`).join('')}
+  const preset = `<b>${H(tx('preset', RULE_PRESETS[S.project.rules.preset]?.label || 'custom'))}</b>`;
+  return `<h2>${tr('nav.checks', 'Checks')}</h2><div class="sub">${tr('checks.sub', 'Live checks against the brief and the {preset} rule set. Change the values in Brief.', { preset })}</div>
+    ${Object.entries(groups).map(([g, list]) => `<div class="sec"><h3>${H(tx('checks.group', g))}</h3>${list.map((c) => `<div class="check"><div><b>${H(tx('checks.rule', c.rule))}</b><div class="lim"${dirAuto()}>${H(tx('checks.limit', c.limit))}</div>${c.note ? `<div class="lim"${dirAuto()}>${H(c.note)}</div>` : ''}</div>
+      <div style="text-align:right">${pill(c)}<div class="val"${dirAuto()}>${H(tx('checks.value', c.value))}</div></div></div>`).join('')}</div>`).join('')}
     ${roomCheckSection()}
     ${alSafatSection()}
     ${approvedSection()}
-    <div class="note warn" style="margin-top:12px">Early-design checks only. They do not replace a code review by the authority or a qualified consultant.</div>`;
+    <div class="note warn" style="margin-top:12px">${tr('checks.early', 'Early-design checks only. They do not replace a code review by the authority or a qualified consultant.')}</div>`;
 }
 function roomCheckSection() {
   const rep = analyzeDesignRooms(S.D, S.project);
   const t = rep.totals;
   return `<div class="sec" id="roomCheckSec">
-    <div class="row"><h3 class="grow" style="margin:0;">Room check (DBC 2021 &amp; furniture fit)</h3>
-      <button class="btn sm" id="rcOpenUnitPlans">View furnished plans</button>
+    <div class="row"><h3 class="grow" style="margin:0;">${tr('checks.room_head', 'Room check (DBC 2021 &amp; furniture fit)')}</h3>
+      <button class="btn sm" id="rcOpenUnitPlans">${tr('checks.room_view', 'View furnished plans')}</button>
     </div>
     <div class="small muted" style="margin-top:3px;">Checks rooms against primary-read Dubai Building Code 2021 Part B Table B.3 thresholds plus standard furniture &amp; clearance fit. Unverified rules remain <b>not set</b> (<b>not checked</b>).</div>
     ${t.units ? `<div class="card" style="margin-top:6px;">
@@ -2754,8 +2756,8 @@ window.__spacioRooms = {
 function alSafatSection() {
   const screen = evaluateAlSafatScreen(S.project, S.D);
   const gb = S.project.greenBuilding || {};
-  const badge = (st) => st === 'pass' ? '<span class="pill ok">Pass</span>' : st === 'fail' ? '<span class="pill fail">Fail</span>' : '<span class="pill na">Not checked</span>';
-  return `<div class="sec" id="alSafatSec"><h3>Al Sa'fat green-building screen (Dubai Municipality)</h3>
+  const badge = (st) => st === 'pass' ? `<span class="pill ok">${tr('checks.pass', 'Pass')}</span>` : st === 'fail' ? `<span class="pill fail">${tr('checks.fail', 'Fail')}</span>` : `<span class="pill na">${tr('checks.not_checked', 'Not checked')}</span>`;
+  return `<div class="sec" id="alSafatSec"><h3>${tr('checks.alsafat_head', "Al Sa'fat green-building screen (Dubai Municipality)")}</h3>
     <div class="note" style="margin-bottom:8px"><b>${H(AL_SAFAT_LABEL)}</b> Thresholds ship as <b>not set</b> until entered from your official Al Sa'fat edition with clause reference. Blank thresholds return <b>not checked</b>.</div>
     <div class="fields" style="margin-bottom:8px">
       <label class="field">Roof SRI (input)<input type="number" id="gbRoofSri" step="1" min="0" max="120" value="${gb.roof_sri ?? ''}" placeholder="not set"></label>
@@ -2838,7 +2840,7 @@ function bindApproved() {
     download(`${slug(S.project.name)}_${slug(a.name)}_approved_check.csv`, valCSV([{ name: S.project.name, design: a.name, source: ap.source, result: compareToApproved(S.D, { ...(ap.figures || {}), units_by_type: ap.units_by_type || {} }) }]), 'text/csv');
   });
 }
-const pill = (c) => `<span class="pill ${c.status}">${{ ok: 'OK', fail: 'Fails', na: 'Not run', stale: 'Out of date', unverified: 'Unverified' }[c.status] || H(c.status)}</span>`;
+const pill = (c) => `<span class="pill ${c.status}">${tx('status', { ok: 'OK', fail: 'Fails', na: 'Not run', stale: 'Out of date', unverified: 'Unverified' }[c.status]) || H(c.status)}</span>`;
 function bindChecks() { bindAlSafat(); bindApproved(); }
 
 // ---------------------------------------------------------------- drawings
@@ -2972,14 +2974,14 @@ function showOver(kind) {
     o.style.position = 'fixed';
     o.style.inset = '52px 0 0 0';
     o.style.zIndex = '120';
-    o.innerHTML = `<div class="over-h"><h2>Money and report</h2><button class="btn ghost" id="overClose" aria-label="Close">${icon('close')}</button></div><div class="over-b" id="apBody" style="padding:16px 24px 48px;overflow:auto;"></div>`;
+    o.innerHTML = `<div class="over-h"><h2>${tr('top.money_report', 'Money and report')}</h2><button class="btn ghost" id="overClose" aria-label="Close">${icon('close')}</button></div><div class="over-b" id="apBody" style="padding:16px 24px 48px;overflow:auto;"></div>`;
     (document.getElementById('vpExtra') || document.body).appendChild(o);
     renderAppraisal($('#apBody', o), appraisalDeps);
   } else {
     o.style.position = 'fixed';
     o.style.inset = '52px 0 0 0';
     o.style.zIndex = '120';
-    o.innerHTML = `<div class="over-h"><h2>Compare designs &amp; investment</h2><button class="btn ghost" id="overClose">${icon('close')}</button></div><div class="over-b" id="cmpBody" style="padding:16px 24px 48px;overflow:auto;"></div>`;
+    o.innerHTML = `<div class="over-h"><h2>${tr('compare.title_html', 'Compare designs &amp; investment')}</h2><button class="btn ghost" id="overClose">${icon('close')}</button></div><div class="over-b" id="cmpBody" style="padding:16px 24px 48px;overflow:auto;"></div>`;
     (document.getElementById('vpExtra') || document.body).appendChild(o);
     renderCompareOverlay(o);
   }
@@ -2989,12 +2991,12 @@ function closeOver() { $('#over')?.remove(); document.querySelector('.main').cla
 
 // ---------------------------------------------------------------- compare
 function paneCompare() {
-  return `<h2>Compare</h2><div class="sub">All designs of this project side by side (investment &amp; planning).</div>
-    <button class="btn primary" style="width:100%" id="openCmp">${icon('compare')}Open comparison</button>
-    <button class="btn" style="width:100%;margin-top:6px" data-open-money>Money and client report</button>
-    <button class="btn" style="width:100%;margin-top:6px" id="openBoard">Client Option Board &amp; Flythrough</button>
-    <button class="btn" style="width:100%;margin-top:6px" id="exportClientBoardHtml">Export Interactive Client Board (.html)</button>
-    <div class="list" style="margin-top:10px">${S.project.alternatives.map((a) => `<div class="card"><b>${H(a.name)}</b><div class="small muted">${a.masses.length} volumes${a.kpi ? ` · ${N(a.kpi.gfa)} m² · ${N(a.kpi.units)} homes` : ''}</div></div>`).join('')}</div>`;
+  return `<h2>${tr('nav.compare', 'Compare')}</h2><div class="sub">${tr('compare.sub', 'All designs of this project side by side (investment &amp; planning).')}</div>
+    <button class="btn primary" style="width:100%" id="openCmp">${icon('compare')}${tr('compare.open_comparison', 'Open comparison')}</button>
+    <button class="btn" style="width:100%;margin-top:6px" data-open-money>${tr('compare.money', 'Money and client report')}</button>
+    <button class="btn" style="width:100%;margin-top:6px" id="openBoard">${tr('compare.board', 'Client Option Board &amp; Flythrough')}</button>
+    <button class="btn" style="width:100%;margin-top:6px" id="exportClientBoardHtml">${tr('compare.board_export', 'Export Interactive Client Board (.html)')}</button>
+    <div class="list" style="margin-top:10px">${S.project.alternatives.map((a) => `<div class="card"><b>${H(a.name)}</b><div class="small muted">${tr('compare.volumes', '{n} volumes', { n: a.masses.length })}${a.kpi ? tr('compare.card_figures', ' · {gfa} m² · {units} homes', { gfa: N(a.kpi.gfa), units: N(a.kpi.units) }) : ''}</div></div>`).join('')}</div>`;
 }
 function bindCompare() {
   $('#openCmp').onclick = openCompare;
@@ -3243,7 +3245,7 @@ function renderCompareOverlay(o) {
     const hideFinance = !!S.compareHideFinance;
     const report = compareInvestmentOptions(S.project, optRows, { rankBy });
     const invHtml = renderInvestmentComparisonHTML(report, { hideFinance });
-    const techHtml = `<details style="margin-top:16px;"><summary style="cursor:pointer;font-weight:700;font-size:13px;padding:6px 0;">Full planning &amp; technical metrics table</summary><div style="margin-top:8px;">${compareTable(optRows)}</div></details>`;
+    const techHtml = `<details style="margin-top:16px;"><summary style="cursor:pointer;font-weight:700;font-size:13px;padding:6px 0;">${tr('compare.full_table', 'Full planning &amp; technical metrics table')}</summary><div style="margin-top:8px;">${compareTable(optRows)}</div></details>`;
     $('#cmpBody', o).innerHTML = invHtml + techHtml;
     $$('[data-open]', o).forEach((b) => (b.onclick = () => { closeOver(); switchAlt(b.dataset.open); }));
     const rankSel = $('#invRankMeasure', o);
@@ -3287,7 +3289,7 @@ function compareTable(precomputed) {
     ['Average home (m²)', (D) => D.avgUnit, 0, null], ['Open space (%)', (D) => D.openSpace, 1, 'max'], ['Parking required', (D) => D.parking.required, 0, null],
     ['Basement levels', (D) => D.parking.basements, 0, 'min'], ['Failed checks', (D) => failCount(D.checks), 0, 'min'],
   ];
-  let h = `<div class="cmp"><table><tr><th></th>${rows.map(({ a }) => `<th>${a.thumb ? `<img src="${H(a.thumb)}">` : ''}<div style="margin-top:6px">${H(a.name)}</div><button class="btn sm" data-open="${a.id}" style="margin-top:4px">Open</button></th>`).join('')}</tr>`;
+  let h = `<div class="cmp"><table><tr><th></th>${rows.map(({ a }) => `<th>${a.thumb ? `<img src="${H(a.thumb)}">` : ''}<div style="margin-top:6px">${H(a.name)}</div><button class="btn sm" data-open="${a.id}" style="margin-top:4px">${tr('compare.open', 'Open')}</button></th>`).join('')}</tr>`;
   for (const [label, fn, d, best] of lines) {
     const vals = rows.map(({ D }) => fn(D));
     let bi = -1;
@@ -3295,10 +3297,10 @@ function compareTable(precomputed) {
     if (best === 'max' && finite.length) bi = vals.indexOf(Math.max(...finite));
     if (best === 'min' && finite.length) bi = vals.indexOf(Math.min(...finite));
     if (best === 'target') { const t = S.project.brief.target_gfa; const dd = vals.map((v) => Math.abs(v - t)); bi = dd.indexOf(Math.min(...dd)); }
-    h += `<tr><td>${label}</td>${vals.map((v, i) => `<td class="${i === bi && rows.length > 1 ? 'best' : ''}">${N(v, d)}</td>`).join('')}</tr>`;
+    h += `<tr><td>${tx('compare.line', label)}</td>${vals.map((v, i) => `<td class="${i === bi && rows.length > 1 ? 'best' : ''}">${N(v, d)}</td>`).join('')}</tr>`;
   }
-  h += `<tr><td>Unit mix</td>${rows.map(({ D }) => `<td>${UNIT_TYPES.map((t) => `${t.label} ${D.mix[t.key] || 0}`).join(' · ')}</td>`).join('')}</tr>`;
-  return h + '</table><div class="small muted">Green marks the best value in a row. Analyses are not part of this table; run them per design in Analyse.</div></div>';
+  h += `<tr><td>${tr('compare.unit_mix', 'Unit mix')}</td>${rows.map(({ D }) => `<td>${UNIT_TYPES.map((t) => `${tx('unittype', t.label)} ${D.mix[t.key] || 0}`).join(' · ')}</td>`).join('')}</tr>`;
+  return h + `</table><div class="small muted">${tr('compare.green', 'Green marks the best value in a row. Analyses are not part of this table; run them per design in Analyse.')}</div></div>`;
 }
 
 // ---------------------------------------------------------------- export
@@ -4180,8 +4182,8 @@ async function setupI18nAndGuide() {
       if (lbl && railMap[key]) lbl.textContent = i18nT(railMap[key]);
     });
     const topMap = [
-      ['#btn-landscape', 'top.landscape'],
-      ['#btn-what-if', 'top.whatIf'],
+      ['#landscape-btn', 'top.landscape'],
+      ['#whatif-btn', 'top.whatIf'],
       ['#btn-board-deck', 'top.boardDeck'],
       ['#btn-res-workflow', 'top.resWorkflow'],
       ['#btn-render-panel', 'top.render'],
@@ -4194,6 +4196,7 @@ async function setupI18nAndGuide() {
     }
     const sampleEl = document.getElementById('spacio-sample-badge');
     if (sampleEl) sampleEl.textContent = i18nT('top.sampleBadge');
+    applyTranslations();
   };
 
   const topBar = document.getElementById('spacio-top-bar');
@@ -4231,6 +4234,16 @@ async function setupI18nAndGuide() {
   }
   onLocaleChange(applyShellLabels);
   applyShellLabels();
+  const redraw = () => {   // screens built in script are redrawn in the new language
+    if (!S.project) return;
+    renderAlts(); renderRail(); window.__confidentialRefresh?.(); setSave($('#save')?.dataset.state || 'Saved');
+    const over = $('#over');
+    if (!over) renderLeft();
+    else if ($('#apBody', over)) { $('.over-h h2', over).textContent = tr('top.money_report', 'Money and report'); renderAppraisal($('#apBody', over), appraisalDeps); }
+    else if ($('#cmpBody', over)) { $('.over-h h2', over).textContent = tr('compare.title', 'Compare designs & investment'); renderCompareOverlay(over); renderLeft(); }
+  };
+  onLocaleChange(redraw);
+  if (isRTL()) redraw();
 
   const openLivePanel = (opts = {}) => openLiveLinkPanel({
     project: S.project,
@@ -4253,7 +4266,7 @@ async function setupI18nAndGuide() {
     onRevitChanges: (n) => {
       if (revitChangesBtn) {
         revitChangesBtn.hidden = n <= 0;
-        revitChangesBtn.textContent = `Changes from Revit (${n})`;
+        revitChangesBtn.textContent = tr('top.revit_changes', 'Changes from Revit ({n})', { n });
       }
       if (n > 0) toast(n === 1 ? 'A change was made in Revit. Open "Changes from Revit" to use it or keep REA’s version.' : `${n} changes were made in Revit. Open "Changes from Revit" to review them.`, 6000);
     },
@@ -4283,6 +4296,7 @@ async function setupI18nAndGuide() {
     revitChangesBtn.title = 'Changes made in Revit to the REA design: use them in this design or keep REA’s version';
     revitChangesBtn.onclick = openRevitChanges;
     topBar.appendChild(revitChangesBtn);
+    applyTranslations(topBar);
   }
 
   window.__spacioRevit = {
@@ -7816,7 +7830,7 @@ function setupSpacioControls() {
     isPresentationMode = !isPresentationMode;
     const btn = e.currentTarget;
     btn.classList.toggle('presentation-active', isPresentationMode);
-    btn.textContent = isPresentationMode ? 'Exit View Mode' : 'View Mode';
+    btn.textContent = isPresentationMode ? tr('top.exit_view', 'Exit View Mode') : tr('top.viewMode', 'View Mode');
     document.body.classList.toggle('spacio-presentation-mode', isPresentationMode);
     closeAllSpacioDrawers();
     toast(isPresentationMode ? 'Presentation View Mode active (HUD hidden)' : 'Editing View Mode active');

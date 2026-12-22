@@ -1088,7 +1088,7 @@ export function mountLiveLinkButton(container, liveLink, { onClick = () => {} } 
   btn.className = 'btn sm';
   btn.title = 'Live link to Revit (REA for Revit add-in)';
   btn.style.cssText = 'display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer;border:1px solid #bfdbfe;background:#eff6ff;color:#1d4ed8;';
-  btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="flex-shrink:0;"><rect x="1" y="1" width="18" height="18" rx="4" fill="#1d4ed8"/><text x="10" y="14.2" text-anchor="middle" fill="#fff" font-size="12" font-weight="800" font-family="system-ui,sans-serif">R</text></svg><span>Live link to Revit</span>`;
+  btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="flex-shrink:0;"><rect x="1" y="1" width="18" height="18" rx="4" fill="#1d4ed8"/><text x="10" y="14.2" text-anchor="middle" fill="#fff" font-size="12" font-weight="800" font-family="system-ui,sans-serif">R</text></svg><span data-i18n="top.live_link">Live link to Revit</span>`;
   btn.addEventListener('click', () => onClick());
   container.appendChild(btn);
 

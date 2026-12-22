@@ -53,6 +53,40 @@ export function t(key, vars = null) {
   return raw;
 }
 
+const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const fill = (raw, vars) => (vars ? Object.entries(vars).reduce((s, [k, v]) => s.replaceAll(`{${k}}`, () => String(v ?? '')), raw) : raw);
+
+/** Text with its English written in place: English never depends on the dictionaries, so it cannot change. */
+export function tr(key, english, vars = null) {
+  return fill(state.lang === 'ar' && own(state.dicts.ar, key) ? state.dicts.ar[key] : english, vars);
+}
+
+export const slug = (english) => String(english).replaceAll('%', ' pct ').replaceAll('²', '2').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+
+/**
+ * Translate a label that arrives as English data (field tables, check names). The key is `ns.slug(english)`;
+ * an en.json value with {placeholders} in the same namespace also matches ("{name} entry connection").
+ * Anything unknown is returned as it came, so the data itself stays English.
+ */
+export function tx(ns, english) {
+  if (state.lang !== 'ar' || english === null || english === undefined) return english;
+  const { en, ar } = state.dicts, key = `${ns}.${slug(english)}`;
+  if (en[key] === english && own(ar, key)) return ar[key];
+  for (const [k, pattern] of Object.entries(en)) {
+    if (!k.startsWith(`${ns}.`) || !pattern.includes('{') || !own(ar, k)) continue;
+    const names = [];
+    const re = pattern.split(/\{(\w+)\}/).map((part, i) => (i % 2 ? (names.push(part), '(.+?)') : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('');
+    const m = new RegExp(`^${re}$`).exec(english);
+    if (m) return fill(ar[k], Object.fromEntries(names.map((n, i) => [n, tx('part', m[i + 1])])));
+  }
+  return english;
+}
+
+/** Keeps a signed or mixed left-to-right run in order inside Arabic text; does nothing in English. */
+export const ltr = (s) => (state.lang === 'ar' ? `\u2066${s}\u2069` : String(s));
+/** HTML attribute for text that may stay English inside an Arabic screen; empty in English. */
+export const dirAuto = () => (state.lang === 'ar' ? ' dir="auto"' : '');
+
 export function formatNumber(value, opts = {}) {
   if (value == null || !Number.isFinite(Number(value))) return '—';
   const loc = state.lang === 'ar' ? 'ar-AE-u-nu-latn' : 'en-US';
@@ -84,15 +118,15 @@ export function applyTranslations(root = typeof document !== 'undefined' ? docum
   if (!root) return;
   root.querySelectorAll('[data-i18n]').forEach((el) => {
     const key = el.getAttribute('data-i18n');
-    if (key) el.textContent = t(key);
+    if (key && t(key) !== key) el.textContent = t(key);
   });
   root.querySelectorAll('[data-i18n-title]').forEach((el) => {
     const key = el.getAttribute('data-i18n-title');
-    if (key) el.setAttribute('title', t(key));
+    if (key && t(key) !== key) el.setAttribute('title', t(key));
   });
   root.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
     const key = el.getAttribute('data-i18n-placeholder');
-    if (key) el.setAttribute('placeholder', t(key));
+    if (key && t(key) !== key) el.setAttribute('placeholder', t(key));
   });
 }
 

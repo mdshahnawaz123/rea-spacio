@@ -176,17 +176,24 @@ export function appraise(project, D, f = D?.feasibility) {
   };
 }
 
-const M = (v) => (Math.abs(v) >= 1e6 ? `${(v / 1e6).toLocaleString('en-US', { maximumFractionDigits: 1, minimumFractionDigits: 1 })} million` : Math.round(v).toLocaleString('en-US'));
+const M = (v, say) => (Math.abs(v) >= 1e6 ? say('verdict.million', '{n} million', { n: (v / 1e6).toLocaleString('en-US', { maximumFractionDigits: 1, minimumFractionDigits: 1 }) }) : Math.round(v).toLocaleString('en-US'));
+const inEnglish = (key, english, vars = {}) => Object.entries(vars).reduce((s, [k, v]) => s.replaceAll(`{${k}}`, () => String(v)), english);
 
-/** One plain sentence that answers the developer's question for this option. */
-export function verdictText(r, name = 'This option') {
-  if (r.status !== 'ready') return `Add the ${r.missing.join(' and ')} to see what the land is worth.`;
-  const t = `${r.a.target_margin_pct}% profit`;
-  if (r.verdict === 'no_land_value') return `${name} misses the ${t} target by AED ${M(r.shortfall)} even if the land were free.`;
-  if (r.verdict === 'max_price') return `For ${t}, pay no more than AED ${M(r.residualLand)} for the land with ${name}.`;
-  if (r.verdict === 'loss') return `${name} loses AED ${M(-r.profit)} at the land price you entered. For ${t}, the land should cost no more than AED ${M(r.residualLand)}.`;
-  if (r.verdict === 'meets_target') return `${name} makes ${r.marginPct.toFixed(1)}% profit at the land price you entered, which meets the ${r.a.target_margin_pct}% target. The land could cost up to AED ${M(r.residualLand)}.`;
-  return `${name} makes ${r.marginPct.toFixed(1)}% profit at the land price you entered, under the ${r.a.target_margin_pct}% target. The land should cost no more than AED ${M(r.residualLand)}.`;
+/** One plain sentence that answers the developer's question for this option. `say(key, english, vars)` translates it. */
+export function verdictText(r, name, say = inEnglish) {
+  if (name === undefined) name = say('verdict.this_option', 'This option');
+  if (r.status !== 'ready') {
+    const missing = r.missing.map((m) => (m.startsWith('sale rate for ') ? say('verdict.rate_for', 'sale rate for {types}', { types: m.slice(14) }) : say(`verdict.${m.replaceAll(' ', '_')}`, m)));
+    return say('verdict.add', 'Add the {missing} to see what the land is worth.', { missing: missing.join(say('verdict.and', ' and ')) });
+  }
+  const target = r.a.target_margin_pct;
+  if (r.verdict === 'no_land_value') return say('verdict.no_land_value', '{name} misses the {target}% profit target by AED {amount} even if the land were free.', { name, target, amount: M(r.shortfall, say) });
+  const land = M(r.residualLand, say);
+  if (r.verdict === 'max_price') return say('verdict.max_price', 'For {target}% profit, pay no more than AED {land} for the land with {name}.', { name, target, land });
+  if (r.verdict === 'loss') return say('verdict.loss', '{name} loses AED {amount} at the land price you entered. For {target}% profit, the land should cost no more than AED {land}.', { name, target, land, amount: M(-r.profit, say) });
+  const margin = r.marginPct.toFixed(1);
+  if (r.verdict === 'meets_target') return say('verdict.meets_target', '{name} makes {margin}% profit at the land price you entered, which meets the {target}% target. The land could cost up to AED {land}.', { name, target, land, margin });
+  return say('verdict.below_target', '{name} makes {margin}% profit at the land price you entered, under the {target}% target. The land should cost no more than AED {land}.', { name, target, land, margin });
 }
 
 /**

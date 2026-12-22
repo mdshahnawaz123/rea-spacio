@@ -32,6 +32,7 @@ export function setupWhatIf({ toast } = {}) {
   btn.className = 'btn sm';
   btn.title = 'What if? Try a change and see every consequence before you apply it';
   btn.textContent = 'What if?';
+  btn.dataset.i18n = 'top.whatIf'; btn.dataset.i18nTitle = 'top.whatif_title';
   host.prepend(btn);
 
   const style = document.createElement('style');
