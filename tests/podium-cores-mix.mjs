@@ -110,4 +110,11 @@ assert.ok(sum / Object.keys(plates).length < 9, `mean mix deviation ${(sum / Obj
   const old = upgrade({ name: 'old', parking: { studio: 0.5, b2: 1.5, b4: 2.5 } });
   assert.deepEqual([old.parking.studio, old.parking.b2, old.parking.b4], [0.5, 1.5, 2.5]);
 }
+// A tower of a few homes that meets the limits does not come before real buildings that miss one
+{
+  const { selectThreeConcepts: pick } = await import('../web/js/generate.js');
+  const box = (w, floors) => [{ id: 'm' + w, use: 'residential', floors, ftf: 3.2, base: 0, shapes: [{ outer: [[0, 0], [w, 0], [w, 20], [0, 20]], holes: [] }] }];
+  const got = pick([{ kind: 'point_tower', name: 'T', masses: box(8, 4) }, { kind: 'slabs', name: 'S', masses: box(32, 12) }], { plotArea: 1200, brief: { max_coverage: 50, max_far: 6 } });
+  assert.equal(got[0].kind, 'slabs'); assert.match(got[0].reason, /site coverage/); assert.ok(!/no option/.test(got[1]?.reason || ''));
+}
 console.log('podium-cores-mix.mjs: ALL PASSED');

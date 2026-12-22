@@ -286,6 +286,7 @@ const parkingBreak = (pk, rules) => (Number.isFinite(pk.basements) && pk.basemen
   ? `${pk.required} parking bays need ${pk.basements} basement levels (limit ${rules.max_basements})` : `no room for the ${pk.required} parking bays required`);
 
 function rankEntries(a, b) {
+  if (!!a.m.tiny !== !!b.m.tiny) return a.m.tiny ? 1 : -1;
   if (a.m.breaks.length !== b.m.breaks.length) return a.m.breaks.length - b.m.breaks.length;
   if (a.m.extraBasements !== b.m.extraBasements) return a.m.extraBasements - b.m.extraBasements;
   const aOver = a.m.overCoverage > 0.5 ? a.m.overCoverage : 0;
@@ -316,6 +317,9 @@ export function selectThreeConcepts(options, ctx) {
     .map((o, order) => ({ o, order, family: formFamily(o.kind), m: optionMetrics(o, ctx) }))
     .filter((e) => e.o.masses && e.o.masses.length > 0);
   if (!valid.length) return [];
+  // meeting the limits by building almost nothing is no answer: such an option comes last
+  const largest = Math.max(...valid.map((e) => e.m.gfa));
+  for (const e of valid) e.m.tiny = e.m.gfa < 0.4 * largest;
 
   const ranked = [...valid].sort(rankEntries);
   const picked = [];
@@ -339,7 +343,7 @@ export function selectThreeConcepts(options, ctx) {
   const familyWinners = [bestPerimeter, bestTower, bestBar].filter(Boolean).sort(rankEntries);
   // options inside the limits first; then the others, and if a family had no valid masses (e.g. slabs didn't fit)
   // the remaining slots are filled without violating the family caps
-  const meets = (e) => !e.m.breaks.length;
+  const meets = (e) => !e.m.breaks.length && !e.m.tiny;
   for (const e of [...familyWinners.filter(meets), ...ranked.filter(meets), ...familyWinners, ...ranked]) {
     if (picked.length >= 3) break;
     take(e);
@@ -384,7 +388,7 @@ export function selectThreeConcepts(options, ctx) {
       reason = `balanced fit at ${covPct}% coverage`;
     }
     if (e.m.gfaRelErr > 0.05) reason += `; reaches ${Math.round(100 * e.m.gfa / e.m.target)}% of the target GFA`;
-    if (!valid.some(meets)) reason = `no option meets every limit; this one breaks: ${e.m.breaks.join(', ')} · ${reason}`;
+    if (!e.m.breaks.length) { /* inside the limits */ } else if (!valid.some(meets)) reason = `no option meets every limit; this one breaks: ${e.m.breaks.join(', ')} · ${reason}`;
     else if (!meets(e)) reason = `breaks a limit: ${e.m.breaks.join(', ')} · ${reason}`;
     return { ...e.o, reason, breaks: e.m.breaks };
   });
