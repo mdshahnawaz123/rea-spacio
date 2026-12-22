@@ -41,7 +41,7 @@ Each value shows its clause, how it was read and its caveat under "Where these v
 - The 15 m DBC distance is the cautious reading (two setbacks added); Figure B.12 was not checked visually and may mean 7.5 m. Lower buildings need less (Table B.1: 3 m up to G+3, rising 0.75 m per floor to 7.5 m at G+9).
 - The best-fit test varies home depth only. It does not try different core positions or corridor types.
 - Lift numbers still use the app's concept rule; the DBC lift charts (Figures D.13, D.14) are not implemented.
-- Parking rates were not changed. DBC Table B.13 (studio to 2-bed 1 bay; 3 and 4-bed 2; office 1 per 50 m² net; retail 1 per 70 m² net) differs from the project defaults.
+- New projects start with the DBC Table B.13 parking rates (B.7.2.6.1): studio to 2-bed 1 bay; 3 and 4-bed 2; office 1 per 50 m²; retail shops 1 per 70 m². Saved projects keep their own rates. The app applies the office and retail rates to gross area, the code to net area, so it asks for slightly more. Table B.13 lists no visitor bays for homes; the 10% visitor allowance is the app's own and can be set to 0. The affection plan or development control regulations take precedence.
 
 ## What could not be verified
 - The ICC's own 2021 IBC text (paywalled). IBC figures were read in Washington State WAC 51-50 (official adoption of the 2021 IBC) and the 2025 California Building Code (2024 IBC base).

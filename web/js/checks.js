@@ -211,7 +211,11 @@ export function runChecks(project, D) {
 
   const doors=M.filter(x=>x.m.doorPlan);if(doors.length){const invalid=doors.reduce((n,x)=>n+(x.doorAccess?.issues.length||0),0),detached=doors.reduce((n,x)=>n+(x.doorAccess?.detached||0),0);add('Facade access','Door references','all valid',`${invalid} issue(s)`,invalid===0,'Invalid doors cannot define an entry route.');add('Facade access','Doors adjacent to circulation','all within 0.25 m',`${detached} disconnected`,detached===0,'Geometric adjacency at the inner facade face; not a door swing, accessible street route or escape certification.');}
 
-  for(const v of D.verticalAccess||[]){if(v.roofEnabled)add('Vertical access','Flat-roof core reservation','flat roof with a core reaching the top',`${v.roofRegion.length} reserved region(s)`,v.roofRegion.length>0,'Reserved core footprint and roof-slab opening only; no detailed stair, lift or roof door.');if(v.parkingEnabled)add('Vertical access','Basement core reservation','core reaches ground level',`${fmt(v.parkingArea)} m² ground core`,v.parkingArea>0,'Core footprint is carried into basement parking; actual pedestrian routing and lift/stair assemblies are not validated.');}
+  for(const v of D.verticalAccess||[]){if(v.roofEnabled)add('Vertical access','Flat-roof core reservation','flat roof with a core reaching the top',`${v.roofRegion.length} reserved region(s)`,v.roofRegion.length>0,'Reserved core footprint and roof-slab opening only; no detailed stair, lift or roof door.');if(v.parkingEnabled)add('Vertical access','Basement core reservation','core reaches ground level',`${fmt(v.parkingArea)} m² ground core`,v.parkingArea>0,'Core footprint is carried through the buildings below it and into basement parking; actual pedestrian routing and lift/stair assemblies are not validated.');}
+
+  // buildings standing on others: their lifts and stairs need the same place on every floor below
+  const stacked=(D.verticalAccess||[]).filter(v=>v.stacked&&v.coreArea>.5);
+  if(stacked.length){const cut=stacked.filter(v=>v.parkingArea<.95*v.coreArea);add('Vertical access','Cores run through to the ground','whole core at the same place on every floor below',cut.length?cut.map(v=>`${v.name}: ${fmt(v.parkingArea)} of ${fmt(v.coreArea)} m²`).join('; '):`${stacked.length} building(s) carried down`,cut.length===0,'A core that stops or shifts on a lower floor needs transfer lifts and stairs. Hand-drawn cores and fixed plans below are kept as drawn and can miss the core above.');}
 
   // analysis-based checks
   const A = D.analysis || {};

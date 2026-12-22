@@ -4,7 +4,7 @@
 // The layout engine (layout.js) then draws real plans inside the outline: homes, corridor and cores with measured
 // areas. Several different plans are returned as options. Words that were not understood are listed, never guessed.
 import * as P from './poly.js';
-import { typicalLayout } from './metrics.js';
+import { typicalLayout, carriedCores } from './metrics.js';
 import { DETAIL_DEFAULTS } from './parametric.js';
 import { UNIT_TYPES } from './model.js';
 import { measureLayout, FIT_DEPTHS } from './floor-plan-fit.js';
@@ -112,14 +112,14 @@ const withPlan = (m, planFit) => ({ ...m, planFit: { ...(m.planFit || {}), ...pl
  * Plan options for one residential building from a parsed prompt (or with no prompt: req = null).
  * Returns { options: [{title, why, planFit, layout, measures}], notes: [] }. Up to four different plans.
  */
-export function planOptions(m, project, req) {
+export function planOptions(m, project, req, masses = [m]) {
   if (m.use !== 'residential') return { options: [], notes: [`${m.name || 'This building'} is ${m.use}: floor plans from a prompt are for residential buildings.`] };
   if (m.corePlan) return { options: [], notes: [`${m.name || 'This building'} has a hand-drawn core plan, which is kept as drawn.`] };
   const U = project.units, mix = req?.mixChanged ? req.mix : U.mix, base = { ...(req?.mixChanged ? { mix } : {}), ...(req?.settings?.corridor_w ? { corridor_w: req.settings.corridor_w } : {}) };
-  const floor = m.floors > 1 ? 1 : 0;
+  const floor = m.floors > 1 ? 1 : 0, above = carriedCores(masses, project).get(m) || null;
   const depths = [...new Set([...FIT_DEPTHS.residential, m.planFit?.unit_depth ?? U.unit_depth, ...(req?.settings?.unit_depth ? [req.settings.unit_depth] : [])])].sort((a, b) => a - b);
   const rows = depths.map((d) => {
-    const planFit = { ...base, unit_depth: d }, L = typicalLayout(withPlan(m, planFit), project, floor);
+    const planFit = { ...base, unit_depth: d }, L = typicalLayout(withPlan(m, planFit), project, floor, above);
     const ms = measureLayout(L, mix, project.rules, 'residential');
     return { depth: d, planFit, layout: L, measures: { ...ms, avgArea: ms.homes ? ms.nia / ms.homes : 0 } };
   }).filter((r) => r.measures.works)

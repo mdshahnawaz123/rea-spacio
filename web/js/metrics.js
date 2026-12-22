@@ -15,7 +15,7 @@ import { layoutMass } from './layout.js';
 import { basementLayout, parkingBoundary } from './parking.js';
 import { revalidateStoredParking } from './parking-access.js';
 import { runChecks } from './checks.js';
-import { massTop } from './model.js';
+import { massTop, HOME_BAYS } from './model.js';
 import { cutFill, balancedLevel, padCutFill, applyGradingPads } from './terrain.js';
 import { unitProgramReport } from './unit-program.js';
 import { coreCoordination, coreShaftContinuity } from './core-plan.js';
@@ -36,10 +36,10 @@ function houseLayout(m, project, floor) {
   return { kind: 'residential', house: true, gross, cores: [], corridor: [], units: first ? [{ id: 1, type, planned: type, shape: cfg, area: total, facade: null, corridorDoor: true, noCorridorDoor: false, doorIssue: null }] : [],
     nia: a, eff: gross ? a / gross : 0, mix: first ? { [type]: 1 } : {}, maxTravel: 0, depth: 0, core: { stairs: 0, lifts: 0, service: 0, fire: 0, area: 0 }, deadEnd: 0, homesWithoutCorridorDoor: [], homesOffCorridor: 0 };
 }
-function layoutFor(m, project, floor=0) {
+function layoutFor(m, project, floor=0, above=null) {
   if (m.wholeHome && m.use === 'residential') return houseLayout(m, project, floor);
   const floorKey = m.corePlan||(m.details&&detailsOf(m).core_access!=='legacy') ? floor : (m.use === 'residential' ? (floor === 0 ? 0 : 1) : 0);
-  const key = JSON.stringify([m.use, m.floors, m.ftf, m.base, m.shapes, m.details, m.floorOverrides, m.planFit, m.corePlan, m.entryDoorId,m.entryDoorId?m.doorPlan:null, floorKey, project.units, project.rules, usesSchematicPlan(m), m.typology, m.modulePlan?.key, m.modulePlan?.homes?.length]);
+  const key = JSON.stringify([m.use, m.floors, m.ftf, m.base, m.shapes, m.details, m.floorOverrides, m.planFit, m.corePlan, m.entryDoorId,m.entryDoorId?m.doorPlan:null, floorKey, project.units, project.rules, usesSchematicPlan(m), m.typology, m.modulePlan?.key, m.modulePlan?.homes?.length, above]);
   let L = layoutCache.get(key);
   if (!L) {
     // Buildings placed by the residential workflow keep its schematic 2/4/6-home plan, so the
@@ -74,7 +74,7 @@ function layoutFor(m, project, floor=0) {
       }
     }
     if (!L) {
-      L = layoutMass(m.details ? {...m,shapes:innerRegion(m),requestedEntry:entryDoor(m)} : m, project, floor);
+      L = layoutMass(m.details ? {...m,shapes:innerRegion(m),requestedEntry:entryDoor(m)} : m, project, floor, above);
       if(m.details && detailsOf(m).interior_wall>0 && L.units.length) {
         const thickness=detailsOf(m).interior_wall;
         L.units=L.units.map(u=>{ const shape=P.offset(u.shape,-thickness/2); return {...u,shape,area:P.regionArea(shape)}; }).filter(u=>u.area>.5);
@@ -92,7 +92,36 @@ function layoutFor(m, project, floor=0) {
 }
 
 /** Typical-floor layout of one building (cached), as used for the design figures. */
-export const typicalLayout = (m, project, floor = 0) => layoutFor(m, project, floor);
+export const typicalLayout = (m, project, floor = 0, above = null) => layoutFor(m, project, floor, above);
+
+/**
+ * What the buildings standing on each building bring down through it: Map(mass → { cores, zone, stairs, core }).
+ * Worked out from the top down, so a tower on a podium on a car park reaches the ground through both.
+ */
+export function carriedCores(masses, project) {
+  const out = new Map(), onTop = new Map();
+  for (const m of masses) { const s = support(m, masses); if (s && !m.wholeHome && !s.wholeHome) onTop.set(s, [...(onTop.get(s) || []), m]); }
+  for (const m of [...onTop.keys()].sort((a, b) => b.base - a.base)) {
+    const L = onTop.get(m).map((o) => layoutFor({ ...o, use: floorUse(o, 0) }, project, 0, out.get(o) || null)).filter((x) => x.cores.length);
+    if (!L.length) continue;
+    const cores = P.union(L.flatMap((x) => x.cores)), max = (k) => Math.max(...L.map((x) => x.core?.[k] || 0));
+    out.set(m, { cores, zone: P.union([...cores, ...L.flatMap((x) => (x.units.length ? x.corridor : []))]), stairs: L.length === 1 ? L[0].stairs || null : null,
+      core: { lifts: max('lifts'), service: max('service'), fire: max('fire'), stairs: max('stairs'), area: max('area') } });
+  }
+  return out;
+}
+/** Area of a building's cores that runs through everything below it to the ground (0 when a building below has no core there). */
+function coreAreaToGround(x, per) {
+  const masses = per.map((y) => y.m);
+  let through = x.floorData[0].layout.cores, m = x.m;
+  for (let i = 0; i < 20 && through.length; i++) {
+    if (m.base < 0.1) return P.regionArea(through);
+    m = support(m, masses);
+    if (!m) return 0;
+    for (const f of per.find((y) => y.m === m).floorData) through = P.intersect(through, f.layout.cores);
+  }
+  return 0;
+}
 
 /** The mass that a volume stands on (its top equals this one's base and it is under its centre). */
 export function support(m, masses) {
@@ -128,11 +157,12 @@ export function computeDesign(project, alt, analysis) {
   const { region: B } = buildable(site, brief);
   const masses = (alt?.masses || []).filter((m) => P.regionArea(m.shapes) > 0.5);
   const f = { ...FEASIBILITY_DEFAULTS, ...project.feasibility };
+  const carried = carriedCores(masses, project);
   const per = masses.map((m) => {
     const area = P.regionArea(m.shapes);
     const floorGia=m.details?P.regionArea(innerRegion(m)):area*(1-f.wall_pct/100);
     const floorData=Array.from({length:m.floors},(_,k)=>{
-      const use=floorUse(m,k),layout=layoutFor({...m,use},project,k);
+      const use=floorUse(m,k),layout=layoutFor({...m,use},project,k,carried.get(m)||null);
       return {k,use,base:floorBase(m,k),height:storeyHeight(m,k),layout,
         gia:floorGia,
         gfa:area*(use==='parking'?f.parking_gfa_pct/100:1),nia:layout.nia,units:layout.units.length};
@@ -171,7 +201,7 @@ export function computeDesign(project, alt, analysis) {
     if (k in pk && pk[k] != null && Number.isFinite(+pk[k])) {
       rate = Number(pk[k]);
     } else if (knownUnitKeys.has(k)) {
-      rate = ({ studio: 0.5, b1: 1, b2: 1.5, b3: 2, b4: 2.5 })[k] ?? 1;
+      rate = HOME_BAYS[k] ?? 1;
     } else {
       unknownUnitTypes.push(k);
       rate = 1;
@@ -245,7 +275,7 @@ export function computeDesign(project, alt, analysis) {
   };
   D.parking.layout.vehicle=vehicleClearance(D.parking.layout,pk);
   D.roofSpaceArea=per.reduce((n,x)=>n+(x.roofSpace?.area||0),0);
-  D.verticalAccess=per.map(x=>({massId:x.m.id,parkingEnabled:!x.m.details||detailsOf(x.m).core_parking_access,parkingArea:x.m.base<.1?P.regionArea(x.layout.cores):0,roofEnabled:!!x.m.details&&detailsOf(x.m).core_roof_access,roofRegion:roofAccessRegion(x.m,x.floorData)}));
+  D.verticalAccess=per.map(x=>({massId:x.m.id,name:x.m.name||'Building',stacked:!!support(x.m,masses),parkingEnabled:!x.m.details||detailsOf(x.m).core_parking_access,coreArea:P.regionArea(x.layout.cores),parkingArea:coreAreaToGround(x,per),roofEnabled:!!x.m.details&&detailsOf(x.m).core_roof_access,roofRegion:roofAccessRegion(x.m,x.floorData)}));
   D.unitProgram=unitProgramReport(D,project.units.mix);
   D.landscape = landscapeFigures(project, alt, D); // zones, trees, canopy, cost (landscape.js)
   D.feasibility = feasibility(project, D);

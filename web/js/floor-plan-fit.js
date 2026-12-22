@@ -3,7 +3,7 @@
 // homes outside their size range, escape distance) and ranked. Nothing is estimated: every figure is read from the
 // generated plan. The chosen depth is stored on the building as m.planFit and can be changed by the user.
 import * as P from './poly.js';
-import { typicalLayout } from './metrics.js';
+import { typicalLayout, carriedCores } from './metrics.js';
 import { DETAIL_DEFAULTS } from './parametric.js';
 import { unitBounds } from './unit-program.js';
 
@@ -48,14 +48,14 @@ function rank(rows, wanted) {
  * Test one building. Returns null for uses with no plan to fit (retail, parking, hotel keeps its fixed room depth).
  * { id, name, use, key, current (value in use now), floor, rows: [{value, ...measures}], order: [row indexes best first], best, currentRow }
  */
-export function fitBuilding(m, project, depths) {
+export function fitBuilding(m, project, depths, masses = [m]) {
   const key = FIT_KEY[m.use];
   if (!key || !P.regionArea(m.shapes) || m.corePlan) return null;
-  const floor = m.floors > 1 ? 1 : 0, U = project.units;
+  const floor = m.floors > 1 ? 1 : 0, U = project.units, above = carriedCores(masses, project).get(m) || null;
   const current = m.planFit?.[key] ?? U[key];
   const values = [...new Set([...(depths || FIT_DEPTHS[m.use]), current])].filter((v) => v > 0).sort((a, b) => a - b);
   const rows = values.map((value) => {
-    const L = typicalLayout(withPlan(m, key, value), project, floor);
+    const L = typicalLayout(withPlan(m, key, value), project, floor, above);
     return { value, ...measureLayout(L, U.mix, project.rules, m.use) };
   });
   const order = rank(rows, U[key]);
@@ -64,7 +64,7 @@ export function fitBuilding(m, project, depths) {
 
 /** Test every building of a design option. */
 export function fitDesign(masses, project) {
-  const buildings = masses.map((m) => fitBuilding(m, project)).filter(Boolean);
+  const buildings = masses.map((m) => fitBuilding(m, project, undefined, masses)).filter(Boolean);
   const sum = (pick) => buildings.reduce((t, b) => { const r = b.rows[pick(b)]; return { homes: t.homes + r.homes * b.floors, nia: t.nia + r.nia * b.floors, gross: t.gross + r.gross * b.floors }; }, { homes: 0, nia: 0, gross: 0 });
   const now = sum((b) => b.currentRow), best = sum((b) => b.best);
   return { buildings, now: { ...now, eff: now.gross ? now.nia / now.gross : 0 }, best: { ...best, eff: best.gross ? best.nia / best.gross : 0 },

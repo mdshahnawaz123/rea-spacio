@@ -189,18 +189,23 @@ export function massingFromRequirements(req, ctx) {
   const gfaGiven = req.brief.target_gfa != null;
   if (!gfaGiven && req.floors != null) brief.target_gfa = brief.max_far * ctx.plotArea;
   if (!(P.regionArea(ctx.B || []) > 4)) return { kind: req.typology, name: req.typology ? typeName(req.typology) : '', masses: [], brief, notes: ['Nothing could be built: no buildable area is left on the plot after the setbacks.'], ok: false };
+  // a form asked for by name is kept with thinner wings (homes about 5 m deep) before it is given up
+  const wing = req.typology ? { minWing: 12 } : {};
   const tryKind = (kind) => {
-    let b = { ...brief }, res = buildTypology(kind, { ...ctx, brief: b });
+    let b = { ...brief }, res = buildTypology(kind, { ...ctx, ...wing, brief: b });
     // exact storeys asked for: slim the footprint until the building reaches that many storeys within the GFA
     if (req.floors != null && req.floorsExact) {
+      let slim = 0.9;
       for (let i = 0; i < 40 && res.masses.length && upperFloors(res.masses) !== req.floors; i++) {
-        const have = upperFloors(res.masses), capped = res.notes.some((n) => n.includes('Height limit'));
+        const was = b, have = upperFloors(res.masses), capped = res.notes.some((n) => n.includes('Height limit'));
         // the generator reserves the podium storeys even where only one retail floor is drawn: give those back
         if (have > req.floors) b = { ...b, max_floors: b.max_floors - (have - req.floors) };
         else if (capped && b.max_floors < req.floors + (b.podium_floors || 0)) b = { ...b, max_floors: b.max_floors + (req.floors - have) };
         else if (capped) break;
-        else b = { ...b, max_coverage: b.max_coverage * 0.9, tower_floorplate: Math.max(300, b.tower_floorplate * 0.9) };
-        const next = buildTypology(kind, { ...ctx, brief: b });
+        else b = { ...b, max_coverage: b.max_coverage * slim, tower_floorplate: Math.max(300, b.tower_floorplate * slim) };
+        const next = buildTypology(kind, { ...ctx, ...wing, brief: b });
+        // a block too slim to stay open round its court: go back and slim it in smaller steps
+        if (!next.masses.length && slim < 0.98) { slim = 1 - (1 - slim) / 2; b = was; continue; }
         if (!next.masses.length) break;
         res = next;
       }
