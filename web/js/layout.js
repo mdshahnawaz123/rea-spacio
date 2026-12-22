@@ -902,9 +902,10 @@ function shareCorners(units, corridor, cost) {
   const out = units.map((u) => ({ ...u }));
   for (const m of moves) if (m.pick) {
     const rest = P.difference(out[m.from].shape, m.pick.strip), grown = P.offset(P.offset(P.union(out[m.to].shape, m.pick.strip), 0.01), -0.01);
-    if (rest.length !== 1 || grown.length !== 1) continue;         // never a home in two pieces
+    const more = P.difference(grown, P.unionAll(out.flatMap((u, i) => (i === m.to ? [] : [i === m.from ? rest : u.shape]))));
+    if (rest.length !== 1 || more.length !== 1 || more[0].holes?.length) continue;         // never a home in two pieces
     out[m.from].shape = rest; out[m.from].area = P.regionArea(rest);
-    out[m.to].shape = P.difference(grown, rest); out[m.to].area = P.regionArea(out[m.to].shape);
+    out[m.to].shape = more; out[m.to].area = P.regionArea(more);
   }
   return out;
 }
