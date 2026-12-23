@@ -11,9 +11,13 @@ const VILLA_KINDS = ['detached', 'twin', 'townhouse'];
 /** Room for a car in front of a villa (m). Concept assumption. */
 export const VILLA_FRONT = 5;
 
+/** The figures of a finished option that are shown while the others are still worked out. */
+export const readyFigures = (o) => ({ units: o.D.units, gfa: o.D.gfa });
+
 export const tick = () => new Promise((r) => setTimeout(r, 0));
 
-/** Up to three options for the project, measured with the app's own checks. `step(done, of, name)` is told of progress. */
+/** Up to three options for the project, measured with the app's own checks. `step(done, of, name)` is told of progress,
+ *  and `step(n, of, name, { units, gfa })` of every option whose figures are final. */
 export async function makeOptions(p, build, step = null) {
   const { region: B } = buildable(p.site, p.brief);
   if (!regionArea(B)) return [];
@@ -22,7 +26,7 @@ export async function makeOptions(p, build, step = null) {
   let options = villas ? villaOptions(p, B) : generateAll({ ...ctx, plot: plotRegion(p.site) }).filter((o) => o.masses.length);
   if (!villas) {
     // the choice measures each form itself, after setting its column lines out on the plan
-    options = selectThreeConcepts(options, { ...ctx, plot: plotRegion(p.site), project: p }, step).filter((o) => o.D.units > 0);
+    options = selectThreeConcepts(options, { ...ctx, plot: plotRegion(p.site), project: p }, step, step && ((n, of, o) => o.D.units > 0 && step(n, of, o.name, readyFigures(o)))).filter((o) => o.D.units > 0);
   } else {
     for (let i = 0; i < options.length; i++) {
       const o = options[i];

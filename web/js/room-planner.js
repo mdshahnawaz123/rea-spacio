@@ -340,44 +340,66 @@ function dead(V, list, x0, x1, edge, E) {
 const CIRC = new Set(['hall', 'passage', 'living', 'studio']);
 const WINDOWED = new Set(['bedroom', 'living', 'studio']);
 
-/** The home's cells row by row, and the cells on its edge with what is beyond them. */
-function cellsOf(V) {
-  const { nx, ny, grid, at, open } = V, cells = [], edge = [];
+/** What the quick score reads again and again: home cells counted from the grid's corner, side by side pairs of them, and the edge. */
+function countsOf(V) {
+  const { nx, ny, grid, at, open } = V, mx = nx + 1, cells = new Int32Array(mx * (ny + 1)), beside = new Int32Array(mx * (ny + 1)), above = new Int32Array(mx * (ny + 1)), edge = [];
+  const home = (i, j) => i >= 0 && j >= 0 && i < nx && j < ny && grid[j * nx + i] === HOME ? 1 : 0;
+  for (let j = 0; j < ny; j++) { let row = 0; for (let i = 0; i < nx; i++) { row += home(i, j); cells[(j + 1) * mx + i + 1] = cells[j * mx + i + 1] + row; } }
+  for (let i = 0; i <= nx; i++) for (let j = 0; j < ny; j++) beside[(j + 1) * mx + i] = beside[j * mx + i] + (home(i - 1, j) & home(i, j));      // across the line left of column i, rows below j + 1
+  for (let j = 0; j <= ny; j++) for (let i = 0; i < nx; i++) above[j * mx + i + 1] = above[j * mx + i] + (home(i, j - 1) & home(i, j));          // across the line under row j, columns left of i + 1
   for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
     const c = j * nx + i;
     if (grid[c] !== HOME) continue;
-    cells.push(c);
     for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (grid[c + di + dj * nx] !== HOME) {
       const far = at(i + 2 * di, j + 2 * dj), is = far === CORRIDOR ? 1 : far === CORE ? 2 : open(i, j, di, dj) ? 3 : 0;
-      if (is) edge.push([c, is]);
+      if (is) edge.push(i, j, is);
     }
   }
-  V.cells = Int32Array.from(cells); V.edge = edge; V.own = new Int8Array(nx * ny);
+  V.counts = { mx, cells, beside, above, edge: Int32Array.from(edge), col: new Int32Array(mx), row: new Int32Array(ny + 1), own: new Int8Array(4096) };
 }
 
+/** n times a step, added up one by one so that a count gives exactly the figure that adding cell by cell gives. */
+const summed = (step) => { const t = [0]; return { of: (n) => { while (t.length <= n) t.push(t[t.length - 1] + step); return t[n]; } }; };
+const AREAS = summed(CELL * CELL), LENGTHS = summed(CELL);
+
 function quickScore(V, list, wantBeds) {
-  if (!V.cells) cellsOf(V);
-  const { nx, ny, x0, y0, own, cells } = V, n = list.length, grid = V.grid;
-  own.fill(-1);
-  // first room in the list owns a cell
+  if (!V.counts) countsOf(V);
+  const { nx, ny, x0, y0 } = V, { mx, cells, beside, above, edge, col, row } = V.counts, n = list.length;
+  // the rooms' sides cut the grid into a few blocks that each belong to one room; blocks are counted, not cells
+  const rects = [], xs = [0], ys = [0];
+  col.fill(0); row.fill(0); col[0] = col[nx] = row[0] = row[ny] = 1;
   for (let k = n - 1; k >= 0; k--) for (const r of list[k].more ? [list[k].r, ...list[k].more] : [list[k].r]) {
     const i0 = Math.max(PAD - 1, Math.round((r[0] - x0) / CELL)), i1 = Math.min(nx - PAD + 1, Math.round((r[2] - x0) / CELL)), j0 = Math.max(PAD - 1, Math.round((r[1] - y0) / CELL)), j1 = Math.min(ny - PAD + 1, Math.round((r[3] - y0) / CELL));
-    if (i1 > i0) for (let j = j0; j < j1; j++) own.fill(k, j * nx + i0, j * nx + i1);
+    if (i1 > i0 && j1 > j0) { rects.push(k, i0, i1, j0, j1); col[i0] = col[i1] = row[j0] = row[j1] = 1; }
   }
-  const area = new Float64Array(n), sun = new Float64Array(n), door = new Float64Array(n), adj = new Float64Array(n * n), box = new Int32Array(4 * n);
+  // col and row now give the block that a column or row lies in
+  let bx = 0, by = 0;
+  for (let i = 1; i <= nx; i++) { if (col[i]) { bx++; xs.push(i); } col[i] = bx; }
+  for (let j = 1; j <= ny; j++) { if (row[j]) { by++; ys.push(j); } row[j] = by; }
+  const own = bx * by <= 4096 ? V.counts.own.fill(-1, 0, bx * by) : new Int8Array(bx * by).fill(-1);
+  for (let q = 0; q < rects.length; q += 5) for (let j = row[rects[q + 3]]; j < row[rects[q + 4]]; j++) own.fill(rects[q], j * bx + col[rects[q + 1]], j * bx + col[rects[q + 2]]);      // the first room in the list is painted last
+  const count = new Int32Array(n), sunny = new Int32Array(n), door = new Float64Array(n), pairs = new Int32Array(n * n), box = new Int32Array(4 * n);
   for (let k = 0; k < n; k++) { box[4 * k] = box[4 * k + 1] = 1e6; box[4 * k + 2] = box[4 * k + 3] = -1; }
-  let lost = 0;
-  for (let q = 0; q < cells.length; q++) {
-    const c = cells[q], k = own[c];
-    if (k < 0) { lost += CELL * CELL; continue; }
-    const i = c % nx, j = (c - i) / nx, z = 4 * k;
-    area[k] += CELL * CELL;
-    if (i < box[z]) box[z] = i; if (i > box[z + 2]) box[z + 2] = i; if (j < box[z + 1]) box[z + 1] = j; if (j > box[z + 3]) box[z + 3] = j;
-    let m;
-    if (grid[c + 1] === HOME && (m = own[c + 1]) >= 0 && m !== k) { adj[k * n + m] += CELL; adj[m * n + k] += CELL; }
-    if (grid[c + nx] === HOME && (m = own[c + nx]) >= 0 && m !== k) { adj[k * n + m] += CELL; adj[m * n + k] += CELL; }
+  let none = 0;
+  const inBlock = (a, b, c, d) => cells[d * mx + b] - cells[c * mx + b] - cells[d * mx + a] + cells[c * mx + a];
+  for (let q = 0; q < by; q++) for (let p = 0; p < bx; p++) {
+    let a = xs[p], b = xs[p + 1], c = ys[q], d = ys[q + 1];
+    const k = own[q * bx + p], here = inBlock(a, b, c, d), right = p + 1 < bx ? own[q * bx + p + 1] : -1, up = q + 1 < by ? own[(q + 1) * bx + p] : -1;
+    if (!here) continue;
+    if (k < 0) { none += here; continue; }
+    count[k] += here;
+    if (right >= 0 && right !== k) pairs[k * n + right] += beside[d * mx + b] - beside[c * mx + b];
+    if (up >= 0 && up !== k) pairs[k * n + up] += above[d * mx + b] - above[d * mx + a];
+    if (here < (b - a) * (d - c)) {        // part of the block lies outside the home: how far the home reaches in it
+      while (!inBlock(a, a + 1, c, d)) a++; while (!inBlock(b - 1, b, c, d)) b--;
+      while (!inBlock(a, b, c, c + 1)) c++; while (!inBlock(a, b, d - 1, d)) d--;
+    }
+    const z = 4 * k;
+    if (a < box[z]) box[z] = a; if (b - 1 > box[z + 2]) box[z + 2] = b - 1; if (c < box[z + 1]) box[z + 1] = c; if (d - 1 > box[z + 3]) box[z + 3] = d - 1;
   }
-  for (const [c, is] of V.edge) { const k = own[c]; if (k < 0) continue; if (is === 1) door[k] += CELL; else if (is === 2) door[k] += CELL * 0.2; else sun[k] += CELL; }
+  for (let q = 0; q < edge.length; q += 3) { const k = own[row[edge[q + 1]] * bx + col[edge[q]]], is = edge[q + 2]; if (k < 0) continue; if (is === 1) door[k] += CELL; else if (is === 2) door[k] += CELL * 0.2; else sunny[k]++; }
+  const area = Array.from(count, (v) => AREAS.of(v)), sun = Array.from(sunny, (v) => LENGTHS.of(v)), lost = AREAS.of(none);
+  const adj = new Float64Array(n * n); for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) adj[a * n + b] = adj[b * n + a] = LENGTHS.of(pairs[a * n + b] + pairs[b * n + a]);
   const J = (a, b) => adj[a * n + b];
   let score = -lost * 8, beds = 0, publicBath = false;
   const reach = new Set(), hall = list.findIndex((x) => x.kind === 'hall');
@@ -421,8 +443,9 @@ function quickScore(V, list, wantBeds) {
 /**
  * The best few arrangements of a home. home: its region in its own square frame; around: [[shapes, code]] in the same
  * frame (homes 2, corridor 3, cores 4); b: its bounding box. Returns [{ score, side, W, D, back, shape, rooms }], best first.
+ * group: gives the sort of arrangement as a text; with it the best of every sort is returned (to choose from), not the best few.
  */
-export function planCandidates(home, around, b, { beds, baths, studio }, keep = 5) {
+export function planCandidates(home, around, b, { beds, baths, studio }, keep = 5, group = null) {
   const found = [], views = ['bottom', 'top', 'left', 'right'].map((side) => viewFrom(side, home, around, b));
   const daylight = views.reduce((t, V) => t + V.daylight, 0);
   // fewer bedrooms are only tried where all of them cannot stand; without the window wall for them nothing is tried
@@ -455,7 +478,7 @@ export function planCandidates(home, around, b, { beds, baths, studio }, keep = 
   found.sort((p, q) => q.score - p.score);
   const out = [], seen = new Set();
   for (const f of found) {
-    const key = `${f.V.side}|${Math.round(f.score)}`;
+    const key = group ? group(f.list, f.V) : `${f.V.side}|${Math.round(f.score)}`;
     if (seen.has(key)) continue;
     seen.add(key);
     out.push({ score: f.score, side: f.V.side, W: f.V.W, D: f.V.D, back: f.V.back, shape: f.V.shape, rooms: f.list });

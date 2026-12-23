@@ -49,7 +49,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
 
     // 1. start from the top bar: the interface is hidden, the card shows this option's own figures
     await page.evaluate(() => document.getElementById('btn-showcase').click());
-    await page.waitForSelector('#showcase', { state: 'visible', timeout: 5000 });
+    await page.waitForSelector('#showcase', { state: 'visible', timeout: 20000 /* software drawing without a graphics card */ });
     check(await page.evaluate(() => document.body.classList.contains('showcase-on') && getComputedStyle(document.getElementById('btool-building')).visibility === 'hidden'), 'tool bars are hidden');
     check((await page.textContent('#sc-title')) === before.name && (await page.textContent('#sc-kicker')).includes('2 of 2'), 'starts on the current option');
     check((await page.textContent('.sc-note')).includes('not for approval'), 'marked as concept design');

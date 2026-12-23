@@ -8,6 +8,7 @@
  */
 import { FEASIBILITY_DEFAULTS, elementRates, resolveFallbackSaleRate } from './feasibility.js';
 import { planningFails, blockingFails, safetyFails, failedInWords, soldWrong } from './check-words.js';
+import { buildSchedule, readDeal, splitParties } from './cash-schedule.js';
 export { planningFails, blockingFails, safetyFails, failedInWords };
 
 export const APPRAISAL_DISCLAIMER =
@@ -120,34 +121,29 @@ export function spendShare(i, n) {
 
 /**
  * Monthly cash flow for a fixed land price.
- * x: { revenue, construction, softPct, contingencyPct, land }
- * Sales pace (a.sold_pct, a.sell_months; 100 and 0 if absent): the share sold by handover is paid as buyers pay
- * (a.during_pct during construction, the rest at handover). The unsold share pays in full, in equal parts over the
- * months after handover (at handover if that is 0 months). Sales and marketing follows the money received.
+ * x: { revenue (at today's prices), construction, softPct, contingencyPct, land }
+ * When each line moves comes from buildSchedule() in cash-schedule.js; `s` can be passed in when it is already made.
+ * Without a payment plan, launches or timing of its own: the share sold by handover (a.sold_pct) is paid as buyers pay
+ * (a.during_pct evenly during construction, the rest at handover), the unsold share pays in full in equal parts over
+ * the a.sell_months after handover, and sales and marketing follows what the buyers pay.
+ * When a land owner puts the land in, its value counts as a cost of the project but no cash is paid for it (`inKind`).
  */
-export function cashFlow(x, a) {
-  const pre = a.pre_months, n = a.build_months, last = pre + n;
+export function cashFlow(x, a, s = buildSchedule(a)) {
+  const partner = a.deal?.partner, revenue = x.revenue * s.factor;
   const soft = (x.construction * x.softPct) / 100, cont = (x.construction * x.contingencyPct) / 100;
-  const landFee = (x.land * a.land_fee_pct) / 100, selling = (x.revenue * a.selling_pct) / 100;
-  const during = a.during_pct / 100;
-  const sold = (a.sold_pct ?? 100) / 100, tail = sold < 1 ? a.sell_months ?? 0 : 0;
+  const landFee = (x.land * a.land_fee_pct) / 100, selling = (revenue * a.selling_pct) / 100;
+  const ownerShare = partner?.mode === 'income' ? partner.share / 100 : 0;
   const months = [];
   let balance = 0, interest = 0, peak = 0, peakMonth = 0;
-  for (let m = 0; m <= last + tail; m++) {
-    const row = { m, land: 0, build: 0, soft: 0, selling: 0, revenue: 0, interest: 0 };
-    if (m === 0) row.land = x.land + landFee;
-    if (m > 0 && m <= last) row.soft = soft / last;
-    if (m > pre && m <= last) {
-      row.build = (x.construction + cont) * spendShare(m - pre - 1, n);
-      row.revenue = (x.revenue * sold * during) / n;
-    }
-    if (m === last) row.revenue += x.revenue * sold * (1 - during) + (tail ? 0 : x.revenue * (1 - sold));
-    if (m > last) row.revenue = (x.revenue * (1 - sold)) / tail;
-    row.selling = x.revenue > 0 ? (selling * row.revenue) / x.revenue : 0;
+  for (let m = 0; m <= s.end; m++) {
+    const row = { m, land: x.land * s.land[m] + (m ? 0 : landFee), build: (x.construction + cont) * s.build[m], soft: soft * s.soft[m], selling: 0, revenue: x.revenue * s.available[m], received: x.revenue * s.received[m], interest: 0 };
+    row.selling = s.marketing ? selling * s.marketing[m] : revenue > 0 ? (selling * row.received) / revenue : 0;
+    row.inKind = partner && m === 0 ? x.land : 0;
+    row.ownerIncome = ownerShare * row.revenue;
     // interest on last month's shortfall, for the borrowed share of it
     if (balance < 0) row.interest = (-balance * (a.debt_pct / 100) * (a.interest_pct / 100)) / 12;
     row.net = row.revenue - row.land - row.build - row.soft - row.selling;   // before finance
-    balance += row.net - row.interest;
+    balance += row.net + row.inKind - row.ownerIncome - row.interest;
     interest += row.interest;
     row.balance = balance;
     if (balance < peak) { peak = balance; peakMonth = m; }
@@ -155,22 +151,42 @@ export function cashFlow(x, a) {
   }
   const cost = { land: x.land, landFee, construction: x.construction, contingency: cont, soft, selling, interest };
   const totalCost = Object.values(cost).reduce((t, v) => t + v, 0);
-  return { months, cost, totalCost, revenue: x.revenue, profit: x.revenue - totalCost, peakFunding: -peak, peakMonth, durationMonths: last + tail };
+  return { months, cost, totalCost, revenue, profit: revenue - totalCost, peakFunding: -peak, peakMonth, durationMonths: s.end };
 }
 
-/** Yearly IRR (%) of monthly net flows; null when the flows never turn from negative to positive or no rate fits. */
-export function annualIrr(flows) {
-  if (!flows.some((v) => v < 0) || !flows.some((v) => v > 0)) return null;
-  const npv = (r) => { let t = 0, d = 1; for (const v of flows) { t += v / d; d *= 1 + r; } return t; };
-  let lo = -0.5, hi = 1;
-  let a = npv(lo), b = npv(hi);
-  if (!Number.isFinite(a) || !Number.isFinite(b) || a * b > 0) return null;
+const npvOf = (flows) => (r) => { let t = 0, d = 1; for (const v of flows) { t += v / d; d *= 1 + r; } return t; };
+const yearly = (r) => 100 * ((1 + r) ** 12 - 1);
+function rootBetween(npv, lo, hi) {
+  let a = npv(lo);
   for (let i = 0; i < 200; i++) {
     const mid = (lo + hi) / 2, v = npv(mid);
     if (v * a > 0) { lo = mid; a = v; } else hi = mid;
   }
-  const r = (lo + hi) / 2;
-  return 100 * ((1 + r) ** 12 - 1);
+  return (lo + hi) / 2;
+}
+/** Yearly IRR (%) of monthly net flows; null when the flows never turn from negative to positive or no rate fits. */
+export function annualIrr(flows) {
+  if (!flows.some((v) => v < 0) || !flows.some((v) => v > 0)) return null;
+  const npv = npvOf(flows), a = npv(-0.5), b = npv(1);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || a * b > 0) return null;
+  return yearly(rootBetween(npv, -0.5, 1));
+}
+/**
+ * Every yearly rate that fits the flows (%). Early sales money or late costs can make more than one fit; the first is the
+ * one nearest 0% on the side of the result (above for a profit, below for a loss), which is the one shown.
+ */
+export function irrRates(flows) {
+  if (!flows.some((v) => v < 0) || !flows.some((v) => v > 0)) return [];
+  const npv = npvOf(flows), zero = npv(0), out = [], way = zero >= 0 ? 1 : -1;
+  for (const w of [way, -way]) {
+    const most = w > 0 ? 1 : 0.5;
+    for (let r = 0, v = zero, q = 0.0025; r < most; q *= 1.1) {
+      const next = Math.min(q, most), u = npv(w * next);
+      if (Number.isFinite(u) && u * v < 0) out.push(yearly(rootBetween(npv, w * r, w * next)));
+      r = next; if (Number.isFinite(u)) v = u;
+    }
+  }
+  return out;
 }
 
 /**
@@ -178,11 +194,11 @@ export function annualIrr(flows) {
  * Zero when even free land misses the target (`shortfall` says by how much).
  */
 export function residualLand(x, a) {
-  const target = (x.revenue * a.target_margin_pct) / 100;
-  const gap = (land) => cashFlow({ ...x, land }, a).profit - target;
+  const s = buildSchedule(a), income = x.revenue * s.factor, target = (income * a.target_margin_pct) / 100;
+  const gap = (land) => cashFlow({ ...x, land }, a, s).profit - target;
   const free = gap(0);
   if (!(free > 0)) return { land: 0, reachable: false, shortfall: -free };
-  let lo = 0, hi = x.revenue;                       // gap falls steadily as land gets dearer
+  let lo = 0, hi = income;                       // gap falls steadily as land gets dearer
   for (let i = 0; i < 80; i++) { const mid = (lo + hi) / 2; if (gap(mid) > 0) lo = mid; else hi = mid; }
   return { land: (lo + hi) / 2, reachable: true, shortfall: 0 };
 }
@@ -209,11 +225,12 @@ export function appraise(project, D, f = D?.feasibility) {
   Object.assign(a, paceAssumptions(project));
   const pf = project?.feasibility || {};
   const mode = appraisalMode(project), renting = mode === 'rent';
+  a.deal = readDeal(pf.appraisal, renting);
   const rq = renting ? rentAssumptions(project) : null;
   const nia = Number(D?.areas?.inside ?? D?.nia) || 0;   // rent is for homes, shops and offices, not for parking floors
   const income = renting && rq.v.rent_aed_m2 !== null && nia > 0 ? rentalIncome(nia, rq.v) : null;
   const rent = renting ? { ...rq.v, nia, gross: income?.gross ?? null, net: income?.net ?? null, value: income?.value ?? null } : null;
-  const revenue = renting ? rent.value : f?.revenue;
+  const revenue = renting ? rent.value : f?.revenueToday ?? f?.revenue;
 
   const missing = [];
   if (renting) {
@@ -235,20 +252,22 @@ export function appraise(project, D, f = D?.feasibility) {
   // without an asking price, show the scheme bought at its residual value
   const used = landKnown ? land : rlv.land;
   const cf = cashFlow({ ...x, land: used }, run);
-  const irr = annualIrr(cf.months.map((r) => r.net));
+  // the simple schedule keeps its method; the user's own schedule can have several rates that fit
+  const own = run.deal.on, rateOf = (flows) => (own ? irrRates(flows)[0] ?? null : annualIrr(flows)), nets = cf.months.map((r) => r.net);
+  const irr = rateOf(nets);
   const plotArea = Number(D?.plotArea) || 0, gfa = Number(D?.gfa) || 0;
 
   const sensitivity = PRICE_STEPS.map((p) => COST_STEPS.map((c) => {
     const y = { ...x, revenue: x.revenue * (1 + p / 100), construction: x.construction * (1 + c / 100) };
     const r = cashFlow({ ...y, land: used }, run);
-    return { price: p, cost: c, marginPct: (100 * r.profit) / y.revenue, residualLand: residualLand(y, run).land };
+    return { price: p, cost: c, marginPct: (100 * r.profit) / r.revenue, residualLand: residualLand(y, run).land };
   }));
 
   // construction running late: same prices and costs, spread over the longer programme
   const delays = DELAY_MONTHS.map((extra) => {
     const late = { ...run, build_months: run.build_months + extra };
     const r = cashFlow({ ...x, land: used }, late), q = residualLand(x, late);
-    return { extra, buildMonths: late.build_months, marginPct: (100 * r.profit) / x.revenue, irrPct: annualIrr(r.months.map((k) => k.net)), residualLand: q.land, reachable: q.reachable };
+    return { extra, buildMonths: late.build_months, marginPct: (100 * r.profit) / r.revenue, irrPct: rateOf(r.months.map((k) => k.net)), residualLand: q.land, reachable: q.reachable };
   });
 
   const marginPct = (100 * cf.profit) / cf.revenue;
@@ -268,7 +287,7 @@ export function appraise(project, D, f = D?.feasibility) {
     profitOnCostPct: (100 * cf.profit) / cf.totalCost,
     yieldOnCostPct: renting ? (100 * rent.net) / cf.totalCost : null,
     irrPct: irr, peakFunding: cf.peakFunding, peakMonth: cf.peakMonth, durationMonths: cf.durationMonths,
-    months: cf.months, sensitivity, delays,
+    months: cf.months, parties: splitParties(cf, run, (flows) => irrRates(flows)[0] ?? null), severalRates: own && irrRates(nets).length > 1, sensitivity, delays,
     startingRates: renting
       ? [...startingRates(project).filter((n) => n !== 'sale price'), ...rq.starting.map((n) => n.toLowerCase())]
       : startingRates(project),
@@ -286,13 +305,15 @@ export function verdictText(r, name, say = inEnglish) {
     return (r.missing.includes('rent') ? say('verdict.rent_not_set', 'Rent not set. ') : '') + say('verdict.add', 'Add the {missing} to see what the land is worth.', { missing: missing.join(say('verdict.and', ' and ')) });
   }
   const kept = r.mode === 'rent' ? say('verdict.kept', ' This assumes you keep and rent it.') : '';
-  return sentence(r, name, say) + kept;
+  const partner = r.a.deal?.partner ? say('verdict.partner', ' The land owner puts the land in, so this is its value in the deal, not a cash price.') : '';
+  return sentence(r, name, say) + kept + partner;
 }
 
 function sentence(r, name, say) {
   const target = r.a.target_margin_pct;
   if (r.verdict === 'no_land_value') return say('verdict.no_land_value', '{name} misses the {target}% profit target by AED {amount} even if the land were free.', { name, target, amount: M(r.shortfall, say) });
   const land = M(r.residualLand, say);
+  if (r.verdict === 'max_price' && r.a.deal?.partner) return say('verdict.max_value', 'For {target}% profit, value the land at no more than AED {land} with {name}.', { name, target, land });
   if (r.verdict === 'max_price') return say('verdict.max_price', 'For {target}% profit, pay no more than AED {land} for the land with {name}.', { name, target, land });
   if (r.verdict === 'loss') return say('verdict.loss', '{name} loses AED {amount} at the land price you entered. For {target}% profit, the land should cost no more than AED {land}.', { name, target, land, amount: M(-r.profit, say) });
   const margin = r.marginPct.toFixed(1);

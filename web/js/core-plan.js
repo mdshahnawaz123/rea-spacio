@@ -149,14 +149,17 @@ export function transformCorePlan(plan,fn) {
   for(const r of plan.routes)r.points=r.points.map(fn);
 }
 export function coreCoordination(x) {
+  // most floors share one layout: it is measured once
+  const off=new Map(),onto=new Map(),carried=(L,previous)=>{if(!onto.has(previous))onto.set(previous,new Map());const m=onto.get(previous);if(!m.has(L))m.set(L,P.regionArea(P.difference(L.cores,previous.cores)));return m.get(L);};
+  const detached=L=>{if(!off.has(L))off.set(L,L.units.filter(u=>L.access?.automatic?u.shape.some(s=>P.regionDistance([s],[...L.cores,...L.corridor])>.25):P.regionDistance(u.shape,[...L.cores,...L.corridor])>.25).length);return off.get(L);};
   const rows=x.floorData.map((f,k)=>{
-    const previous=k?x.floorData[k-1].layout.cores:[],L=f.layout;
+    const L=f.layout;
     return {floor:k,use:f.use,cores:L.cores.length,stairs:L.core?.stairs||0,lifts:L.core?.lifts||0,
-      unsupported:k?P.regionArea(P.difference(L.cores,previous)):0,
+      unsupported:k?carried(L,x.floorData[k-1].layout):0,
       outside:L.access?.outsideArea||0,disconnected:L.access?.disconnectedRoutes||0,
       undersized:L.access?.undersized||0,issues:L.access?.issues||[],
       unitMerges:L.access?.unitMerges||0,
-      detached:L.units.filter(u=>L.access?.automatic?u.shape.some(s=>P.regionDistance([s],[...L.cores,...L.corridor])>.25):P.regionDistance(u.shape,[...L.cores,...L.corridor])>.25).length};
+      detached:detached(L)};
   });
   return {rows,unsupported:rows.reduce((t,r)=>t+r.unsupported,0),outside:rows.reduce((t,r)=>t+r.outside,0),
     disconnected:rows.reduce((t,r)=>t+r.disconnected,0),detached:rows.reduce((t,r)=>t+r.detached,0),
@@ -168,7 +171,7 @@ export function coreCoordination(x) {
 export function coreShaftContinuity(floorData) {
   let common=floorData[0]?.layout.cores||[];
   const rows=floorData.map((f,k)=>{
-    if(k)common=P.intersect(common,f.layout.cores);
+    if(k&&f.layout!==floorData[k-1].layout)common=P.intersect(common,f.layout.cores);
     return {floor:k,area:P.regionArea(common)};
   });
   const top=floorData.at(-1)?.layout.cores||[];

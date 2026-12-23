@@ -562,8 +562,10 @@ const MAX_SWAPS = 3;      // full set-outs of a replacement; each takes a second
  * With ctx.project every option is measured (areas, parking, checks) before it is ranked, and one that fails a limit or an
  * escape check is drawn again in another way; without it only the limits of the brief can be tested.
  * Attaches a one-line `reason` explaining why each concept was chosen, naming the limits it breaks.
+ * `onStep(i, of, name)` is told which form is being measured; `onReady(n, of, option)` of every design that is certain to be
+ * offered, as soon as its own figures are final (their order is settled last).
  */
-export function selectThreeConcepts(options, ctx, onStep = null) {
+export function selectThreeConcepts(options, ctx, onStep = null, onReady = null) {
   let valid = (options || []).map((o, order) => ({ o, order, family: formFamily(o.kind) })).filter((e) => e.o.masses && e.o.masses.length > 0);
   if (!valid.length) return [];
   // a collapsed form is measured and offered only when there are not three real ones
@@ -644,16 +646,19 @@ export function selectThreeConcepts(options, ctx, onStep = null) {
   }
   const most = Math.max(...valid.map((e) => e.m.gfa));
   for (const e of ranked) if (picked.length < 3 && e.m.gfa >= 0.5 * most) take(e, true);
-  picked.forEach(full);
   // a design that breaks a check once its rooms are set out gives way to one of its family that breaks fewer
   const broken = (e) => e.o.D?.checks ? e.o.D.checks.filter((c) => c.status === 'fail').length : 0;
   let spare = ctx?.project ? MAX_SWAPS : 0;
-  for (let i = 0; i < picked.length; i++) for (const e of ranked) {
-    if (!spare || !broken(picked[i])) break;
-    if (picked.includes(e) || e.family !== picked[i].family || !meets(e) || e.o.collapsed || !e.quick) continue;
-    if (picked.some((x, j) => j !== i && sameBuilding(x.o, e.o))) continue;
-    spare--; full(e);
-    if (meets(e) && broken(e) < broken(picked[i])) picked[i] = e;
+  for (let i = 0; i < picked.length; i++) {
+    full(picked[i]);
+    for (const e of ranked) {
+      if (!spare || !broken(picked[i])) break;
+      if (picked.includes(e) || e.family !== picked[i].family || !meets(e) || e.o.collapsed || !e.quick) continue;
+      if (picked.some((x, j) => j !== i && sameBuilding(x.o, e.o))) continue;
+      spare--; full(e);
+      if (meets(e) && broken(e) < broken(picked[i])) picked[i] = e;
+    }
+    onReady?.(i + 1, picked.length, picked[i].o);
   }
   picked.sort(rankEntries);
 

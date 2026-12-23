@@ -820,6 +820,41 @@ def _validate_core_stair_fields(plan):
     return None
 
 
+def _validate_plan_edits(plan):
+    """Homes of a floor set by hand (web/js/plan-edits.js)."""
+    if plan is None:
+        return None
+    number = lambda v: type(v) in (int, float) and math.isfinite(v) and abs(v) < 1e7
+    sets = plan.get("sets") if isinstance(plan, dict) else None
+    if not isinstance(sets, list) or not 1 <= len(sets) <= 120 or any(not isinstance(s, dict) for s in sets):
+        return "planEdits.sets must be a list of 1 to 120 objects"
+    taken = set()
+    for s in sets:
+        floors, count, corners, homes = s.get("f"), s.get("n"), s.get("p"), s.get("h")
+        if not isinstance(floors, list) or not floors or any(type(k) is not int or not 0 <= k < 250 or k in taken for k in floors) or len(set(floors)) != len(floors):
+            return "planEdits floors must be whole numbers, each used once"
+        taken.update(floors)
+        if type(count) is not int or not 1 <= count <= 250:
+            return "planEdits floor count must be an integer from 1 to 250"
+        if not isinstance(corners, list) or len(corners) != 3 or any(not isinstance(c, list) or len(c) != 2 or not all(number(v) for v in c) for c in corners):
+            return "planEdits outline must be three points"
+        if not isinstance(homes, list) or not 1 <= len(homes) <= 300 or any(not isinstance(h, dict) for h in homes):
+            return "planEdits homes must be a list of 1 to 300 objects"
+        ids = set()
+        for h in homes:
+            ring = h.get("r")
+            if type(h.get("i")) is not int or not 1 <= h["i"] <= 10000 or h["i"] in ids:
+                return "planEdits home numbers must be unique whole numbers"
+            ids.add(h["i"])
+            if not isinstance(h.get("t"), str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", h["t"]):
+                return "planEdits home type is invalid"
+            if not isinstance(ring, list) or len(ring) % 2 or not 6 <= len(ring) <= 800 or not all(number(v) for v in ring):
+                return "planEdits home outline must be 3 to 400 points"
+            if any(h.get(k) not in (None, 1) or type(h.get(k)) is bool for k in ("e", "l", "s")):
+                return "planEdits home marks must be 1"
+    return None
+
+
 def _validate_door_access_fields(mass):
     plan = mass.get("doorPlan")
     entry_id = mass.get("entryDoorId")
@@ -855,6 +890,132 @@ def _validate_door_access_fields(mass):
                 return f"door {key} must be a finite number from {low:g} to {high:g}"
     if entry_id is not None and entry_id not in ids:
         return "entryDoorId must reference a door in doorPlan"
+    return None
+
+
+_ROOM_KINDS = ("living", "studio", "bedroom", "hall", "kitchen", "bath", "passage", "dressing", "store")
+_HOME_KINDS = ("studio", "b1", "b2", "b3", "b4")
+
+
+def _is_number(v, low, high):
+    return type(v) is not bool and isinstance(v, (int, float)) and math.isfinite(v) and low <= v <= high
+
+
+def _validate_room_layout(plan, where, limits=False):
+    """A stored room layout (web/js/room-choice.js, validPlan): sizes, rectangles of rooms, and what they hold."""
+    if not isinstance(plan, dict):
+        return f"{where} must be an object"
+    if not (_is_number(plan.get("w"), 2, 60) and _is_number(plan.get("d"), 2, 60)):
+        return f"{where} width and depth must be between 2 and 60 m"
+    if plan.get("side") not in ("bottom", "top", "left", "right"):
+        return f"{where} side is not valid"
+    rooms, has = plan.get("rooms"), plan.get("has")
+    if not isinstance(rooms, list) or not 1 <= len(rooms) <= 40 or not isinstance(has, list) or not 1 <= len(has) <= 40:
+        return f"{where} must have between 1 and 40 rooms"
+    for r in rooms:
+        if not isinstance(r, list) or len(r) not in (5, 6) or r[0] not in _ROOM_KINDS or not all(_is_number(v, -20, 100) for v in r[1:]):
+            return f"{where} has a room that is not valid"
+    for h in has:
+        if not isinstance(h, list) or len(h) != 3 or h[0] not in _ROOM_KINDS or not _is_number(h[1], 0, 2000) or h[2] not in (0, 1):
+            return f"{where} has a room that is not valid"
+    for k in ("min", "max"):
+        v = plan.get(k)
+        if (v is not None or limits) and not (isinstance(v, list) and len(v) == 2 and all(_is_number(x, 1, 200) for x in v)):
+            return f"{where} {k} must be two lengths in metres"
+    return None
+
+
+def _validate_room_plans(mass):
+    """Chosen room layouts of one building (web/js/room-choice.js)."""
+    plans = mass.get("roomPlans")
+    if plans is None:
+        return None
+    if not isinstance(plans, list) or len(plans) > 400:
+        return "roomPlans must be a list of at most 400 choices"
+    for p in plans:
+        if not isinstance(p, dict) or p.get("s") not in ("home", "floor", "building") or p.get("t") not in _HOME_KINDS:
+            return "roomPlans has a choice that is not valid"
+        for key in ("k", "n", "f"):
+            if p.get(key) is not None and (type(p[key]) is not int or not 0 <= p[key] <= 100000):
+                return f"roomPlans {key} must be a whole number"
+        if p.get("name") is not None and (not isinstance(p["name"], str) or len(p["name"]) > 60):
+            return "roomPlans name must be text of up to 60 characters"
+        outline = p.get("o")
+        if not isinstance(outline, list) or not 3 <= len(outline) <= 200 or \
+           not all(isinstance(q, list) and len(q) == 2 and _is_number(q[0], -1, 200) and _is_number(q[1], -1, 200) for q in outline):
+            return "roomPlans outline must be 3 to 200 points in metres"
+        if p.get("r") is not None:
+            err = _validate_room_layout(p["r"], "roomPlans layout")
+            if err:
+                return err
+    return None
+
+
+def _validate_home_types(types):
+    """My home types: layouts saved by name with their stretch limits."""
+    if not isinstance(types, list) or len(types) > 40:
+        return "homeTypes must be a list of at most 40 types"
+    for t in types:
+        if not isinstance(t, dict) or t.get("type") not in _HOME_KINDS or not isinstance(t.get("id"), str) or not re.fullmatch(r"[\w-]{1,40}", t["id"]):
+            return "homeTypes has a type that is not valid"
+        name = t.get("name")
+        if not isinstance(name, str) or not name or len(name) > 60 or re.search(r"[<>\x00-\x1f]", name):
+            return "homeTypes name must be text of 1 to 60 characters"
+        if "on" in t and type(t["on"]) is not bool:
+            return "homeTypes on must be true or false"
+        err = _validate_room_layout(t.get("plan"), "homeTypes layout", limits=True)
+        if err:
+            return err
+def _finite(v):
+    return type(v) in (int, float) and math.isfinite(v)
+
+
+def _check_money_rows(feasibility):
+    """Payment plan, launches, land instalments, cost timing, partner and price premiums: small lists of plain numbers."""
+    def row(where, r, words=()):
+        if not isinstance(r, dict):
+            return f"{where} must be an object"
+        for k, v in r.items():
+            if v is None or (k in words and isinstance(v, str) and len(v) <= 30 and re.fullmatch(r"[a-z_]*", v)):
+                continue
+            if k in words or not _finite(v):
+                return f"{where}.{str(k)[:40]} is not valid"
+        return None
+
+    def rows(where, v, most, words=()):
+        if v is None:
+            return None
+        if not isinstance(v, list) or len(v) > most:
+            return f"{where} must be a list of at most {most} rows"
+        return next((e for e in (row(f"{where}[{i}]", r, words) for i, r in enumerate(v)) if e), None)
+
+    a = feasibility.get("appraisal")
+    if isinstance(a, dict):
+        for k, words in (("plan", ("when",)), ("launches", ()), ("land_parts", ())):
+            err = rows(f"feasibility.appraisal.{k}", a.get(k), 12, words)
+            if err:
+                return err
+        timing = a.get("timing")
+        if timing is not None:
+            if not isinstance(timing, dict):
+                return "feasibility.appraisal.timing must be an object"
+            for k, t in timing.items():
+                err = row(f"feasibility.appraisal.timing.{str(k)[:40]}", t, ("curve",))
+                if err:
+                    return err
+        if a.get("partner") is not None:
+            err = row("feasibility.appraisal.partner", a["partner"], ("mode",))
+            if err:
+                return err
+        if a.get("held_pct") is not None and not _finite(a["held_pct"]):
+            return "feasibility.appraisal.held_pct must be a finite number"
+    q = feasibility.get("premium")
+    if q is not None:
+        if not isinstance(q, dict):
+            return "feasibility.premium must be an object"
+        if q.get("floor_pct") is not None and not _finite(q["floor_pct"]):
+            return "feasibility.premium.floor_pct must be a finite number"
+        return rows("feasibility.premium.views", q.get("views"), 6, ("kind",))
     return None
 
 
@@ -987,6 +1148,23 @@ def _validate_project_document(doc):
                         return f"feasibility.{fk} contains invalid characters"
                 else:
                     return f"feasibility.{fk} has invalid type"
+        err = _check_money_rows(feasibility)
+        if err:
+            return err
+    if doc.get("homeTypes") is not None:
+        type_error = _validate_home_types(doc["homeTypes"])
+        if type_error:
+            return type_error
+    targets = doc.get("targets")
+    if targets is not None:
+        # the user's own aims for the project (web/js/targets.js): numbers only
+        if not isinstance(targets, dict) or len(targets) > 40:
+            return "targets must be an object"
+        for tk, tv in targets.items():
+            if not re.fullmatch(r"[a-z0-9_]{1,40}", str(tk)):
+                return "targets contains an invalid name"
+            if tv is not None and (type(tv) is bool or not (isinstance(tv, (int, float)) and math.isfinite(tv)) or abs(tv) > 1e13):
+                return f"targets.{tk} must be a finite number"
     alts = doc.get("alternatives")
     if alts is not None:
         if not isinstance(alts, list):
@@ -994,6 +1172,12 @@ def _validate_project_document(doc):
         for alt_idx, alt in enumerate(alts):
             if not isinstance(alt, dict):
                 return f"alternative[{alt_idx}] must be an object"
+            views = alt.get("viewLevels")
+            if views is not None:
+                homes = views.get("homes") if isinstance(views, dict) else None
+                if not isinstance(homes, dict) or not isinstance(views.get("key"), str) or len(homes) > 50000 or \
+                   any(not isinstance(v, list) or len(v) != 4 or not all(_finite(n) for n in v) for v in homes.values()):
+                    return f"alternative[{alt_idx}].viewLevels must hold four numbers for each home"
             masses = alt.get("masses")
             if masses is not None:
                 if not isinstance(masses, list):
@@ -1013,9 +1197,15 @@ def _validate_project_document(doc):
                     core_error = _validate_core_stair_fields(m.get("corePlan"))
                     if core_error:
                         return core_error
+                    edit_error = _validate_plan_edits(m.get("planEdits"))
+                    if edit_error:
+                        return edit_error
                     door_error = _validate_door_access_fields(m)
                     if door_error:
                         return door_error
+                    room_error = _validate_room_plans(m)
+                    if room_error:
+                        return room_error
                     details = m.get("details")
                     if details is not None:
                         if not isinstance(details, dict):

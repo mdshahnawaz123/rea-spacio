@@ -10,6 +10,7 @@
 // All widths and depths here are concept assumptions unless a source is named.
 import * as P from './poly.js';
 import { unitBounds } from './unit-program.js';
+import { shortestWalks } from './shortest-walks.js';
 import { CORE, sideCore, centralCore, sideCoreWidth, centralCoreWidth, stairDepth, stairsOf } from './core-plan.js';
 
 /** Depth of facade zone a home can use (m). Deeper floor has no daylight; shallower cannot hold a room and a bathroom. */
@@ -56,20 +57,26 @@ const program = (mix) => { const t = Object.entries(mix).filter(([, v]) => v.sha
 
 /** Widths of the homes `list` (in order) in an interval: near their targets, never under their least width. Returns { w, cost } or null. */
 function widths(I, list) {
-  const n = list.length, D = I.depth;
+  const n = list.length, D = I.depth, known = I.rows ||= new Map();
+  // what a home of a type asks for depends only on the ends of the interval it touches
   const rows = list.map((t, i) => {
+    const place = (i === 0 ? 1 : 0) + (i === n - 1 ? 2 : 0); let at = known.get(t); if (!at) known.set(t, at = []);
+    return at[place] === undefined ? (at[place] = row(t, i)) : at[place];
+  });
+  function row(t, i) {
     const first = i === 0 ? I.left : null, last = i === n - 1 ? I.right : null, ends = [first, last].filter(Boolean);
     const leg = ends.reduce((s, e) => s + (e.leg || 0), 0), cap = ends.reduce((s, e) => s + (e.cap || 0), 0), need = ends.reduce((s, e) => Math.max(s, e.min || 0), 0), dd = D + cap;
     if (leg && !(BEDS[t.k] > 0)) return null;
     const lo = Math.max(minWidth(t.k, D, leg > 0), need, (0.92 * t.minArea - leg) / dd);
     const most = (1.12 * t.maxArea - leg) / dd;
     return { lo, hi: Math.max(lo, cap ? Math.min(EASY_SPAN - 0.06, most) : most), goal: Math.max(lo, (t.area - leg) / dd), leg, dd, t, cap };
-  });
+  }
   if (rows.some((r) => !r)) return null;
   const lo = rows.reduce((s, r) => s + r.lo, 0), hi = rows.reduce((s, r) => s + r.hi, 0);
   if (lo > I.len + 0.02 || hi < I.len - 0.02) return null;
   let a = 0, b = 6; const w = (k) => rows.map((r) => Math.min(r.hi, Math.max(r.lo, r.goal * k)));
-  for (let i = 0; i < 30; i++) { const m = (a + b) / 2; if (w(m).reduce((s, v) => s + v, 0) < I.len) a = m; else b = m; }
+  const full = (k) => { let s = 0; for (let i = 0; i < n; i++) { const r = rows[i]; s += Math.min(r.hi, Math.max(r.lo, r.goal * k)); } return s; };
+  for (let i = 0; i < 30; i++) { const m = (a + b) / 2; if (full(m) < I.len) a = m; else b = m; }
   const out = w(b), scale = I.len / out.reduce((s, v) => s + v, 0);
   let cost = 0;
   out.forEach((v, i) => { const r = rows[i], A = v * r.dd + r.leg, e = (A - r.t.area) / r.t.area; cost += e * e * (e < 0 ? 2 : 1) + (A > r.t.maxArea || A < r.t.minArea ? 0.12 : 0) + (r.cap && v > EASY_SPAN + 0.05 ? 0.06 : 0) + (v > 2.2 * D ? 0.2 : 0); });
@@ -87,6 +94,7 @@ function arrange(I, set) {
 function choices(I, types) {
   const end = (e) => (e ? [e.min || 0, e.leg || 0, e.cap || 0].map((v) => Math.round(v * 20)).join() : ''), key = [Math.round(I.len * 20), Math.round(I.depth * 20), end(I.left), end(I.right)].join('|');
   if (types.memo.has(key)) return types.memo.get(key);
+  I.rows = new Map();                         // the ends may have changed since the last time
   const out = [], least = Math.min(...types.map((t) => minWidth(t.k, I.depth, true)), 6), small = types[0].minArea / I.depth * 0.9, most = Math.min(16, Math.floor(I.len / Math.max(3.2, Math.min(small, least * 1.5)) + 1e-6));
   const avg = types.reduce((s, t) => s + t.share * t.area, 0) / I.depth, from = Math.max(1, Math.floor(I.len / avg * 0.65)), to = Math.min(most, Math.ceil(I.len / avg * 1.45));
   const counts = new Array(types.length).fill(0);
@@ -107,17 +115,22 @@ function choices(I, types) {
 function chooseHomes(intervals, types, columns = null) {
   const opts = intervals.map((I) => choices(I, types));
   if (opts.some((o) => !o.length)) return null;
-  const rate = (pick) => {
-    const n = types.map((_, k) => pick.reduce((s, o) => s + o.n[k], 0)), N = n.reduce((a, b) => a + b, 0);
-    const dev = 50 * n.reduce((s, v, k) => s + Math.abs(v / N - types[k].share), 0);
-    return dev + (columns ? 3 * columns(pick) : 0) + 70 * pick.reduce((s, o) => s + o.cost, 0) / N;
+  const n = new Array(types.length);
+  // `most`: a set that costs this much or more is of no interest, so its columns are not counted
+  const rate = (pick, most = Infinity) => {
+    let N = 0, dev = 0, cost = 0;
+    for (let k = 0; k < n.length; k++) { let s = 0; for (let i = 0; i < pick.length; i++) s += pick[i].n[k]; n[k] = s; N += s; }
+    for (let k = 0; k < n.length; k++) dev += Math.abs(n[k] / N - types[k].share);
+    for (let i = 0; i < pick.length; i++) cost += pick[i].cost;
+    const fixed = 50 * dev + 0 + 70 * cost / N;
+    return columns && fixed < most ? 50 * dev + 3 * columns(pick) + 70 * cost / N : fixed;
   };
   let best = null;
   for (const start of [0, 1, 2]) {
     const pick = opts.map((o) => o[Math.min(o.length - 1, start * 4)]); let c = rate(pick);
     for (let pass = 0; pass < 6; pass++) {
       let moved = false;
-      for (let i = 0; i < opts.length; i++) for (const o of opts[i]) { const was = pick[i]; pick[i] = o; const q = rate(pick); if (q < c - 1e-9) { c = q; moved = true; } else pick[i] = was; }
+      for (let i = 0; i < opts.length; i++) for (const o of opts[i]) { const was = pick[i]; pick[i] = o; const q = rate(pick, c - 1e-9); if (q < c - 1e-9) { c = q; moved = true; } else pick[i] = was; }
       if (!moved) break;
     }
     if (!best || c < best.cost - 1e-9) best = { cost: c, pick: [...pick] };
@@ -300,8 +313,8 @@ function readEdges(G, o) {
 }
 /** Shortest walks from a set of start points over the corridor points. */
 function walks(adj, seeds, n) {
-  const d = new Float64Array(n).fill(Infinity), done = new Uint8Array(n); for (const [i, v] of seeds) d[i] = Math.min(d[i], v);
-  for (;;) { let u = -1; for (let i = 0; i < n; i++) if (!done[i] && d[i] < Infinity && (u < 0 || d[i] < d[u])) u = i; if (u < 0) return d; done[u] = 1; for (const [v, w] of adj[u]) if (d[u] + w < d[v]) d[v] = d[u] + w; }
+  const d = new Float64Array(n).fill(Infinity); for (const [i, v] of seeds) d[i] = Math.min(d[i], v);
+  return shortestWalks(adj, d);
 }
 function wingPlans(G, o) {
   // a bar with a cut or slanted end is planned as the whole bar and trimmed to its outline
@@ -319,10 +332,10 @@ function wingPlans(G, o) {
   const darkAll = P.unionAll(dark.map((q) => q.shape));
   const endCut = ends.map((e) => poly([pt(e, -30, 0), pt(e, e.len + 30, 0), pt(e, e.len + 30, 7.5), pt(e, -30, 7.5)]));
   const walk = endCut.length ? P.difference(corr0, P.unionAll(endCut)) : corr0, pts = [];
-  { const b = P.bbox(P.regionPts(walk)), st = Math.max(0.9, Math.min(1.6, c * 0.6)); for (let x = b.x0 + st / 2; x < b.x1; x += st) for (let y = b.y0 + st / 2; y < b.y1; y += st) if (P.inRegion([x, y], walk)) pts.push([x, y]); if (pts.length < 2) return []; pts.step = st; }
+  { const b = P.bbox(P.regionPts(walk)), st = Math.max(0.9, Math.min(1.6, c * 0.6)); pts.push(...P.gridInRegion(P.steps(b.x0 + st / 2, b.x1, st), P.steps(b.y0 + st / 2, b.y1, st), walk)); if (pts.length < 2) return []; pts.step = st; }
   const n = pts.length, adj = pts.map(() => []);
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const w = Math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1]); if (w < 1.5 * pts.step) { adj[i].push([j, w]); adj[j].push([i, w]); } }
-  const mid = pts.reduce((t, p) => [t[0] + p[0] / n, t[1] + p[1] / n], [0, 0]);
+  const mid = pts.reduce((t, p) => [t[0] + p[0] / n, t[1] + p[1] / n], [0, 0]), gross = P.regionArea(G);
 
   for (const owner of long.some((e) => e.turn > 0 && !E(e.prev).end) ? [1, -1] : [1]) {
     // strips: at an outer corner one of the two edges takes the corner square, the other starts behind it
@@ -343,7 +356,8 @@ function wingPlans(G, o) {
       const rect = poly([pt(e, s0, e.d), pt(e, s1, e.d), pt(e, s1, e.d - dc), pt(e, s0, e.d - dc)]);
       if (P.regionArea(P.difference(rect, G)) > 0.05) return;
       const flip = s1 - s0 > CORE.stairW + 0.01 && Math.hypot(...sub(pt(e, s1, e.d), mid)) > Math.hypot(...sub(pt(e, s0, e.d), mid)), x0 = flip ? s1 - CORE.stairW : s0, stair = poly([pt(e, x0, e.d), pt(e, x0 + CORE.stairW, e.d), pt(e, x0 + CORE.stairW, e.d - Math.min(dc, CORE.stairL)), pt(e, x0, e.d - Math.min(dc, CORE.stairL))]);
-      const near = pts.map((p, i) => [i, P.inRegion(p, stair) ? 0 : P.ringDist(p, stair[0].outer)]).filter(([, d]) => d < Math.max(1.6, c * 0.5 + 0.95));
+      const near = [], reachOut = Math.max(1.6, c * 0.5 + 0.95), sb = P.bbox(stair[0].outer);
+      for (let i = 0; i < n; i++) { const p = pts[i]; if (p[0] < sb.x0 - reachOut || p[0] > sb.x1 + reachOut || p[1] < sb.y0 - reachOut || p[1] > sb.y1 + reachOut) continue; const d = P.inRegion(p, stair) ? 0 : P.ringDist(p, stair[0].outer); if (d < reachOut) near.push([i, d]); }
       if (!near.length) return;
       pool.push({ S, e, s0, s1, dc, rect, kind, flip, c: P.centroid(stair[0].outer), d: walks(adj, near, n), near });
     };
@@ -378,9 +392,16 @@ function wingPlans(G, o) {
     const two = need.stairs >= 2, dead = (rules.max_dead_end ?? 15) - 0.4, travel = rules.max_travel;
     pool.forEach((q, i) => { q.no = i; });
     const every = Math.max(1, Math.floor(n / 90)), pair = new Map(), between = (a, b) => { const k = a.no * 4096 + b.no; let v = pair.get(k); if (v === undefined) { v = Math.min(...b.near.map(([i]) => a.d[i])); pair.set(k, v); } return v; };
-    const clash = (a, b) => a.e === b.e ? a.s0 < b.s1 + (a.s0 < b.s0 ? 0 : 4) && b.s0 < a.s1 + (b.s0 < a.s0 ? 0 : 4) : P.regionArea(P.intersect(a.rect, b.rect)) > 0.02;
-    const judge = (set) => {
+    const clashes = new Int8Array(pool.length ** 2).fill(-1), clash = (a, b) => { const k = a.no * pool.length + b.no; if (clashes[k] < 0) clashes[k] = clashOf(a, b) ? 1 : 0; return clashes[k] === 1; };
+    const clashOf = (a, b) => a.e === b.e ? a.s0 < b.s1 + (a.s0 < b.s0 ? 0 : 4) && b.s0 < a.s1 + (b.s0 < a.s0 ? 0 : 4) : P.regionArea(P.intersect(a.rect, b.rect)) > 0.02;
+    // `most`: a set at least this bad is not kept, so its walks are followed no further
+    const judge = (set, most = Infinity) => {
       let sep = 0, worst = 0, longest = 0;
+      const centre = set.reduce((t, q) => [t[0] + q.c[0] / set.length, t[1] + q.c[1] / set.length], [0, 0]);
+      const waste = set.reduce((t, q) => t + (q.dark ? -0.6 * P.regionArea(q.dark.shape) : (q.s1 - q.s0) * q.dc), 0) / gross * 100;
+      const lift = Math.max(0, ...set.filter((q) => q.kind === 'main').slice(0, 1).map((q) => Math.hypot(q.c[0] - mid[0], q.c[1] - mid[1]))) * 0.12;
+      const off = Math.hypot(centre[0] - mid[0], centre[1] - mid[1]), one = set.length > 1 && set.every((q) => q.e === set[0].e) ? 0.6 : 0;
+      const total = () => (two && sep < o.sepNeed + 0.1 ? 40 + 4 * (o.sepNeed - sep) : 0) + (two ? Math.max(0, worst - dead) * 5 : 0) + Math.max(0, longest - travel) * 5 + waste + lift + 0.05 * off + one;
       for (const a of set) for (const b of set) sep = Math.max(sep, Math.hypot(a.c[0] - b.c[0], a.c[1] - b.c[1]));
       const duo = []; for (let x = 0; x < set.length; x++) for (let y = x + 1; y < set.length; y++) duo.push([set[x].d, set[y].d, between(set[x], set[y])]);
       for (let i = 0; i < n; i += every) {
@@ -388,24 +409,26 @@ function wingPlans(G, o) {
         for (const a of set) near = Math.min(near, a.d[i]);
         stub = near;
         for (const [a, b, ab] of duo) { const v = (a[i] + b[i] - ab) / 2; if (v < stub) stub = v > 0 ? v : 0; }
-        worst = Math.max(worst, stub); longest = Math.max(longest, near);
+        if (stub > worst || near > longest) { worst = Math.max(worst, stub); longest = Math.max(longest, near); if (total() >= most) return Infinity; }
       }
-      const fail = (two && sep < o.sepNeed + 0.1 ? 40 + 4 * (o.sepNeed - sep) : 0) + (two ? Math.max(0, worst - dead) * 5 : 0) + Math.max(0, longest - travel) * 5;
-      const centre = set.reduce((t, q) => [t[0] + q.c[0] / set.length, t[1] + q.c[1] / set.length], [0, 0]);
-      const waste = set.reduce((t, q) => t + (q.dark ? -0.6 * P.regionArea(q.dark.shape) : (q.s1 - q.s0) * q.dc), 0) / P.regionArea(G) * 100;
-      const lift = Math.max(0, ...set.filter((q) => q.kind === 'main').slice(0, 1).map((q) => Math.hypot(q.c[0] - mid[0], q.c[1] - mid[1]))) * 0.12;
-      return fail + waste + lift + 0.05 * Math.hypot(centre[0] - mid[0], centre[1] - mid[1]) + (set.length > 1 && set.every((q) => q.e === set[0].e) ? 0.6 : 0);
+      return total();
     };
     let sets = [];
-    const keep = (list) => list.sort((p, q) => p.v - q.v).slice(0, 24);
+    const KEEP = 24, keep = (list) => list.sort((p, q) => p.v - q.v).slice(0, KEEP);
     if (fixed.length) sets.push({ set: fixed, v: judge(fixed) });
     else for (const a of mains) sets.push({ set: [a], v: judge([a]) });
     sets = perMain > 1 || two ? sets : keep(sets);
     const done = [], enough = fixed.length && sets[0].v < 30;
     if ((!two && perMain === 1) || enough) done.push(...sets);
     for (let k = fixed.length ? fixed.length + 1 : 2; k <= (enough ? 0 : fixed.length + 6); k++) {
-      const add = !fixed.length && k <= perMain ? mains : stairs, next = [];
-      for (const { set } of sets) for (const b of add) { if (set.some((a) => clash(a, b))) continue; const s = [...set, b]; next.push({ set: s, v: judge(s) }); }
+      const add = !fixed.length && k <= perMain ? mains : stairs, next = [], best = [];      // best: the KEEP lowest values so far, in order
+      for (const { set } of sets) for (const b of add) {
+        if (set.some((a) => clash(a, b))) continue;
+        const s = [...set, b], v = judge(s, best.length < KEEP ? Infinity : best[KEEP - 1]);
+        if (v === Infinity && best.length === KEEP) continue;
+        next.push({ set: s, v });
+        let i = best.length; while (i && best[i - 1] > v) i--; best.splice(i, 0, v); if (best.length > KEEP) best.pop();
+      }
       if (!next.length) break;
       sets = keep(next); if (k >= perMain && (k >= 2 || !two)) done.push(...sets);
       if (sets[0].v < 30 && (fixed.length || k >= Math.max(perMain, two ? 2 : 1) + (dark.length ? 1 : 0))) break;
@@ -474,14 +497,25 @@ function wingPlans(G, o) {
 
 /**
  * The plan of one floor, or null. o: { kind, mix, c (corridor width), need (coreNeed), rules, ftf, axis, carried: { cores, plans } }.
- * `measure(plan)` rates a finished plan (failures of the room and escape checks); the best few are measured.
+ * `measure(plan, beats)` rates a finished plan (failures of the room and escape checks); the best few are measured. It may stop
+ * early, with any cost that no longer `beats` the best so far. `made` keeps the finished plans for a second call with the same F and o.
  */
-export function setOutPlan(F, o, measure) {
-  if (!F.length) return null;
+export function setOutPlan(F, o, measure, made = {}) {
+  if (!made.plans) made.plans = finishedPlans(F, o);
+  let best = null;
+  for (const { score, plan } of made.plans) {
+    const beats = (cost) => !best || score + cost < best.s - 1e-9, s = score + (measure ? measure(plan, beats) : 0);
+    if (!best || s < best.s - 1e-9) best = { s, plan };
+  }
+  return best?.plan || null;
+}
+/** The few best plans of a floor by their homes and floor area, best first: [{ score, plan }]. */
+function finishedPlans(F, o) {
+  if (!F.length) return [];
   const at = P.regionCentroid(F), G = rot(F, at, -o.axis), area = P.regionArea(F), fr = P.mrr(P.regionPts(F));
   const homes = o.kind === 'residential' || o.kind === 'hotel', types = homes ? program(o.mix) : [];
   types.memo = new Map();
-  if (homes && !types.length) return null;
+  if (homes && !types.length) return [];
   const opt = { ...o, homes, types, sepNeed: Math.hypot(fr.w, fr.d) / 3, carried: null };
   if (o.carried) {
     opt.carried = rot(o.carried.cores, at, -o.axis);
@@ -500,14 +534,9 @@ export function setOutPlan(F, o, measure) {
     q.nia = homes ? q.homes.reduce((t, h) => t + (h.area = P.regionArea(h.shape)), 0) : area - P.regionArea(q.cores);
     q.score = q.cost * 0.55 + 100 * (1 - q.nia / area) * 1.0 + (q.fail || 0) + (q.kind === 'wings' && q.deep > EASY_SPAN + 0.05 ? 3 : 0);
   }
-  list = list.filter((q) => sound(q, area, homes)).sort((p, q) => p.score - q.score).slice(0, homes ? 6 : 1);
-  let best = null;
-  for (const q of list) {
-    const plan = finish(q, at, o.axis, homes);
-    const s = q.score + (homes ? measure(plan) : 0);
-    if (!best || s < best.s - 1e-9) best = { s, plan };
-  }
-  return best?.plan || null;
+  list.sort((p, q) => p.score - q.score);
+  const best = []; for (const q of list) { if (best.length >= (homes ? 6 : 1)) break; if (sound(q, area, homes)) best.push(q); }      // looked at from the best down
+  return best.map((q) => ({ score: q.score, plan: finish(q, at, o.axis, homes) }));
 }
 /** Nothing lost, nothing twice, every home in one piece. */
 function sound(q, area, homes) {

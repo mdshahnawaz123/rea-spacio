@@ -1,7 +1,7 @@
 {
   "_meta": {
     "note": "Every Arabic string starts with reviewed=false for native UAE AEC reviewer sign-off before production launch.",
-    "total_strings": 1261
+    "total_strings": 1620
   },
   "strings": {
     "app.title": {
@@ -3999,11 +3999,6 @@
       "ar": "لا توجد تصاميم بعد.",
       "reviewed": false
     },
-    "options.limit": {
-      "en": "Up to three designs, including the one shown.",
-      "ar": "ثلاثة تصاميم على الأكثر، منها المعروض.",
-      "reviewed": false
-    },
     "options.working": {
       "en": "Working out the figures…",
       "ar": "يجري حساب الأرقام…",
@@ -6307,6 +6302,1806 @@
     "ui.retail_no_home_layout_to_fit": {
       "en": "retail: no home layout to fit",
       "ar": "تجزئة: لا وحدات لتخطيطها",
+      "reviewed": false
+    },
+    "rooms.why_size0": {
+      "en": "Main room {living} m²",
+      "ar": "الغرفة الرئيسية {living} م²",
+      "reviewed": false
+    },
+    "rooms.why_sizes": {
+      "en": "Bedrooms {beds} m², living {living} m²",
+      "ar": "غرف النوم {beds} م²، المعيشة {living} م²",
+      "reviewed": false
+    },
+    "rooms.why_light": {
+      "en": "Windows in {n} of {m} living rooms and bedrooms",
+      "ar": "نوافذ في {n} من {m} من غرف المعيشة والنوم",
+      "reviewed": false
+    },
+    "rooms.why_furniture": {
+      "en": "{n} of {m} usual pieces of furniture fit",
+      "ar": "يتسع لعدد {n} من {m} قطع الأثاث المعتادة",
+      "reviewed": false
+    },
+    "rooms.why_passage": {
+      "en": "Hall and passage take {p}% of the floor",
+      "ar": "المدخل والممر يشغلان {p}% من المساحة",
+      "reviewed": false
+    },
+    "rooms.why_baths": {
+      "en": "Bathrooms: {n} for {m} bedrooms",
+      "ar": "الحمامات: {n} لعدد {m} غرف نوم",
+      "reviewed": false
+    },
+    "rooms.why_bath0": {
+      "en": "Bathrooms: {n}",
+      "ar": "الحمامات: {n}",
+      "reviewed": false
+    },
+    "rooms.here": {
+      "en": "This home only",
+      "ar": "هذه الوحدة فقط",
+      "reviewed": false
+    },
+    "rooms.floor_n": {
+      "en": "Identical homes on this floor ({n})",
+      "ar": "الوحدات المطابقة في هذا الطابق ({n})",
+      "reviewed": false
+    },
+    "rooms.building_n": {
+      "en": "Identical homes in the building ({n})",
+      "ar": "الوحدات المطابقة في المبنى ({n})",
+      "reviewed": false
+    },
+    "rooms.auto": {
+      "en": "Automatic",
+      "ar": "تلقائي",
+      "reviewed": false
+    },
+    "rooms.mirror": {
+      "en": "Layout {n}, mirrored",
+      "ar": "التوزيع {n}، معكوس",
+      "reviewed": false
+    },
+    "rooms.layout_n": {
+      "en": "Layout {n}",
+      "ar": "التوزيع {n}",
+      "reviewed": false
+    },
+    "rooms.home_label": {
+      "en": "{type}, {area} m², home {id}",
+      "ar": "{type}، {area} م²، الوحدة {id}",
+      "reviewed": false
+    },
+    "rooms.chosen": {
+      "en": "chosen layout",
+      "ar": "توزيع مختار",
+      "reviewed": false
+    },
+    "rooms.pick": {
+      "en": "Pick a home on the floor plan",
+      "ar": "اختر وحدة على المخطط",
+      "reviewed": false
+    },
+    "rooms.title": {
+      "en": "Room layouts",
+      "ar": "توزيع الغرف",
+      "reviewed": false
+    },
+    "rooms.lost": {
+      "en": "Back to the automatic layout: {n} homes",
+      "ar": "عادت إلى التوزيع التلقائي: {n} وحدة",
+      "reviewed": false
+    },
+    "rooms.lost_why": {
+      "en": "Their outline changed or their rooms no longer pass the checks. The choice returns if you undo the change.",
+      "ar": "تغيّر محيطها أو لم تعد غرفها تستوفي الفحوص. يعود الاختيار إذا تراجعت عن التغيير.",
+      "reviewed": false
+    },
+    "rooms.forget": {
+      "en": "Forget these choices",
+      "ar": "إلغاء هذه الاختيارات",
+      "reviewed": false
+    },
+    "rooms.min_d": {
+      "en": "Smallest depth, m",
+      "ar": "أصغر عمق، م",
+      "reviewed": false
+    },
+    "rooms.min_w": {
+      "en": "Smallest width, m",
+      "ar": "أصغر عرض، م",
+      "reviewed": false
+    },
+    "rooms.max_d": {
+      "en": "Largest depth, m",
+      "ar": "أكبر عمق، م",
+      "reviewed": false
+    },
+    "rooms.max_w": {
+      "en": "Largest width, m",
+      "ar": "أكبر عرض، م",
+      "reviewed": false
+    },
+    "rooms.types": {
+      "en": "My home types",
+      "ar": "نماذج وحداتي",
+      "reviewed": false
+    },
+    "rooms.width": {
+      "en": "Width",
+      "ar": "العرض",
+      "reviewed": false
+    },
+    "rooms.depth": {
+      "en": "Depth",
+      "ar": "العمق",
+      "reviewed": false
+    },
+    "rooms.prefer": {
+      "en": "Use wherever it fits and passes the checks",
+      "ar": "استخدامه حيثما يناسب ويستوفي الفحوص",
+      "reviewed": false
+    },
+    "rooms.remove": {
+      "en": "Remove",
+      "ar": "إزالة",
+      "reviewed": false
+    },
+    "rooms.no_types": {
+      "en": "Save a layout you like. It is then offered for every home it fits, turned, mirrored or stretched within your limits.",
+      "ar": "احفظ توزيعاً يعجبك ليُعرض على كل وحدة يناسبها، مُداراً أو معكوساً أو ممدوداً ضمن حدودك.",
+      "reviewed": false
+    },
+    "rooms.export": {
+      "en": "Save types to a file",
+      "ar": "حفظ النماذج في ملف",
+      "reviewed": false
+    },
+    "rooms.import": {
+      "en": "Add types from a file",
+      "ar": "إضافة نماذج من ملف",
+      "reviewed": false
+    },
+    "rooms.none": {
+      "en": "This design has no floor with homes.",
+      "ar": "لا يوجد في هذا التصميم طابق فيه وحدات.",
+      "reviewed": false
+    },
+    "rooms.building": {
+      "en": "Building",
+      "ar": "المبنى",
+      "reviewed": false
+    },
+    "rooms.home": {
+      "en": "Home {id}: {type}, {area} m²",
+      "ar": "الوحدة {id}: {type}، {area} م²",
+      "reviewed": false
+    },
+    "rooms.working": {
+      "en": "Working out the layouts…",
+      "ar": "جارٍ إعداد التوزيعات…",
+      "reviewed": false
+    },
+    "rooms.fixed": {
+      "en": "This building uses a fixed plan with its own rooms, so there are no layouts to choose.",
+      "ar": "يستخدم هذا المبنى مخططاً ثابتاً بغرفه، فلا توجد توزيعات للاختيار.",
+      "reviewed": false
+    },
+    "rooms.no_layout": {
+      "en": "No room layout fits this home. Its shape or its outside wall is too small.",
+      "ar": "لا يناسب هذه الوحدة أي توزيع للغرف. شكلها أو جدارها الخارجي صغير جداً.",
+      "reviewed": false
+    },
+    "rooms.score": {
+      "en": "{n} of 100",
+      "ar": "{n} من 100",
+      "reviewed": false
+    },
+    "rooms.now": {
+      "en": "In use",
+      "ar": "مستخدم الآن",
+      "reviewed": false
+    },
+    "rooms.mine": {
+      "en": "My home type",
+      "ar": "نموذج خاص بي",
+      "reviewed": false
+    },
+    "rooms.fails": {
+      "en": "Fails {n} room checks:",
+      "ar": "لا يستوفي {n} من فحوص الغرف:",
+      "reviewed": false
+    },
+    "rooms.few": {
+      "en": "This home takes no more clearly different layouts.",
+      "ar": "لا تتسع هذه الوحدة لتوزيعات أخرى مختلفة بوضوح.",
+      "reviewed": false
+    },
+    "rooms.score_note": {
+      "en": "The score helps compare layouts of one home. It is this tool’s own measure, not a code check.",
+      "ar": "تساعد الدرجة على مقارنة توزيعات الوحدة نفسها. هي مقياس خاص بهذه الأداة وليست فحصاً للكود.",
+      "reviewed": false
+    },
+    "rooms.where": {
+      "en": "Use it for",
+      "ar": "استخدامه في",
+      "reviewed": false
+    },
+    "rooms.back_auto": {
+      "en": "Back to automatic",
+      "ar": "العودة إلى التلقائي",
+      "reviewed": false
+    },
+    "rooms.use": {
+      "en": "Use this layout",
+      "ar": "استخدام هذا التوزيع",
+      "reviewed": false
+    },
+    "rooms.keep": {
+      "en": "Save as my home type",
+      "ar": "حفظ كنموذج خاص بي",
+      "reviewed": false
+    },
+    "rooms.name": {
+      "en": "Name",
+      "ar": "الاسم",
+      "reviewed": false
+    },
+    "rooms.kind_size": {
+      "en": "{type}, {w} × {d} m (width along the entry side)",
+      "ar": "{type}، {w} × {d} م (العرض على جهة المدخل)",
+      "reviewed": false
+    },
+    "rooms.full": {
+      "en": "This building holds as many different choices as it can. Use a wider choice, or go back to automatic first.",
+      "ar": "بلغ هذا المبنى أقصى عدد من الاختيارات المختلفة. استخدم اختياراً أوسع أو عُد إلى التلقائي أولاً.",
+      "reviewed": false
+    },
+    "rooms.did_auto": {
+      "en": "Automatic layout: {n} homes",
+      "ar": "توزيع تلقائي: {n} وحدة",
+      "reviewed": false
+    },
+    "rooms.did_some": {
+      "en": "Layout used in {n} of {m} homes. In the others it does not pass the room checks.",
+      "ar": "استُخدم التوزيع في {n} من {m} وحدة. في البقية لا يستوفي فحوص الغرف.",
+      "reviewed": false
+    },
+    "rooms.did": {
+      "en": "Layout used in {n} homes",
+      "ar": "استُخدم التوزيع في {n} وحدة",
+      "reviewed": false
+    },
+    "rooms.types_full": {
+      "en": "The project holds {n} home types at most.",
+      "ar": "يتسع المشروع لعدد {n} نموذجاً كحد أقصى.",
+      "reviewed": false
+    },
+    "rooms.need_name": {
+      "en": "Give the home type a name.",
+      "ar": "أدخل اسماً لنموذج الوحدة.",
+      "reviewed": false
+    },
+    "rooms.saved": {
+      "en": "“{name}” saved. It fits {n} homes of this design.",
+      "ar": "تم حفظ «{name}». يناسب {n} وحدة في هذا التصميم.",
+      "reviewed": false
+    },
+    "rooms.did_prefer": {
+      "en": "Used in {n} homes that had no choice of their own",
+      "ar": "استُخدم في {n} وحدة ليس لها اختيار خاص",
+      "reviewed": false
+    },
+    "rooms.bad_size": {
+      "en": "This file is too large for home types.",
+      "ar": "هذا الملف أكبر من المسموح لنماذج الوحدات.",
+      "reviewed": false
+    },
+    "rooms.bad_file": {
+      "en": "This is not a home types file from REA Spacio.",
+      "ar": "هذا ليس ملف نماذج وحدات من ريا سباسيو.",
+      "reviewed": false
+    },
+    "rooms.imported": {
+      "en": "Home types added: {n}. Already here: {same}. Not usable: {bad}.",
+      "ar": "النماذج المضافة: {n}. موجودة مسبقاً: {same}. غير صالحة: {bad}.",
+      "reviewed": false
+    },
+    "rooms.no_design": {
+      "en": "Create or open a design first.",
+      "ar": "أنشئ تصميماً أو افتحه أولاً.",
+      "reviewed": false
+    },
+    "rooms.preview": {
+      "en": "This is a preview. Use “Add as design” first.",
+      "ar": "هذه معاينة. استخدم «إضافة كتصميم» أولاً.",
+      "reviewed": false
+    },
+    "roomname.living": {
+      "en": "Living",
+      "ar": "المعيشة",
+      "reviewed": false
+    },
+    "roomname.studio_room": {
+      "en": "Studio room",
+      "ar": "غرفة الاستوديو",
+      "reviewed": false
+    },
+    "roomname.bed": {
+      "en": "Bed",
+      "ar": "نوم",
+      "reviewed": false
+    },
+    "roomname.bed_n": {
+      "en": "Bed {n}",
+      "ar": "نوم {n}",
+      "reviewed": false
+    },
+    "roomname.entry": {
+      "en": "Entry",
+      "ar": "المدخل",
+      "reviewed": false
+    },
+    "roomname.kitchen": {
+      "en": "Kitchen",
+      "ar": "المطبخ",
+      "reviewed": false
+    },
+    "roomname.bath": {
+      "en": "Bath",
+      "ar": "حمام",
+      "reviewed": false
+    },
+    "roomname.bath_n": {
+      "en": "Bath {n}",
+      "ar": "حمام {n}",
+      "reviewed": false
+    },
+    "checks.rule.chosen_room_layouts": {
+      "en": "Chosen room layouts",
+      "ar": "توزيعات الغرف المختارة",
+      "reviewed": false
+    },
+    "checks.limit.every_chosen_layout_still_fits_its_home": {
+      "en": "every chosen layout still fits its home",
+      "ar": "كل توزيع مختار ما زال يناسب وحدته",
+      "reviewed": false
+    },
+    "checks.value.n_home_s_back_to_the_automatic_layout": {
+      "en": "{n} home(s) back to the automatic layout",
+      "ar": "{n} وحدة عادت إلى التوزيع التلقائي",
+      "reviewed": false
+    },
+    "checks.value.n_home_s_with_a_chosen_layout": {
+      "en": "{n} home(s) with a chosen layout",
+      "ar": "{n} وحدة بتوزيع مختار",
+      "reviewed": false
+    },
+    "plan.in_use": {
+      "en": "in use",
+      "ar": "مستخدم",
+      "reviewed": false
+    },
+    "plan.title": {
+      "en": "Payment plan and timing",
+      "ar": "خطة الدفع والتوقيت",
+      "reviewed": false
+    },
+    "plan.views_done": {
+      "en": "The views of every design are worked out.",
+      "ar": "تم حساب إطلالات جميع التصاميم.",
+      "reviewed": false
+    },
+    "plan.views_failed": {
+      "en": "The views could not be worked out: {error}",
+      "ar": "تعذر حساب الإطلالات: {error}",
+      "reviewed": false
+    },
+    "plan.remove": {
+      "en": "Remove this row",
+      "ar": "إزالة هذا الصف",
+      "reviewed": false
+    },
+    "plan.total_ok": {
+      "en": "Total 100%",
+      "ar": "المجموع 100%",
+      "reviewed": false
+    },
+    "plan.total_bad": {
+      "en": "Total {n}%, must be 100%",
+      "ar": "المجموع {n}%، ويجب أن يكون 100%",
+      "reviewed": false
+    },
+    "plan.add_row": {
+      "en": "Add a row",
+      "ar": "إضافة صف",
+      "reviewed": false
+    },
+    "plan.clear": {
+      "en": "Remove all",
+      "ar": "إزالة الكل",
+      "reviewed": false
+    },
+    "plan.share": {
+      "en": "Share %",
+      "ar": "الحصة %",
+      "reviewed": false
+    },
+    "plan.buyers": {
+      "en": "How buyers pay",
+      "ar": "كيف يدفع المشترون",
+      "reviewed": false
+    },
+    "plan.when": {
+      "en": "When",
+      "ar": "متى",
+      "reviewed": false
+    },
+    "plan.number": {
+      "en": "Number",
+      "ar": "الرقم",
+      "reviewed": false
+    },
+    "plan.rule": {
+      "en": "A payment due before a home is sold is paid when it is sold.",
+      "ar": "الدفعة المستحقة قبل بيع الوحدة تُدفع عند بيعها.",
+      "reviewed": false
+    },
+    "plan.when_sold": {
+      "en": "Homes sold by handover count as sold when construction starts (month {n}).",
+      "ar": "الوحدات المباعة قبل التسليم تُحتسب مباعة عند بدء الإنشاء (الشهر {n}).",
+      "reviewed": false
+    },
+    "plan.simple": {
+      "en": "Now: {n}% evenly from sale to handover, the rest at handover.",
+      "ar": "الآن: {n}% بالتساوي من البيع إلى التسليم، والباقي عند التسليم.",
+      "reviewed": false
+    },
+    "plan.set": {
+      "en": "Set a payment plan",
+      "ar": "إعداد خطة دفع",
+      "reviewed": false
+    },
+    "plan.launches": {
+      "en": "Sales launches",
+      "ar": "مراحل طرح المبيعات",
+      "reviewed": false
+    },
+    "plan.homes": {
+      "en": "Homes %",
+      "ar": "الوحدات %",
+      "reviewed": false
+    },
+    "plan.from": {
+      "en": "From month",
+      "ar": "من الشهر",
+      "reviewed": false
+    },
+    "plan.over": {
+      "en": "Months to sell",
+      "ar": "أشهر البيع",
+      "reviewed": false
+    },
+    "plan.price": {
+      "en": "Price change %",
+      "ar": "تغير السعر %",
+      "reviewed": false
+    },
+    "plan.no_launches": {
+      "en": "Now: the sales pace above, at one price.",
+      "ar": "الآن: وتيرة البيع أعلاه وبسعر واحد.",
+      "reviewed": false
+    },
+    "plan.set_launches": {
+      "en": "Set sales launches",
+      "ar": "إعداد مراحل الطرح",
+      "reviewed": false
+    },
+    "plan.held": {
+      "en": "Buyers' money held until handover",
+      "ar": "أموال المشترين المحجوزة حتى التسليم",
+      "reviewed": false
+    },
+    "plan.held_unit": {
+      "en": "% of what they pay before it",
+      "ar": "% مما يدفعونه قبله",
+      "reviewed": false
+    },
+    "plan.held_note": {
+      "en": "Your own figure. Ask your bank or adviser what applies.",
+      "ar": "رقمك الخاص. اسأل بنكك أو مستشارك عما ينطبق.",
+      "reviewed": false
+    },
+    "plan.spent": {
+      "en": "Spent",
+      "ar": "الصرف",
+      "reviewed": false
+    },
+    "plan.start": {
+      "en": "From month",
+      "ar": "من الشهر",
+      "reviewed": false
+    },
+    "plan.months": {
+      "en": "Months",
+      "ar": "الأشهر",
+      "reviewed": false
+    },
+    "plan.costs": {
+      "en": "When costs are paid",
+      "ar": "متى تُدفع التكاليف",
+      "reviewed": false
+    },
+    "plan.costs_note": {
+      "en": "Construction follows the design and construction months above. Months you type here stay as typed if construction runs late.",
+      "ar": "يتبع الإنشاء أشهر التصميم والإنشاء أعلاه. الأشهر التي تكتبها هنا تبقى كما هي إذا تأخر الإنشاء.",
+      "reviewed": false
+    },
+    "plan.land": {
+      "en": "Land",
+      "ar": "الأرض",
+      "reviewed": false
+    },
+    "plan.bought": {
+      "en": "Developer buys the land",
+      "ar": "المطور يشتري الأرض",
+      "reviewed": false
+    },
+    "plan.owner_profit": {
+      "en": "Land owner's share of profit",
+      "ar": "حصة مالك الأرض من الربح",
+      "reviewed": false
+    },
+    "plan.owner_income": {
+      "en": "Land owner's share of income",
+      "ar": "حصة مالك الأرض من الإيرادات",
+      "reviewed": false
+    },
+    "plan.owner_share": {
+      "en": "Land owner's share",
+      "ar": "حصة مالك الأرض",
+      "reviewed": false
+    },
+    "plan.value_note": {
+      "en": "The land counts at the land price asked, or at the highest price if none is entered. The rule is written under Cash flow in detail.",
+      "ar": "تُحتسب الأرض بالسعر المطلوب، أو بأعلى سعر ممكن إذا لم يُدخل سعر. القاعدة مكتوبة ضمن تفاصيل التدفق النقدي.",
+      "reviewed": false
+    },
+    "plan.in_month": {
+      "en": "In month",
+      "ar": "في الشهر",
+      "reviewed": false
+    },
+    "plan.fee_note": {
+      "en": "The transfer fee is paid in month 0.",
+      "ar": "تُدفع رسوم النقل في الشهر 0.",
+      "reviewed": false
+    },
+    "plan.set_land": {
+      "en": "Pay the land in instalments",
+      "ar": "دفع ثمن الأرض على أقساط",
+      "reviewed": false
+    },
+    "plan.view": {
+      "en": "Home has",
+      "ar": "للوحدة",
+      "reviewed": false
+    },
+    "plan.at_least": {
+      "en": "At least %",
+      "ar": "على الأقل %",
+      "reviewed": false
+    },
+    "plan.adds": {
+      "en": "Price change %",
+      "ar": "تغير السعر %",
+      "reviewed": false
+    },
+    "plan.premium": {
+      "en": "Price by floor and view",
+      "ar": "السعر حسب الطابق والإطلالة",
+      "reviewed": false
+    },
+    "plan.floor": {
+      "en": "Price change for each floor above the ground",
+      "ar": "تغير السعر لكل طابق فوق الأرضي",
+      "reviewed": false
+    },
+    "plan.view_rule": {
+      "en": "The first row a home meets counts. The % is the part of the view from its main window.",
+      "ar": "يُحتسب أول صف تستوفيه الوحدة. النسبة هي جزء المشهد من نافذتها الرئيسية.",
+      "reviewed": false
+    },
+    "plan.add_view": {
+      "en": "Add a view price",
+      "ar": "إضافة سعر للإطلالة",
+      "reviewed": false
+    },
+    "plan.work_views": {
+      "en": "Work out the views",
+      "ar": "حساب الإطلالات",
+      "reviewed": false
+    },
+    "plan.views_missing": {
+      "en": "View prices are not counted yet: the views of this design are not worked out, or it changed since. Use \"Work out the views\".",
+      "ar": "أسعار الإطلالات غير محتسبة بعد: لم تُحسب إطلالات هذا التصميم أو تغير بعدها. استخدم \"حساب الإطلالات\".",
+      "reviewed": false
+    },
+    "party.developer": {
+      "en": "Developer",
+      "ar": "المطور",
+      "reviewed": false
+    },
+    "party.owner": {
+      "en": "Land owner",
+      "ar": "مالك الأرض",
+      "reviewed": false
+    },
+    "party.lender": {
+      "en": "Lender",
+      "ar": "المقرض",
+      "reviewed": false
+    },
+    "plan.c_paid": {
+      "en": "Buyers pay",
+      "ar": "دفعات المشترين",
+      "reviewed": false
+    },
+    "plan.c_income": {
+      "en": "Income",
+      "ar": "الدخل",
+      "reviewed": false
+    },
+    "plan.c_land": {
+      "en": "Land and fee",
+      "ar": "الأرض والرسوم",
+      "reviewed": false
+    },
+    "plan.c_in": {
+      "en": "Land put in",
+      "ar": "قيمة الأرض المشارَك بها",
+      "reviewed": false
+    },
+    "plan.c_owner": {
+      "en": "Paid to land owner",
+      "ar": "المدفوع لمالك الأرض",
+      "reviewed": false
+    },
+    "party.several": {
+      "en": "More than one yearly return fits the project's cash flow, because money comes in before large costs. The one nearest 0% is shown.",
+      "ar": "يوجد أكثر من عائد سنوي يناسب التدفق النقدي للمشروع، لأن المال يدخل قبل تكاليف كبيرة. المعروض هو الأقرب إلى 0%.",
+      "reviewed": false
+    },
+    "plan.detail": {
+      "en": "Cash flow in detail",
+      "ar": "تفاصيل التدفق النقدي",
+      "reviewed": false
+    },
+    "plan.parties": {
+      "en": "Who puts in what and gets what, AED",
+      "ar": "من يدفع ماذا ومن يحصل على ماذا (درهم)",
+      "reviewed": false
+    },
+    "plan.p_in": {
+      "en": "Most money in",
+      "ar": "أقصى مبلغ مدفوع",
+      "reviewed": false
+    },
+    "plan.months_head": {
+      "en": "Month by month, AED",
+      "ar": "شهراً بشهر (درهم)",
+      "reviewed": false
+    },
+    "plan.c_month": {
+      "en": "Month",
+      "ar": "الشهر",
+      "reviewed": false
+    },
+    "plan.c_balance": {
+      "en": "Cash position",
+      "ar": "الموقف النقدي",
+      "reviewed": false
+    },
+    "plan.c_total": {
+      "en": "Total",
+      "ar": "المجموع",
+      "reviewed": false
+    },
+    "party.loan": {
+      "en": "Each month the loan covers {debt}% of what the project is short and the developer covers the rest. Both are repaid side by side as money comes in. Interest is {rate}% a year, charged monthly on the loan.",
+      "ar": "في كل شهر يغطي القرض {debt}% مما ينقص المشروع ويغطي المطور الباقي. ويُسدد الاثنان معاً بالنسبة نفسها كلما دخل المال. الفائدة {rate}% سنوياً وتُحسب شهرياً على القرض.",
+      "reviewed": false
+    },
+    "party.no_loan": {
+      "en": "There is no loan: the developer covers every shortfall and takes the money back as it comes in.",
+      "ar": "لا يوجد قرض: يغطي المطور كل نقص ويسترد ماله كلما دخل المال.",
+      "reviewed": false
+    },
+    "party.payout": {
+      "en": "Money left over is paid out only when no later month needs it.",
+      "ar": "لا يُوزع الفائض إلا عندما لا يحتاجه أي شهر لاحق.",
+      "reviewed": false
+    },
+    "party.equity": {
+      "en": "The land owner puts the land in at AED {land}. Payouts go to the land owner until that is returned. The rest is split by money put in: land owner {owner}%, developer {developer}%. The developer has at most AED {most} in.",
+      "ar": "يشارك مالك الأرض بالأرض بقيمة {land} درهم. تذهب التوزيعات إلى مالك الأرض حتى يسترد هذه القيمة. ثم يُقسم الباقي حسب المال المدفوع: مالك الأرض {owner}% والمطور {developer}%. أقصى ما يدفعه المطور {most} درهم.",
+      "reviewed": false
+    },
+    "party.profit": {
+      "en": "The land owner puts the land in at AED {land} and gets {share}% of every payout. The payouts add up to income less all costs except the land. The developer gets the rest.",
+      "ar": "يشارك مالك الأرض بالأرض بقيمة {land} درهم ويحصل على {share}% من كل توزيع. مجموع التوزيعات هو الدخل ناقص كل التكاليف ما عدا الأرض. ويحصل المطور على الباقي.",
+      "reviewed": false
+    },
+    "party.income": {
+      "en": "The land owner puts the land in at AED {land} and gets {share}% of the income in the month the project gets it. The developer pays all costs and gets the rest.",
+      "ar": "يشارك مالك الأرض بالأرض بقيمة {land} درهم ويحصل على {share}% من الدخل في الشهر الذي يستلمه المشروع. يدفع المطور كل التكاليف ويحصل على الباقي.",
+      "reviewed": false
+    },
+    "party.fee": {
+      "en": "The land transfer fee is still counted. Set it to 0 if none is due.",
+      "ar": "رسوم نقل الأرض ما زالت محتسبة. اجعلها 0 إذا لم تكن مستحقة.",
+      "reviewed": false
+    },
+    "party.loss": {
+      "en": "If the project ends short, the developer covers it and repays the loan.",
+      "ar": "إذا انتهى المشروع بنقص يغطيه المطور ويسدد القرض.",
+      "reviewed": false
+    },
+    "party.measure_land": {
+      "en": "Profit is what a party gets less what it puts in. The land counts as the land owner's money in, in month 0.",
+      "ar": "الربح هو ما يحصل عليه الطرف ناقص ما يدفعه. تُحتسب الأرض مالاً مدفوعاً من مالك الأرض في الشهر 0.",
+      "reviewed": false
+    },
+    "party.measure": {
+      "en": "Profit is what a party gets less what it puts in.",
+      "ar": "الربح هو ما يحصل عليه الطرف ناقص ما يدفعه.",
+      "reviewed": false
+    },
+    "plan.bad_plan": {
+      "en": "The payment plan adds up to {n}%, not 100%. It is not used until it does.",
+      "ar": "مجموع خطة الدفع {n}% وليس 100%. لن تُستخدم حتى يكتمل.",
+      "reviewed": false
+    },
+    "plan.bad_launches": {
+      "en": "The sales launches add up to {n}% of the homes, not 100%. They are not used until they do.",
+      "ar": "مجموع مراحل الطرح {n}% من الوحدات وليس 100%. لن تُستخدم حتى يكتمل.",
+      "reviewed": false
+    },
+    "plan.bad_land": {
+      "en": "The land instalments add up to {n}%, not 100%. They are not used until they do.",
+      "ar": "مجموع أقساط الأرض {n}% وليس 100%. لن تُستخدم حتى يكتمل.",
+      "reviewed": false
+    },
+    "plan.bad_partner": {
+      "en": "Enter the land owner's share. Until then the land is counted as bought.",
+      "ar": "أدخل حصة مالك الأرض. وحتى ذلك الحين تُحتسب الأرض مشتراة.",
+      "reviewed": false
+    },
+    "plan.t_after_booking": {
+      "en": "{n} months after booking",
+      "ar": "بعد {n} أشهر من الحجز",
+      "reviewed": false
+    },
+    "plan.t_month": {
+      "en": "in project month {n}",
+      "ar": "في شهر المشروع {n}",
+      "reviewed": false
+    },
+    "plan.t_spread": {
+      "en": "evenly from booking to handover",
+      "ar": "بالتساوي من الحجز إلى التسليم",
+      "reviewed": false
+    },
+    "plan.t_built": {
+      "en": "when {n}% is built",
+      "ar": "عند إنجاز {n}% من البناء",
+      "reviewed": false
+    },
+    "plan.t_handover": {
+      "en": "at handover",
+      "ar": "عند التسليم",
+      "reviewed": false
+    },
+    "plan.t_after": {
+      "en": "{n} months after handover",
+      "ar": "بعد {n} أشهر من التسليم",
+      "reviewed": false
+    },
+    "plan.t_booking": {
+      "en": "on booking",
+      "ar": "عند الحجز",
+      "reviewed": false
+    },
+    "verdict.partner": {
+      "en": " The land owner puts the land in, so this is its value in the deal, not a cash price.",
+      "ar": " يشارك مالك الأرض بالأرض، فهذه قيمتها في الاتفاق وليست سعراً نقدياً.",
+      "reviewed": false
+    },
+    "verdict.max_value": {
+      "en": "For {target}% profit, value the land at no more than AED {land} with {name}.",
+      "ar": "لتحقيق ربح {target}% لا تقدّر قيمة الأرض بأكثر من {land} درهم مع {name}.",
+      "reviewed": false
+    },
+    "plan.on_booking": {
+      "en": "On booking",
+      "ar": "عند الحجز",
+      "reviewed": false
+    },
+    "plan.months_after_booking": {
+      "en": "Months after booking",
+      "ar": "أشهر بعد الحجز",
+      "reviewed": false
+    },
+    "plan.in_project_month": {
+      "en": "In project month",
+      "ar": "في شهر المشروع",
+      "reviewed": false
+    },
+    "plan.when_this_pct_is_built": {
+      "en": "When this % is built",
+      "ar": "عند إنجاز هذه النسبة من البناء",
+      "reviewed": false
+    },
+    "plan.at_handover": {
+      "en": "At handover",
+      "ar": "عند التسليم",
+      "reviewed": false
+    },
+    "plan.months_after_handover": {
+      "en": "Months after handover",
+      "ar": "أشهر بعد التسليم",
+      "reviewed": false
+    },
+    "plan.even": {
+      "en": "Even",
+      "ar": "بالتساوي",
+      "reviewed": false
+    },
+    "plan.slow_start_and_end": {
+      "en": "Slow start and end",
+      "ar": "بداية ونهاية بطيئتان",
+      "reviewed": false
+    },
+    "plan.as_buyers_pay": {
+      "en": "As buyers pay",
+      "ar": "مع دفعات المشترين",
+      "reviewed": false
+    },
+    "plan.open_view": {
+      "en": "Open view",
+      "ar": "إطلالة مفتوحة",
+      "reviewed": false
+    },
+    "plan.view_of_green": {
+      "en": "View of green",
+      "ar": "إطلالة خضراء",
+      "reviewed": false
+    },
+    "plan.view_of_water": {
+      "en": "View of water",
+      "ar": "إطلالة مائية",
+      "reviewed": false
+    },
+    "plan.view_of_a_landmark": {
+      "en": "View of a landmark",
+      "ar": "إطلالة على معلم",
+      "reviewed": false
+    },
+    "plan.construction": {
+      "en": "Construction",
+      "ar": "الإنشاء",
+      "reviewed": false
+    },
+    "plan.soft_costs": {
+      "en": "Soft costs",
+      "ar": "التكاليف غير المباشرة",
+      "reviewed": false
+    },
+    "plan.sales_and_marketing": {
+      "en": "Sales and marketing",
+      "ar": "البيع والتسويق",
+      "reviewed": false
+    },
+    "plan.evenly_until_handover": {
+      "en": "Evenly until handover",
+      "ar": "بالتساوي حتى التسليم",
+      "reviewed": false
+    },
+    "plan.land_owner_joins_by_money_put_in": {
+      "en": "Land owner joins, by money put in",
+      "ar": "مالك الأرض شريك حسب المال المدفوع",
+      "reviewed": false
+    },
+    "plan.land_owner_joins_share_of_profit": {
+      "en": "Land owner joins, share of profit",
+      "ar": "مالك الأرض شريك بحصة من الربح",
+      "reviewed": false
+    },
+    "plan.land_owner_joins_share_of_income": {
+      "en": "Land owner joins, share of income",
+      "ar": "مالك الأرض شريك بحصة من الإيرادات",
+      "reviewed": false
+    },
+    "options.title": {
+      "en": "Compare designs side by side",
+      "ar": "قارن التصاميم جنباً إلى جنب",
+      "reviewed": false
+    },
+    "targets.button": {
+      "en": "Targets",
+      "ar": "الأهداف",
+      "reviewed": false
+    },
+    "targets.title_long": {
+      "en": "Set targets and see whether the design in view meets them",
+      "ar": "حدد أهدافاً وشاهد هل يحققها التصميم المعروض",
+      "reviewed": false
+    },
+    "targets.mix_of": {
+      "en": "{type} homes",
+      "ar": "وحدات {type}",
+      "reviewed": false
+    },
+    "targets.avg_home": {
+      "en": "Average home",
+      "ar": "متوسط مساحة الوحدة",
+      "reviewed": false
+    },
+    "targets.parking_spare": {
+      "en": "Parking to spare",
+      "ar": "مواقف فائضة",
+      "reviewed": false
+    },
+    "targets.land_value": {
+      "en": "Land value",
+      "ar": "قيمة الأرض",
+      "reviewed": false
+    },
+    "targets.irr": {
+      "en": "IRR a year",
+      "ar": "العائد الداخلي السنوي",
+      "reviewed": false
+    },
+    "targets.efficiency": {
+      "en": "Efficiency",
+      "ar": "الكفاءة",
+      "reviewed": false
+    },
+    "targets.met_count": {
+      "en": "Targets met",
+      "ar": "أهداف متحققة",
+      "reviewed": false
+    },
+    "targets.aed_m": {
+      "en": "AED m",
+      "ar": "مليون درهم",
+      "reviewed": false
+    },
+    "targets.bays": {
+      "en": "bays",
+      "ar": "موقف",
+      "reviewed": false
+    },
+    "targets.met": {
+      "en": "Met",
+      "ar": "متحقق",
+      "reviewed": false
+    },
+    "targets.close": {
+      "en": "Close",
+      "ar": "قريب",
+      "reviewed": false
+    },
+    "targets.missed": {
+      "en": "Missed",
+      "ar": "غير متحقق",
+      "reviewed": false
+    },
+    "targets.unknown": {
+      "en": "No figure yet",
+      "ar": "لا يوجد رقم بعد",
+      "reviewed": false
+    },
+    "targets.least": {
+      "en": "at least",
+      "ar": "على الأقل",
+      "reviewed": false
+    },
+    "targets.most": {
+      "en": "at most",
+      "ar": "كحد أقصى",
+      "reviewed": false
+    },
+    "targets.about": {
+      "en": "about",
+      "ar": "نحو",
+      "reviewed": false
+    },
+    "targets.heading": {
+      "en": "Targets",
+      "ar": "الأهداف",
+      "reviewed": false
+    },
+    "targets.aim": {
+      "en": "What you want",
+      "ar": "ما تريده",
+      "reviewed": false
+    },
+    "targets.target": {
+      "en": "Target",
+      "ar": "الهدف",
+      "reviewed": false
+    },
+    "targets.now": {
+      "en": "Now",
+      "ar": "الآن",
+      "reviewed": false
+    },
+    "targets.mix": {
+      "en": "Mix of homes",
+      "ar": "مزيج الوحدات",
+      "reviewed": false
+    },
+    "targets.mix_note": {
+      "en": "The homes are drawn to the mix in Design tools, Brief. A target here only compares.",
+      "ar": "تُرسم الوحدات وفق المزيج المحدد في أدوات التصميم، الموجز. الهدف هنا للمقارنة فقط.",
+      "reviewed": false
+    },
+    "targets.how": {
+      "en": "How this is judged",
+      "ar": "كيف يُقيَّم ذلك",
+      "reviewed": false
+    },
+    "targets.how_text": {
+      "en": "Close means within 5% of the target; for profit, IRR and coverage within 2 points; for parking within 5 bays. An average size is met within 3% and close within 8%; a share of the mix is met within 3 points and close within 8. These margins are our own assumptions. Leave a target empty to ignore it. Targets never change a design or a check.",
+      "ar": "قريب يعني ضمن 5% من الهدف؛ وللربح والعائد الداخلي ونسبة البناء ضمن نقطتين؛ وللمواقف ضمن 5 مواقف. متوسط المساحة متحقق ضمن 3% وقريب ضمن 8%؛ وحصة المزيج متحققة ضمن 3 نقاط وقريبة ضمن 8. هذه الهوامش افتراضات من عندنا. اترك الهدف فارغاً لتجاهله. الأهداف لا تغيّر أي تصميم أو تحقق.",
+      "reviewed": false
+    },
+    "finder.open": {
+      "en": "Find more options",
+      "ar": "ابحث عن خيارات أكثر",
+      "reviewed": false
+    },
+    "targets.sum": {
+      "en": "{met} of {set} met",
+      "ar": "تحقق {met} من {set}",
+      "reviewed": false
+    },
+    "targets.no_price": {
+      "en": "Land value, profit and IRR need your prices: open Money and report.",
+      "ar": "قيمة الأرض والربح والعائد الداخلي تحتاج إلى أسعارك: افتح المال والتقرير.",
+      "reviewed": false
+    },
+    "targets.no_land": {
+      "en": "No land price is entered: profit has no figure, and IRR assumes the land is bought at the land value shown.",
+      "ar": "لم يُدخل سعر للأرض: لا يوجد رقم للربح، والعائد الداخلي يفترض شراء الأرض بقيمة الأرض المعروضة.",
+      "reviewed": false
+    },
+    "finder.pick_kind": {
+      "en": "Tick at least one building type.",
+      "ar": "اختر نوع مبنى واحداً على الأقل.",
+      "reviewed": false
+    },
+    "finder.ready": {
+      "en": "The option finder has {n} options ready.",
+      "ar": "لدى الباحث {n} من الخيارات الجاهزة.",
+      "reviewed": false
+    },
+    "finder.added": {
+      "en": "Added",
+      "ar": "أُضيف",
+      "reviewed": false
+    },
+    "finder.add": {
+      "en": "Add as a design",
+      "ar": "أضفه كتصميم",
+      "reviewed": false
+    },
+    "finder.breaks": {
+      "en": "Breaks a limit",
+      "ar": "يتجاوز حداً",
+      "reviewed": false
+    },
+    "finder.floors_high": {
+      "en": "{n} floors, {m} m",
+      "ar": "{n} طوابق، {m} م",
+      "reviewed": false
+    },
+    "finder.table": {
+      "en": "Options as a table",
+      "ar": "الخيارات في جدول",
+      "reviewed": false
+    },
+    "finder.option": {
+      "en": "Option",
+      "ar": "الخيار",
+      "reviewed": false
+    },
+    "finder.from": {
+      "en": "from",
+      "ar": "من",
+      "reviewed": false
+    },
+    "finder.to": {
+      "en": "to",
+      "ar": "إلى",
+      "reviewed": false
+    },
+    "finder.only_limits": {
+      "en": "Only options inside every limit",
+      "ar": "الخيارات ضمن كل الحدود فقط",
+      "reviewed": false
+    },
+    "finder.kind": {
+      "en": "Building type",
+      "ar": "نوع المبنى",
+      "reviewed": false
+    },
+    "finder.any_kind": {
+      "en": "All types",
+      "ar": "كل الأنواع",
+      "reviewed": false
+    },
+    "finder.clear": {
+      "en": "Clear the filters",
+      "ar": "مسح عوامل التصفية",
+      "reviewed": false
+    },
+    "finder.step_full": {
+      "en": "Setting out option {n} of {of}: {kind}",
+      "ar": "توزيع الخيار {n} من {of}: {kind}",
+      "reviewed": false
+    },
+    "finder.step_rough": {
+      "en": "Comparing shapes, {n} of {of}: {kind}",
+      "ar": "مقارنة الأشكال، {n} من {of}: {kind}",
+      "reviewed": false
+    },
+    "finder.step_draw": {
+      "en": "Drawing shapes for the plot…",
+      "ar": "رسم أشكال مناسبة للأرض…",
+      "reviewed": false
+    },
+    "finder.stale": {
+      "en": "The plot, brief or rules changed after these options were made. Find again before you add one.",
+      "ar": "تغيّرت الأرض أو الموجز أو القواعد بعد إعداد هذه الخيارات. ابحث من جديد قبل أن تضيف أحدها.",
+      "reviewed": false
+    },
+    "finder.error": {
+      "en": "The search stopped: {why}",
+      "ar": "توقف البحث: {why}",
+      "reviewed": false
+    },
+    "finder.all_break": {
+      "en": "Every option here breaks a limit, so none of them is recommended. They are listed from the fewest broken limits.",
+      "ar": "كل خيار هنا يتجاوز حداً، لذلك لا نوصي بأي منها. وهي مرتبة بدءاً بالأقل تجاوزاً.",
+      "reviewed": false
+    },
+    "finder.no_land": {
+      "en": "No land price is entered, so profit and IRR assume the land is bought at the land value of each option.",
+      "ar": "لم يُدخل سعر للأرض، لذلك يفترض الربح والعائد الداخلي شراء الأرض بقيمة الأرض في كل خيار.",
+      "reviewed": false
+    },
+    "finder.none_new": {
+      "en": "No new shape fits: every shape found is already a design here.",
+      "ar": "لا يوجد شكل جديد مناسب: كل شكل وُجد هو تصميم موجود هنا.",
+      "reviewed": false
+    },
+    "finder.none_beside": {
+      "en": "No building with homes fits beside what you keep: too little free ground or floor area is left inside the limits.",
+      "ar": "لا يتسع المكان بجانب ما أبقيته لمبنى سكني: المتبقي من الأرض أو المساحة الطابقية ضمن الحدود قليل جداً.",
+      "reviewed": false
+    },
+    "finder.none": {
+      "en": "No building with homes fits these limits.",
+      "ar": "لا يوجد مبنى سكني يناسب هذه الحدود.",
+      "reviewed": false
+    },
+    "finder.intro": {
+      "en": "Choose what to look for, then press Find options. The search runs in the background and shows each option as soon as its homes, parking and checks are worked out.",
+      "ar": "اختر ما تبحث عنه ثم اضغط ابحث عن خيارات. يعمل البحث في الخلفية ويعرض كل خيار فور حساب وحداته ومواقفه وتحققاته.",
+      "reviewed": false
+    },
+    "finder.showing": {
+      "en": "{n} of {of} options shown",
+      "ar": "معروض {n} من {of} خيارات",
+      "reviewed": false
+    },
+    "finder.sort": {
+      "en": "Sort by",
+      "ar": "الترتيب حسب",
+      "reviewed": false
+    },
+    "finder.best": {
+      "en": "Best fit first",
+      "ar": "الأنسب أولاً",
+      "reviewed": false
+    },
+    "finder.view": {
+      "en": "View",
+      "ar": "العرض",
+      "reviewed": false
+    },
+    "finder.cards": {
+      "en": "Cards",
+      "ar": "بطاقات",
+      "reviewed": false
+    },
+    "finder.as_table": {
+      "en": "Table",
+      "ar": "جدول",
+      "reviewed": false
+    },
+    "finder.no_match": {
+      "en": "No option is inside these ranges.",
+      "ar": "لا يوجد خيار ضمن هذه النطاقات.",
+      "reviewed": false
+    },
+    "finder.more": {
+      "en": "Find {n} more",
+      "ar": "ابحث عن {n} أخرى",
+      "reviewed": false
+    },
+    "finder.compare": {
+      "en": "Compare the designs of this project",
+      "ar": "قارن تصاميم هذا المشروع",
+      "reviewed": false
+    },
+    "finder.order": {
+      "en": "Best fit: targets met first, then land value. Options that break a planning, parking or escape limit always come last.",
+      "ar": "الأنسب: الأهداف المتحققة أولاً ثم قيمة الأرض. الخيارات التي تتجاوز حداً للتخطيط أو المواقف أو الهروب تأتي دائماً في الآخر.",
+      "reviewed": false
+    },
+    "finder.types": {
+      "en": "Building types",
+      "ar": "أنواع المباني",
+      "reviewed": false
+    },
+    "finder.keep": {
+      "en": "Keep from the design in view",
+      "ar": "أبقِ من التصميم المعروض",
+      "reviewed": false
+    },
+    "finder.high": {
+      "en": "{n} m high",
+      "ar": "بارتفاع {n} م",
+      "reviewed": false
+    },
+    "finder.keep_hint": {
+      "en": "Ticked buildings stay exactly as they are. Options are found for the rest of the plot, with the floor area, coverage and distance that are left.",
+      "ar": "تبقى المباني المحددة كما هي تماماً. تُبحث الخيارات لبقية الأرض ضمن المتبقي من المساحة الطابقية ونسبة البناء والمسافات.",
+      "reviewed": false
+    },
+    "finder.how_many": {
+      "en": "How many options",
+      "ar": "عدد الخيارات",
+      "reviewed": false
+    },
+    "finder.targets_set": {
+      "en": "{n} targets set.",
+      "ar": "عدد الأهداف المحددة: {n}.",
+      "reviewed": false
+    },
+    "finder.targets_none": {
+      "en": "No targets set: options are ranked by land value.",
+      "ar": "لا توجد أهداف محددة: تُرتب الخيارات حسب قيمة الأرض.",
+      "reviewed": false
+    },
+    "finder.edit_targets": {
+      "en": "Set targets",
+      "ar": "حدد الأهداف",
+      "reviewed": false
+    },
+    "finder.stop": {
+      "en": "Stop",
+      "ar": "إيقاف",
+      "reviewed": false
+    },
+    "finder.again": {
+      "en": "Find again",
+      "ar": "ابحث من جديد",
+      "reviewed": false
+    },
+    "finder.go": {
+      "en": "Find options",
+      "ar": "ابحث عن خيارات",
+      "reviewed": false
+    },
+    "finder.time": {
+      "en": "Every option is set out in full, which takes several seconds each. You can keep working or stop at any time; what was found stays.",
+      "ar": "يُوزَّع كل خيار بالكامل، ويستغرق ذلك عدة ثوانٍ لكل خيار. يمكنك متابعة العمل أو الإيقاف في أي وقت؛ ويبقى ما وُجد.",
+      "reviewed": false
+    },
+    "finder.heading": {
+      "en": "Find options",
+      "ar": "البحث عن خيارات",
+      "reviewed": false
+    },
+    "finder.setup": {
+      "en": "What to look for",
+      "ar": "ما الذي تبحث عنه",
+      "reviewed": false
+    },
+    "finder.filter": {
+      "en": "Filter",
+      "ar": "تصفية",
+      "reviewed": false
+    },
+    "finder.progress": {
+      "en": "Progress",
+      "ar": "التقدم",
+      "reviewed": false
+    },
+    "finder.added_toast": {
+      "en": "{name} is now a design of this project. Undo takes it out again.",
+      "ar": "أصبح {name} تصميماً في هذا المشروع. التراجع يزيله.",
+      "reviewed": false
+    },
+    "options.pick": {
+      "en": "Designs to compare",
+      "ar": "التصاميم للمقارنة",
+      "reviewed": false
+    },
+    "options.count": {
+      "en": "{n} of {of} shown",
+      "ar": "معروض {n} من {of}",
+      "reviewed": false
+    },
+    "options.keep_shown": {
+      "en": "The design in view stays on the strip.",
+      "ar": "التصميم المعروض يبقى في الشريط.",
+      "reviewed": false
+    },
+    "finder.keep_this": {
+      "en": "Keep this, find options for the rest",
+      "ar": "أبقِ هذا وابحث عن خيارات لبقية الأرض",
+      "reviewed": false
+    },
+    "finder.number": {
+      "en": "No. {n}",
+      "ar": "رقم {n}",
+      "reviewed": false
+    },
+    "options.working_n": {
+      "en": "Working out the figures, design {n} of {of}…",
+      "ar": "حساب الأرقام، التصميم {n} من {of}…",
+      "reviewed": false
+    },
+    "planedit.open_title": {
+      "en": "Move walls between homes, join or split homes, change their type",
+      "ar": "حرّك الجدران بين الوحدات، أو ادمجها أو قسّمها، أو غيّر نوعها",
+      "reviewed": false
+    },
+    "planedit.room.living": {
+      "en": "Living",
+      "ar": "المعيشة",
+      "reviewed": false
+    },
+    "planedit.room.bedroom": {
+      "en": "Bedroom",
+      "ar": "نوم",
+      "reviewed": false
+    },
+    "planedit.room.bath": {
+      "en": "Bath",
+      "ar": "حمام",
+      "reviewed": false
+    },
+    "planedit.room.kitchen": {
+      "en": "Kitchen",
+      "ar": "مطبخ",
+      "reviewed": false
+    },
+    "planedit.room.hall": {
+      "en": "Hall",
+      "ar": "مدخل",
+      "reviewed": false
+    },
+    "planedit.m2": {
+      "en": "{n} m²",
+      "ar": "{n} م²",
+      "reviewed": false
+    },
+    "planedit.none": {
+      "en": "There is no floor with homes to edit yet.",
+      "ar": "لا يوجد بعد طابق فيه وحدات لتعديله.",
+      "reviewed": false
+    },
+    "planedit.did_wall": {
+      "en": "Wall moved.",
+      "ar": "نُقل الجدار.",
+      "reviewed": false
+    },
+    "planedit.did_merge": {
+      "en": "Homes joined.",
+      "ar": "دُمجت الوحدتان.",
+      "reviewed": false
+    },
+    "planedit.did_split": {
+      "en": "Home split in two.",
+      "ar": "قُسمت الوحدة إلى وحدتين.",
+      "reviewed": false
+    },
+    "planedit.did_type": {
+      "en": "Type changed.",
+      "ar": "تغيّر نوع الوحدة.",
+      "reviewed": false
+    },
+    "planedit.did_lock": {
+      "en": "Home locked. It stays when the floor is planned again.",
+      "ar": "أُقفلت الوحدة، وتبقى كما هي عند إعادة تخطيط الطابق.",
+      "reviewed": false
+    },
+    "planedit.did_unlock": {
+      "en": "Home unlocked.",
+      "ar": "أُلغي قفل الوحدة.",
+      "reviewed": false
+    },
+    "planedit.did_again": {
+      "en": "The unlocked homes are planned again.",
+      "ar": "أُعيد تخطيط الوحدات غير المقفلة.",
+      "reviewed": false
+    },
+    "planedit.did_reset": {
+      "en": "Back to the automatic plan.",
+      "ar": "عاد المخطط التلقائي.",
+      "reviewed": false
+    },
+    "planedit.home_now": {
+      "en": "Home {n}: {t}, {a}.",
+      "ar": "الوحدة {n}: {t}، {a}.",
+      "reviewed": false
+    },
+    "planedit.on_floors": {
+      "en": "Done on {n} floors.",
+      "ar": "طُبّق على {n} طوابق.",
+      "reviewed": false
+    },
+    "planedit.title": {
+      "en": "Edit floor plan",
+      "ar": "تعديل مخطط الطابق",
+      "reviewed": false
+    },
+    "planedit.building": {
+      "en": "Building",
+      "ar": "المبنى",
+      "reviewed": false
+    },
+    "planedit.floor": {
+      "en": "Floor",
+      "ar": "الطابق",
+      "reviewed": false
+    },
+    "planedit.level": {
+      "en": "Level {n}",
+      "ar": "الطابق {n}",
+      "reviewed": false
+    },
+    "planedit.undo": {
+      "en": "Undo",
+      "ar": "تراجع",
+      "reviewed": false
+    },
+    "planedit.redo": {
+      "en": "Redo",
+      "ar": "إعادة",
+      "reviewed": false
+    },
+    "planedit.plan": {
+      "en": "Floor plan",
+      "ar": "مخطط الطابق",
+      "reviewed": false
+    },
+    "planedit.zoom_in": {
+      "en": "Zoom in",
+      "ar": "تكبير",
+      "reviewed": false
+    },
+    "planedit.zoom_out": {
+      "en": "Zoom out",
+      "ar": "تصغير",
+      "reviewed": false
+    },
+    "planedit.zoom_fit": {
+      "en": "Show the whole floor",
+      "ar": "أظهر الطابق كاملاً",
+      "reviewed": false
+    },
+    "planedit.home_label": {
+      "en": "Home {n}, {t}, {a}",
+      "ar": "الوحدة {n}، {t}، {a}",
+      "reviewed": false
+    },
+    "planedit.wall_label": {
+      "en": "Wall between home {a} and home {b}",
+      "ar": "الجدار بين الوحدة {a} والوحدة {b}",
+      "reviewed": false
+    },
+    "planedit.free_note": {
+      "en": "Changing this gives the building a new floor plan, so its homes and figures change. Undo takes it back.",
+      "ar": "يمنح هذا المبنى مخططاً جديداً، فتتغير وحداته وأرقامه. يمكن التراجع عنه.",
+      "reviewed": false
+    },
+    "planedit.free": {
+      "en": "Plan it freely instead",
+      "ar": "خطّطه بحرية بدلاً من ذلك",
+      "reviewed": false
+    },
+    "planedit.less": {
+      "en": "0.1 m back",
+      "ar": "إلى الخلف 0.1 م",
+      "reviewed": false
+    },
+    "planedit.m": {
+      "en": "m",
+      "ar": "م",
+      "reviewed": false
+    },
+    "planedit.more": {
+      "en": "0.1 m on",
+      "ar": "إلى الأمام 0.1 م",
+      "reviewed": false
+    },
+    "planedit.set": {
+      "en": "Set wall",
+      "ar": "ثبّت الجدار",
+      "reviewed": false
+    },
+    "planedit.snap_wall": {
+      "en": "In line with another wall",
+      "ar": "على استقامة جدار آخر",
+      "reviewed": false
+    },
+    "planedit.snap_size": {
+      "en": "Home {n} at the size you asked for {t}",
+      "ar": "الوحدة {n} بالمساحة المطلوبة لنوع {t}",
+      "reviewed": false
+    },
+    "planedit.is_locked": {
+      "en": "Locked: it stays when the floor is planned again.",
+      "ar": "مقفلة: تبقى كما هي عند إعادة تخطيط الطابق.",
+      "reviewed": false
+    },
+    "planedit.drag": {
+      "en": "Drag a blue handle to move a wall, or use the arrow keys on it.",
+      "ar": "اسحب المقبض الأزرق لتحريك الجدار، أو استخدم أسهم لوحة المفاتيح عليه.",
+      "reviewed": false
+    },
+    "planedit.type": {
+      "en": "Type",
+      "ar": "النوع",
+      "reviewed": false
+    },
+    "planedit.join": {
+      "en": "Join with home {n}",
+      "ar": "ادمج مع الوحدة {n}",
+      "reviewed": false
+    },
+    "planedit.split": {
+      "en": "Split in two",
+      "ar": "قسّم إلى وحدتين",
+      "reviewed": false
+    },
+    "planedit.unlock": {
+      "en": "Unlock",
+      "ar": "ألغِ القفل",
+      "reviewed": false
+    },
+    "planedit.lock": {
+      "en": "Lock",
+      "ar": "اقفل",
+      "reviewed": false
+    },
+    "planedit.hint": {
+      "en": "Tap a home to change it.",
+      "ar": "اضغط على وحدة لتعديلها.",
+      "reviewed": false
+    },
+    "planedit.where": {
+      "en": "Changes apply to",
+      "ar": "تُطبّق التعديلات على",
+      "reviewed": false
+    },
+    "planedit.one": {
+      "en": "This floor",
+      "ar": "هذا الطابق",
+      "reviewed": false
+    },
+    "planedit.same": {
+      "en": "All {n} floors like it",
+      "ar": "كل الطوابق المماثلة ({n})",
+      "reviewed": false
+    },
+    "planedit.again": {
+      "en": "Plan unlocked homes again",
+      "ar": "أعد تخطيط الوحدات غير المقفلة",
+      "reviewed": false
+    },
+    "planedit.reset": {
+      "en": "Back to automatic",
+      "ar": "العودة إلى التلقائي",
+      "reviewed": false
+    },
+    "planedit.floor_sum": {
+      "en": "This floor: {n} homes, {a} net.",
+      "ar": "هذا الطابق: {n} وحدة، {a} صافية.",
+      "reviewed": false
+    },
+    "planedit.levels": {
+      "en": "Levels {a}",
+      "ar": "الطوابق {a}",
+      "reviewed": false
+    },
+    "planedit.issue": {
+      "en": "{where}: the changes made by hand no longer fit, because {why}. The automatic plan is used.",
+      "ar": "{where}: التعديلات اليدوية لم تعد مناسبة، لأن {why}. يُستخدم المخطط التلقائي.",
+      "reviewed": false
+    },
+    "planedit.design_sum": {
+      "en": "Whole design: {n} homes, {a} m² net, {b} parking bays needed.",
+      "ar": "التصميم كاملاً: {n} وحدة، {a} م² صافية، والمطلوب {b} موقفاً.",
+      "reviewed": false
+    },
+    "planedit.r_locked": {
+      "en": "Home {n} is locked. Unlock it first.",
+      "ar": "الوحدة {n} مقفلة. ألغِ القفل أولاً.",
+      "reviewed": false
+    },
+    "planedit.r_small": {
+      "en": "Home {n} would be {a} m². The smallest home in your mix is at least {min} m².",
+      "ar": "ستصبح الوحدة {n} بمساحة {a} م². أصغر وحدة في مزيجك لا تقل عن {min} م².",
+      "reviewed": false
+    },
+    "planedit.r_door": {
+      "en": "Home {n} would have no front door on the corridor.",
+      "ar": "لن يبقى للوحدة {n} باب رئيسي على الممر.",
+      "reviewed": false
+    },
+    "planedit.r_window": {
+      "en": "Home {n} would have less than {min} m of outside wall for windows.",
+      "ar": "سيبقى للوحدة {n} أقل من {min} م من الجدار الخارجي للنوافذ.",
+      "reviewed": false
+    },
+    "planedit.r_pieces": {
+      "en": "Home {n} would be cut into separate pieces.",
+      "ar": "ستنقسم الوحدة {n} إلى أجزاء منفصلة.",
+      "reviewed": false
+    },
+    "planedit.r_rooms": {
+      "en": "No room layout fits home {n} in this shape.",
+      "ar": "لا يوجد توزيع غرف يناسب الوحدة {n} بهذا الشكل.",
+      "reviewed": false
+    },
+    "planedit.r_far": {
+      "en": "These two homes do not share a wall.",
+      "ar": "لا يوجد جدار مشترك بين هاتين الوحدتين.",
+      "reviewed": false
+    },
+    "planedit.r_split": {
+      "en": "Home {n} cannot be split: no cut gives both parts a front door, {min} m of outside wall and room for a home.",
+      "ar": "لا يمكن تقسيم الوحدة {n}: لا يوجد قسم يمنح الجزأين باباً رئيسياً و{min} م من الجدار الخارجي ومساحة تكفي لوحدة.",
+      "reviewed": false
+    },
+    "planedit.r_split_small": {
+      "en": "Home {n} is {a} m²: too small for two homes of at least {min} m² each.",
+      "ar": "مساحة الوحدة {n} هي {a} م²: لا تكفي لوحدتين لا تقل كل منهما عن {min} م².",
+      "reviewed": false
+    },
+    "planedit.r_type_small": {
+      "en": "{t}: at least {min} m² in your mix. Home {n} has {a} m². Make it larger first.",
+      "ar": "{t}: لا تقل المساحة عن {min} م² في مزيجك. مساحة الوحدة {n} هي {a} م². كبّرها أولاً.",
+      "reviewed": false
+    },
+    "planedit.r_type_beds": {
+      "en": "Only {b} of {want} bedrooms fit in home {n} with a window and their own door. Make it wider first.",
+      "ar": "تتسع الوحدة {n} لعدد {b} من أصل {want} غرف نوم بنافذة وباب مستقل. وسّعها أولاً.",
+      "reviewed": false
+    },
+    "planedit.r_type_rooms": {
+      "en": "As {t}, home {n} would have a room below the minimum size.",
+      "ar": "إذا أصبحت الوحدة {n} من نوع {t} فستكون إحدى غرفها أصغر من الحد الأدنى.",
+      "reviewed": false
+    },
+    "planedit.r_type_none": {
+      "en": "This type is not in the project’s mix.",
+      "ar": "هذا النوع غير موجود في مزيج المشروع.",
+      "reviewed": false
+    },
+    "planedit.r_core": {
+      "en": "a stair, lift or corridor now stands where home {n} was",
+      "ar": "درجاً أو مصعداً أو ممراً أصبح مكان الوحدة {n}",
+      "reviewed": false
+    },
+    "planedit.r_outline": {
+      "en": "home {n} no longer lies inside the floor",
+      "ar": "الوحدة {n} لم تعد داخل الطابق",
+      "reviewed": false
+    },
+    "planedit.r_lost_door": {
+      "en": "home {n} has no front door on the corridor any more",
+      "ar": "الوحدة {n} لم يعد لها باب رئيسي على الممر",
+      "reviewed": false
+    },
+    "planedit.r_lost_window": {
+      "en": "home {n} has no outside wall any more",
+      "ar": "الوحدة {n} لم يعد لها جدار خارجي",
+      "reviewed": false
+    },
+    "planedit.r_gap": {
+      "en": "the floor left around the edited homes is too small for a home",
+      "ar": "المساحة المتبقية حول الوحدات المعدلة أصغر من وحدة",
+      "reviewed": false
+    },
+    "planedit.r_fixed": {
+      "en": "This building uses a fixed set of homes per floor.",
+      "ar": "يستخدم هذا المبنى مجموعة ثابتة من الوحدات في كل طابق.",
+      "reviewed": false
+    },
+    "planedit.r_house": {
+      "en": "A villa or townhouse is one home. There are no walls between homes to move.",
+      "ar": "الفيلا أو التاون هاوس وحدة واحدة، ولا توجد جدران بين وحدات لتحريكها.",
+      "reviewed": false
+    },
+    "planedit.r_use": {
+      "en": "Only floors with homes can be edited.",
+      "ar": "يمكن تعديل الطوابق السكنية فقط.",
+      "reviewed": false
+    },
+    "planedit.r_nothing": {
+      "en": "Nothing to change.",
+      "ar": "لا يوجد ما يتغير.",
+      "reviewed": false
+    },
+    "checks.rule.floor_plans_changed_by_hand_still_fit": {
+      "en": "Floor plans changed by hand still fit",
+      "ar": "مخططات الطوابق المعدلة يدوياً ما زالت مناسبة",
+      "reviewed": false
+    },
+    "checks.limit.every_changed_floor": {
+      "en": "every changed floor",
+      "ar": "كل طابق معدّل",
+      "reviewed": false
+    },
+    "qs.ready": {
+      "en": "Ready: {name}, {homes} homes, {gfa} of floor area",
+      "ar": "جاهز: {name}، {homes} منزلاً، {gfa} من المساحة الطابقية",
+      "reviewed": false
+    },
+    "qs.more_ready": {
+      "en": "Working out the rooms of the other options…",
+      "ar": "جارٍ توزيع غرف الخيارات الأخرى…",
+      "reviewed": false
+    },
+    "qs.nearly": {
+      "en": "Nearly done…",
+      "ar": "أوشك العمل على الانتهاء…",
+      "reviewed": false
+    },
+    "gen.making": {
+      "en": "Making the designs…",
+      "ar": "جارٍ إعداد التصاميم…",
+      "reviewed": false
+    },
+    "gen.cancelled": {
+      "en": "Stopped. Nothing was changed.",
+      "ar": "تم الإيقاف. لم يتغير شيء.",
+      "reviewed": false
+    },
+    "money.tiers_note": {
+      "en": "Premiums of the value tiers are counted in Compare, not here. Use Price by floor and view to count them in both.",
+      "ar": "تُحتسب علاوات فئات القيمة في المقارنة وليس هنا. استخدم «السعر حسب الطابق والإطلالة» لاحتسابها في الاثنين.",
+      "reviewed": false
+    },
+    "top.conf_marked": {
+      "en": "Marked confidential: cloud AI is off for this project. Reports and Compare leave money out; your own screens still show it.",
+      "ar": "تم وضع علامة سري: الذكاء الاصطناعي السحابي متوقف لهذا المشروع. التقارير والمقارنة لا تعرض الأرقام المالية، وتبقى ظاهرة على شاشاتك.",
+      "reviewed": false
+    },
+    "top.conf_unmarked": {
+      "en": "No longer confidential.",
+      "ar": "لم يعد سريًا.",
       "reviewed": false
     }
   }

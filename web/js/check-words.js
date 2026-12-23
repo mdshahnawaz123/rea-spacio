@@ -9,6 +9,7 @@ export const safetyFails = (D) => (D?.checks || []).filter((c) => c.status === '
 /** What must be put right before a design may be recommended: planning, site and parking limits, then escape. */
 export const blockingFails = (D) => [...planningFails(D), ...safetyFails(D)];
 export const BEDROOM_RULE = 'Homes have the bedrooms they are sold with';
+export const CHOSEN_RULE = 'Chosen room layouts';
 export const LEFTOVER_RULE = 'Floor space where no home fits';
 export const soldWrong = (D) => (D?.checks || []).some((c) => c.status === 'fail' && c.rule === BEDROOM_RULE);
 

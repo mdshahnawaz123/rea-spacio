@@ -7,13 +7,13 @@ import { plotFromDimensions } from './plot-edit.js';
 import { extractPdfPlainText, parseAffectionPlanText } from './affection-plan.js';
 import { readPdfText } from './pdf-text.js';
 import { regionArea } from './poly.js';
-import { runJob } from './design-jobs.js';
+import { runJob, cancelled } from './design-jobs.js';
 import { closest, tick } from './quick-options.js';
 import { gfaShareOfBuiltUp, BUA_ASSUMED } from './area-ledger.js';
 import { blockingFails } from './check-words.js';
 import { elementRates } from './feasibility.js';
 export { makeOptions, whatStops } from './quick-options.js';
-import { tr, tx, ltr, onLocaleChange } from './i18n.js';
+import { tr, tx, ltr, onLocaleChange, designName } from './i18n.js';
 
 export const SQFT = 0.09290304, FOOT = 0.3048;
 export const HOME_TYPES = ['studio', 'b1', 'b2', 'b3', 'b4'];
@@ -217,7 +217,7 @@ export function startingLimits(limits, area_unit, project = null) {
 }
 
 /** Whether a design made here is untouched since, so that running again may replace it. */
-export const massKey = (masses) => JSON.stringify((masses || []).map((m) => [m.use, m.floors, m.ftf, ringKey(m.shapes?.[0]?.outer), m.shapes?.length, m.details || null, m.floorOverrides || null]));
+export const massKey = (masses) => JSON.stringify((masses || []).map((m) => [m.use, m.floors, m.ftf, ringKey(m.shapes?.[0]?.outer), m.shapes?.length, m.details || null, m.floorOverrides || null, ...(m.planEdits ? [m.planEdits] : [])]));
 
 // ------------------------------------------------------------------------------------------------ page
 const CSS = `
@@ -244,7 +244,7 @@ const CSS = `
 .qs-own{width:100%;border-collapse:collapse;margin:0 0 6px}.qs-own th{font-weight:500;text-align:start;font-size:12px;color:var(--muted);padding:0 6px 3px 0}.qs-own td{padding:0 6px 4px 0}.qs-own td:first-child{width:36%}
 .qs-own input{padding:4px 7px;border-color:#cfd6da}
 .qs-foot{border-top:1px solid var(--line);padding:11px 20px;display:flex;gap:8px 14px;align-items:center;flex-wrap:wrap}
-.qs-sum{flex:1;min-width:220px}.qs-sum b{font-variant-numeric:tabular-nums}
+.qs-sum{flex:1;min-width:220px}.qs-sum b{font-variant-numeric:tabular-nums}.qs-sum>span{display:block}.qs-ready{color:#0f4c4a;font-weight:600}
 #qsGo{background:#0f4c4a;border-color:#0f4c4a;color:#fff;font-size:14px;font-weight:650;padding:9px 18px}
 .qs-stop{grid-column:1/-1;background:var(--bad-weak);border:1px solid #eec1bd;border-radius:8px;padding:10px 13px;margin:0 0 14px;outline:none}.qs-stop h3{font-size:14px;margin:0 0 4px;color:#8c2620}.qs-stop p,.qs-stop ul{margin:0 0 5px}.qs-stop ul{padding-inline-start:18px}
 .qs-result{border-inline-start:3px solid #0f4c4a;padding:1px 0 1px 11px;margin:0 0 14px;max-width:86ch}html[dir=rtl] .qs-result{padding:1px 11px 1px 0}.qs-result p{margin:0 0 4px}.qs-result .btn{margin-top:3px}
@@ -440,6 +440,7 @@ async function onClick(e) {
   if (t.id === 'qsClose' || t.id === 'qsSkip') closeQuickStart({ skip: true });
   if (t.id === 'qsDraw') { closeQuickStart({ skip: true, focus: false }); session.drawPlot(); }
   if (t.id === 'qsAnyway') finish(pending);
+  if (t.id === 'qsCancel') working?.abort();
 }
 async function readFile(f) {
   if (!f) return;
@@ -453,7 +454,7 @@ async function readFile(f) {
   keep(); paint('#qsPdf');
 }
 
-let pending = null;
+let pending = null, working = null;
 function stop(title, html) {
   $('#qsStop', box).innerHTML = `<div class="qs-stop" role="alert" tabindex="-1" id="qsStopBox"><h3>${title}</h3>${html}</div>`;
   $('.qs-b', box).scrollTop = 0; $('#qsStopBox', box).focus();
@@ -464,25 +465,30 @@ async function run() {
   $('#qsStop', box).innerHTML = '';
   update(q.errors);
   if (q.errors.length) { document.getElementById(`qs-${q.errors[0].field}`)?.focus(); return; }
-  const go = $('#qsGo', box), label = go.textContent, say = (t) => { $('#qsSum', box).textContent = t; };
-  busy = true; box.setAttribute('aria-busy', 'true'); $$('input,select,button', box).forEach((el) => { el.disabled = true; });
+  const go = $('#qsGo', box), label = go.textContent, skip = $('#qsSkip', box), sum = $('#qsSum', box), ready = [], size = (v) => (input.area_unit === 'sqft' ? `${N(v / SQFT)} ${tr('qs.sqft', 'sq ft')}` : `${N(v)} m²`);
+  // the line that says what is being done, and under it the options whose figures are final
+  const say = (t) => { sum.innerHTML = `<span>${H(t)}</span>${ready.map((o) => `<span class="qs-ready">${H(tr('qs.ready', 'Ready: {name}, {homes} homes, {gfa} of floor area', { name: designName(o.name), homes: N(o.units), gfa: size(o.gfa) }))}</span>`).join('')}`; };
+  const heard = (i, of, name, done) => { if (done) { ready.push({ name, ...done }); say(ready.length < of ? tr('qs.more_ready', 'Working out the rooms of the other options…') : tr('qs.nearly', 'Nearly done…')); } else say(tr('qs.measuring', 'Measuring building {i} of {of}: {name}', { i: i + 1, of, name: designName(name) })); };
+  working = new AbortController(); const { signal } = working;
+  const stopper = document.createElement('button'); Object.assign(stopper, { type: 'button', id: 'qsCancel', className: 'btn ghost', textContent: tr('common.cancel', 'Cancel') });
+  busy = true; box.setAttribute('aria-busy', 'true'); $$('input,select,button', box).forEach((el) => { el.disabled = true; }); skip.replaceWith(stopper); stopper.focus();
   let after = null;
   try {
     go.textContent = tr('qs.working', 'Working…');
     say(tr('qs.drawing', 'Drawing the buildings that could fit…'));
     await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-    const options = await runJob({ type: 'quick', project: q.project, build: input.build }, (i, of, name) => say(tr('qs.measuring', 'Measuring building {i} of {of}: {name}', { i: i + 1, of, name })));
+    const options = await runJob({ type: 'quick', project: q.project, build: input.build }, heard, { signal });
     if (options.some((o) => !o.fails.length)) after = () => finish({ q, options });
     else {
       say(tr('qs.why', 'Nothing fits yet. Finding out which limit stops it…')); await tick();
-      const free = await runJob({ type: 'quick-why', project: q.project, build: input.build, options });
+      const free = await runJob({ type: 'quick-why', project: q.project, build: input.build, options }, undefined, { signal });
       after = () => explain(q, options, free);
     }
   } catch (err) {
-    console.error(err);
-    after = () => stop(tr('qs.failed', 'The options could not be made'), `<p>${H(err.message)}</p>`);
+    if (!cancelled(err)) console.error(err);
+    after = cancelled(err) ? () => go.focus() : () => stop(tr('qs.failed', 'The options could not be made'), `<p>${H(err.message)}</p>`);
   } finally {
-    busy = false; box.removeAttribute('aria-busy'); $$('input,select,button', box).forEach((el) => { el.disabled = false; });
+    busy = false; working = null; stopper.replaceWith(skip); box.removeAttribute('aria-busy'); $$('input,select,button', box).forEach((el) => { el.disabled = false; });
     go.textContent = label; update();
   }
   after();

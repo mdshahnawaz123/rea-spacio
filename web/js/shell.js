@@ -4,26 +4,24 @@ import { $, H, N } from './util.js';
 import { designName, tr, tx } from './i18n.js';
 import { feasibility } from './feasibility.js';
 import { appraiseOptions, startingRates } from './appraisal.js';
+import { massPicture } from './mass-picture.js';
 
 const PHONE = '(max-width: 760px)';
 const icon = (n) => `<svg class="li" aria-hidden="true"><use href="#li-${n}"/></svg>`;
-export const MAX_COMPARE = 3;
 
-/** The designs on the strip: the chosen ones, always with the design in view, never more than three. */
-export function pickCompared(ids, activeId, chosen = []) {
-  const out = chosen.filter((id) => ids.includes(id)).slice(0, MAX_COMPARE);
-  for (const id of ids) if (out.length < MAX_COMPARE && !out.includes(id)) out.push(id);
-  if (ids.includes(activeId) && !out.includes(activeId)) out[out.length - 1] = activeId;
-  return ids.filter((id) => out.includes(id));
+/** The designs on the strip: all of them until some are chosen; the design in view is always there. */
+export function pickCompared(ids, activeId, chosen = null) {
+  const out = chosen?.filter((id) => ids.includes(id));
+  return out?.length ? ids.filter((id) => out.includes(id) || id === activeId) : ids;
 }
 
-export function setupShell({ state, rows, pictures, scene, switchTo, closeInside }) {
+export function setupShell({ state, ready, rows, pictures, scene, switchTo, closeInside }) {
   const main = document.querySelector('.spacio-viewport-root');
   const bar = $('#main-tools'), sheet = $('#all-tools'), grid = $('#all-tools-grid'), allBtn = $('#btn-all-tools');
 
   // Panels added by their own modules sit with the other panels on the left
   const dock = $('#spacio-dock');
-  for (const [id, ic, key, label] of [['whatif-btn', 'question', 'top.whatIf', 'What if?'], ['landscape-btn', 'tree', 'top.landscape', 'Landscape']]) {
+  for (const [id, ic, key, label] of [['whatif-btn', 'question', 'top.whatIf', 'What if?'], ['landscape-btn', 'tree', 'top.landscape', 'Landscape'], ['targets-btn', 'scale', 'targets.button', 'Targets']]) {
     const b = document.getElementById(id);
     if (!b || !dock) continue;
     delete b.dataset.i18n;
@@ -67,7 +65,7 @@ export function setupShell({ state, rows, pictures, scene, switchTo, closeInside
   // ---- options strip
   const btn = $('#btn-options');
   const thumbs = new Map();
-  let strip = null, chosen = [], drawing = false, again = false, timer = 0;
+  let strip = null, chosen = null, drawing = false, again = false, timer = 0;
   const thumbKey = (a) => JSON.stringify([a.masses, a.villaSite || null, state().project.site.plot]);
 
   async function draw() {
@@ -75,19 +73,12 @@ export function setupShell({ state, rows, pictures, scene, switchTo, closeInside
     if (drawing) { again = true; return; }
     drawing = true;
     try {
+      await ready?.((n, of) => { const s = strip && $('[role="status"]', strip); if (s) s.textContent = tr('options.working_n', 'Working out the figures, design {n} of {of}…', { n, of }); });                         // figures of new designs are worked out in the background
+      if (!strip) return;
       const S = state(), p = S.project, all = rows();
       const ids = pickCompared(all.map((r) => r.alt.id), S.altId, chosen);
       const shown = all.filter((r) => ids.includes(r.alt.id));
       const want = shown.filter((r) => r.D.masses.length && thumbs.get(r.alt.id)?.key !== thumbKey(r.alt));
-      if (want.length && S.cut == null) {
-        const o = scene.orbit, kept = { t: o.t.clone(), r: o.r, th: o.th, ph: o.ph };
-        o.th = -0.75; o.ph = 0.95;
-        try {
-          const made = await pictures(want, null);
-          for (const r of want) thumbs.set(r.alt.id, { key: thumbKey(r.alt), url: made.pictures[r.alt.id] });
-        } finally { o.t.copy(kept.t); Object.assign(o, { r: kept.r, th: kept.th, ph: kept.ph }); scene.place(); }
-      }
-      if (!strip) return;
       const money = appraiseOptions(p, shown.map(({ alt, D }) => ({ alt, D: { ...D, feasibility: feasibility(p, D) } }))).options;
       const land = (id) => {
         const r = money.find((m) => m.id === id)?.r;
@@ -99,28 +90,45 @@ export function setupShell({ state, rows, pictures, scene, switchTo, closeInside
       const cards = shown.map(({ alt, D }) => {
         const fails = D.checks.filter((c) => c.status === 'fail'), pk = D.parking;
         const names = fails.slice(0, 2).map((c) => tx('checks.rule', c.rule)).join(', ') + (fails.length > 2 ? ` +${fails.length - 2}` : '');
-        const on = alt.id === S.altId, url = thumbs.get(alt.id)?.url;
+        const on = alt.id === S.altId, own = thumbs.get(alt.id), url = own?.key === thumbKey(alt) ? own.url : null;
         return `<button type="button" class="os-card${on ? ' on' : ''}" data-os="${H(alt.id)}" aria-pressed="${on}">
-          ${url ? `<img src="${H(url)}" alt="">` : `<span class="os-nopic">${H(D.masses.length ? '' : tr('options.empty', 'No buildings yet'))}</span>`}
+          <span class="os-nopic">${url ? `<img src="${H(url)}" alt="">` : D.masses.length ? massPicture(p.site.plot, alt.masses) : H(tr('options.empty', 'No buildings yet'))}</span>
           <b class="os-name">${H(designName(alt.name))}${on ? ` <em>${H(tr('options.shown', 'shown'))}</em>` : ''}</b>
           <dl>${fact(tr('money.homes', 'Homes'), N(D.units))}${fact(tr('money.gfa', 'GFA m²'), N(D.gfa))}${fact(tr('metrics.parking', 'Parking'), Number.isFinite(pk.provided) ? `${N(pk.provided)} / ${N(pk.required)}` : `0 / ${N(pk.required)}`)}${fact(tr('money.land_worth', 'Land worth up to'), D.masses.length ? land(alt.id) : '–', 'money')}${fact(tr('options.failed', 'Failed checks'), String(fails.length), fails.length ? 'bad' : 'good')}</dl>
           <span class="os-why">${H(fails.length ? names : tr('options.all_met', 'All checks met'))}</span></button>`;
       }).join('');
-      const picker = all.length > MAX_COMPARE ? `<div class="os-pick">${all.map((r) => `<label><input type="checkbox" data-os-pick="${H(r.alt.id)}" ${ids.includes(r.alt.id) ? 'checked' : ''}> ${H(designName(r.alt.name))}</label>`).join('')}</div>` : '';
+      const picker = all.length > 3 ? `<div class="os-pick" role="group" aria-label="${H(tr('options.pick', 'Designs to compare'))}">${all.map((r) => `<label><input type="checkbox" data-os-pick="${H(r.alt.id)}" ${ids.includes(r.alt.id) ? 'checked' : ''}> ${H(designName(r.alt.name))}</label>`).join('')}</div>` : '';
       const note = startingRates(p).length ? tr('options.starting', 'Land value uses starting prices, not market data. Enter your own in Money and report.') : '';
-      strip.innerHTML = `<header><h2>${H(tr('options.heading', 'Compare designs'))}</h2><button type="button" id="os-close" aria-label="${H(tr('common.close', 'Close'))}">${icon('close')}</button></header>
+      const held = $('.os-cards', strip)?.scrollLeft ?? null, focus = document.activeElement?.dataset?.osPick;
+      strip.classList.toggle('many', shown.length > 3);
+      strip.innerHTML = `<header><h2>${H(tr('options.heading', 'Compare designs'))}</h2>${all.length > 3 ? `<span class="os-count">${H(tr('options.count', '{n} of {of} shown', { n: shown.length, of: all.length }))}</span>` : ''}<button type="button" class="btn sm" data-open-finder>${H(tr('finder.open', 'Find more options'))}</button><button type="button" id="os-close" aria-label="${H(tr('common.close', 'Close'))}">${icon('close')}</button></header>
         ${picker}<div class="os-cards">${cards || `<p>${H(tr('options.none', 'There are no designs yet.'))}</p>`}</div>${note ? `<p class="os-note">${H(note)}</p>` : ''}`;
       $('#os-close', strip).onclick = () => open(false);
       strip.querySelectorAll('[data-os]').forEach((b) => (b.onclick = () => switchTo(b.dataset.os)));
       strip.querySelectorAll('[data-os-pick]').forEach((c) => (c.onchange = () => {
         const next = [...strip.querySelectorAll('[data-os-pick]:checked')].map((x) => x.dataset.osPick);
-        if (next.length > MAX_COMPARE || !next.includes(state().altId)) {
-          c.checked = !c.checked;
-          window.__toast?.(tr('options.limit', 'Up to three designs, including the one shown.'));
+        if (!next.includes(state().altId)) {
+          c.checked = true;
+          window.__toast?.(tr('options.keep_shown', 'The design in view stays on the strip.'));
           return;
         }
-        chosen = next; draw();
+        chosen = next.length === all.length ? null : next; draw();
       }));
+      if (focus) strip.querySelector(`[data-os-pick="${CSS.escape(focus)}"]`)?.focus();
+      const cardsEl = $('.os-cards', strip);
+      if (held !== null) cardsEl.scrollLeft = held; else $('.os-card.on', cardsEl)?.scrollIntoView({ block: 'nearest', inline: 'center' });
+      // pictures from the 3D view replace the drawn ones, one at a time so the page stays responsive
+      const now = strip;
+      for (const r of want) {
+        await new Promise((ok) => setTimeout(ok, 30));
+        if (strip !== now || again || state().cut != null || document.hidden) break;
+        const o = scene.orbit, kept = { t: o.t.clone(), r: o.r, th: o.th, ph: o.ph };
+        o.th = -0.75; o.ph = 0.95;
+        try { thumbs.set(r.alt.id, { key: thumbKey(r.alt), url: (await pictures([r], null)).pictures[r.alt.id] }); }
+        finally { o.t.copy(kept.t); Object.assign(o, { r: kept.r, th: kept.th, ph: kept.ph }); scene.place(); }
+        const spot = strip && $(`[data-os="${CSS.escape(r.alt.id)}"] .os-nopic`, strip);
+        if (spot) spot.innerHTML = `<img src="${H(thumbs.get(r.alt.id).url)}" alt="">`;
+      }
     } finally {
       drawing = false;
       if (again) { again = false; draw(); }

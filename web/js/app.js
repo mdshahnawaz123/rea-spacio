@@ -59,7 +59,7 @@ import { USES, UNIT_TYPES, BRIEF_FIELDS, UNIT_FIELDS, PARKING_FIELDS, RULE_FIELD
 import { buildable, plotArea, plotHolesArea, plotNetArea, validPlotHoles, clipPlotHolesToPlot, edgeRoles } from './sitecalc.js';
 import { plotRing, edgeLength, setPlotEdgeLength, addPlotCorner, deletePlotCorner, reverseEdgeSetbacks, frontEdgeAngle, roadFrameAngle, plotFromDimensions, PLOT_SHAPES } from './plot-edit.js';
 import { generateAll, selectThreeConcepts } from './generate.js';
-import { runJob } from './design-jobs.js';
+import { runJob, cancelled } from './design-jobs.js';
 import { computeDesign, settleBases, designHash, standsOn } from './metrics.js';
 import { failCount } from './checks.js';
 import { unitLabel } from './layout.js';
@@ -93,6 +93,7 @@ import { analyzeDesignRooms, DBC_ROOM_RULES, DBC_UNVERIFIED_CLAUSES } from './fu
 import {
   buildOptionBoard, renderOptionBoardHTML, exportOptionBoardPDF, exportOptionBoardPNG,
 } from './option-board.js';
+import { keepViews, copyViews } from './price-premium.js';
 import { openVersions, openOfficeSettings } from './project-tools.js';
 import { renderAppraisal, makeReport } from './appraisal-panel.js';
 import { setupQuickStart, openQuickStart, isNewEmpty, quickStartNote, massKey } from './quick-start.js';
@@ -102,6 +103,8 @@ import {
   designName, formatNumber as i18nFormatNumber, formatDate as i18nFormatDate, onLocaleChange, tr, tx, dirAuto, applyTranslations,
 } from './i18n.js';
 import { setupShell } from './shell.js';
+import { setupTargets } from './targets-panel.js';
+import { setupFinder } from './option-finder-panel.js';
 import {
   openFirstRunGuide, readGuideDismissed, saveGuideDismissed, GUIDE_STEPS,
 } from './onboarding-guide.js';
@@ -111,6 +114,10 @@ import { proposeTowers } from './tower-proposal.js';
 import { fitDesign, applyFit } from './floor-plan-fit.js';
 import { autoTranslate } from './dom-i18n.js';
 import { setupPlanFit } from './plan-fit-panel.js';
+import { setupRoomPanel } from './room-choice-panel.js';
+import { floorPartitions } from './room-choice.js';
+import { setupPlanEdit, issueWatch } from './plan-edit-panel.js';
+import { setPlanEdits } from './plan-edits.js';
 import { setupShowcase, showcaseFigures } from './showcase.js';
 import { setupRenderPanel } from './render-panel.js';
 import { streetTreePositions } from './render-materials.js';
@@ -169,12 +176,14 @@ const snap = () => JSON.stringify({
   linkedAlternatives: S.project?.alternatives,
   parking: S.project?.parking,
   mix: S.project?.units?.mix,
+  homeTypes: S.project?.homeTypes ?? null,
   sel: S.sel,
   residentialWorkflow: S.project?.residentialWorkflow,
   brief: S.project?.brief,
   rules: S.project?.rules,
   feasibility: S.project?.feasibility,
-  landscape: S.project?.landscape ?? null
+  landscape: S.project?.landscape ?? null,
+  targets: S.project?.targets ?? null
 });
 function pushUndo(s) { S.undo.push(s ?? snap()); if (S.undo.length > 150) S.undo.shift(); S.redo = []; }
 function restore(s) {
@@ -185,11 +194,13 @@ function restore(s) {
   if (o.linkedAlternatives) S.project.alternatives = o.linkedAlternatives;
   if (o.mix && S.project.units) S.project.units.mix = o.mix;
   if (o.parking) S.project.parking = o.parking;
+  if ('homeTypes' in o) { if (o.homeTypes) S.project.homeTypes = o.homeTypes; else delete S.project.homeTypes; }
   if (o.residentialWorkflow) S.project.residentialWorkflow = o.residentialWorkflow;
   if (o.brief) S.project.brief = o.brief;
   if (o.rules) S.project.rules = o.rules;
   if (o.feasibility) S.project.feasibility = o.feasibility;
   if ('landscape' in o) { if (o.landscape) S.project.landscape = o.landscape; else delete S.project.landscape; }
+  if ('targets' in o) { if (o.targets) S.project.targets = o.targets; else delete S.project.targets; }
   if (o.altId) {
     S.altId = o.altId;
     S.project.activeAlt = o.altId;
@@ -201,6 +212,11 @@ function restore(s) {
   S.sel = o.sel;
   siteDirty = true;
   if (typeof window !== 'undefined' && window.resWorkflow?.restoreFromProject) window.resWorkflow.restoreFromProject();
+  if ($('#apOut')) {        // an undo in the Money screen shows there; commit() would close it
+    if (alt()) S.project.activeAlt = S.altId;
+    markDirty(); refresh({ keepLeft: true }); renderAppraisal($('#apBody'), appraisalDeps);
+    return;
+  }
   commit(true);
   if (S.panel === 'brief') renderLeft();
 }
@@ -274,6 +290,8 @@ function refresh(opts = {}) {
   setHint();
   updateSpacioUI();
   window.__shellRefresh?.();
+  window.__roomPanel?.sync();
+  window.__targetsRefresh?.();
 }
 const liveRefresh = throttle(() => {
   compute();
@@ -281,6 +299,7 @@ const liveRefresh = throttle(() => {
   updateSpacioUI(); scene.rebuild();
   if (S.cut != null) applyCut();
   renderRight();
+  window.__targetsRefresh?.();
 }, 90);
 
 // ================================================================== saving & collaboration
@@ -600,6 +619,8 @@ function commit(noUndo) {
   if (alt() && S.preview == null) { S.project.activeAlt = S.altId; markDirty(); }
   refresh({ keepLeft: !['design', 'building'].includes(S.panel) });
   liveAnalysis();
+  planEditor.refresh();
+  for (const t of newPlanIssues(S.D, `${S.project?.id}|${S.altId}`)) toast(t);   // hand edits of a floor that no longer fit
 }
 
 // ================================================================== edit actions
@@ -666,7 +687,9 @@ function setTool(t) { measuring=false; if(t==='select')document.getElementById('
 // ================================================================== alternatives
 function newAlt(name, ms, from) {
   const a = { id: uid(), name, created: Date.now(), masses: JSON.parse(JSON.stringify(ms || [])), from: from || '' };
-  a.masses.forEach((m) => { m.id = uid(); });
+  const ids = new Map(), source = S.project.alternatives.find((q) => q.masses === ms);
+  a.masses.forEach((m) => { const id = uid(); ids.set(m.id, id); m.id = id; });
+  if (source) copyViews(S.project, source, a, ids);
   S.project.alternatives.push(a);
   S.altId = a.id; S.project.activeAlt = a.id; S.sel = null; S.undo = []; S.redo = [];
   S.preview = null;
@@ -714,6 +737,8 @@ function renderAlts() {
     b.ondblclick = () => altMenu(list.find((a) => a.id === b.dataset.id));
     b.oncontextmenu = (e) => { e.preventDefault(); altMenu(list.find((a) => a.id === b.dataset.id)); };
   });
+  el.classList.toggle('many', list.length > 5);
+  if (list.length > 5) { const on = $('.alt.on', el); if (on) el.scrollLeft += on.getBoundingClientRect().left - el.getBoundingClientRect().left - (el.clientWidth - on.offsetWidth) / 2; }
   $('#newAlt').onclick = async () => { const n = await promptText('New design', `Design ${list.length + 1}`, 'Start empty, then draw buildings or add a tower or podium.'); if (n) { newAlt(n, []); S.panel = 'design'; refresh(); } };
 }
 function renderPeople() {
@@ -2053,6 +2078,7 @@ function paneDesign() {
   const ow = S.optWeights || (S.optWeights = { ...OPTIMIZER_DEFAULTS });
   let h = `<h2>Design</h2><div class="sub">Generate massing options for the plot, then shape them in 3D.</div>
     <button class="btn primary" id="gen" style="width:100%">${icon('design')}Generate three concepts</button><button class="btn" id="genAll" style="width:100%;margin-top:6px">Explore all six typologies</button>
+    <button class="btn" data-open-finder style="width:100%;margin-top:6px">${H(tr('finder.open', 'Find more options'))}</button>
     <div class="card" style="margin-top:8px">
       <div class="row"><b class="grow small">Multi-Objective Optimizer (Pareto)</b><span class="pill" style="font-size:10px">Auto-sweep</span></div>
       <div class="small muted" style="margin-top:2px">Balances surplus/ROI, open space, and target GFA fit across typologies.</div>
@@ -2122,13 +2148,19 @@ async function generateOptions(kinds) {
   syncBuildingTypes(p);
   const busy = document.createElement('div');
   busy.id = 'genBusy'; busy.setAttribute('role', 'status');
-  busy.style.cssText = 'position:fixed;left:50%;bottom:72px;transform:translateX(-50%);z-index:200;background:#17252b;color:#fff;padding:10px 16px;border-radius:8px;font-size:13px';
-  busy.textContent = 'Making the designs…';
-  document.body.append(busy);
+  busy.style.cssText = 'position:fixed;left:50%;bottom:72px;transform:translateX(-50%);z-index:200;background:#17252b;color:#fff;padding:10px 16px;border-radius:8px;font-size:13px;display:flex;align-items:center;width:max-content;max-width:calc(100vw - 32px);box-sizing:border-box;white-space:pre-line';
+  const doing = document.createElement('span'), stopIt = document.createElement('button'), ready = [], control = new AbortController();
+  doing.textContent = tr('gen.making', 'Making the designs…');
+  Object.assign(stopIt, { type: 'button', id: 'genCancel', className: 'btn sm', textContent: tr('common.cancel', 'Cancel'), onclick: () => control.abort() }); stopIt.style.cssText = 'margin-inline-start:12px;color:#17252b;flex:none';
+  busy.append(doing, stopIt); document.body.append(busy);
   S.generating = true;
   try {
     const { opts, designs } = await runJob({ type: 'generate', kinds, ctx, project: p, analysis: analysisSummary() },
-      (n, of) => { busy.textContent = `Working out design ${n} of ${of}…`; });
+      (i, of, name, done) => {
+        // a design whose figures are final is named with them while the others are still worked out
+        if (done) ready.push(tr('qs.ready', 'Ready: {name}, {homes} homes, {gfa} of floor area', { name: designName(name), homes: i18nFormatNumber(done.units), gfa: `${N(done.gfa)} m²` }));
+        doing.textContent = [done ? tr('qs.more_ready', 'Working out the rooms of the other options…') : tr('qs.measuring', 'Measuring building {i} of {of}: {name}', { i: i + 1, of, name: designName(name) }), ...ready].join('\n');
+      }, { signal: control.signal });
     if (S.project !== p || inputs() !== asked) { toast('The project changed while the designs were being made. Generate again.'); return; }
     if (!opts.length) { toast('No building typology fits inside the setback boundary.'); return; }
     if (kinds === 'three' && opts.length < 3) toast(`Only ${opts.length} building form${opts.length > 1 ? 's fit' : ' fits'} this plot.`);
@@ -2141,7 +2173,8 @@ async function generateOptions(kinds) {
     S.preview = 0; S.sel = keepSel;
     refresh({ design: designs[0] }); scene.fit();
   } catch (e) {
-    console.error(e); toast(`The designs could not be made: ${e.message}`, 6000);
+    if (cancelled(e)) toast(tr('gen.cancelled', 'Stopped. Nothing was changed.'));
+    else { console.error(e); toast(`The designs could not be made: ${e.message}`, 6000); }
   } finally {
     S.generating = false; busy.remove();
   }
@@ -2781,7 +2814,7 @@ function roomCheckSection() {
   const t = rep.totals;
   return `<div class="sec" id="roomCheckSec">
     <div class="row"><h3 class="grow" style="margin:0;">${tr('checks.room_head', 'Room check (DBC 2021 &amp; furniture fit)')}</h3>
-      <button class="btn sm" id="rcOpenUnitPlans">${tr('checks.room_view', 'View furnished plans')}</button>
+      <button class="btn sm" id="rcOpenUnitPlans">${tr('checks.room_view', 'View furnished plans')}</button> <button class="btn sm" id="rcRoomLayouts">${tr('rooms.title', 'Room layouts')}</button>
     </div>
     <div class="small muted" style="margin-top:3px;">Checks rooms against primary-read Dubai Building Code 2021 Part B Table B.3 thresholds plus standard furniture &amp; clearance fit. Unverified rules remain <b>not set</b> (<b>not checked</b>).</div>
     ${t.units ? `<div class="card" style="margin-top:6px;">
@@ -2839,6 +2872,7 @@ function alSafatSection() {
 function bindAlSafat() {
   const rcBtn = $('#rcOpenUnitPlans');
   if (rcBtn) rcBtn.onclick = () => window.__spacioRooms.openFurnishedUnitPlan();
+  if ($('#rcRoomLayouts')) $('#rcRoomLayouts').onclick = () => window.__roomPanel.open();
   if (!$('#alSafatSec')) return;
   const save = () => {
     if (!S.project.greenBuilding) S.project.greenBuilding = { thresholds: {}, clauses: {} };
@@ -2936,6 +2970,7 @@ window.__spacioDrawings = {
   setPaper: (p) => { drPaper = p === 'A1' ? 'A1' : 'A3'; if ($('#over')) { rebuildDrawings(drPaper); showOver('drawings'); } },
 };
 function showOver(kind) {
+  window.__optionFinder?.close();
   closeOver();
   document.querySelector('.main').classList.add('wide');
   const o = document.createElement('div'); o.className = 'over'; o.id = 'over';
@@ -3129,7 +3164,11 @@ async function reportPictures(rows, coverId) {
 }
 let appraisalRefresh = null;
 const appraisalDeps = {
-  state: () => S, rows: () => computeAllOptions(), pictures: reportPictures, note: () => quickStartNote(S.project),
+  state: () => S, rows: () => computeAllOptions(), pictures: reportPictures, note: () => quickStartNote(S.project), undoPoint: () => pushUndo(),
+  workViews: async (rows) => {
+    const terrainMesh = S.project.site.terrain ? scene.terrainMesh : null;
+    for (const { alt: a, D } of rows) if (a.masses.length) keepViews(S.project, a, await computeHomeScorecard(S.project, D, { terrainMesh }));
+  },
   changed: () => { markDirty({ thumb: false }); clearTimeout(appraisalRefresh); appraisalRefresh = setTimeout(() => refresh({ keepLeft: true }), 900); },
 };
 function openAppraisal() {
@@ -3169,7 +3208,10 @@ function applyQuickStart(q, options) {
   S.undo = steps; pushUndo(before);
   S.analysis = {}; clearOverlay();
   showVillaSite(made[0]);
-  siteDirty = true; markDirty(); refresh(); scene.fit();
+  // the first option's figures come with it, unless the project now differs in anything they depend on
+  const asked = (v) => JSON.stringify([v.site, v.brief, v.units, v.parking, v.rules, v.feasibility]), D = options[0].D;
+  const design = !options[0].villaSite && asked(p) === asked(n) ? { ...D, masses: D.masses.map((x) => ({ ...x, m: made[0].masses.find((m) => m.id === x.m.id) || x.m })) } : undefined;
+  siteDirty = true; markDirty(); refresh({ design }); scene.fit();
   made.forEach((a, i) => keepFigures(figuresKey(a), options[i].D));        // Money need not measure again
 }
 setupQuickStart({
@@ -3177,6 +3219,22 @@ setupQuickStart({
   drawPlot: () => document.querySelector('.spacio-dock-btn[data-drawer="plot"]')?.click(),
 });
 window.__quickStart = { open: openQuickStart };
+/** An option of the finder as a design, with the figures already worked out for it: one undo step. Returns the design's id. */
+function addFoundOption(o, D) {
+  const before = snap(), steps = S.undo.slice(), p = S.project, taken = new Set(p.alternatives.map((a) => a.name)), ms = structuredClone(o.masses);
+  let name = o.name;
+  for (let i = 2; taken.has(name); i++) name = `${o.name} ${i}`;
+  const a = { id: uid(), name, created: Date.now(), masses: ms, from: o.kind, kpi: kpiOf(D) };
+  S.options = null; S.preview = null; S.sel = null; S.scope = null;
+  p.alternatives.push(a);
+  S.altId = p.activeAlt = a.id;
+  S.undo = steps; pushUndo(before);
+  S.analysis = {}; clearOverlay(); showVillaSite(a);
+  const own = { ...D, masses: D.masses.map((x) => ({ ...x, m: ms.find((m) => m.id === x.m.id) || x.m })) };
+  siteDirty = true; markDirty(); refresh({ design: own }); scene.fit();
+  keepFigures(figuresKey(a), own);
+  return a.id;
+}
 function openOptionBoard() {
   if (!S.project.alternatives.length) { toast('There are no designs yet.'); return; }
   showOver('board');
@@ -3283,7 +3341,7 @@ function openCompare() {
 // Figures of every option, kept until the project changes (thumbnails and their captions do not count).
 const optionFigures = new Map();
 /** Everything about the project that a design's figures depend on. */
-const figuresKey = (a) => { const { alternatives, name, quickStart, branding, activeAlt, ...rest } = S.project, { thumb, thumbKey, kpi, ...own } = a; return JSON.stringify([rest, own]); };
+const figuresKey = (a) => { const { alternatives, name, quickStart, branding, activeAlt, targets, ...rest } = S.project, { thumb, thumbKey, kpi, ...own } = a; return JSON.stringify([rest, own]); };
 const settledCopy = (a) => { const ms = JSON.parse(JSON.stringify(a.masses)); settleBases(ms); return { ...a, masses: ms }; };
 function keepFigures(key, D) {
   optionFigures.delete(key); optionFigures.set(key, D);
@@ -3294,18 +3352,25 @@ function computeAllOptions() {
     const key = figuresKey(a);
     const D = optionFigures.get(key) || computeDesign(S.project, settledCopy(a), {});
     keepFigures(key, D);
+    D.altId = a.id;
     return { a, alt: a, D };
   });
 }
-/** Draws a screen that needs every option's figures: at once when they are known, else after working them out in the background. */
-async function withFigures(o, body, draw) {
-  const missing = S.project.alternatives.map((a) => ({ a, key: figuresKey(a) })).filter((x) => !optionFigures.has(x.key));
-  if (!missing.length) return draw();
-  body.innerHTML = '<div class="note" role="status">Working out the figures…</div>';
+/** Works out, in the background, the figures of the designs that have none yet. Returns null when there is nothing to do. */
+const missingFigures = () => S.project.alternatives.map((a) => ({ a, key: figuresKey(a) })).filter((x) => !optionFigures.has(x.key));
+function figuresReady(progress) { const missing = missingFigures(); return missing.length ? fillFigures(missing, progress) : null; }
+async function fillFigures(missing, progress) {
   try {
-    const designs = await runJob({ type: 'figures', project: S.project, alts: missing.map((x) => settledCopy(x.a)) });
+    const designs = await runJob({ type: 'figures', project: S.project, alts: missing.map((x) => settledCopy(x.a)) }, progress);
     missing.forEach((x, i) => keepFigures(x.key, designs[i]));
   } catch (e) { console.error(e); }
+}
+/** Draws a screen that needs every option's figures: at once when they are known, else after working them out in the background. */
+async function withFigures(o, body, draw) {
+  const work = figuresReady();
+  if (!work) return draw();
+  body.innerHTML = '<div class="note" role="status">Working out the figures…</div>';
+  await work;
   if (document.body.contains(o)) draw();
 }
 function renderScorecardOverlay(o) {
@@ -3356,7 +3421,7 @@ function renderCompareOverlay(o) {
   const hasTiers = Boolean((S.project.valueTiers || []).length);
   const paint = (optRows) => {
     const rankBy = S.compareRankBy || 'surplus';
-    const hideFinance = !!S.compareHideFinance;
+    const hideFinance = S.compareHideFinance ?? isConfidential(S.project);
     const report = compareInvestmentOptions(S.project, optRows, { rankBy });
     const invHtml = renderInvestmentComparisonHTML(report, { hideFinance });
     const techHtml = `<details style="margin-top:16px;"><summary style="cursor:pointer;font-weight:700;font-size:13px;padding:6px 0;">${tr('compare.full_table', 'Full planning &amp; technical metrics table')}</summary><div style="margin-top:8px;">${compareTable(optRows)}</div></details>`;
@@ -3742,6 +3807,7 @@ function inspector() {
       <div class="kpi"><span>Efficiency</span><b>${N(100 * L.eff)}%</b></div>
     </div>
     <div class="small muted" style="margin:6px 0">${L.cores.length} core${L.cores.length === 1 ? '' : 's'}${L.core ? ` · ${L.core.lifts + L.core.service} lift${L.core.lifts + L.core.service === 1 ? '' : 's'}${L.core.fire ? ' incl. fire-fighting' : ''} · ${L.core.stairs} stair${L.core.stairs === 1 ? '' : 's'}` : ''}${isFinite(L.maxTravel) && L.maxTravel ? ` · travel ≤ ${N(L.maxTravel)} m` : ''} · top +${N(x.top, 1)} m</div>
+    ${S.preview == null ? `<button class="btn sm" data-open-finder="${H(m.id)}" style="margin:0 0 8px;white-space:normal">${H(tr('finder.keep_this', 'Keep this, find options for the rest'))}</button>` : ''}
     ${offsetClearancesInspector(m)}
     ${floorInspector(m,k)}
     ${corePlanInspector(m,x)}
@@ -4168,8 +4234,11 @@ function renderCutBox() {
   if (S.cut == null) { renderMetricPins();return; }
   const L = levels(S.D).list;
   const box = document.createElement('div'); box.className = 'vp-cut';
-  box.innerHTML = `<b>${H(tr('cut.floor', 'Floor'))}</b> <span id="cutLbl"></span><input type="range" id="cutR" aria-label="${H(tr('cut.floor', 'Floor'))}" min="0" max="${Math.max(0, L.length - 1)}" step="1" value="${Math.min(S.cut, Math.max(0, L.length - 1))}"><div class="legend-row">${UNIT_TYPES.map((t) => `<span><i style="background:${t.css}"></i><bdi>${H(tx('unittype', t.label))}</bdi></span>`).join('')}<span><i style="background:#555"></i><bdi>${H(tr('cut.core', 'Core'))}</bdi></span></div>`;
+  box.innerHTML = `<b>${H(tr('cut.floor', 'Floor'))}</b> <span id="cutLbl"></span><input type="range" id="cutR" aria-label="${H(tr('cut.floor', 'Floor'))}" min="0" max="${Math.max(0, L.length - 1)}" step="1" value="${Math.min(S.cut, Math.max(0, L.length - 1))}"><div class="legend-row">${UNIT_TYPES.map((t) => `<span><i style="background:${t.css}"></i><bdi>${H(tx('unittype', t.label))}</bdi></span>`).join('')}<span><i style="background:#555"></i><bdi>${H(tr('cut.core', 'Core'))}</bdi></span></div><button class="btn sm" id="cutRooms" style="margin-top:6px">${H(tr('rooms.title', 'Room layouts'))}</button>`;
+  box.insertAdjacentHTML('beforeend', `<button type="button" class="btn sm" id="cutEdit" style="margin-top:6px;min-height:36px">${H(tr('planedit.title', 'Edit floor plan'))}</button>`);
   ex.appendChild(box);
+  box.querySelector('#cutRooms').onclick = () => window.__roomPanel.open();
+  box.querySelector('#cutEdit').onclick = () => { const l = L[Math.min(S.cut, L.length - 1)], x = l?.present.find((q) => q.m.id === S.sel) || l?.present[0]; const no = S.preview == null && x ? planEditor.open({ massId: x.m.id, floor: floorIndex(x.m, l.h) }) : null; if (no) toast(no); if (S.preview != null) openPlanEditor(); };
   box.querySelector('#cutR').oninput = e=>{
     S.cut=Number(e.target.value);
     if(S.scope){const l=levels(S.D).list[S.cut],x=S.D.masses.find(x=>x.m.id===S.sel);S.scope=x&&l?.present.includes(x)?{massId:x.m.id,kind:'floor',floor:floorIndex(x.m,l.h)}:null;scene.scopeSelection=!!S.scope;}
@@ -4196,6 +4265,7 @@ function applyCut() {
     layout.corridor.forEach((s,i)=>add(s,0xdddddd,'corridor',i,h+.01));
     layout.units.forEach(u=>{const tierCol=S.tierColorFloorPlan?S.scorecard?.data?.unitTierMap?.get(`${x.m.id}|${k}|${u.id}`):null;u.shape.forEach(s=>add(s,new THREE.Color(tierCol||UNIT_TYPES.find(t=>t.key===u.type)?.css||'#cccccc').getHex(),'space',u.id,h+.01));});
     layout.cores.forEach((s,i)=>add(s,0x555555,'core',i,h+.02));
+    if (floorUse(x.m, k) === 'residential') for (const w of floorPartitions(layout)) items.push({ walls: w.shapes, h: h + 0.02, color: w.chosen ? 0x0f4c4a : 0x6b7780 });
   }
   scene.setUnits(items);
   scene.rebuild();
@@ -4214,7 +4284,7 @@ function setHint() {
 }
 
 document.addEventListener('keydown', (ev) => {
-  if (ev.defaultPrevented || vp.contains(ev.target) || !(ev.ctrlKey || ev.metaKey) || ev.target.isContentEditable || /INPUT|SELECT|TEXTAREA/.test(ev.target.tagName) || document.querySelector('.modal-bg,#over')) return;
+  if (ev.defaultPrevented || vp.contains(ev.target) || !(ev.ctrlKey || ev.metaKey) || ev.target.isContentEditable || /INPUT|SELECT|TEXTAREA/.test(ev.target.tagName) || document.querySelector('.modal-bg,#over:not(:has(#apBody))')) return;
   const k = ev.key.toLowerCase();
   if (k === 'z' && !ev.shiftKey) undo(); else if (k === 'y' || k === 'z') redo(); else return;
   ev.preventDefault();
@@ -4262,9 +4332,11 @@ async function start() {
   refresh({ site: true });
   setupSpacioControls();
   setupWhatIf({ toast }); // "What if?" panel (Change Impact Ledger)
+  setupTargets({ state: () => S, pushUndo, changed: () => { markDirty({ thumb: false }); updateSpacioUI(); } });
+  setupFinder({ state: () => S, add: addFoundOption, toast, closeOver, compare: () => document.getElementById('btn-options')?.click() });
   setupLandscape({ toast }); // Landscape panel: zones, trees, figures
   setupConfidential({ toast }); // Confidential switch: never send this project to cloud AI
-  setupShell({ state: () => S, rows: () => computeAllOptions(), pictures: reportPictures, scene, switchTo: (id) => switchAlt(id), closeInside: () => { if (S.cut != null) toggle3dFloorplateCutaway(false); } });
+  setupShell({ state: () => S, ready: figuresReady, rows: () => computeAllOptions(), pictures: reportPictures, scene, switchTo: (id) => switchAlt(id), closeInside: () => { if (S.cut != null) toggle3dFloorplateCutaway(false); } });
   window.__toast = toast;
   setupI18nAndGuide();
   scene.fit();
@@ -4768,6 +4840,19 @@ const planFitPanel = setupPlanFit({
   },
   setRuleSet: (k) => { if (!S.project || !RULE_PRESETS[k]) return; Object.assign(S.project.rules, RULE_PRESETS[k], { preset: k }); delete S.project.rules.label; markDirty(); refresh(); },
 });
+// Room layouts (room-choice-panel.js): choose the rooms of a home, and keep layouts as my home types.
+window.__roomPanel = setupRoomPanel({
+  design: () => S.D, project: () => S.project, toast, download, fileName: () => slug(S.project.name),
+  mass: (id) => alt()?.masses.find((m) => m.id === id) || null,
+  ready: () => (!alt() ? tr('rooms.no_design', 'Create or open a design first.') : S.preview != null ? tr('rooms.preview', 'This is a preview. Use “Add as design” first.') : null),
+  at: () => {
+    if (S.scope?.kind === 'space') return { massId: S.scope.massId, k: S.scope.floor, id: S.scope.key };
+    const l = S.cut != null ? levels(S.D).list[S.cut] : null, x = l?.present.find((y) => y.m.id === S.sel) || l?.present[0];
+    return x ? { massId: x.m.id, k: floorIndex(x.m, l.h) } : null;
+  },
+  change: (fn) => { const before = snap(), r = fn(); if (r?.error) return r; pushUndo(before); commit(); return r; },
+  show: (massId, floor, id) => { if (S.cut != null && id != null) selectObject({ massId, floor, kind: 'space', key: String(id) }); },
+});
 // Showcase mode (showcase.js): full-screen presentation of the design options. Nothing in the project is changed.
 // Photo render: facade detail is switched on for the picture only and put back straight after;
 // street trees are drawn in the picture only (never part of the design or its figures).
@@ -4949,6 +5034,19 @@ const mtPanel = setupMtPanel({
 window.__mt = { open: () => mtPanel.open(), createDesign: createDesignFromModel, addContext: addContextFromModel, bridge: MT };
 
 window.__openBrief = () => { S.panel = 'brief'; renderLeft(); };
+// Floor plans changed by hand (plan-edits.js, plan-edit-panel.js)
+const newPlanIssues = issueWatch();
+const planEditor = setupPlanEdit({
+  design: () => S.D, project: () => S.project, ready: () => { if (S.preview != null) { toast('This is a preview. Use "Add as design" first.'); return false; } return !!alt(); },
+  start: () => ({ massId: S.scope?.massId || S.sel, floor: S.scope?.kind === 'floor' ? S.scope.floor : S.scope?.floor ?? null }),
+  apply: (id, edits) => { const m = masses().find((q) => q.id === id); if (!m) return; pushUndo(); setPlanEdits(m, edits); commit(); },
+  free: (id) => { const m = masses().find((q) => q.id === id); if (!m) return; pushUndo(); m.layoutEngine = 'free'; commit(); },
+  undo, redo, can: () => ({ undo: S.undo.length > 0, redo: S.redo.length > 0 }),
+  totals: () => tr('planedit.design_sum', 'Whole design: {n} homes, {a} m² net, {b} parking bays needed.', { n: N(S.D.units), a: N(S.D.nia), b: N(S.D.parking.required) }),
+});
+const openPlanEditor = () => { if (S.preview != null) { toast('This is a preview. Use "Add as design" first.'); return; } const no = planEditor.open(); if (no) toast(no); };
+window.__planEdit = { open: openPlanEditor, close: planEditor.close };
+document.getElementById('btn-plan-edit')?.addEventListener('click', openPlanEditor);
 window.__planFit = { open: () => planFitPanel.open(), towers: towerProposal, createTowers: createTowerOption, fit: planFitNow, apply: applyPlanFit };
 
 function generateAllTypologySketches() {

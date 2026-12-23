@@ -1,7 +1,7 @@
 // Does a home sold with N bedrooms have N bedrooms? Read from the room planner (apartment-rooms.js), the same one the
 // drawings use. The planner is slow for a whole tower, so each home is planned once: equal homes in equal surroundings
 // share the answer, and a floor layout that has not changed is not looked at again.
-import { roomsForUnit } from './apartment-rooms.js';
+import { roomsForUnit, planText } from './apartment-rooms.js';
 import { checkRoom } from './furniture.js';
 
 /** Bedrooms a type is sold with; null when the type says nothing about it (hotel keys, custom types). */
@@ -26,7 +26,7 @@ export function floorBedrooms(L) {
     const near = access.filter(([, q]) => close(b, q)), others = homes.filter(([o, q]) => o !== u && close(b, q)).flatMap(([o]) => o.shape || []);
     // with nothing near, the planner would assume an entrance; keep the true (distant) corridor then
     const from = near.length ? near : access, way = { corridor: from.filter((a) => a[2]).map(([s]) => s), cores: from.filter((a) => !a[2]).map(([s]) => s) };
-    const area = Number(u.areas?.internal) || Number(u.area) || 0, key = JSON.stringify([area, u.type, u.shape, way, others]);
+    const area = Number(u.areas?.internal) || Number(u.area) || 0, key = JSON.stringify([area, u.type, u.shape, way, others, ...(u.roomPlan ? [planText(u.roomPlan)] : [])]);
     let r = byHome.get(key);
     if (!r) {
       try { const plan = roomsForUnit(u, way, others); r = { drawn: plan.rooms.filter((x) => x.kind === 'bedroom').length, planned: plan.rooms.length > 0 || sold === 0, fits: !plan.rooms.some((x) => checkRoom(x, { unitArea: area }).status === 'fail') }; } catch { r = { drawn: 0, planned: sold === 0, fits: true }; }

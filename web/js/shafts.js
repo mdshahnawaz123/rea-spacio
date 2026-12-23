@@ -43,13 +43,21 @@ export function addSideCores(zone, F, { need, d, ftf, dead, limit, have = [], ke
   const b = P.bbox(P.regionPts(F)), pts = [], step = Math.max(2, Math.max(b.w, b.h) / 16);
   for (let x = b.x0 + step / 2; x < b.x1; x += step) for (let y = b.y0 + step / 2; y < b.y1; y += step) if (P.inRegion([x, y], F)) pts.push([x, y]);
   const cost = (cs) => { let sep = 0, far = 0; for (const p of cs) for (const q of cs) sep = Math.max(sep, span(p, q)); for (const p of pts) far = Math.max(far, Math.min(...cs.map((q) => span(p, q)))); return 12 * Math.max(0, sepNeed - sep) + far; };
+  // the same cost for a pair of places, given up as soon as it reaches `most`; the distances of a place are worked out once
+  const away = new Map(), awayOf = (p) => { let v = away.get(p); if (!v) away.set(p, v = Float64Array.from(pts, (q) => span(q, p.c))); return v; };
+  const pairCost = (p, q, most) => {
+    const own = 12 * Math.max(0, sepNeed - Math.max(0, span(p.c, q.c))); if (own >= most) return Infinity;
+    const a = awayOf(p), b = awayOf(q); let far = 0;
+    for (let i = 0; i < a.length; i++) { const v = a[i] < b[i] ? a[i] : b[i]; if (v > far) { far = v; if (own + far >= most) return Infinity; } }
+    return own + far;
+  };
   const clash = (p, set) => set.some((q) => P.regionDistance(p.rect, q.rect) < 0.3);
   let set = [];
   if (!have.length) {
     let best = null;
     for (const p of lifts ? mains : stairSpots) {
       if (need.stairs < 2) { const v = cost([p.c]); if (!best || v < best.v) best = { v, set: [p] }; continue; }
-      for (const q of stairSpots) { if (span(p.c, q.c) < 6) continue; const v = cost([p.c, q.c]); if ((!best || v < best.v) && !clash(q, [p])) best = { v, set: [p, q] }; }
+      for (const q of stairSpots) { if (span(p.c, q.c) < 6) continue; const v = pairCost(p, q, best ? best.v : Infinity); if (v < (best ? best.v : Infinity) && !clash(q, [p])) best = { v, set: [p, q] }; }
     }
     if (!best) return null;
     set = best.set;

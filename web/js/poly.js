@@ -27,12 +27,46 @@ export function regionCentroid(R) {
 }
 export function inRing(pt, r) {
   let c = false;
-  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
-    const [xi, yi] = r[i], [xj, yj] = r[j];
-    if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi) + xi) c = !c;
+  const x = pt[0], y = pt[1], n = r.length;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const p = r[i], q = r[j], yi = p[1], yj = q[1];
+    if ((yi > y) !== (yj > y) && x < (q[0] - p[0]) * (y - yi) / (yj - yi) + p[0]) c = !c;
   }
   return c;
 }
+/**
+ * The grid points inside a region: a list of [x, y], x by x, for every x of xs and y of ys (the same points that inRegion finds one
+ * by one). Every row is cut with the outline once, which is much faster for a fine grid.
+ */
+export function gridInRegion(xs, ys, R) {
+  const nx = xs.length, ny = ys.length, out = [];
+  if (!nx || !ny) return out;
+  const hit = new Uint8Array(nx * ny), row = new Uint8Array(nx), hole = new Uint8Array(nx);
+  const crossings = (r, y, into) => {
+    into.fill(0);
+    let any = false;
+    for (let i = 0, n = r.length, j = n - 1; i < n; j = i++) {
+      const p = r[i], q = r[j], yi = p[1], yj = q[1];
+      if ((yi > y) === (yj > y)) continue;
+      any = true;
+      const x = (q[0] - p[0]) * (y - yi) / (yj - yi) + p[0];
+      // every grid point left of the crossing changes sides
+      let a = 0, b = nx; while (a < b) { const m = (a + b) >> 1; if (xs[m] < x) a = m + 1; else b = m; }
+      if (a) into[a - 1] ^= 1;
+    }
+    if (any) for (let i = nx - 2; i >= 0; i--) into[i] ^= into[i + 1];
+    return any;
+  };
+  for (const s of R) for (let j = 0; j < ny; j++) {
+    if (!crossings(s.outer, ys[j], row)) continue;
+    for (const h of s.holes || []) if (crossings(h, ys[j], hole)) for (let i = 0; i < nx; i++) if (hole[i]) row[i] = 0;
+    for (let i = 0; i < nx; i++) if (row[i]) hit[i * ny + j] = 1;
+  }
+  for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) if (hit[i * ny + j]) out.push([xs[i], ys[j]]);
+  return out;
+}
+/** from, from + step, ... below `to`, added up step by step. */
+export function steps(from, to, step) { const out = []; for (let v = from; v < to; v += step) out.push(v); return out; }
 export const inShape = (pt, s) => inRing(pt, s.outer) && !(s.holes || []).some((h) => inRing(pt, h));
 export const inRegion = (pt, R) => R.some((s) => inShape(pt, s));
 
@@ -41,7 +75,16 @@ export function segDist(p, a, b) {
   const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2));
   return Math.hypot(a[0] + t * dx - p[0], a[1] + t * dy - p[1]);
 }
-export function ringDist(p, r) { let d = Infinity; for (let i = 0; i < r.length; i++) d = Math.min(d, segDist(p, r[i], r[(i + 1) % r.length])); return d; }
+export function ringDist(p, r) {
+  let best = Infinity, bx = Infinity, by = 0;
+  for (let i = 0, n = r.length; i < n; i++) {
+    const a = r[i], b = r[i + 1 < n ? i + 1 : 0], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1e-12;
+    let t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2; if (!(t > 0)) t = 0; else if (t > 1) t = 1;
+    const x = a[0] + t * dx - p[0], y = a[1] + t * dy - p[1], q = x * x + y * y;
+    if (q < best) { best = q; bx = x; by = y; }
+  }
+  return Math.hypot(bx, by);
+}
 export function regionDistance(A, B) {
   // 0 when they overlap, else the smallest edge-to-edge distance
   if (regionArea(intersect(A, B)) > 0.01) return 0;
@@ -68,13 +111,19 @@ export const rect = (x0, y0, x1, y1) => [{ outer: [[x0, y0], [x1, y0], [x1, y1],
 
 // ------------------------------------------------------------------ Clipper bridge
 const toPath = (r) => r.map((p) => ({ X: Math.round(p[0] * SC), Y: Math.round(p[1] * SC) }));
+/** A ring turned counter-clockwise (way 1) or clockwise (-1) on its way to the geometry library. */
+const turned = (r, way) => {
+  const n = r.length, back = area2(r) * way < 0, out = new Array(n);
+  for (let i = 0; i < n; i++) { const p = r[back ? n - 1 - i : i]; out[i] = { X: Math.round(p[0] * SC), Y: Math.round(p[1] * SC) }; }
+  return out;
+};
 const fromPath = (P) => P.map((q) => [q.X / SC, q.Y / SC]);
 function toPaths(R) {
   const out = [];
   for (const s of R || []) {
     if (!s || !s.outer || s.outer.length < 3) continue;
-    out.push(toPath(ccw(s.outer)));
-    for (const h of s.holes || []) if (h.length >= 3) out.push(toPath(cw(h)));
+    out.push(turned(s.outer, 1));
+    for (const h of s.holes || []) if (h.length >= 3) out.push(turned(h, -1));
   }
   return out;
 }
@@ -103,8 +152,46 @@ function op(type, A, B) {
   return fromTree(tree);
 }
 export const union = (A, B) => op(CL().ClipType.ctUnion, A, B || []);
-export const intersect = (A, B) => op(CL().ClipType.ctIntersection, A, B);
+/** The shapes of B whose bounding box meets that of A. */
+function meeting(A, B) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const s of A || []) if (s?.outer) for (const p of s.outer) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
+  return (B || []).filter((s) => {
+    if (!s?.outer) return false;
+    let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+    for (const p of s.outer) { if (p[0] < a) a = p[0]; if (p[0] > c) c = p[0]; if (p[1] < b) b = p[1]; if (p[1] > d) d = p[1]; }
+    return a < x1 + NEAR && c > x0 - NEAR && b < y1 + NEAR && d > y0 - NEAR;
+  });
+}
+const NEAR = 0.01;          // ten times the 1 mm the geometry is rounded to
+// Regions that lie apart have nothing in common, and need no cutting. Otherwise all of B is handed over: leaving out the shapes that
+// lie apart gives the same outline, but sometimes one point more or less on a straight wall.
+export const intersect = (A, B) => (meeting(A, B).length ? op(CL().ClipType.ctIntersection, A, B) : []);
 export const difference = (A, B) => op(CL().ClipType.ctDifference, A, B);
+/** Floor area of region R inside a convex counter-clockwise ring, without the geometry library: right to a few square millimetres per metre of outline. */
+export function areaWithin(R, ring) {
+  const inside = (r) => {
+    let pts = r;
+    for (let k = 0, n = ring.length; k < n && pts.length; k++) {
+      const a = ring[k], b = ring[k + 1 < n ? k + 1 : 0], ux = b[0] - a[0], uy = b[1] - a[1], out = [];
+      let p = pts[pts.length - 1], dp = ux * (p[1] - a[1]) - uy * (p[0] - a[0]);
+      for (const q of pts) {
+        const dq = ux * (q[1] - a[1]) - uy * (q[0] - a[0]);
+        if ((dp >= 0) !== (dq >= 0)) { const t = dp / (dp - dq); out.push([p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])]); }
+        if (dq >= 0) out.push(q);
+        p = q; dp = dq;
+      }
+      pts = out;
+    }
+    return pts.length > 2 ? Math.abs(area2(pts)) : 0;
+  };
+  return R.reduce((t, s) => t + inside(s.outer) - (s.holes || []).reduce((u, h) => u + inside(h), 0), 0);
+}
+/** Floor area of a convex counter-clockwise ring that lies inside R: true or false against `least`, cut exactly only when it is too close to tell. */
+export function covers(R, ring, least) {
+  const got = areaWithin(R, ring), slack = 0.004 + 0.001 * ring.reduce((t, p, i) => { const q = ring[(i + 1) % ring.length]; return t + Math.abs(q[0] - p[0]) + Math.abs(q[1] - p[1]); }, 0);
+  return got > least + slack || (got >= least - slack && regionArea(intersect([{ outer: ring, holes: [] }], R)) >= least);
+}
 export const unionAll = (list) => op(CL().ClipType.ctUnion, list.flat(), []);
 
 /** Offset (negative = inwards). join: 'miter' | 'square' | 'round' */

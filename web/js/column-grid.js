@@ -14,9 +14,10 @@ import { buildingGrid, DEFAULT_SPAN, IN_HOME, ON_LINE } from './structure.js';
 const MIN_GAP = 1.2;
 /** Lines closer than this are only worth it where a home would otherwise get a column in a room (m). Concept assumption. */
 const CLOSE = 4.5;
+const TILE = 8;                                          // side of a square of plan that homes are looked up by (m)
 const r3 = (v) => Math.round(v * 1000) / 1000;
 
-/** Best set of lines from -half to half: cost(position) summed, no gap over `max`, `fixed` lines always kept. */
+/** Best set of lines from -half to half: cost(position, line before it) summed, no gap over `max`, `fixed` lines always kept. */
 function pickLines(cands, half, max, cost, fixed) {
   const list = [...new Set([-half, half, ...fixed, ...cands].map(r3))].filter((v) => v >= -half - 1e-3 && v <= half + 1e-3).sort((a, b) => a - b);
   const keep = new Set(fixed.map(r3)), n = list.length, best = new Float64Array(n).fill(Infinity), from = new Int32Array(n).fill(-1);
@@ -61,12 +62,14 @@ function planGrid(m, x, project, above) {
   const fixX = snap(fx, hx), fixY = snap(fy, hy);
   const pts = [...homes.map((h) => h.s.outer), ...local([...L.cores, ...L.corridor]).flatMap((s) => [s.outer, ...(s.holes || [])]), ...plate.map((s) => s.outer)].flat();
   const cands = (i, h) => [...pts.map((p) => Math.round(p[i] * 20) / 20), ...Array.from({ length: Math.floor(4 * h) + 1 }, (_, n) => -h + n * 0.5)];
-  const cx = [...new Set(cands(0, hx))], cy = [...new Set(cands(1, hy))], memo = new Map();
+  const cx = [...new Set(cands(0, hx))], cy = [...new Set(cands(1, hy))], memo = new Map(), tiles = new Map(), tile = (v) => Math.floor(v / TILE);
+  // the homes by the tiles they touch, in their own order, so a point is only tested against homes near it
+  for (const h of homes) for (let i = tile(h.b.x0); i <= tile(h.b.x1); i++) for (let j = tile(h.b.y0); j <= tile(h.b.y1); j++) { const k = i * 1e5 + j; if (tiles.has(k)) tiles.get(k).push(h); else tiles.set(k, [h]); }
   const bad = (px, py) => {
     const key = Math.round(px * 1000) * 1e6 + Math.round(py * 1000);
     let v = memo.get(key);
     if (v === undefined) {
-      const h = homes.find((q) => px > q.b.x0 && px < q.b.x1 && py > q.b.y0 && py < q.b.y1 && P.inShape([px, py], q.s));
+      const h = tiles.get(tile(px) * 1e5 + tile(py))?.find((q) => px > q.b.x0 && px < q.b.x1 && py > q.b.y0 && py < q.b.y1 && P.inShape([px, py], q.s));
       v = h && P.ringDist([px, py], h.s.outer) > IN_HOME - 0.05 ? 1 : 0; memo.set(key, v);
     }
     return v;
@@ -75,7 +78,8 @@ function planGrid(m, x, project, above) {
   // a column in a home counts most; a line on a core wall is worth moving for, once per core
   // a core that a line from the building above already meets asks for no line of its own
   const free = { x0: cores.filter((c) => !fixX.some((v) => near(v, c.x0, c.x1))), y0: cores.filter((c) => !fixY.some((v) => near(v, c.y0, c.y1))) };
-  const cost = (others, lo, hi, swap, col) => (v, prev) => col * others.reduce((t, o) => t + (swap ? bad(o, v) : bad(v, o)), 0)
+  const inHomes = (others, swap) => { const seen = new Map(); return (v) => { let n = seen.get(v); if (n === undefined) { n = 0; for (const o of others) n += swap ? bad(o, v) : bad(v, o); seen.set(v, n); } return n; }; };
+  const cost = (others, lo, hi, swap, col, count = inHomes(others, swap)) => (v, prev) => col * count(v)
     - free[lo].reduce((t, c) => t + (near(v, c[lo], c[hi]) && !near(prev, c[lo], c[hi]) ? 25 : 0), 0);
   const score = (xs, ys) => 2 * xs.reduce((t, a) => t + ys.reduce((u, b) => u + bad(a, b), 0), 0)
     + 3 * cores.filter((c) => !xs.some((v) => near(v, c.x0, c.x1)) || !ys.some((v) => near(v, c.y0, c.y1))).length + 0.001 * xs.length * ys.length;

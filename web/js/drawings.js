@@ -1,5 +1,5 @@
 import { buildingGrid } from './structure.js';
-import { wallFrame, largestRect, trimSpurs } from './apartment-rooms.js';
+import { wallFrame, largestRect, trimSpurs, planText } from './apartment-rooms.js';
 import { analyzeDesignRooms } from './furniture.js';
 import { floorKit, facadeOf, stairIn, cutSpans, DRAWN } from './plan-geometry.js';
 import { floorBase, bodyHeight, storeyHeight, buildingParts, roofFrame, roofElevation, detailsOf, floorUse, floorIndex, floorLayout } from './parametric.js';
@@ -478,7 +478,7 @@ export function levels(D) {
     const mid = (hs[i] + hs[i + 1]) / 2;
     const present = D.masses.filter((x) => mid > x.m.base && mid < x.m.base + bodyHeight(x.m));
     if (!present.length) continue;
-    out.push({ h: hs[i], top: hs[i + 1], present, sig: present.map((x) => { const k = floorIndex(x.m, mid); return `${x.m.id}:${x.stairs?.length ? k : ''}:${floorUse(x.m, k)}:${storeyHeight(x.m, k)}:${(x.floorData?.[k]?.layout.units || []).map((u) => u.area.toFixed(1)).join(',')}:${x.floorData?.[k]?.layout.access?.automatic && k === 0 ? 'entry' : ''}:${JSON.stringify((x.m.doorPlan?.doors || []).filter((d) => d.floor === k).map(({ floor, ...d }) => d))}`; }).join(',') });
+    out.push({ h: hs[i], top: hs[i + 1], present, sig: present.map((x) => { const k = floorIndex(x.m, mid); return `${x.m.id}:${x.stairs?.length ? k : ''}:${floorUse(x.m, k)}:${storeyHeight(x.m, k)}:${(x.floorData?.[k]?.layout.units || []).map((u) => u.area.toFixed(1) + (u.roomPlan ? planText(u.roomPlan) : '') + (x.m.planEdits ? u.type : '')).join(',')}:${x.floorData?.[k]?.layout.access?.automatic && k === 0 ? 'entry' : ''}:${JSON.stringify((x.m.doorPlan?.doors || []).filter((d) => d.floor === k).map(({ floor, ...d }) => d))}`; }).join(',') });
   }
   const groups = [];
   for (const l of out) {
@@ -928,7 +928,7 @@ function typicalUnitViews(D, project) {
     for (const fd of x.floorData || []) {
       if (fd.use !== 'residential' || !fd.layout?.units?.length) continue;
       fd.layout.units.forEach((u, uIdx) => {
-        if (!u.type || picked.has(u.type) || !u.shape?.length) return;
+        if (!u.type || !u.shape?.length || (picked.has(u.type) && !(u.roomPlan && !picked.get(u.type).u.roomPlan))) return;      // a home with a chosen room layout is shown first
         picked.set(u.type, { u, x, massIdx, floorIdx: fd.k, uIdx, buildingName: x.m.name || `Building ${massIdx + 1}` });
       });
     }

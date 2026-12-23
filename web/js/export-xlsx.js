@@ -2,7 +2,9 @@
 // a Feasibility sheet with the Money screen's inputs and results as formulas, and the monthly cash flow behind it.
 // The formulas follow feasibility.js and appraisal.js; at the starting inputs they give the same figures.
 import { feasibility, resolveFallbackSaleRate, FEASIBILITY_DEFAULTS } from './feasibility.js';
-import { appraisalAssumptions, appraisalMode, paceAssumptions, rentAssumptions } from './appraisal.js';
+import { appraise, appraisalAssumptions, appraisalMode, paceAssumptions, rentAssumptions } from './appraisal.js';
+import { readDeal, unusedNotes } from './cash-schedule.js';
+import { addSchedule, addParties, guess } from './export-schedule.js';
 
 const LAST_MONTH = 300;           // design 60 + construction 120 + selling 120 months at the most
 const STEPS = 8;                  // Newton steps for the highest land price; the profit line is piecewise straight
@@ -49,6 +51,7 @@ export function addFeasibility(X, wb, project, D) {
   const { a } = appraisalAssumptions(project);
   Object.assign(a, paceAssumptions(project));
   const renting = appraisalMode(project) === 'rent', rent = rentAssumptions(project).v;
+  const deal = readDeal(pf.appraisal, renting), own = deal.on, partner = deal.partner;   // own: a payment plan, launches, timing or partner of the user's
   const num = (v, d) => (v !== '' && v !== null && v !== undefined && Number.isFinite(Number(v)) ? Number(v) : d);
 
   const ws = {}, inputs = [], at = {};
@@ -58,7 +61,7 @@ export function addFeasibility(X, wb, project, D) {
     ws[addr] = typeof v === 'object' ? { t: v.t || 'n', f: v.f } : { t: typeof v === 'number' ? 'n' : 's', v };
     if (z) ws[addr].z = z;
   };
-  const line = (cells, z) => { row++; cells.forEach((v, i) => put('ABCDEF'[i] + row, v, i ? z : undefined)); return row; };
+  const line = (cells, z) => { row++; cells.forEach((v, i) => put('ABCDEFG'[i] + row, v, i ? z : undefined)); return row; };
   const input = (key, label, value, unit, z) => { line([label, value === null ? '' : value, unit], z); at[key] = `$B$${row}`; inputs.push(`B${row}`); if (z) ws[`B${row}`].z = z; };
   const calc = (key, label, formula, z, unit = '', text = false) => { line([label, { f: formula, t: text ? 's' : 'n' }, unit], z); at[key] = `$B$${row}`; };
 
@@ -71,16 +74,18 @@ export function addFeasibility(X, wb, project, D) {
     input('vacancy', 'Vacancy', rent.vacancy_pct, '% of rent', PCT);
     input('opex', 'Running costs', rent.opex_pct, '% of rent collected', PCT);
     input('yield', 'Exit yield', rent.exit_yield_pct, '% a year', PCT);
-    input('nia', 'Net area rented', Number(D.nia) || 0, 'm²', AREA);
+    input('nia', 'Net area rented', Number(D.areas?.inside ?? D.nia) || 0, 'm²', AREA);
   } else {
     const rows = f.revenueBreakdown || [], custom = rows.some((b) => b.source.startsWith('unit-type'));
-    line(['Sales: what is sold', 'Price (AED)', 'Priced per', 'Homes or units', 'Net area (m²)', 'Income (AED)']);
-    const list = custom ? rows.map((b) => ({ label: b.label, rate: b.rate, basis: b.basis || 'per_m2', count: b.count, area: b.area }))
-      : [{ label: 'All sellable area', rate: resolveFallbackSaleRate(project), basis: 'per_m2', count: null, area: f.revenueArea }];
+    const added = rows.some((b) => b.tierPremiumUplift);
+    line(['Sales: what is sold', 'Price (AED)', 'Priced per', 'Homes or units', 'Net area (m²)', 'Income (AED)', ...(added ? ['Added by floor and view (%)'] : [])]);
+    const list = custom ? rows.map((b) => ({ label: b.label, rate: b.rate, basis: b.basis || 'per_m2', count: b.count, area: b.area, up: b.amount - b.tierPremiumUplift > 0 ? (100 * b.tierPremiumUplift) / (b.amount - b.tierPremiumUplift) : 0 }))
+      : [{ label: 'All sellable area', rate: resolveFallbackSaleRate(project), basis: 'per_m2', count: null, area: f.revenueArea, up: (f.revenueToday ?? f.revenue) - f.tierPremiumUplift > 0 ? (100 * f.tierPremiumUplift) / ((f.revenueToday ?? f.revenue) - f.tierPremiumUplift) : 0 }];
     for (const s of list) {
       row++;
       put('A' + row, s.label); put('B' + row, s.rate ?? '', AED); put('C' + row, s.basis === 'per_unit' ? 'home or unit' : 'm² net'); put('D' + row, s.count ?? '', COUNT); put('E' + row, s.area, AREA);
-      put('F' + row, { f: `IF(B${row}="","",B${row}*${s.basis === 'per_unit' ? 'D' : 'E'}${row})` }, AED);
+      put('F' + row, { f: `IF(B${row}="","",B${row}*${s.basis === 'per_unit' ? 'D' : 'E'}${row}${added ? `*(1+G${row}/100)` : ''})` }, AED);
+      if (added) { put('G' + row, s.up, '0.00'); inputs.push(`G${row}`); }
       inputs.push(`B${row}`); priceRows.push(row);
     }
   }
@@ -96,11 +101,12 @@ export function addFeasibility(X, wb, project, D) {
   line([]); line(['Timing and finance']);
   input('pre', 'Design and permits (0 to 60)', a.pre_months, 'months', MONTHS);
   input('months', 'Construction (1 to 120)', a.build_months, 'months', MONTHS);
-  input('during', 'Buyers pay during construction', a.during_pct, '% of price', PCT);
-  input('sold', 'Homes sold by handover', a.sold_pct, '% of sales income', PCT);
-  input('after', 'Months to sell the rest (0 to 120)', a.sell_months, 'months', MONTHS);
+  if (!deal.plan) input('during', 'Buyers pay during construction', a.during_pct, '% of price', PCT);
+  if (!deal.launches) { input('sold', 'Homes sold by handover', a.sold_pct, '% of sales income', PCT); input('after', 'Months to sell the rest (0 to 120)', a.sell_months, 'months', MONTHS); }
   input('debt', 'Share of the funding need borrowed', a.debt_pct, '%', PCT);
   input('interest', 'Interest rate', a.interest_pct, '% a year', PCT);
+  if (own) line(['Payment plan, sales launches, timing and partners: see the sheet "Plan and timing".']);
+  for (const t of unusedNotes(deal)) line([t]);
   line([]); line(['Quantities from the design']);
   line(['Gross built area', D.gross, 'm²'], AREA); at.gross = `$B$${row}`;
   line(['Basement area, all levels', f.basementArea ?? '', 'm²'], AREA); at.basement = `$B$${row}`;
@@ -115,17 +121,20 @@ export function addFeasibility(X, wb, project, D) {
   } else {
     calc('revenue', 'Sales income', `IF(COUNTBLANK(F${priceRows[0]}:F${priceRows.at(-1)})>0,0,SUM(F${priceRows[0]}:F${priceRows.at(-1)}))`, AED, 'AED');
   }
-  const elemental = f.costMethod?.startsWith('elemental') && f.constructionCost > 0;
-  if (elemental) line(['Construction from the element rates in the brief', f.constructionCost, 'AED'], AED), at.fixed = `$B$${row}`;
+  const elemental = f.costMethod?.startsWith('elemental') && f.construction > 0;
+  if (elemental) line(['Construction from the element rates in the brief', f.construction, 'AED'], AED), at.fixed = `$B$${row}`;
+  if (own) calc('base', 'Sales income before price changes of the launches', renting ? at.revenue : `IF(COUNTBLANK(F${priceRows[0]}:F${priceRows.at(-1)})>0,0,SUM(F${priceRows[0]}:F${priceRows.at(-1)}))`, AED, 'AED');
   calc('construction', 'Construction', elemental ? `${at.fixed}` : `IF(OR(N(${at.build})<=0,${at.basement}=""),0,${at.gross}*${at.build}+N(${at.basement})*${at.basementRate}+${at.surface}*${at.surfaceRate}+${at.landscape})`, AED, 'AED');
   calc('ready', 'Enough entered to work out', `IF(AND(${at.revenue}>0,${at.construction}>0),"yes","no: enter a price and a construction cost")`, undefined, '', true);
   calc('softCost', 'Soft costs', `${at.construction}*${at.soft}/100`, AED, 'AED');
   calc('contCost', 'Contingency', `${at.construction}*${at.cont}/100`, AED, 'AED');
   // cash flow shares: a kept building has no sales, only its value at completion
   const sellPct = renting ? '0' : at.selling, during = renting ? '0' : `${at.during}/100`, sold = renting ? '1' : `${at.sold}/100`;
-  const tail = renting ? '0' : `IF(${at.sold}<100,${at.after},0)`;
+  const tail = renting || !at.sold ? '0' : `IF(${at.sold}<100,${at.after},0)`;
   calc('last', 'Month of handover', `${at.pre}+MAX(1,${at.months})`, MONTHS);
-  calc('end', 'Last month of the cash flow', `${at.last}+${tail}`, MONTHS);
+  if (own) { row++; at.end = `$B$${row}`; put('A' + row, 'Last month of the cash flow'); put('B' + row, { f: at.last }, MONTHS); }
+  else calc('end', 'Last month of the cash flow', `${at.last}+${tail}`, MONTHS);
+  const endRow = row;
   calc('monthly', 'Monthly interest on the borrowed share', `${at.debt}/100*${at.interest}/100/12`, '0.0000%');
   const rowRef = {};
   const later = (key, label, z, unit) => { row++; rowRef[key] = row; at[key] = `$B$${row}`; put('A' + row, label); put('C' + row, unit); ws['B' + row] = { t: 'n', f: '0', z }; };
@@ -147,14 +156,18 @@ export function addFeasibility(X, wb, project, D) {
   }
 
   // ---------------- the cash flow
-  const cf = {}, N = LAST_MONTH, F = 'Feasibility!';
+  const result = own ? appraise(project, D, f) : null, N = Math.max(LAST_MONTH, Math.ceil((result?.durationMonths || 0) / 60 + 1) * 60 * (own ? 1 : 0)), cf = {}, F = 'Feasibility!';
   const ref = (k) => F + at[k];
   const cell = (addr, formula, z) => { cf[addr] = { t: 'n', f: formula, z: z || '#,##0' }; };
   const text = (addr, v) => { cf[addr] = { t: 's', v }; };
   const col = (i) => X.utils.encode_col(i);
   ['Month', 'Construction and contingency (AED)', 'Soft costs (AED)', 'Income (AED)', 'Sales and marketing (AED)', 'Before land (AED)', 'Land and fee (AED)', 'Net (AED)', 'Interest (AED)', 'Balance (AED)'].forEach((h, i) => text(col(i) + '1', h));
   const first = 2, lastRow = first + N;
-  const flag = renting ? '0' : ref('after');
+  const plan = own ? addSchedule(X, { deal, a, renting, ref, months: N }) : null;       // the user's own schedule, on two sheets
+  if (plan) {
+    ws['B' + endRow].f = plan.end; ws[at.revenue.replaceAll('$', '')].f = renting ? ws[at.revenue.replaceAll('$', '')].f : `${at.base}*${plan.factor}`;
+    text('K1', 'Land owner: land put in, less income paid to it (AED)');
+  }
   for (let m = 0; m <= N; m++) {
     const r = first + m, A = `A${r}`;
     cf[A] = { t: 'n', v: m };
@@ -169,20 +182,37 @@ export function addFeasibility(X, wb, project, D) {
     cell(`I${r}`, m ? `IF(AND(${A}<=${ref('end')},J${r - 1}<0),-J${r - 1}*${ref('monthly')},0)` : '0');
     cell(`J${r}`, m ? `J${r - 1}+H${r}-I${r}` : `H${r}-I${r}`);
   }
+  if (plan) for (let m = 0; m <= N; m++) {
+    const r = first + m, share = (k) => plan.share(k, r);
+    cell(`B${r}`, `(${ref('construction')}+${ref('contCost')})*${share('build')}`);
+    cell(`C${r}`, `${ref('softCost')}*${share('soft')}`);
+    cell(`D${r}`, `${ref('base')}*${share('available')}`);
+    cell(`E${r}`, `${ref('sellCost')}*${share('marketing')}`);
+    cell(`G${r}`, `${ref('landUsed')}*${share('land')}${m ? '' : `+${ref('fee')}`}`);
+    cell(`K${r}`, `${m || !partner ? '0' : ref('landUsed')}${partner?.mode === 'income' ? `-D${r}*${plan.partnerShare}/100` : ''}`);
+    cell(`J${r}`, `${m ? `J${r - 1}+` : ''}H${r}-I${r}+K${r}`);
+  }
   // the highest land price: each pair of columns runs the balance at one trial price, and how fast it moves with price
   const fee = `(1+${ref('landFee')}/100)`, target = `${ref('revenue')}*${ref('target')}/100`;
   const trial = [];
+  // income a land owner is paid leaves the project's cash but is still the project's profit
+  const paid = partner?.mode === 'income' ? `+SUM(D${first}:D${lastRow})*${plan.partnerShare}/100` : '';
   for (let j = 0; j <= STEPS; j++) {
     const b = col(11 + j * 2), s = col(12 + j * 2), head = `${b}$${lastRow + 2}`, own = `${b}${lastRow + 2}`;
     trial.push({ b, s, head });
     text(`${b}1`, j ? `Trial ${j}: balance (AED)` : 'With free land: balance (AED)');
     text(`${s}1`, j ? `Trial ${j}: price effect` : 'Free land: price effect');
     const prev = trial[j - 1];
-    cell(own, j ? `MAX(0,${prev.head}+(${prev.b}${lastRow}-${target})/(${fee}*${prev.s}${lastRow}))` : '0');
+    cell(own, j ? plan ? `MAX(0,${prev.head}+(${prev.b}${lastRow}${paid}-${partner ? `${prev.head}-` : ''}${target})/(${prev.s}${lastRow}${partner ? '+1' : ''}))` : `MAX(0,${prev.head}+(${prev.b}${lastRow}-${target})/(${fee}*${prev.s}${lastRow}))` : '0');
     for (let m = 0; m <= N; m++) {
       const r = first + m;
       cell(`${b}${r}`, m ? `${b}${r - 1}+F${r}-IF(AND(A${r}<=${ref('end')},${b}${r - 1}<0),-${b}${r - 1}*${ref('monthly')},0)` : `F${r}-${head}*${fee}`);
       cell(`${s}${r}`, m ? `${s}${r - 1}*(1+IF(AND(A${r}<=${ref('end')},${b}${r - 1}<0),${ref('monthly')},0))` : '1', '0.0000');
+      if (plan) {
+        const price = `(${partner ? '0' : plan.share('land', r)}${m ? '' : `+${ref('landFee')}/100`})`, takes = partner?.mode === 'income' ? `-D${r}*${plan.partnerShare}/100` : '';
+        cell(`${b}${r}`, `${m ? `${b}${r - 1}+` : ''}F${r}${takes}-${head}*${price}${m ? `-IF(AND(A${r}<=${ref('end')},${b}${r - 1}<0),-${b}${r - 1}*${ref('monthly')},0)` : ''}`);
+        cell(`${s}${r}`, `${m ? `${s}${r - 1}*(1+IF(AND(A${r}<=${ref('end')},${b}${r - 1}<0),${ref('monthly')},0))+` : ''}${price}`, '0.0000');
+      }
     }
   }
   text(`A${lastRow + 2}`, 'Trial land price (AED)');
@@ -191,22 +221,24 @@ export function addFeasibility(X, wb, project, D) {
 
   const C = "'Cash flow'!", set = (key, formula) => { ws['B' + rowRef[key]].f = formula; };
   const ok = `${at.ready}="yes"`, end = trial.at(-1);
-  set('highest', `IF(AND(${ok},${C}${trial[0].b}${lastRow}-${at.revenue}*${at.target}/100>0),${C}${end.head},0)`);
+  set('highest', `IF(AND(${ok},${C}${trial[0].b}${lastRow}${partner?.mode === 'income' ? `+SUM(${C}D${first}:D${lastRow})*${plan.partnerShare}/100` : ''}-${at.revenue}*${at.target}/100>0),${C}${end.head},0)`);
   set('landUsed', `IF(${at.landAsked}>0,${at.landAsked},${at.highest})`);
   set('interestCost', `IF(${ok},SUM(${C}I${first}:I${lastRow}),0)`);
   set('total', `IF(${ok},${at.landUsed}+${at.fee}+${at.construction}+${at.contCost}+${at.softCost}+${at.sellCost}+${at.interestCost},0)`);
   set('profit', `IF(${ok},${at.revenue}-${at.total},0)`);
   set('margin', `IF(${ok},100*${at.profit}/${at.revenue},0)`);
-  set('irr', `IF(${ok},IFERROR(100*((1+IRR(${C}H${first}:H${lastRow},0.02))^12-1),0),0)`);
+  set('irr', `IF(${ok},IFERROR(100*((1+IRR(${C}H${first}:H${lastRow},${guess(result?.irrPct)}))^12-1),0),0)`);
   set('peak', `IF(${ok},-MIN(0,MIN(${C}J${first}:J${lastRow})),0)`);
   if (renting) set('yoc', `IF(AND(${ok},${at.total}>0),100*${at.netRent}/${at.total},0)`);
 
-  ws['!ref'] = `A1:F${row}`;
-  ws['!cols'] = [{ wch: 62 }, { wch: 18 }, { wch: 22 }, { wch: 16 }, { wch: 16 }, { wch: 18 }];
+  ws['!ref'] = `A1:G${row}`;
+  ws['!cols'] = [{ wch: 62 }, { wch: 18 }, { wch: 22 }, { wch: 16 }, { wch: 16 }, { wch: 18 }, { wch: 24 }];
   X.utils.book_append_sheet(wb, ws, 'Feasibility');
   X.utils.book_append_sheet(wb, cf, 'Cash flow');
+  const more = {};
+  if (plan) { plan.append(wb); more['Plan and timing'] = plan.inputs; addParties(X, wb, { deal, plan, ref, months: N, result }); }
   // cells the Summary sheet points at, so both sheets always say the same
-  return { inputs, results: Object.fromEntries(['revenue', 'total', 'profit', 'margin', 'highest'].map((k) => [k, `Feasibility!${at[k]}`])) };
+  return { inputs, more, results: Object.fromEntries(['revenue', 'total', 'profit', 'margin', 'highest'].map((k) => [k, `Feasibility!${at[k]}`])) };
 }
 
 // ------------------------------------------------------------------ frozen heading rows, bold headings, input colour

@@ -86,6 +86,9 @@ function layoutRows(project, plotRegion, coreRegion, frontMid, options={}) {
   const y0 = b.y0 + (b.h - nMod * module) / 2;
   if(nMod*Math.ceil(b.w/bw)>25000)throw new Error('Parking layout is too large; reduce the area or increase bay dimensions.');
   const fits = (r) => P.regionArea(P.difference(r, free)) < 0.02;
+  // no more than 0.02 m² of a bay lies outside the free floor: seen from its area, and cut only when that is too close to tell
+  const bayArea = bw * bl, slack = .002 * (bw + bl) + .002;
+  const inFree = (ring) => { const out = bayArea - P.areaWithin(bayFree, ring); return out < .02 - slack || (out < .02 + slack && P.regionArea(P.difference([{ outer: ring, holes: [] }], bayFree)) < .02); };
   for (let k = 0; k < nMod; k++) {
     const yA = y0 + k * module, yAisle = yA + bl, yB = yAisle + aw;
     aisles.push(...P.intersect(P.rect(b.x0, yAisle, b.x1, yB), free));
@@ -93,7 +96,7 @@ function layoutRows(project, plotRegion, coreRegion, frontMid, options={}) {
       for (let x = b.x0+(joined&&nMod>1?aw:0)+(options.phase||0)*bw; x + bw <= b.x1 + 1e-6; x += bw) {
         const r = P.rect(x, yy, x + bw, yy + bl);
         const frontage=yy===yA?P.rect(x,yAisle,x+bw,yAisle+.2):P.rect(x,yB-.2,x+bw,yB);
-        if (P.regionArea(P.difference(r,bayFree))<.02&&(!options.checkFrontage||fits(frontage))) bays.push({shape:r[0],frontage});
+        if (inFree(r[0].outer)&&(!options.checkFrontage||fits(frontage))) bays.push({shape:r[0],frontage});
       }
     }
   }

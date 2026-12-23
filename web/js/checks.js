@@ -4,7 +4,8 @@ import { landscapeChecks } from './landscape.js';
 import { structureScreen } from './structure.js';
 import { accessibleRoutes } from './accessibility.js';
 import { modulePlanUnits } from './module-fit.js';
-import { BEDROOM_RULE, LEFTOVER_RULE } from './check-words.js';
+import { BEDROOM_RULE, LEFTOVER_RULE, CHOSEN_RULE } from './check-words.js';
+import { editIssues, reasonText } from './plan-edits.js';
 import { UNIT_TYPES } from './model.js';
 
 const fmt = (v, d = 1) => (v == null || !isFinite(v) ? '–' : Number(v).toLocaleString(undefined, { maximumFractionDigits: d }));
@@ -159,6 +160,9 @@ export function runChecks(project, D) {
   const reach = [...new Set(M.flatMap(planned))].map((L) => L.reach).filter(Boolean), one = reach.reduce((t, q) => t + q.oneStair, 0), none = reach.reduce((t, q) => t + q.noLift, 0);
   if (reach.length) add('Fire & escape', 'Every home reaches its stairs and a lift', 'two ways out and a lift from every front door', one || none ? `${one} home(s) with one way out, ${none} without a lift, on the typical floors` : 'all homes', !one && !none, 'Walked from each front door over the corridors and lobbies that are really joined. Buildings that need only one stair are asked for one.');
 
+  // floors changed by hand that went back to the automatic plan (plan-edits.js); no line for a design without such changes
+  if (M.some((x) => x.m.planEdits)) { const lost = editIssues(D); add('Homes', 'Floor plans changed by hand still fit', 'every changed floor', lost.length ? `${lost.reduce((t, i) => t + i.floors.length, 0)} floors back on the automatic plan` : 'all', !lost.length, lost.map((i) => `${i.name}, level ${i.floors.join(', ')}: ${reasonText(i.reason)}`).join('; ')); }
+
   // what a home is sold as against the rooms that fit in it (home-rooms.js)
   // counted only for designs made since such space stopped being sold as homes (home-rooms.js)
   const sold = M.filter((x) => x.m.soldAsDrawn).flatMap((x) => x.floorData).filter((f) => f.layout.leftover);
@@ -173,6 +177,14 @@ export function runChecks(project, D) {
     add('Homes', BEDROOM_RULE, 'every home', HR.short ? `${HR.short} of ${HR.homes} homes short of a bedroom` : `${HR.homes} homes checked`, HR.short === 0,
       `${short.length ? `${short.join('; ')}. ` : ''}Bedrooms counted in the room plan of each home; a bedroom is at least 10.5 m² and 3.0 m wide (Dubai Building Code 2021, Table B.3).${HR.villas ? ' Villas have no room plan here and are not counted.' : ''}`);
     add('Homes', 'Room sizes and furniture', 'every home', HR.review ? `${HR.review} of ${HR.homes} homes to review` : `${HR.homes} homes checked`, HR.review === 0, 'Room areas and widths, and room for the usual furniture, in the room plan of each home.');
+  }
+
+  // room layouts the user chose (room-choice.js): one that no longer stands is not kept quietly
+  const RC = D.roomChoices;
+  if (RC && (RC.chosen || RC.preferred || RC.lost.length)) {
+    const back = RC.lost.reduce((t, e) => t + e.had - e.now, 0);
+    add('Homes', CHOSEN_RULE, 'every chosen layout still fits its home', back ? `${back} home(s) back to the automatic layout` : `${RC.chosen + RC.preferred} home(s) with a chosen layout`, !RC.lost.length,
+      `${RC.lost.length ? `${RC.lost.slice(0, 4).map((e) => `${e.name}, ${UNIT_TYPES.find((t) => t.key === e.type)?.label || e.type}: ${e.why === 'fails' ? 'the rooms no longer pass their checks' : 'the outline of the home changed'}`).join('; ')}. Choose a layout again under Room layouts. ` : ''}${RC.preferred ? `${RC.preferred} home(s) take a preferred home type.` : ''}`);
   }
 
   // homes of fixed sizes (module-fit.js): the plan holds while the outline is unchanged

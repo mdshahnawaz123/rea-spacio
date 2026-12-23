@@ -1,5 +1,7 @@
 import { regionArea, union } from './poly.js';
 import { costPlan, ELEMENT_RATE_FIELDS } from './submission.js';
+import { homePremiums } from './price-premium.js';
+import { launchFactor } from './cash-schedule.js';
 // Explicit concept assumptions in AED. No market data or AI inference.
 export const INVESTMENT_DISCLAIMER =
   'Estimate from your assumptions. Excludes finance, tax, phasing and transaction costs.';
@@ -336,8 +338,13 @@ export function feasibility(project, D, { costPlanResult = null, unitPremiums = 
     ? null
     : construction * (1 + (f.soft_pct + f.contingency_pct) / 100) + f.land_cost;
 
-  const rev = computeRevenue(project, D, { unitPremiums });
-  const revenue = rev.revenue;
+  // the user's price per floor and view level, with any premium tiers passed in on top
+  const own = homePremiums(project, D);
+  if (own) for (const [k, v] of unitPremiums || []) if (v?.premiumPct != null && Number.isFinite(Number(v.premiumPct))) own.set(k, { premiumPct: (own.get(k)?.premiumPct || 0) + Number(v.premiumPct) });
+  const rev = computeRevenue(project, D, { unitPremiums: own || unitPremiums });
+  // `revenue` is what the homes sell for with the price changes of the sales launches; `revenueToday` is without them
+  const deal = project?.feasibility?.appraisal, launch = launchFactor(deal, deal?.mode === 'rent');
+  const revenueToday = rev.revenue, revenue = revenueToday === null ? null : revenueToday * launch;
   const revenueArea = rev.revenueArea;
   const profit = (totalCost === null || revenue === null) ? null : revenue - totalCost;
 
@@ -350,9 +357,10 @@ export function feasibility(project, D, { costPlanResult = null, unitPremiums = 
     totalCost,
     costMethod,
     revenue,
+    revenueToday,
     revenueArea,
     revenueStatus: rev.revenueStatus,
-    revenueMethod: rev.revenueMethod,
+    revenueMethod: launch !== 1 && revenue !== null ? `${rev.revenueMethod}, with launch price changes` : rev.revenueMethod,
     missingRates: rev.missingRates,
     revenueBreakdown: rev.breakdown,
     tierPremiumUplift: rev.tierPremiumUplift,

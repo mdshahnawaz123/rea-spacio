@@ -60,9 +60,11 @@ const r2 = (v) => Math.round(v * 100) / 100;
 /** A home's outline without the hairline spurs (under 12 cm wide) a floor layout can leave behind: they are not
  *  floor space, but they stretch the bounding box and draw as a stray wall. */
 export function trimSpurs(region) {
-  const out = P.offset(P.offset(region, -0.06), 0.06);
-  return out.length && P.regionArea(out) > 0.9 * P.regionArea(region) ? out : region;
+  let out = trimmed.get(region);
+  if (!out) { out = P.offset(P.offset(region, -0.06), 0.06); if (!(out.length && P.regionArea(out) > 0.9 * P.regionArea(region))) out = region; trimmed.set(region, out); }
+  return out;
 }
+const trimmed = new WeakMap();
 
 /** The direction most of the walls run in (radians, within ±45°). Unlike the minimum-area rectangle, this does not
  *  tilt for an L-shaped or notched outline whose walls are straight and square. */
@@ -98,7 +100,9 @@ export function largestRect(localPts, shape, toW, minSide = 3, snap = 0.8) {
     const w = xs[j] - xs[i], h = ys[l] - ys[k], A = w * h;
     if (w < minSide || h < minSide || (best && A <= best.area)) continue;
     const ring = [[xs[i], ys[k]], [xs[j], ys[k]], [xs[j], ys[l]], [xs[i], ys[l]]].map(toW);
-    if (P.regionArea(P.intersect([{ outer: ring, holes: [] }], shape)) < 0.97 * A) continue;
+    // measured the quick way; only a rectangle right on the limit needs the exact cut
+    const got = P.areaWithin(shape, P.ccw(ring)), slack = 0.02 + 0.004 * (w + h);
+    if (got < 0.97 * A - slack || (got < 0.97 * A + slack && P.regionArea(P.intersect([{ outer: ring, holes: [] }], shape)) < 0.97 * A)) continue;
     best = { area: A, ring, b: { x0: xs[i], y0: ys[k], x1: xs[j], y1: ys[l], w, h } };
   }
   return best;
@@ -113,6 +117,18 @@ const SUNNY = new Set(['bedroom', 'living', 'studio']);
 const box = (r) => [{ outer: [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]], holes: [] }];
 /** The part of a region that is at least d wide everywhere. */
 const opened = (R, d) => P.offset(P.offset(R, -d / 2), d / 2);
+/** The area of that part; a plain rectangle needs no geometry library to answer. */
+function openedArea(R, d) {
+  const r = R.length === 1 && !R[0].holes?.length && R[0].outer;
+  if (r && r.length === 4) {
+    const flat = (a, b) => a[1] === b[1], up = (a, b) => a[0] === b[0];
+    if ((flat(r[0], r[1]) && up(r[1], r[2]) && flat(r[2], r[3]) && up(r[3], r[0])) || (up(r[0], r[1]) && flat(r[1], r[2]) && up(r[2], r[3]) && flat(r[3], r[0]))) {
+      const least = Math.min(Math.abs(r[0][0] - r[2][0]), Math.abs(r[0][1] - r[2][1]));
+      if (least > d + 0.01) return P.ringArea(r); if (least < d - 0.01) return 0;
+    }
+  }
+  return P.regionArea(opened(R, d));
+}
 const biggest = (R) => R.reduce((m, s) => (P.shapeArea(s) > P.shapeArea(m) ? s : m), R[0]);
 
 function edgesOf(region) {
@@ -163,7 +179,7 @@ function cutRooms(c) {
   for (const room of rooms.slice()) {
     const area = P.regionArea(room.shape), min = { bath: 2.6, kitchen: 2.8, store: 1.2, dressing: 1.8, hall: 1, passage: 0.8 }[room.kind] || 1;
     const wide = { bath: 1.3, kitchen: 1.3, store: 0.8, dressing: 1.2 }[room.kind];
-    if (area >= min && (!wide || P.regionArea(opened(room.shape, wide)) > 0.5 * area)) continue;
+    if (area >= min && (!wide || openedArea(room.shape, wide) > 0.5 * area)) continue;
     if (room.kind === 'living' || room.kind === 'studio') continue;
     rooms.splice(rooms.indexOf(room), 1); loose.push(...room.shape);
   }
@@ -178,7 +194,8 @@ function cutRooms(c) {
   }
   // a tail too narrow to stand in is not part of a room
   for (const room of rooms.slice()) {
-    const area = P.regionArea(room.shape), body = opened(room.shape, 0.75);
+    const area = P.regionArea(room.shape); if (openedArea(room.shape, 0.75) === P.ringArea(room.shape[0].outer) && area > 0) continue;       // a plain rectangle wide enough
+    const body = opened(room.shape, 0.75);
     if (!body.length || area - P.regionArea(body) < 0.5) continue;
     const main = P.intersect(P.offset([biggest(body)], 0.02), room.shape);
     for (const s of P.difference(room.shape, main)) {
@@ -248,11 +265,12 @@ function doorIn(piece, w, into, rooms, zones, toward) {
     const at = (t, out = 0) => [piece.a[0] + d[0] * t + nrm[0] * out, piece.a[1] + d[1] * t + nrm[1] * out];
     const h = flip ? s + w : s, o = flip ? s : s + w;
     const swing = [at(s), at(s + w), at(s + w, w), at(s, w)], way = [at(s), at(s + w), at(s + w, -0.7), at(s, -0.7)];
+    const corner = flip ? piece.len - s - w : s, away = toward ? 0.35 * Math.hypot(at(s + w / 2)[0] - toward[0], at(s + w / 2)[1] - toward[1]) : 0;       // corner: from the hinge to the end of the wall
+    if (best && 10 * ((w + 0.002) / w) ** 2 - 1.5 * Math.min(corner, 1) - away <= best.score) continue;       // not even a swing free of everything would do (sizes are rounded to 1 mm)
     const reg = [{ outer: P.ccw(swing), holes: [] }];
     const inside = P.regionArea(P.intersect(reg, shape)) / (w * w);
     const hits = zones.reduce((t, z) => t + P.regionArea(P.intersect(reg, [{ outer: P.ccw(z), holes: [] }])), 0);
-    const corner = flip ? piece.len - s - w : s;       // from the hinge to the end of the wall
-    const score = inside * 10 - hits * 8 - 1.5 * Math.min(corner, 1) - (toward ? 0.35 * Math.hypot(at(s + w / 2)[0] - toward[0], at(s + w / 2)[1] - toward[1]) : 0);
+    const score = inside * 10 - hits * 8 - 1.5 * Math.min(corner, 1) - away;
     if (best && score <= best.score) continue;
     const arc = [];
     for (let q = 0; q <= 8; q++) { const t = (Math.PI / 2) * (q / 8), along = Math.sin(t) * w * (flip ? -1 : 1); arc.push(at(h + along, Math.cos(t) * w)); }
@@ -381,7 +399,7 @@ function finish(c, unit, around, balcony) {
     if (count(x.kind) > 1 && x.kind !== 'void') { seq[x.kind] = (seq[x.kind] || 0) + 1; x.label += ` ${seq[x.kind]}`; }
     const long = Math.max(x.width, x.depth) / Math.max(0.1, Math.min(x.width, x.depth)), loss = 1 - x.area / Math.max(0.1, x.width * x.depth);
     if (x.kind === 'bedroom' || x.kind === 'living') {
-      const sized = x.area >= H.area - 0.05 && x.dim >= H.dim - 0.02 && (loss < 0.03 || P.regionArea(opened(x.shape, H.dim - 0.06)) >= H.area - 0.2), wall = walls.filter((w) => w.kind === 'external' && w.rooms[0] === i).reduce((m, w) => Math.max(m, w.len), 0);
+      const sized = x.area >= H.area - 0.05 && x.dim >= H.dim - 0.02 && (loss < 0.03 || openedArea(x.shape, H.dim - 0.06) >= H.area - 0.2), wall = walls.filter((w) => w.kind === 'external' && w.rooms[0] === i).reduce((m, w) => Math.max(m, w.len), 0);
       chk(`${x.label} size`, H.clause, sized, `${r2(x.area)} m², ${r2(x.dim)} m wide`);
       const deep = x.depth <= DBC_ROOMS.depth.ratio * wall + 0.05;
       if (wins.length) chk(`${x.label} depth`, DBC_ROOMS.depth.clause, deep, `${r2(x.depth)} m deep, window wall ${r2(wall)} m`);
@@ -397,7 +415,7 @@ function finish(c, unit, around, balcony) {
     else if (x.kind === 'void') score -= 40 + 20 * x.area;
     else if (x.kind === 'hall') score -= 12 * Math.max(0, x.area - 6) + 40 * loss;
     else if (x.kind === 'passage') score -= 4 * x.area;
-    const thin = x.kind === 'void' ? 0 : x.area - P.regionArea(opened(x.shape, 0.9));
+    const thin = x.kind === 'void' ? 0 : x.area - openedArea(x.shape, 0.9);
     if (thin > 0.4) score -= 25 * thin;
   });
   if (net.shareds) score += 200;
@@ -416,7 +434,8 @@ function shortfall(f, want) {
   return light < need - 0.05 ? `${said}: the home has ${r2(light)} m of outside wall; a living room and ${want} bedroom${want === 1 ? '' : 's'} side by side need at least ${need} m` : `${said}: its outline does not hold them at the code size with daylight and their own door`;
 }
 
-function planHome(unit, access, others) {
+/** The home in its own square frame, with what stands around it; { fail } where no rooms can be set out in it. */
+function readHome(unit, access, others) {
   // strips too narrow for any room are left out of the planning (they go to the room beside them, or are shown as unused)
   const body = opened(unit.shape, 0.9), whole = P.regionArea(unit.shape), main0 = body.length ? [biggest(body)] : unit.shape;
   const { toL, toW, local, b, angle } = wallFrame(P.regionArea(main0) > 0.7 * whole ? main0 : unit.shape), want = BEDS[unit.type] ?? 1;
@@ -427,20 +446,35 @@ function planHome(unit, access, others) {
     let square = 0, all = 0;
     for (const e of edgesOf(unit.shape)) { const t = Math.atan2(e.d[1], e.d[0]) - angle, off = Math.abs(t - (Math.PI / 2) * Math.round(t / (Math.PI / 2))); all += e.len; if (off < 0.12) square += e.len; }
     const main = square < 0.7 * all ? largestRect(local, unit.shape, toW) : null;
-    if (square < 0.7 * all && (!main || main.area < 0.55 * area)) return none('Regular outline', 'Rooms are set out square to the walls; this home is too irregular for a reliable room layout', `${Math.round(fill * 100)}% of its bounding rectangle`);
+    if (square < 0.7 * all && (!main || main.area < 0.55 * area)) return { fail: none('Regular outline', 'Rooms are set out square to the walls; this home is too irregular for a reliable room layout', `${Math.round(fill * 100)}% of its bounding rectangle`) };
   }
   // only what stands around the home matters
   const near = (list) => (list || []).filter((s) => { const q = P.bbox(s.outer.map(toL)); return q.x1 > b.x0 - 1.6 && q.x0 < b.x1 + 1.6 && q.y1 > b.y0 - 1.6 && q.y0 < b.y1 + 1.6; });
   const cores = access.cores, codes = [[near(others), 2], [near(access.corridor), 3], [near(cores), 4]].map(([s, c]) => [P.mapRegion(s, toL), c]);
   const home = P.mapRegion(unit.shape, toL).map(P.norm);
-  const list = planCandidates(P.regionArea(main0) > 0.7 * whole ? P.mapRegion(main0, toL).map(P.norm) : home, codes, b, { beds: want, baths: BATHS[unit.type] ?? 1, studio: unit.type === 'studio' });
-  if (!list.length) return none('Outside wall', 'A living room or bedroom needs a window in an outside wall', 'no outside wall wide enough for a room');
+  return { unit, area, fill, want, b, toL, toW, codes, home, none, main: P.regionArea(main0) > 0.7 * whole ? P.mapRegion(main0, toL).map(P.norm) : home, studio: unit.type === 'studio' };
+}
+
+/** One arrangement cut to the home, with its doors, windows, checks and score. */
+function setOut(c, H) {
+  const { unit, area, b, toL, toW, codes, home } = H, back = c.back, toView = viewOf(c.side, b);
+  const f = finish({ ...c, full: P.mapRegion(home, toView) }, { ...unit, area }, codes.map(([s, k]) => [P.mapRegion(s, toView), k]), P.mapRegion(unit.balcony || [], (p) => toView(toL(p))));
+  f.world = (p) => toW(back(p));
+  return f;
+}
+
+function planHome(unit, access, others) {
+  const H = readHome(unit, access, others);
+  if (H.fail) return H.fail;
+  const list = planCandidates(H.main, H.codes, H.b, { beds: H.want, baths: BATHS[unit.type] ?? 1, studio: H.studio });
+  if (!list.length) return H.none('Outside wall', 'A living room or bedroom needs a window in an outside wall', 'no outside wall wide enough for a room');
   let best = null;
-  for (const c of list) {
-    const back = c.back, toView = viewOf(c.side, b), f = finish({ ...c, full: P.mapRegion(home, toView) }, { ...unit, area }, codes.map(([s, k]) => [P.mapRegion(s, toView), k]), P.mapRegion(unit.balcony || [], (p) => toView(toL(p))));
-    f.world = (p) => toW(back(p));
-    if (!best || f.score > best.score) best = f;
-  }
+  for (const c of list) { const f = setOut(c, H); if (!best || f.score > best.score) best = f; }
+  return describe(best, H);
+}
+
+/** An arrangement as roomsForUnit() returns it, in world metres. */
+function describe(best, { want, fill }) {
   const W = best.world, seg = (x) => ({ a: W(x.a), b: W(x.b) }), { rooms, walls, windows, net, checks } = best;
   const out = {
     unused: rooms.filter((x) => x.kind === 'void').map((x) => ({ shape: P.mapRegion(x.shape, W), area: r2(x.area) })),
@@ -464,6 +498,110 @@ function planHome(unit, access, others) {
 const viewOf = (side, b) => (side === 'bottom' ? (p) => [p[0] - b.x0, p[1] - b.y0] : side === 'top' ? (p) => [b.x1 - p[0], b.y1 - p[1]]
   : side === 'left' ? (p) => [b.y1 - p[1], p[0] - b.x0] : (p) => [p[1] - b.y0, b.x1 - p[0]]);
 
+// ---------------------------------------------------------------- layouts to choose from, and a chosen one (room-choice.js)
+// A layout is kept as { w, d, side, rooms: [[kind, u0, v0, u1, v1, wing?]...], has: [[kind, area, window]...] }: the rectangles of
+// the planner seen from the entry side of a home w wide and d deep (metres). Cut to a home's outline it gives the same rooms again.
+
+const texts = new WeakMap();
+/** A layout as text: equal layouts have equal texts. */
+export function planText(plan) {
+  if (!texts.has(plan)) texts.set(plan, JSON.stringify([plan.w, plan.d, plan.side, plan.rooms, plan.has, plan.min, plan.max, plan.open]));
+  return texts.get(plan);
+}
+const SIDES = ['bottom', 'top', 'left', 'right'], mm = (v) => Math.round(v * 1000) / 1000;
+const has = (rooms, windows) => rooms.filter((x) => x.kind !== 'void').map((x) => [x.kind, Math.round(x.area * 10) / 10, windows.some((w) => w.room === (x.i ?? rooms.indexOf(x))) ? 1 : 0]);
+function keepPlan(c, f) {
+  const rooms = c.rooms.flatMap((x) => [[x.kind, ...x.r.map(mm)], ...(x.more || []).map((r) => [x.kind, ...r.map(mm), 1])]);
+  return { w: mm(c.W), d: mm(c.D), side: c.side, rooms, has: has(f.rooms, f.windows) };
+}
+
+/** What sort of arrangement a list of rooms is: which rooms stand along the window wall, in which order, and what is behind them. */
+function sortOf(list, V) {
+  const sunny = list.filter((x) => SUNNY.has(x.kind)).sort((p, q) => p.r[0] - q.r[0] || p.r[1] - q.r[1]).map((x) => x.kind[0] + (x.r[1] < 0 ? '' : '^')).join('');
+  const n = (k) => list.filter((x) => x.kind === k).length, k = list.find((x) => x.kind === 'kitchen'), h = list.find((x) => x.kind === 'hall');
+  const live = list.find((x) => x.kind === 'living' || x.kind === 'studio');
+  return [V.side, sunny, n('bath'), n('passage') ? 'p' : live?.more ? 'o' : '-', n('store') + n('dressing'), k ? (k.r[1] < 0 ? 'k' : 'K') + (h && k.r[0] < h.r[0] ? 'l' : 'r') : ''].join('|');
+}
+
+/**
+ * Room layouts of one home to choose from, not yet compared: [{ plan (as roomsForUnit gives it), keep (the layout to store),
+ * score, auto (the one used without a choice; always first), stands (every room there, with its door, and all room checks met) }].
+ * More and fewer bathrooms than usual for the type are tried too.
+ */
+export function layoutsForUnit(home, access, others = []) {
+  const unit = { ...home, shape: trimSpurs(home.shape) }, H = readHome(unit, Array.isArray(access) ? { corridor: access, cores: [] } : { corridor: access?.corridor || [], cores: access?.cores || [] }, others);
+  if (H.fail) return [];
+  const usual = BATHS[unit.type] ?? 1, out = [], seen = new Set(), ask = (baths, ...how) => planCandidates(H.main, H.codes, H.b, { beds: H.want, baths, studio: H.studio }, ...how);
+  const add = (c, f, auto) => {
+    const keep = keepPlan(c, f), key = planText(keep);
+    if (seen.has(key)) return;
+    seen.add(key); out.push({ plan: describe(f, H), keep, score: f.score, auto, stands: stands(f, H.want, keep) });
+  };
+  // the automatic layout first, the same way planHome() finds it
+  let best = null;
+  for (const c of ask(usual)) { const f = setOut(c, H); if (!best || f.score > best.f.score) best = { c, f }; }
+  if (best) add(best.c, best.f, true);
+  for (const baths of [usual, usual + 1, usual - 1]) if (baths > 0) for (const c of ask(baths, 14, sortOf)) add(c, setOut(c, H), false);
+  return out;
+}
+
+/** Places along one side of a layout stretched to another length: rooms with fixed fittings keep their size, the others take the change. */
+function stretch(rooms, axis, from, to, soft) {
+  if (Math.abs(from - to) < 0.02) return (v) => (v >= from - 0.0005 ? v + to - from : v);
+  const at = [...new Set([0, from, ...rooms.flatMap((r) => [r[1 + axis], r[3 + axis]])].filter((v) => v >= 0 && v <= from).map(mm))].sort((a, b) => a - b);
+  const FIXED = new Set(['hall', 'passage', 'bath', 'store']), len = at.slice(1).map((v, i) => v - at[i]);
+  const free = len.map((l, i) => (soft && rooms.some((r) => FIXED.has(r[0]) && Math.max(0, r[1 + axis]) <= at[i] + 1e-6 && Math.min(from, r[3 + axis]) >= at[i + 1] - 1e-6 && Math.min(from, r[3 + axis]) - Math.max(0, r[1 + axis]) <= 2.7) ? 0 : l));
+  const sum = free.reduce((a, b) => a + b, 0);
+  if (sum < 0.3 * from) return (v) => (v <= 0 ? v : v >= from ? v + to - from : (v * to) / from);
+  const place = [0]; len.forEach((l, i) => place.push(place[i] + l + ((to - from) * free[i]) / sum));
+  return (v) => { if (v <= 0) return v; if (v >= from) return v + to - from; let i = 0; while (i + 2 < at.length && v > at[i + 1]) i++; return place[i] + ((v - at[i]) / Math.max(1e-9, at[i + 1] - at[i])) * (place[i + 1] - place[i]); };
+}
+
+/** True where rooms set out from a stored layout stand as they should: all rooms and doors there, and every room check met. */
+const stands = (f, want, plan) => f.bedsFit >= want && f.net.front && f.checks.every((x) => x.ok) && f.rooms.every((x, i) => x.kind === 'void' || f.net.reached.has(i))
+  && plan.has.every(([k]) => f.rooms.filter((x) => x.kind === k).length === plan.has.filter((y) => y[0] === k).length);
+
+/**
+ * A stored layout set out in a home: turned or mirrored as needed, and stretched within plan.min and plan.max ([w, d], metres;
+ * without them only a home of the same size takes it). plan.open: also where its room checks are not all met.
+ * Returns the plan as roomsForUnit gives it (with `turned`: how it was placed), or null where it does not stand.
+ */
+export function placeLayout(home, access, others, plan) {
+  const unit = { ...home, shape: trimSpurs(home.shape) }, A = Array.isArray(access) ? { corridor: access, cores: [] } : { corridor: access?.corridor || [], cores: access?.cores || [] };
+  return chosenPlan(unit, A, others, plan);
+}
+function chosenPlan(unit, access, others, plan) {
+  const strict = !plan.open;
+  const H = readHome(unit, access, others);
+  if (H.fail) return null;
+  const { b } = H, lo = plan.min || [plan.w - 0.05, plan.d - 0.05], hi = plan.max || [plan.w + 0.05, plan.d + 0.05], tries = [];
+  for (const side of SIDES) {
+    const along = side === 'bottom' || side === 'top', W = along ? b.w : b.h, D = along ? b.h : b.w;
+    if (W < lo[0] - 1e-6 || W > hi[0] + 1e-6 || D < lo[1] - 1e-6 || D > hi[1] + 1e-6) continue;
+    const back = side === 'bottom' ? (q) => [b.x0 + q[0], b.y0 + q[1]] : side === 'top' ? (q) => [b.x1 - q[0], b.y1 - q[1]] : side === 'left' ? (q) => [b.x0 + q[1], b.y1 - q[0]] : (q) => [b.x1 - q[1], b.y0 + q[0]];
+    const same = Math.abs(W - plan.w) < 0.06 && Math.abs(D - plan.d) < 0.06;
+    for (const flip of [false, true]) for (const soft of same ? [true] : [true, false]) {
+      const fu = stretch(plan.rooms, 0, plan.w, W, soft), fv = stretch(plan.rooms, 1, plan.d, D, soft), rooms = [];
+      for (const [kind, u0, v0, u1, v1, wing] of plan.rooms) {
+        const p = fu(u0), q = fu(u1), r = flip ? [W - q, fv(v0), W - p, fv(v1)] : [p, fv(v0), q, fv(v1)];
+        if (wing && rooms.length) { const o = rooms.findLast((x) => x.kind === kind); if (o) { (o.more ||= []).push(r); continue; } }
+        rooms.push({ kind, r });
+      }
+      const f = setOut({ side, W, D, back, rooms }, H);
+      if (!f.rooms.length || (strict ? !stands(f, H.want, plan) : !f.net.front)) continue;
+      // how far the rooms are from those of the layout: a turned L-shape or another window wall shows here
+      const now = has(f.rooms, f.windows), scale = (W * D) / (plan.w * plan.d), sizes = (list, k, m) => list.filter((x) => x[0] === k).map((x) => x[1] * m).sort((p, q) => q - p);
+      let off = 0;
+      for (const k of new Set([...now, ...plan.has].map((x) => x[0]))) { const p = sizes(now, k, 1), q = sizes(plan.has, k, scale); for (let i = 0; i < Math.max(p.length, q.length); i++) off += Math.abs((p[i] || 0) - (q[i] || 0)); }
+      off += 2 * Math.abs(now.reduce((t, x) => t + x[2], 0) - plan.has.reduce((t, x) => t + x[2], 0));
+      tries.push({ f, off: Math.round(off * 2) / 2, turn: (flip ? 2 : 0) + (side === plan.side ? 0 : 1), side, flip });
+    }
+  }
+  // as it was drawn if that stands, else turned, else mirrored; between equals the better rooms
+  tries.sort((p, q) => p.off - q.off || p.turn - q.turn || q.f.score - p.f.score);
+  return tries.length ? { ...describe(tries[0].f, H), turned: { side: tries[0].side, flip: tries[0].flip } } : null;
+}
+
 const done = new Map();       // the same home on the next floor, or drawn on another sheet, is not planned twice
 const DONE_MAX = 400;
 
@@ -479,10 +617,11 @@ export function roomsForUnit(home, access, others = []) {
   const b = P.bbox(P.regionPts(unit.shape)), key = [unit.type];
   const add = (list, c) => { for (const s of list || []) { let near = false; const q = P.bbox(s.outer); near = q.x1 > b.x0 - 1.6 && q.x0 < b.x1 + 1.6 && q.y1 > b.y0 - 1.6 && q.y0 < b.y1 + 1.6; if (near) { key.push(c); for (const r of [s.outer, ...(s.holes || [])]) for (const p of r) key.push(Math.round(p[0] * 1000), Math.round(p[1] * 1000)); } } };
   add(unit.shape, 'h'); add(A.corridor, 'c'); add(A.cores, 'k'); add(others, 'o'); add(unit.balcony, 'b');
+  if (home.roomPlan) key.push('r', planText(home.roomPlan));
   const id = key.join();
   let plan = done.get(id);
   if (plan) done.delete(id);
-  else plan = planHome(unit, A, others);
+  else plan = (home.roomPlan && chosenPlan(unit, A, others, home.roomPlan)) || planHome(unit, A, others);
   done.set(id, plan);
   if (done.size > DONE_MAX) done.delete(done.keys().next().value);
   return { ...plan };
@@ -503,6 +642,11 @@ export function wallPieces(plan) {
 }
 
 
+/** Looks at the homes of a floor one by one: `next(ok)` is told whether each one's rooms meet their checks and says whether to go on. */
+export function roomsOK(L, next) {
+  const access = { corridor: L.corridor || [], cores: L.cores || [] };
+  for (const u of L.units) if (!next(roomsForUnit(u, access, L.units.filter((o) => o !== u).flatMap((o) => o.shape)).ok)) return;
+}
 /** Rooms for every home of a floor layout. Returns { units: [{id, type, area, ...roomsForUnit}], summary }. */
 export function roomsForLayout(L) {
   const access = { corridor: L.corridor || [], cores: L.cores || [] };

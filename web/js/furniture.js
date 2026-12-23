@@ -100,8 +100,7 @@ function insideRoom(ring, roomShape, minRatio = 0.88) {
   const poly = [{ outer: P.ccw(ring), holes: [] }];
   const area = P.regionArea(poly);
   if (area < 1e-4) return false;
-  const inter = P.regionArea(P.intersect(poly, roomShape));
-  return inter >= area * minRatio;
+  return P.covers(roomShape, poly[0].outer, area * minRatio);
 }
 
 /**

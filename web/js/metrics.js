@@ -9,11 +9,13 @@ import { innerRegion, roofAccessRegion, detailsOf, floorUse, floorBase, storeyHe
 import { feasibility, FEASIBILITY_DEFAULTS } from './feasibility.js';
 import { areaLedger } from './area-ledger.js';
 import { homeBedrooms, sellAsDrawn } from './home-rooms.js';
+import { withRoomChoices, roomChoiceReport, typesOf } from './room-choice.js';
 // Live figures for one design (alternative): areas, homes, parking and the code checks.
 import { shaftReport } from './shafts.js';
 import * as P from './poly.js';
+import { applyPlanEdits, noteRaw } from './plan-edits.js';
 import { buildable, plotRegion, plotArea, plotHolesArea, plotNetArea, edgeRoles } from './sitecalc.js';
-import { layoutMass } from './layout.js';
+import { layoutMass, ownLayout } from './layout.js';
 import { basementLayout, parkingBoundary } from './parking.js';
 import { revalidateStoredParking } from './parking-access.js';
 import { runChecks } from './checks.js';
@@ -23,7 +25,7 @@ import { unitProgramReport } from './unit-program.js';
 import { coreCoordination, coreShaftContinuity } from './core-plan.js';
 import { landscapeFigures } from './landscape.js';
 
-const layoutCache = new Map();
+const layoutCache = new Map(), planCache = new Map();
 const SCHEMATIC_NAME = /^(Courtyard (South|West|East) Wing|Garden Pavilion \d+|Frontage Residential Block \d+)$/;
 /** True for buildings created by the residential workflow (flag, or the names it gives older projects). */
 export function usesSchematicPlan(m) {
@@ -41,7 +43,8 @@ function houseLayout(m, project, floor) {
 function layoutFor(m, project, floor=0, above=null) {
   if (m.wholeHome && m.use === 'residential') return houseLayout(m, project, floor);
   const floorKey = m.corePlan||(m.details&&detailsOf(m).core_access!=='legacy') ? floor : (floor === 0 ? 0 : 1);
-  const key = JSON.stringify([m.use, m.floors, m.ftf, m.base, m.shapes, m.details, m.floorOverrides, m.planFit, m.corePlan, m.entryDoorId,m.entryDoorId?m.doorPlan:null, floorKey, project.units, project.rules, usesSchematicPlan(m), m.typology, m.modulePlan?.key, m.modulePlan?.homes?.length, m.setOut, !!m.soldAsDrawn, !!m.columnGrid, project.site?.frontEdges, floorKey ? 0 : project.site?.plot, above]);
+  const asked = [m.use, m.floors, m.ftf, m.base, m.shapes, m.details, m.floorOverrides, m.planFit, m.corePlan, m.entryDoorId,m.entryDoorId?m.doorPlan:null, floorKey, project.units, project.rules, usesSchematicPlan(m), m.typology, m.modulePlan?.key, m.modulePlan?.homes?.length, m.setOut, project.site?.frontEdges, floorKey ? 0 : project.site?.plot, above].map((v) => JSON.stringify(v) ?? '').join('|');
+  const key = `${asked}|${!!m.soldAsDrawn}|${!!m.columnGrid}`;
   let L = layoutCache.get(key);
   if (!L) {
     // Buildings placed by the residential workflow keep its schematic 2/4/6-home plan, so the
@@ -76,9 +79,17 @@ function layoutFor(m, project, floor=0, above=null) {
       }
     }
     if (!L) {
-      L = layoutMass(m.details ? {...m,shapes:innerRegion(m),requestedEntry:entryDoor(m)} : m, project, floor, above);
+      // whether a building has its column lines, or is sold as drawn, never enters the plan itself: one plan serves both
+      const planKey = `${asked}|${!m.setOut && !!m.columnGrid}`;
+      let plan = planCache.get(planKey);
+      if (!plan) {
+        plan = layoutMass(m.details ? {...m,shapes:innerRegion(m),requestedEntry:entryDoor(m)} : m, project, floor, above);
+        if (planCache.size > 200) planCache.clear();
+        planCache.set(planKey, plan);
+      }
+      L = ownLayout(plan);
       if(m.details && detailsOf(m).interior_wall>0 && L.units.length) {
-        const thickness=detailsOf(m).interior_wall;
+        const thickness=detailsOf(m).interior_wall;noteRaw(L,L.units,thickness);
         L.units=L.units.map(u=>{ const shape=P.offset(u.shape,-thickness/2); return {...u,shape,area:P.regionArea(shape)}; }).filter(u=>u.area>.5);
         L.nia=L.units.reduce((t,u)=>t+u.area,0);
         L.mix=L.units.reduce((t,u)=>{t[u.type]=(t[u.type]||0)+1;return t;},{});
@@ -186,14 +197,18 @@ export function computeDesign(project, alt, analysis, { rooms = true } = {}) {
   const masses = (alt?.masses || []).filter((m) => P.regionArea(m.shapes) > 0.5);
   const f = { ...FEASIBILITY_DEFAULTS, ...project.feasibility };
   const carried = carriedCores(masses, project);
+  const homeTypes = rooms ? typesOf(project) : [], choices = [];      // chosen room layouts (room-choice.js)
   const per = masses.map((m) => {
+    const mine = []; choices.push(mine);
     const area = P.regionArea(m.shapes);
     const floorGia=m.details?P.regionArea(innerRegion(m)):area*(1-f.wall_pct/100);
     const floorData=Array.from({length:m.floors},(_,k)=>{
-      const use=floorUse(m,k),layout=layoutFor({...m,use},project,k,aboveFloor(m,k,project,carried.get(m)||null));
+      const use=floorUse(m,k);let layout=layoutFor({...m,use},project,k,aboveFloor(m,k,project,carried.get(m)||null));
       if(rooms&&m.soldAsDrawn&&use==='residential'&&!m.wholeHome&&!m.details&&!m.floorOverrides)sellAsDrawn(layout,project.units?.mix);
+      const hand=m.planEdits?applyPlanEdits(layout,m,k,project):null;if(hand)layout=hand.layout;   // homes changed by hand (plan-edits.js)
+      if(rooms&&use==='residential'&&!m.wholeHome&&(m.roomPlans?.length||homeTypes.length)){const c=withRoomChoices(layout,m,k,homeTypes);layout=c.L;mine.push(c);}
       return {k,use,base:floorBase(m,k),height:storeyHeight(m,k),layout,
-        gia:floorGia,
+        gia:floorGia,...(hand?.issue?{editIssue:hand.issue}:{}),
         gfa:area*(use==='parking'?f.parking_gfa_pct/100:1),nia:layout.nia,units:layout.units.length};
     });
     const sum=key=>floorData.reduce((t,x)=>t+x[key],0);
@@ -308,16 +323,18 @@ export function computeDesign(project, alt, analysis, { rooms = true } = {}) {
   D.shafts = shaftReport(per, (m) => support(m, masses), { levels: isFinite(basements) ? basements : 0, cores: basement.cores || [], ramp: basement.ramp || [] });
   D.unitProgram=unitProgramReport(D,project.units.mix);
   D.landscape = landscapeFigures(project, alt, D); // zones, trees, canopy, cost (landscape.js)
+  D.altId = alt?.id;
   D.feasibility = feasibility(project, D);   // prices by element rates by itself when all of them are entered
   D.areas = areaLedger(D);
   if (rooms) D.homeRooms = homeBedrooms(D);          // the slow part: searches that only compare areas leave it out
+  if (rooms) D.roomChoices = roomChoiceReport(per, choices, homeTypes);
   D.checks = runChecks(project, D);
   return D;
 }
 
 /** A short signature of the geometry, used to tell whether analysis results are out of date. */
 export function designHash(project, alt) {
-  const s = JSON.stringify(['unit-access-v1',alt?.masses?.map((m) => [m.use, m.floors, m.ftf, m.base, m.shapes, m.details?.spaces === false ? { ...m.details, spaces: true } : m.details, m.floorOverrides, m.corePlan, m.doorPlan, m.entryDoorId]), project.site, project.units, project.parking, project.rules, project.energy, project.analysis]);
+  const s = JSON.stringify(['unit-access-v1',alt?.masses?.map((m) => [m.use, m.floors, m.ftf, m.base, m.shapes, m.details?.spaces === false ? { ...m.details, spaces: true } : m.details, m.floorOverrides, m.corePlan, m.doorPlan, m.entryDoorId, ...(m.planEdits ? [m.planEdits] : [])]), project.site, project.units, project.parking, project.rules, project.energy, project.analysis]);
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
   return (h >>> 0).toString(36);

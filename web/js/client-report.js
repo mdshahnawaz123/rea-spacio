@@ -5,6 +5,8 @@ import * as P from './poly.js';
 import { UNIT_TYPES, USES } from './model.js';
 import { INVESTMENT_DISCLAIMER } from './feasibility.js';
 import { appraiseOptions, verdictText, appraisalMode, listWords, APPRAISAL_FIELDS, RENT_FIELDS, PRICE_STEPS, COST_STEPS, SQFT_PER_M2 } from './appraisal.js';
+import { partyRules, unusedNotes, whenText, TIMED_LINES } from './cash-schedule.js';
+import { premiumInputs, viewsMissing, VIEW_KINDS } from './price-premium.js';
 import { ensurePdfLibs } from './drawings-pdf.js';
 import { floorKit } from './plan-geometry.js';
 
@@ -209,6 +211,25 @@ function cashChart(r, x, y, w, h) {
 export const irrText = (r) => (r.irrPct === null ? 'none' : r.irrPct > 100 ? 'over 100% a year' : `${n0(r.irrPct, 1)}% a year`);
 const unitsText = (D) => (D.units ? `${n0(D.units)} homes` : D.keys ? `${n0(D.keys)} hotel keys` : `${area(D.nia)} net`);
 
+export const SEVERAL_RATES = 'More than one yearly return fits the project\'s cash flow, because money comes in before large costs. The one nearest 0% is shown.';
+/** The user's payment plan, launches, timing and land instalments in sentences. */
+export function dealInWords(r) {
+  const d = r.a.deal, out = [], p = (v) => `${n0(v, v % 1 ? 2 : 0)}%`, last = r.a.pre_months + r.a.build_months;
+  if (d.plan) out.push(`Buyers pay ${listWords(d.plan.map((q) => `${p(q.share)} ${whenText(q)}`))}. A payment due before a home is sold is paid when it is sold.`);
+  if (d.launches) out.push(`Homes are sold in ${d.launches.length === 1 ? 'one launch' : `${d.launches.length} launches`}: ${listWords(d.launches.map((q) => `${p(q.share)} over ${q.months} ${q.months === 1 ? 'month' : 'months'} from month ${q.start}${q.price ? ` at prices ${p(Math.abs(q.price))} ${q.price > 0 ? 'higher' : 'lower'}` : ''}`))}.`);
+  else if (d.plan) out.push(`${p(r.a.sold_pct)} of the homes are sold when construction starts (month ${r.a.pre_months + 1})${r.a.sold_pct < 100 ? `, the rest ${r.a.sell_months ? `evenly over ${r.a.sell_months} months after handover` : 'at handover'}` : ''}.`);
+  if (d.held) out.push(`${p(d.held)} of what buyers pay before handover is held back until handover.`);
+  for (const [k, name] of TIMED_LINES) {
+    const t = d.timing[k];
+    if (!t) continue;
+    const how = t.curve === 'even' ? 'evenly' : 'with a slow start and end', start = t.start ?? 1;
+    out.push(k === 'construction' ? `${name} is spent ${how}.` : `${name}: spent ${how} over ${t.months ?? Math.max(1, last - start + 1)} months from month ${start}.`);
+  }
+  if (d.land) out.push(`Land is paid in instalments: ${listWords(d.land.map((q) => `${p(q.share)} in month ${q.month}`))}. The transfer fee is paid in month 0.`);
+  out.push(`Month 0 is the land purchase. Construction runs from month ${r.a.pre_months + 1} to handover in month ${last}. If construction runs late, handover and the payments tied to it move with it; months entered as fixed do not.`);
+  return out;
+}
+
 /**
  * rows: [{ alt, D }]. pictures: { [altId]: dataUrl (16:10) }, cover: dataUrl (297:118) of the chosen option.
  * opts: { recommendedId, optionIds, hideFinance, preparedBy, date }
@@ -356,6 +377,32 @@ export function buildReport(project, rows, { pictures = {}, cover = null, recomm
     pages.push(page(ctx, 'Does it pay?', s));
   }
 
+  // Payment plan, timing and partners, when the user set any of them
+  if (money && r.a.deal?.on) {
+    const deal = r.a.deal, gap = 12, cw = (W - gap) / 2, x = m + cw + gap, top = 30;
+    let s = T(m, top, 'When money moves', { size: 4.2, bold: true, fill: C.deep }), y = top + 6.5;
+    const item = (t) => { const q = para(m, y, t, cw, { size: 3.1, lh: 4.3 }); s += q.svg; y = q.y + 1.4; };
+    for (const t of dealInWords(r)) item(t);
+    s += T(x, top, 'Who puts in what and gets what', { size: 4.2, bold: true, fill: C.deep });
+    const names = { developer: 'Developer', owner: 'Land owner', lender: 'Lender' };
+    const t = table(x, top + 7, [cw * 0.24, cw * 0.28, cw * 0.22, cw * 0.26], r.parties.list.map((q) => ({ cells: [names[q.key], aed(q.putIn), aed(q.profit), irrText(q).replace(' a year', '')] })), { head: ['', 'Most money in, AED', 'Profit, AED', 'Return a year'], size: 3.3, rh: 5.8 });
+    s += t.svg;
+    let ry = t.y + 1;
+    for (const q of [...partyRules(r), ...(r.severalRates ? [SEVERAL_RATES] : [])]) { const k = para(x, ry, q, cw, { size: 3.1, lh: 4.3 }); s += k.svg; ry = k.y + 1.2; }
+    y = Math.max(y, ry) + 5;
+    // the months added up by year; what does not fit is added into the last row
+    const years = Math.max(1, Math.ceil(r.durationMonths / 12)), shownYears = Math.max(1, Math.min(years, Math.floor((h - 24 - y - 14) / 5.2)));
+    const lines = [['Income', 'revenue'], ['Land and fee', 'land'], ['Construction', 'build'], ['Soft costs', 'soft'], ['Sales and marketing', 'selling'], ...(deal.partner?.mode === 'income' ? [['Paid to land owner', 'ownerIncome']] : []), ['Interest', 'interest']];
+    const sums = Array.from({ length: shownYears }, () => ({}));
+    for (const q of r.months) { const b = sums[Math.min(shownYears, Math.max(1, Math.ceil(q.m / 12))) - 1]; for (const [, k] of lines) b[k] = (b[k] || 0) + (k === 'land' ? q.land - q.inKind : q[k]); b.balance = q.balance; }
+    const c0 = 34, cx = (W - c0) / (lines.length + 1), cell = (v) => (Math.round(v) ? aed(v) : '0');
+    s += T(m, y, 'Cash by year, AED', { size: 4.2, bold: true, fill: C.deep });
+    s += table(m, y + 6.5, [c0, ...Array(lines.length + 1).fill(cx)], [
+      ...sums.map((b, i) => ({ cells: [`Months ${i ? i * 12 + 1 : 0} to ${i === shownYears - 1 ? r.durationMonths : (i + 1) * 12}`, ...lines.map(([, k]) => cell(b[k] || 0)), cell(b.balance)] })),
+      { cells: ['Total', ...lines.map(([, k]) => cell(sums.reduce((v, b) => v + (b[k] || 0), 0))), ''], bold: true }], { head: ['', ...lines.map((q) => q[0]), 'Cash at the end'], size: 3.1, rh: 5.2 }).svg;
+    pages.push(page(ctx, 'Payment plan, timing and partners', s));
+  }
+
   // 5. Checks and assumptions
   {
     const top = 30, lw = 128, x = m + lw + 12, rw = W - lw - 12, checks = (D.checks || []).filter((c) => c.status !== 'na');
@@ -374,7 +421,7 @@ export function buildReport(project, rows, { pictures = {}, cover = null, recomm
     const rest = list.length - used, restFail = Math.max(0, fails.length - used);
     if (rest + others > 0) s += T(m, y + 1, `${restFail ? `${restFail} more not met. ` : ''}${n0(rest - restFail + others)} more checks met.`, { size: 3.2, fill: C.mute });
     y = top; s += T(x, y, 'What this study assumes', { size: 4.2, bold: true, fill: C.deep }); y += 7;
-    const f = project.feasibility || {}, item = (t) => { const q = para(x, y, t, rw, { size: 3.2, lh: 4.5 }); s += q.svg; y = q.y + 1.9; };
+    const f = project.feasibility || {}, item = (t, o = {}) => { const q = para(x, y, t, rw, { size: 3.2, lh: 4.5, ...o }); s += q.svg; y = q.y + 1.9; };
     item(`Planning limits are those entered in the brief: FAR ${n0(project.brief?.max_far, 2)}, coverage ${n0(project.brief?.max_coverage)}%, height ${n0(project.brief?.max_height)} m. Confirm them against the plot's affection plan.`);
     if (project.compliance?.reference) item(`Authority reference: ${project.compliance.reference}.`);
     if (money) {
@@ -383,14 +430,19 @@ export function buildReport(project, rows, { pictures = {}, cover = null, recomm
       item(`${income}. Construction AED ${n0(Number(f.build_cost) / per())} per ${unit()} gross above ground and AED ${n0(Number(f.basement_cost) / per())} per ${unit()} in basements. Soft costs ${n0(Number(f.soft_pct), 1)}%, contingency ${n0(Number(f.contingency_pct), 1)}%.`);
       if (r.startingRates.length) { const q = para(x, y, `The ${listWords(r.startingRates)} ${r.startingRates.length > 1 ? 'are starting values of the program' : "is the program's starting value"}, not market data. Replace before relying on the money figures.`, rw, { size: 3.2, lh: 4.5, bold: true, fill: C.bad }); s += q.svg; y = q.y + 1.9; }
       const say = (v, [k, label, unit]) => `${label} ${n0(v[k], v[k] % 1 ? 2 : 0)}${unit.startsWith('%') ? unit : ` ${unit}`}`;
-      item(APPRAISAL_FIELDS.filter(([k]) => !renting || (k !== 'selling_pct' && k !== 'during_pct')).map((q) => say(r.a, q)).join('. ') + '.');
+      item(APPRAISAL_FIELDS.filter(([k]) => !renting || (k !== 'selling_pct' && k !== 'during_pct')).filter(([k]) => k !== 'during_pct' || !r.a.deal?.plan).map((q) => say(r.a, q)).join('. ') + '.');
       if (renting) {
         item(RENT_FIELDS.slice(1).map((q) => say(r.rent, q)).join('. ') + '.');
         item('Net yearly income is rent x net area, less vacancy, then less running costs. Value is that income divided by the exit yield. Yield on cost is that income divided by total cost.');
         item('The building is valued at completion as fully let; rent starts after construction. No letting period, sale costs or rent lost by late completion are counted.');
+      } else if (r.a.deal?.plan || r.a.deal?.launches) {
+        item('Buyers pay by the payment plan and sales launches on the page before.');
       } else if (r.a.sold_pct < 100) {
         item(`${n0(r.a.sold_pct)}% of sales income is sold by handover: buyers' payments during construction are spread evenly and the rest of that share arrives at handover. The unsold ${n0(100 - r.a.sold_pct)}% arrives ${r.a.sell_months ? `evenly over ${n0(r.a.sell_months)} months after handover` : 'at handover'}.`);
       } else item('Buyers\' payments during construction are spread evenly and the rest arrives at handover. All homes are assumed sold by handover.');
+      const up = !renting && premiumInputs(project);
+      if (up) item(`Prices of homes: ${[...(up.floor ? [`${up.floor > 0 ? '+' : ''}${n0(up.floor, 2)}% for each floor above the ground`] : []), ...up.views.map((v) => `${v.pct > 0 ? '+' : ''}${n0(v.pct, 1)}% with ${VIEW_KINDS.find((k) => k[0] === v.kind)[1].toLowerCase()} from ${n0(v.min)}%`)].join(', ')}.${viewsMissing(project, D) ? ' The views are not worked out for this design, so view prices are not counted.' : ''}`);
+      for (const t of unusedNotes(r.a.deal)) item(t, { bold: true, fill: C.bad });
       item(r.disclaimer);
     } else if (hideFinance) item('Money figures are left out of this copy.');
     else item(`Money figures are left out because these are not set: ${r.missing.join(', ')}.`);

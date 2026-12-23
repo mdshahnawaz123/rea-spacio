@@ -564,6 +564,11 @@ export class Scene3D {
   setUnits(list) {
     const g = this.gUnits; g.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); g.clear();
     for (const it of list || []) {
+      if (it.walls) {                                  // partitions inside the homes: low walls, never picked
+        const walls = new THREE.ExtrudeGeometry(it.walls.map(shapeOf), { depth: 1.1, bevelEnabled: false }); walls.rotateX(-Math.PI / 2);
+        const w = new THREE.Mesh(walls, new THREE.MeshBasicMaterial({ color: it.color })); w.position.y = it.h; g.add(w);
+        continue;
+      }
       const geo = new THREE.ShapeGeometry(shapeOf(it.shape)); geo.rotateX(-Math.PI / 2);
       const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: it.selected?0x5a96ef:it.color, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }));
       if(it.scope)m.userData.scope=it.scope;

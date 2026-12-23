@@ -1,7 +1,7 @@
 import { modulePlanUnits } from './module-fit.js';
 import { automaticAccess } from './automatic-access.js';
 import { repairUnitAccess } from './unit-access.js';
-import { detailsOf, bodyHeight } from './parametric.js';
+import { detailsOf, bodyHeight, innerRegion } from './parametric.js';
 // Typical floor layouts: cores, corridors and apartments along the facade, sized by the unit mix
 // optimiser. One layout per building volume (all its floors share it).
 import * as P from './poly.js';
@@ -10,7 +10,8 @@ import { unitBounds, hasUnitBounds } from './unit-program.js';
 import { coreGeometry, centralCore, centralCoreWidth, sideCore, sideCoreWidth, stairDepth, stairsOf } from './core-plan.js';
 import { setOutPlan } from './set-out.js';
 import { addSideCores, openFloor, homeLobby, homesReach, walkOf } from './shafts.js';
-import { roomsForLayout } from './apartment-rooms.js';
+import { roomsForLayout, roomsOK } from './apartment-rooms.js';
+import { shortestWalks } from './shortest-walks.js';
 
 const LIFT = 2.6 * 2.7, STAIR = 3.0 * 6.4, LOBBY = 2.6 * 2.6;
 
@@ -37,10 +38,9 @@ function needOf(kind, m, units, gross, top, rules) {
 /** Points on a regular grid inside a region (used to find corridor centre lines). */
 function gridIn(R, step) {
   // lattice anchored on the region's centroid: moving a building moves its grid with it
-  const b = P.bbox(P.regionPts(R)), out = [], c = P.regionCentroid(R);
+  const b = P.bbox(P.regionPts(R)), c = P.regionCentroid(R);
   const x0 = c[0] - Math.ceil((c[0] - b.x0) / step) * step, y0 = c[1] - Math.ceil((c[1] - b.y0) / step) * step;
-  for (let x = x0 + step / 2; x < b.x1; x += step) for (let y = y0 + step / 2; y < b.y1; y += step) if (P.inRegion([x, y], R)) out.push([x, y]);
-  return out;
+  return P.gridInRegion(P.steps(x0 + step / 2, b.x1, step), P.steps(y0 + step / 2, b.y1, step), R);
 }
 function localDir(pts, c, r) {
   let sxx = 0, sxy = 0, syy = 0, n = 0;
@@ -186,6 +186,7 @@ function doorRuns(I, unitZone, step, d, straight) {
   return runs.filter((r) => r.length >= 2);
 }
 
+const overlaps = (a, b, m) => a.x0 < b.x1 + m && a.x1 > b.x0 - m && a.y0 < b.y1 + m && a.y1 > b.y0 - m;
 /** A home is one piece: a scrap cut off from it (behind a core, say) goes to the home it touches. */
 function tidyPieces(units) {
   for (const x of units) {
@@ -193,7 +194,8 @@ function tidyPieces(units) {
     const main = x.shape.reduce((p, q) => (P.shapeArea(q) > P.shapeArea(p) ? q : p));
     for (const bit of x.shape.filter((q) => q !== main && P.shapeArea(q) < 1.5)) {
       x.shape = x.shape.filter((q) => q !== bit);
-      const to = units.find((o) => { if (o === x) return false; const u = P.union(o.shape, P.offset([bit], 0.01)); return u.length <= o.shape.length; });
+      const grown = P.offset([bit], 0.01), g = P.bbox(P.regionPts(grown));
+      const to = units.find((o) => { if (o === x || (o.shape.length === 1 && !overlaps(P.bbox(o.shape[0].outer), g, 0.01))) return false; const u = P.union(o.shape, grown); return u.length <= o.shape.length; });
       if (to) { to.shape = P.union(to.shape, P.offset([bit], 0.005)); to.area = P.regionArea(to.shape); }
     }
     x.area = P.regionArea(x.shape);
@@ -201,14 +203,14 @@ function tidyPieces(units) {
 }
 /** Tile in the plate's own axes (centred on the home zone, rounded), so the same plate gives the same homes
  *  wherever it stands and however it is turned. */
-function tileFromCorridor(I, unitZone, d, mix, cores) {
+function tileFromCorridor(I, unitZone, d, mix, cores, shared = {}) {
   const th = plateAxis(unitZone), c = P.regionCentroid(unitZone), cs = Math.cos(th), sn = Math.sin(th);
   const r6 = (v) => Math.round(v * 1e6) / 1e6;
   const fwd = ([x, y]) => { const dx = x - c[0], dy = y - c[1]; return [r6(dx * cs + dy * sn), r6(-dx * sn + dy * cs)]; };
   const back = ([u, v]) => [c[0] + u * cs - v * sn, c[1] + u * sn + v * cs];
-  const plate = [P.mapRegion(I, fwd), P.mapRegion(unitZone, fwd), d, mix, P.mapRegion(cores, fwd)];
+  const own = shared.plate ||= [P.mapRegion(I, fwd), P.mapRegion(unitZone, fwd), P.mapRegion(cores, fwd)], plate = [own[0], own[1], d, mix, own[2]];
   // straight party walls first; a plate whose corners leave no room for that is cut the general way
-  const units = tileLocal(...plate, true) || tileLocal(...plate, false);
+  const units = tileLocal(...plate, true, shared.straight ||= {}) || tileLocal(...plate, false, shared.free ||= {});
   if (!units) return null;
   for (const u of units) {
     u.shape = P.mapRegion(u.shape, back);
@@ -219,8 +221,9 @@ function tileFromCorridor(I, unitZone, d, mix, cores) {
 /** Tile the homes of a corridor plate. Every point of the home zone belongs to the nearest point of the corridor
  *  edge, which gives the floor area "behind" each metre of corridor. Party walls are then placed along the corridor
  *  where the running area reaches each home's target size, and cut perpendicular to the corridor. Every home gets a
- *  front door on the corridor, homes keep their target sizes, and corner homes get less frontage instead of growing. */
-function tileLocal(I, unitZone, d, mix, cores, straight = false) {
+ *  front door on the corridor, homes keep their target sizes, and corner homes get less frontage instead of growing.
+ *  `shared` keeps what depends on the plate alone (doors, floor behind each of them) for the next programme of homes. */
+function tileLocal(I, unitZone, d, mix, cores, straight = false, shared = {}) {
   const step = 0.5, g = 0.47;            // raster pitch deliberately not a multiple of the door spacing (no ties)
   const Au = P.regionArea(unitZone);
   const types = Object.entries(mix).filter(([, v]) => v.share > 0 && v.area > 0);
@@ -228,23 +231,24 @@ function tileLocal(I, unitZone, d, mix, cores, straight = false) {
   const tot = types.reduce((t, [, v]) => t + v.share, 0);
   const avgArea = types.reduce((t, [, v]) => t + v.share * v.area, 0) / tot;
   // only plates where the corridor serves the whole floor (every home within reach of it) are tiled this way
-  if (P.regionArea(P.intersect(unitZone, P.offset(I, d + 4))) < 0.85 * Au) return null;
-  const runs = doorRuns(I, unitZone, step, d, straight).filter((r) => r.length * step >= 2);
+  if (!('served' in shared)) shared.served = P.regionArea(P.intersect(unitZone, P.offset(I, d + 4))) >= 0.85 * Au;
+  if (!shared.served) return null;
+  const first = !shared.runs, runs = shared.runs ||= doorRuns(I, unitZone, step, d, straight).filter((r) => r.length * step >= 2);
   if (!runs.length) return null;
   const th = 0;                                         // tileFromCorridor hands over the plate in its own axes
   const cs = Math.cos(th), sn = Math.sin(th);
   const toL = ([x, y]) => [x * cs + y * sn, -x * sn + y * cs], toW = (u, v) => [u * cs - v * sn, u * sn + v * cs];
   // a corridor ring with homes all round has no natural start: start it at the same place on any copy of the plate
   const zc0 = P.regionCentroid(unitZone);
-  runs.forEach((r, ri) => {
+  if (first) runs.forEach((r, ri) => {
     if (!r.full) return;
     let k0 = 0, ba = Infinity;
     r.forEach((q, k) => { const l = toL([q.p[0] - zc0[0], q.p[1] - zc0[1]]); let ang = Math.atan2(l[1], l[0]); if (ang < -1e-9) ang += 2 * Math.PI; const key = Math.round(ang * 1e6) * 1e3 + Math.round(-Math.hypot(...l) * 1e2); if (key < ba) { ba = key; k0 = k; } });
     if (straight) for (let n = 0; n < r.length && r[k0].z && r[(k0 - 1 + r.length) % r.length].z === r[k0].z; n++) k0 = (k0 + 1) % r.length;   // not inside a corner
     runs[ri] = Object.assign([...r.slice(k0), ...r.slice(0, k0)], { full: true });
   });
-  const flat = [];
-  runs.forEach((r, ri) => r.forEach((q, i) => flat.push({ ri, i, x: q.door[0], y: q.door[1] })));
+  const flat = [], behind = shared.behind;
+  if (!behind) runs.forEach((r, ri) => r.forEach((q, i) => flat.push({ ri, i, x: q.door[0], y: q.door[1] })));
   // spatial hash of the door samples (2 m buckets) for the nearest-door search
   const HB = 3, hash = new Map(), hk = (i, j) => i * 100003 + j;
   flat.forEach((f, k) => { const key = hk(Math.floor(f.x / HB), Math.floor(f.y / HB)); if (!hash.has(key)) hash.set(key, []); hash.get(key).push(k); });
@@ -267,18 +271,17 @@ function tileLocal(I, unitZone, d, mix, cores, straight = false) {
     return bi < 0 ? 0 : bi;
   };
   // area behind every corridor sample (0.5 m raster of the home zone, nearest door sample)
-  const sa = runs.map((r) => new Float64Array(r.length));
+  const sa = behind?.sa || runs.map((r) => new Float64Array(r.length));
   // plate axes: the main wall direction, turned so u runs along the plate's longer side (a building rotated
   // or moved gets the same homes)
   // lattice anchored on the zone's centroid, so moving or rotating a building does not change its homes
-  const bb = P.bbox(P.regionPts(unitZone).map(toL)), cells = [];
+  const bb = P.bbox(P.regionPts(unitZone).map(toL)), cells = behind?.cells || [];
   const c0 = toL(P.regionCentroid(unitZone)), u0 = c0[0] - Math.ceil((c0[0] - bb.x0) / g) * g, v0 = c0[1] - Math.ceil((c0[1] - bb.y0) / g) * g;
-  for (let u = u0 + g / 2; u < bb.x1; u += g) for (let v = v0 + g / 2; v < bb.y1; v += g) {
-    const [x, y] = toW(u, v);
-    if (!P.inRegion([x, y], unitZone)) continue;
-    const bi = nearest(x, y);
+  if (!behind) for (const [u, v] of P.gridInRegion(P.steps(u0 + g / 2, bb.x1, g), P.steps(v0 + g / 2, bb.y1, g), unitZone)) {      // the plate stands in its own axes (th = 0)
+    const bi = nearest(u, v);
     sa[flat[bi].ri][flat[bi].i] += g * g; cells.push([u, v, flat[bi].ri, flat[bi].i]);
   }
+  shared.behind = { sa, cells };
   const runArea = sa.map((a) => a.reduce((x, y) => x + y, 0));
   const totalArea = runArea.reduce((x, y) => x + y, 0);
   if (totalArea < 20) return null;
@@ -323,17 +326,31 @@ function tileLocal(I, unitZone, d, mix, cores, straight = false) {
       // Best set of walls for the whole run: every home as near its target as the corners allow, never a leftover sliver.
       const wallAt = [0]; for (let k = 2; k < r.length - 1; k++) if (free(k)) wallAt.push(k); wallAt.push(r.length);
       const M = wallAt.length, scaleOf = (list) => at[r.length] / list.reduce((x, y) => x + mix[y].area, 0);
-      const doorOK = new Map(), hasDoor = (x, y) => { const key = x * 4096 + y; if (!doorOK.has(key)) doorOK.set(key, edge(wallAt[x], wallAt[y])); return doorOK.get(key); };
+      const doorOK = new Int8Array(M * M).fill(-1), hasDoor = (x, y) => { const key = x * M + y; if (doorOK[key] < 0) doorOK[key] = edge(wallAt[x], wallAt[y]) ? 1 : 0; return doorOK[key] === 1; };
+      const areaAt = Float64Array.from(wallAt, (k) => at[k]);
       const least = Math.min(...types.map(([, v]) => v.area));
       const place = (list) => {
         const n = list.length, f = scaleOf(list), best = Array.from({ length: n + 1 }, () => new Float64Array(M).fill(Infinity)), from = Array.from({ length: n + 1 }, () => new Int32Array(M).fill(-1));
         best[0][0] = 0;
-        for (let h = 1; h <= n; h++) { const goal = mix[list[h - 1]].area * f; for (let y = h; y < M; y++) for (let x = h - 1; x < y; x++) {
-          const b0 = best[h - 1][x]; if (b0 === Infinity) continue;
-          const A = at[wallAt[y]] - at[wallAt[x]]; if (A > 2.2 * goal && A > 60 && h < n) continue;
-          const e = (A - goal) / goal, small = Math.max(0, 0.75 * least - A) / least, c = b0 + e * e + 8 * small * small;
-          if (c < best[h][y] - 1e-12 && hasDoor(x, y)) { best[h][y] = c; from[h][y] = x; }
-        } }
+        // the area between two walls only grows with their distance: walls too far apart are passed over at once, and the search
+        // from a wall stops where the home is already too small to beat the best one found (`rest`: least cost of what is still to come)
+        const rest = new Float64Array(M + 1);
+        for (let h = 1; h <= n; h++) {
+          const goal = mix[list[h - 1]].area * f, before = best[h - 1], now = best[h], back = from[h];
+          rest[M] = Infinity; for (let x = M - 1; x >= 0; x--) rest[x] = Math.min(before[x], rest[x + 1]);
+          let far = h - 1;
+          for (let y = h === n ? Math.max(h, M - 1) : h; y < M; y++) {       // the last home ends at the end of the run
+            const end = areaAt[y];
+            if (h < n) while (far < y) { const A = end - areaAt[far]; if (A > 2.2 * goal && A > 60) far++; else break; }
+            for (let x = far; x < y; x++) {
+              const A = end - areaAt[x], e = (A - goal) / goal, low = now[y] - 1e-12;
+              if (A < goal && rest[x] + e * e >= low) break;
+              const b0 = before[x]; if (b0 === Infinity) continue;
+              const small = Math.max(0, 0.75 * least - A) / least, c = b0 + e * e + 8 * small * small;
+              if (c < low && hasDoor(x, y)) { now[y] = c; back[y] = x; }
+            }
+          }
+        }
         if (best[n][M - 1] === Infinity) return null;
         const cuts = [M - 1]; for (let h = n; h > 0; h--) cuts.unshift(from[h][cuts[0]]);
         return { cost: best[n][M - 1], cuts: cuts.map((k) => wallAt[k]), list };
@@ -342,8 +359,11 @@ function tileLocal(I, unitZone, d, mix, cores, straight = false) {
       const corners = []; for (let k = 1; k < r.length; k++) if (r[k].z && r[k].z !== r[k - 1].z) corners.push(at[k] / at[r.length]);
       const byCorner = () => { const big = [...ordered].sort((x, y) => mix[y].area - mix[x].area), out = new Array(ordered.length).fill(null); for (const c of corners) { let q = Math.min(out.length - 1, Math.floor(c * out.length)); while (q < out.length && out[q]) q++; if (q < out.length && big.length) out[q] = big.shift(); } const rest = ordered.filter((t) => { const w = big.indexOf(t); if (w < 0) return false; big.splice(w, 1); return true; }); return out.map((t) => t || rest.shift()); };
       let sol = null;
-      for (let n = ordered.length; n > 0 && !sol; n--) for (const list of [ordered, [...ordered].reverse(), byCorner()]) {
-        const q = place(n === ordered.length ? list : [...list].sort((x, y) => mix[y].area - mix[x].area).slice(0, n));
+      const orders = [ordered, [...ordered].reverse(), byCorner()];
+      for (let n = ordered.length; n > 0 && !sol; n--) for (const [i, order] of orders.entries()) {
+        const list = n === ordered.length ? order : [...order].sort((x, y) => mix[y].area - mix[x].area).slice(0, n);
+        if (n < ordered.length ? i && orders.slice(0, i).some((o) => [...o].sort((x, y) => mix[y].area - mix[x].area).slice(0, n).join() === list.join()) : orders.slice(0, i).some((o) => o.join() === list.join())) continue;      // the same order again
+        const q = place(list);
         if (q && (!sol || q.cost < sol.cost - 1e-9)) sol = q;
       }
       if (!sol) sol = { cuts: [0, r.length], list: [ordered[0]] };
@@ -443,6 +463,9 @@ function tileLocal(I, unitZone, d, mix, cores, straight = false) {
       // in small steps, so a home does not reach round the end of a party wall into its neighbour's strip
       for (const reach of [0.12, 0.24, 0.36, 0.5]) units.forEach((x) => {
         if (!rest.length) return;
+        // the scraps by their boxes first: growing a home costs far more than seeing that none lies near it
+        const b = P.bbox(P.regionPts(x.shape)), m = 4 * reach + 0.02;
+        if (!rest.some((s) => overlaps(P.bbox(s.outer), b, m))) return;
         const part = P.intersect(rest, P.offset(x.shape, reach));
         if (P.regionArea(part) < 1e-3) return;
         x.shape = P.union(x.shape, part); x.area = P.regionArea(x.shape);
@@ -544,19 +567,7 @@ function buildCorridorGraph(pts, stepHint = null) {
 }
 
 function dijkstraMulti(adj, initDist) {
-  const n = adj.length;
-  const dist = initDist.slice();
-  const done = new Uint8Array(n);
-  for (;;) {
-    let u = -1;
-    for (let i = 0; i < n; i++) if (!done[i] && dist[i] < Infinity && (u < 0 || dist[i] < dist[u])) u = i;
-    if (u < 0) break;
-    done[u] = 1;
-    for (const [v, w] of adj[u]) {
-      if (!done[v] && dist[u] + w < dist[v]) dist[v] = dist[u] + w;
-    }
-  }
-  return dist;
+  return shortestWalks(adj, initDist.slice());
 }
 
 const pointToRegionDist = (p, R) => Math.min(...R.map((s) => (
@@ -930,8 +941,15 @@ const CORNER_ROOM = 5;
  * the result nearest the asked mix and average size is kept. Only the starting programme changes: every result is measured against
  * the asked mix and sizes, and one whose walls are less square than the first is never taken.
  */
+function tiledHomes(...plate) {
+  // a building a few floors lower has the same plate
+  const key = JSON.stringify(plate);
+  if (!tiledCache.has(key)) { if (tiledCache.size > 60) tiledCache.clear(); tiledCache.set(key, tileForMix(...plate)); }
+  return tiledCache.get(key)?.map((u) => ({ ...u })) || null;
+}
+const tiledCache = new Map();
 function tileForMix(I, unitZone, d, mix, cores) {
-  const first = tileFromCorridor(I, unitZone, d, mix, cores);
+  const shared = {}, first = tileFromCorridor(I, unitZone, d, mix, cores, shared);
   const types = Object.entries(mix).filter(([, v]) => v.share > 0 && v.area > 0).sort((a, b) => a[1].area - b[1].area);
   if (!first || types.length < 2) return first;
   const bounds = Object.fromEntries(types.map(([k, v]) => [k, unitBounds(v)]));
@@ -959,7 +977,7 @@ function tileForMix(I, unitZone, d, mix, cores) {
   const good = () => best.spare <= MIX_SPARE && best.drift <= 0.15;   // near the asked mix, and homes of about the asked average size
   if (good()) return best.units;
   for (const [share, size] of [[asked, 0.9], [noSmall, 0.9], [top(1), 1], [top(2), 1], [outer, 1.1], [asked, 1.1], [outer, 0.9]]) {
-    const units = tileFromCorridor(I, unitZone, d, programme(share, size), cores);
+    const units = tileFromCorridor(I, unitZone, d, programme(share, size), cores, shared);
     consider(units);
     if (good()) break;
   }
@@ -1010,7 +1028,6 @@ export function layoutMass(m, project, floor=0, above=null) {
   const Fs = F.map((s) => ({ outer: simplifyRing(s.outer, 1.2), holes: (s.holes || []).map((h) => simplifyRing(h, 1.2)) }));
   const hw = P.halfWidth(Fs);
   const top = m.base + bodyHeight(m);
-  const out = { ...base };
 
   // The plan set out from a clean core (set-out.js); the freer method below serves outlines it cannot. See
   // setOutKept for which buildings it plans.
@@ -1020,6 +1037,24 @@ export function layoutMass(m, project, floor=0, above=null) {
     if (done) return ground && m.floors > 1 && kind !== 'office' ? homeLobby(done, streetsOf(project.site), rules.quick_plans ? null : misfits) : done;
   }
 
+  // the floors above the ground, and a quick look followed by the full plan, ask for the same free plan: it is made once
+  const make = () => freeLayout(m, project, floor, { above, base, kind, F, Fs, hw, top, U, c, mix, wantDepth, rules, gross, kept, clear });
+  const { quick_plans, ...same } = rules;
+  let free;
+  if (m.details || m.corePlan || !kept) free = make();
+  else {
+    const key = JSON.stringify([kind, m.floors, m.ftf, m.base, top, F, U, same, above]);
+    if (!freeCache.has(key)) { if (freeCache.size > 60) freeCache.clear(); freeCache.set(key, make()); }
+    free = ownLayout(freeCache.get(key));
+  }
+  return ground && m.floors > 1 && kind !== 'office' && kind !== 'retail' ? homeLobby(free, streetsOf(project.site), quick_plans ? null : misfits) : free;
+}
+const freeCache = new Map();
+/** A layout of one's own: its homes, mix and core can be changed without touching the plan it was made from. */
+export const ownLayout = (L) => ({ ...L, units: (L.units || []).map((u) => ({ ...u })), mix: { ...L.mix }, core: L.core && { ...L.core } });
+/** The freer method: homes tiled from a corridor drawn along the middle of the plate, for outlines set-out.js cannot plan. */
+function freeLayout(m, project, floor, { above, base, kind, F, Fs, hw, top, U, c, mix, wantDepth, rules, gross, kept, clear }) {
+  const out = { ...base };
   // depth of the facade zone: as deep as the brief asks, but leave room for a corridor
   let d = Math.min(wantDepth, hw - c / 2 - 0.05);
   // the widest point decides hw; make sure the depth also leaves a corridor in the TYPICAL wings
@@ -1210,7 +1245,7 @@ export function layoutMass(m, project, floor=0, above=null) {
   //      when the corridor cannot tile the plate.
   const corrForTiling = corridor.length ? corridor : I;
   let units = (!singleAspect && !explicitAccess && corrForTiling.length && (kind === 'residential' || kind === 'hotel'))
-    ? tileForMix(corrForTiling, unitZone, d, mix, cores) : null;
+    ? tiledHomes(corrForTiling, unitZone, d, mix, cores) : null;
   const tiled = !!units;
   if (!units) {
     // ---- homes along the facade
@@ -1370,7 +1405,16 @@ export function layoutMass(m, project, floor=0, above=null) {
   if (out.corePlans) { const n = out.corePlans.reduce((t, q) => t + q.stairs, 0); if (n > out.core.stairs) out.core = { ...out.core, stairs: n }; }
   Object.assign(out, walkTravel(out, F));
   Object.assign(out, escape(out, F));
-  return ground && m.floors > 1 ? homeLobby(out, streetsOf(project.site), rules.quick_plans ? null : misfits) : out;
+  return out;
+}
+/** A floor whose homes were changed by hand (plan-edits.js), measured like any other. `was`: the automatic floor. */
+export function measureEdited(L, was, m, project) {
+  const F = m.details ? innerRegion(m) : m.shapes, nia = L.units.reduce((t, u) => t + u.area, 0);
+  L.mix = L.units.reduce((t, u) => ((t[u.type] = (t[u.type] || 0) + 1), t), {});
+  L.eff = was.nia ? was.eff * nia / was.nia : nia / (was.gross || 1); L.nia = nia;
+  if (L.units.length > was.units.length && L.core && !L.access) L.core = atLeast(needOf(L.kind, m, L.units.length, was.gross, m.base + bodyHeight(m), project.rules), was.core);
+  Object.assign(L, walkTravel(L, F));
+  return Object.assign(L, escape(L, F));
 }
 const misfits = (L) => roomsForLayout(L).units.filter((u) => !u.ok).length;
 /** Directions from the plot towards its roads (unit vectors). */
@@ -1426,11 +1470,14 @@ const setOutKept = (m) => !!m.setOut || (!m.details && !m.columnGrid);
 function setOutFloor(m, kind, F, Fs, opt) {
   // the ground floor and the floors above ask for the same plan
   const key = JSON.stringify([kind, m.floors, m.ftf, F, opt.mix, opt.c, opt.top, opt.rules, opt.above]);
-  if (!setOutCache.has(key)) { if (setOutCache.size > 60) setOutCache.clear(); setOutCache.set(key, setOutOnce(m, kind, F, Fs, opt)); }
+  if (!setOutCache.has(key)) {
+    if (setOutCache.size > 60) setOutCache.clear();
+    setOutCache.set(key, setOutOnce(m, kind, F, Fs, opt));
+  }
   const L = setOutCache.get(key);
-  return L && { ...L, units: L.units.map((u) => ({ ...u })), mix: { ...L.mix }, core: { ...L.core } };
+  return L && ownLayout(L);
 }
-const setOutCache = new Map();
+const setOutCache = new Map(), setOutPlans = new Map();
 function setOutOnce(m, kind, F, Fs, { mix, c, rules, top, gross, above }) {
   if (kind === 'retail' || (kind === 'office' && above)) return null;            // open floors keep the cores that come down through them
   const lost = P.difference(F, Fs), jogs = P.regionArea(P.difference(Fs, F)) + P.regionArea(lost);
@@ -1453,13 +1500,22 @@ function setOutOnce(m, kind, F, Fs, { mix, c, rules, top, gross, above }) {
     Object.assign(L, walkTravel(L, F)); Object.assign(L, escape(L, F));
     return L;
   };
-  const rate = (plan) => {
-    const L = plan.L = floor(plan), r = rules.quick_plans ? [] : roomsForLayout(L).units, n = L.units.length || 1;
-    return (L.exitSep && L.exitSep.dist < L.exitSep.need - 0.05 ? 60 : 0) + 8 * Math.max(0, L.deadEnd - (rules.max_dead_end ?? 15)) + 5 * Math.max(0, L.maxTravel - rules.max_travel) + 30 * (L.homesOffCorridor || 0) + 90 * ((L.reach?.oneStair || 0) + (L.reach?.noLift || 0) > 0) + 40 * r.filter((x) => !x.ok).length / n;
+  // `beats(cost)`: whether a plan of that cost would still be the best; the rooms, the slow part, are only looked at while it could be
+  const rate = (plan, beats) => {
+    const L = plan.L ||= floor(plan), n = L.units.length || 1;
+    const cost = (misfit) => (L.exitSep && L.exitSep.dist < L.exitSep.need - 0.05 ? 60 : 0) + 8 * Math.max(0, L.deadEnd - (rules.max_dead_end ?? 15)) + 5 * Math.max(0, L.maxTravel - rules.max_travel) + 30 * (L.homesOffCorridor || 0) + 90 * ((L.reach?.oneStair || 0) + (L.reach?.noLift || 0) > 0) + 40 * misfit / n;
+    let misfit = 0;
+    if (!rules.quick_plans) roomsOK(L, (ok) => { if (!ok) misfit++; return beats(cost(misfit)); });
+    return cost(misfit);
   };
-  const plan = setOutPlan(Fs, { kind, mix, c, need, rules, ftf: m.ftf, axis: plateAxis(Fs), carried: carries ? { cores: through, zone: above.zone, plans: above.corePlans || above.stairs?.plans } : null }, rate);
+  // the number of floors matters to the plan only through the stairs and lifts it needs: a building a few floors lower, and the
+  // quick look followed by the full plan (which also looks at the rooms), choose from the same finished plans
+  const { quick_plans, ...same } = rules, key = JSON.stringify([kind, m.ftf, F, mix, c, same, need, above]);
+  let made = setOutPlans.get(key);
+  if (!made) { if (setOutPlans.size > 60) setOutPlans.clear(); setOutPlans.set(key, made = {}); }
+  const plan = setOutPlan(Fs, { kind, mix, c, need, rules, ftf: m.ftf, axis: plateAxis(Fs), carried: carries ? { cores: through, zone: above.zone, plans: above.corePlans || above.stairs?.plans } : null }, kind === 'office' ? null : rate, made);
   if (!plan) return null;
-  const L = plan.L || floor(plan);
+  const L = ownLayout(plan.L ||= floor(plan));
   if (!globalThis.KEEP && L.reach && L.reach.oneStair + L.reach.noLift > 0) return null;             // homes cut off from a stair or the lift: not a plan
   // the lifts follow the homes really built; the core was sized for the estimate and is never smaller
   L.core = kind === 'office' ? need : atLeast(needOf(kind, m, L.units.length, gross, top, rules), above?.core);
@@ -1565,7 +1621,8 @@ function walkTravel(L, F) {
     let doorPt = null;
     if (dist) {
       const adjPts = [];
-      for (let i = 0; i < pts.length; i++) if (shapeDist(pts[i], u.shape) <= 1.2) adjPts.push(i);
+      const b = P.bbox(P.regionPts(u.shape));
+      for (let i = 0; i < pts.length; i++) { const p = pts[i]; if (p[0] > b.x0 - 1.3 && p[0] < b.x1 + 1.3 && p[1] > b.y0 - 1.3 && p[1] < b.y1 + 1.3 && shapeDist(p, u.shape) <= 1.2) adjPts.push(i); }
       if (adjPts.length) {
         const m = adjPts.reduce((t, i) => [t[0] + pts[i][0] / adjPts.length, t[1] + pts[i][1] / adjPts.length], [0, 0]);
         const door = adjPts.reduce((b, i) => (Math.hypot(pts[i][0] - m[0], pts[i][1] - m[1]) < Math.hypot(pts[b][0] - m[0], pts[b][1] - m[1]) ? i : b), adjPts[0]);

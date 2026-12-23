@@ -43,10 +43,14 @@ export function setupConfidential({ toast } = {}) {
     const S = window.S;
     if (!S?.project) return;
     S.project.confidential = !isConfidential(S.project);
+    // the tick boxes that leave money out follow the new setting, whatever was opened before
+    for (const k of ['reportHideFinance', 'compareHideFinance', 'boardHideFinance', 'scorecardHideFin']) delete S[k];
+    if (S.project.confidential) S.scorecardHideFin = true;
+    const tick = document.getElementById('apHide'); if (tick) tick.checked = S.project.confidential;
     window.commit?.(true);
     window.__saveNow?.(); // save at once, so the server knows straight away
     paint();
-    toast?.(S.project.confidential ? 'Marked confidential: cloud AI is off for this project.' : 'No longer confidential.');
+    toast?.(S.project.confidential ? tr('top.conf_marked', 'Marked confidential: cloud AI is off for this project. Reports and Compare leave money out; your own screens still show it.') : tr('top.conf_unmarked', 'No longer confidential.'));
   });
   host.after(chip);
   window.__confidentialRefresh = paint;

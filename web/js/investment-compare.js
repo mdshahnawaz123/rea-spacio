@@ -3,6 +3,7 @@
 // Every figure is an estimate from the user's own assumptions; no sale rates are invented.
 import { UNIT_TYPES } from './model.js';
 import { INVESTMENT_DISCLAIMER, feasibility } from './feasibility.js';
+import { appraisalMode, rentAssumptions, rentalIncome } from './appraisal.js';
 import { isConfidential } from './confidential.js';
 import { blockingFails, failedInWords } from './check-words.js';
 import { tr, tx, dirAuto } from './i18n.js';
@@ -31,6 +32,15 @@ const fmtNum = (v, d = 0) => {
 const fmtAed = (v) => (v == null || !Number.isFinite(v) ? 'rate not set' : `${fmtNum(Math.round(v), 0)}`);
 const fmtPct = (v) => (v == null || !Number.isFinite(v) ? 'rate not set' : `${fmtNum(v, 1)}%`);
 
+/** The same figures for a building kept and rented, as the Money screen has them: its value when let takes the place of sales. */
+function rentedFigures(project, D, f) {
+  const { v } = rentAssumptions(project), area = Number(D?.areas?.inside ?? D?.nia) || 0;
+  const value = v.rent_aed_m2 !== null && area > 0 ? rentalIncome(area, v).value : null, cost = Number.isFinite(f.totalCost) ? f.totalCost : null;
+  const profit = value === null || cost === null ? null : value - cost;
+  return { ...f, revenue: value, revenueStatus: value === null ? 'rate not set' : 'set', revenueMethod: value === null ? 'rent or exit yield not set' : 'value when let, from your rent and exit yield',
+    missingRates: [], revenueBreakdown: [], tierPremiumUplift: 0, profit, margin: value && profit !== null ? (100 * profit) / value : null, breakEven: null };
+}
+
 /**
  * Build structured investment comparison across all design options of a project.
  * @param {object} project
@@ -39,14 +49,15 @@ const fmtPct = (v) => (v == null || !Number.isFinite(v) ? 'rate not set' : `${fm
  */
 export function compareInvestmentOptions(project, computedOptions, { rankBy = 'surplus' } = {}) {
   const measure = RANK_MEASURES.find((m) => m.key === rankBy) || RANK_MEASURES[0];
-  const confidential = isConfidential(project);
+  const confidential = isConfidential(project), renting = appraisalMode(project) === 'rent';
   const targetGfa = Number(project?.brief?.target_gfa) || 0;
 
   const options = (computedOptions || []).map(({ alt, D, scorecard }) => {
     const sc = scorecard || D?.viewsValue || null;
-    const f = sc?.unitPremiumMap
+    let f = sc?.unitPremiumMap
       ? feasibility(project, D, { unitPremiums: sc.unitPremiumMap })
       : (D?.feasibility || {});
+    if (renting) f = rentedFigures(project, D, f);
     const revSet = f.revenue != null && Number.isFinite(f.revenue) && f.revenueStatus !== 'rate not set';
     const costSet = f.totalCost != null && Number.isFinite(f.totalCost);
     const surplusSet = revSet && costSet && f.profit != null && Number.isFinite(f.profit);

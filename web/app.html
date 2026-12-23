@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="/css/spacio.css">
 <link rel="stylesheet" href="/css/cad-inspector.css">
 <link rel="stylesheet" href="/css/shell.css">
+<link rel="stylesheet" href="/css/finder.css">
 <link rel="stylesheet" href="/css/rtl.css">
 <script type="importmap">{ "imports": { "three": "/vendor/three.module.js", "three-mesh-bvh": "/vendor/three-mesh-bvh.module.js", "three-gpu-pathtracer": "/vendor/three-gpu-pathtracer.module.js", "three/examples/jsm/postprocessing/Pass.js": "/vendor/three-pass.module.js" } }</script>
 <script src="/vendor/clipper.js"></script>
@@ -176,7 +177,7 @@
       </div>
 
       <div class="alts-container" id="alts"></div>
-      <button type="button" id="btn-options" aria-pressed="false" title="Compare up to three designs side by side" data-i18n-title="options.title"><svg class="li" aria-hidden="true"><use href="#li-columns"/></svg><span data-i18n="options.button">Compare</span></button>
+      <button type="button" id="btn-options" aria-pressed="false" title="Compare designs side by side" data-i18n-title="options.title"><svg class="li" aria-hidden="true"><use href="#li-columns"/></svg><span data-i18n="options.button">Compare</span></button>
     </div>
 
     <button type="button" id="btn-quick-start" data-open-quick title="From plot size to building options and land value on one short form" data-i18n-title="top.quick_title" data-i18n="top.quick">Quick start</button>
@@ -194,6 +195,7 @@
       <button type="button" class="btn-upgrade" id="btn-showcase" data-open-showcase title="Showcase: present the design options full screen, with the building rising, a sun sweep and the headline figures" data-i18n-title="top.showcase_title"><svg class="li" aria-hidden="true"><use href="#li-eye"/></svg><span data-i18n="top.showcase">Showcase</span></button>
       <button type="button" class="btn-upgrade" id="btn-render" title="Photo-quality still render of the massing (in-browser path tracer, 0 credits)" data-i18n-title="top.render_title"><svg class="li" aria-hidden="true"><use href="#li-camera"/></svg><span data-i18n="top.render_menu">Photo render</span></button>
       <button type="button" class="btn-upgrade" id="btn-top-cutaway" title="Show one floor from inside" data-i18n-title="top.cutaway_title"><svg class="li" aria-hidden="true"><use href="#li-inside"/></svg><span data-i18n="top.cutaway_menu">Cutaway</span></button>
+      <button type="button" class="btn-upgrade" id="btn-plan-edit" title="Move walls between homes, join or split homes, change their type" data-i18n-title="planedit.open_title"><svg class="li" aria-hidden="true"><use href="#li-pencil"/></svg><span data-i18n="planedit.title">Edit floor plan</span></button>
       <button type="button" class="btn-upgrade" id="btn-versions" title="Go back to a saved version" data-i18n-title="top.versions_title"><svg class="li" aria-hidden="true"><use href="#li-rotate"/></svg><span data-i18n="top.versions">Earlier versions</span></button>
       <button type="button" class="btn-upgrade" id="btn-office" title="Use your own prices, unit mix and parking rates in every project" data-i18n-title="top.office_title"><svg class="li" aria-hidden="true"><use href="#li-pencil"/></svg><span data-i18n="top.office">My office settings</span></button>
       <button type="button" class="top-icon-btn" id="btn-top-download" title="Export Design" data-i18n-title="top.export_title"><svg class="li" aria-hidden="true"><use href="#li-export"/></svg><span data-i18n="top.export_menu">Export design</span></button>
