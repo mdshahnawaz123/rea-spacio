@@ -45,9 +45,11 @@ for(const bad of [{...door,width:0},{...door,floor:3},{...door,distance:0},{...d
 assert.throws(()=>apply([door,{...door,id:'overlap'}]));assert.equal(m.doorPlan.doors.length,1,'failed validation is atomic');
 function verify(m){
  const parts=buildingParts(m),D=computeDesign(p,{masses:[m]}),text=toIFC(p,D),report=assertIFC(text),faces=ifcFacades(m);
- assert.equal(report.counts.IFCDOOR,parts.doors.length);assert.equal(report.counts.IFCOPENINGELEMENT,parts.windows.length+parts.doors.length);
+ // every home also has its own entrance door with an opening
+ const home=[...report.records.values()].filter(r=>r.type==='IFCDOOR'&&/^'Home entrance door/.test(r.args[2])).length;assert.equal(home+(text.match(/Not modelled: no 0\.9 m/g)||[]).length,D.units,'each home has its entrance door, or says why it has none');
+ assert.equal(report.counts.IFCDOOR-home,parts.doors.length);assert.equal(report.counts.IFCOPENINGELEMENT-home,parts.windows.length+parts.doors.length);
  assert.equal(ifcFacadeSummary(D).doors,parts.doors.length);
- for(const product of report.records.values())if(product.type==='IFCDOOR'){
+ for(const product of report.records.values())if(product.type==='IFCDOOR'&&!/^'Home entrance door/.test(product.args[2])){
   const match=product.args[2].match(/L(\d+) F(\d+)-(\d+)/),f=faces.find(f=>f.floor===Number(match[1])&&f.index===Number(match[2])-1),w=[...f.windows,...f.doors][Number(match[3])-1];
   const actual=productCenter(report.records,product);close(actual.center[0],w.source.x,.005);close(actual.center[1],w.source.y,.005);close(actual.center[2],w.source.z,.005);close(Number(product.args[8]),w.height);close(Number(product.args[9]),w.width);
  }

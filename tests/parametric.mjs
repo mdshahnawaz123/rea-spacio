@@ -40,7 +40,10 @@ m.details.custom_cores=true;m.details.core_spacing=15;
 D=computeDesign(project,{masses:[m]});assert.ok(D.masses[0].layout.cores.length>0);
 m.details.cores=false;D=computeDesign(project,{masses:[m]});assert.equal(D.masses[0].layout.cores.length,0);
 assert.equal(D.checks.find(c=>c.rule==='Every building has a stair core').status,'fail');
-m.details.cores=true;m.details.spaces=false;D=computeDesign(project,{masses:[m]});assert.equal(D.units,0);
+m.details.cores=true;m.details.spaces=true;D=computeDesign(project,{masses:[m]});
+{const shown=D,h=designHash(project,{masses:[m]});m.details.spaces=false;D=computeDesign(project,{masses:[m]});
+// hiding the inner walls is a view choice: homes, areas and the state of the analyses stay as they were
+assert.ok(D.units>0);assert.equal(D.units,shown.units);close(D.nia,shown.nia);assert.equal(designHash(project,{masses:[m]}),h);}
 m.details.spaces=true;m.details.windows=false;assert.equal(buildingParts(m).windows.length,0);assert.ok(buildingParts(m).balconies.length>0);
 m.details.windows=true;
 assert.throws(()=>validateDetails({...DETAIL_DEFAULTS,wall:-1}),/Facade/);

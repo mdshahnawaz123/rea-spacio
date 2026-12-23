@@ -125,6 +125,22 @@ export function buildable(site, brief) {
     const s = effectiveEdgeSetback(site, brief, i, roles[i]);
     if (s > 0) strips.push(...P.strip([a, b], 2 * s));
   });
+  // at an inward corner the two strips leave a gap: fill it up to where the two setback lines meet
+  ring.forEach((v, i) => {
+    const n = ring.length, a = ring[(i + n - 1) % n], b = ring[(i + 1) % n], h = (i + n - 1) % n;
+    const u = [v[0] - a[0], v[1] - a[1]], w = [b[0] - v[0], b[1] - v[1]], lu = Math.hypot(...u), lw = Math.hypot(...w);
+    if (lu < 1e-6 || lw < 1e-6) return;
+    const cross = (u[0] * w[1] - u[1] * w[0]) / (lu * lw), dot = (u[0] * w[0] + u[1] * w[1]) / (lu * lw);
+    if (cross > -1e-3) return;
+    const s1 = effectiveEdgeSetback(site, brief, h, roles[h]), s2 = effectiveEdgeSetback(site, brief, i, roles[i]), r = Math.max(s1, s2);
+    if (!(r > 0)) return;
+    const n1 = [-u[1] / lu, u[0] / lu], n2 = [-w[1] / lw, w[0] / lw];
+    const k = [(s1 * n2[1] - s2 * n1[1]) / cross, (n1[0] * s2 - n2[0] * s1) / cross];      // n1·k = s1, n2·k = s2
+    const quad = dot > -0.5 && s1 > 0 && s2 > 0 && Math.hypot(...k) <= 3 * r;
+    const pts = quad ? [v, [v[0] + n1[0] * s1, v[1] + n1[1] * s1], [v[0] + k[0], v[1] + k[1]], [v[0] + n2[0] * s2, v[1] + n2[1] * s2]]
+      : Array.from({ length: 24 }, (_, j) => [v[0] + r * Math.cos(j * Math.PI / 12), v[1] + r * Math.sin(j * Math.PI / 12)]);
+    strips.push({ outer: P.ccw(pts), holes: [] });
+  });
   // Holes (easements, substations, tree reserves): subtract each hole expanded outward by the side setback
   const holes = validPlotHoles(site);
   const sideSb = Number.isFinite(Number(brief?.setback_side)) ? Math.max(0, Number(brief.setback_side)) : 0;

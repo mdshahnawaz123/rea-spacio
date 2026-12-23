@@ -6,6 +6,7 @@ import { UNIT_TYPES, USES } from './model.js';
 import { INVESTMENT_DISCLAIMER } from './feasibility.js';
 import { appraiseOptions, verdictText, appraisalMode, listWords, APPRAISAL_FIELDS, RENT_FIELDS, PRICE_STEPS, COST_STEPS, SQFT_PER_M2 } from './appraisal.js';
 import { ensurePdfLibs } from './drawings-pdf.js';
+import { floorKit } from './plan-geometry.js';
 
 export const PAGE = { w: 297, h: 210, m: 16 };
 const C = { ink: '#17252b', mute: '#5b6b72', line: '#cfd8da', soft: '#eef3f3', deep: '#0f4c4a', gold: '#b9812a', bad: '#a8322a', ok: '#1f7a4d' };
@@ -139,29 +140,53 @@ function sitePlan(project, D, x, y, w, h) {
 }
 
 const TYPE_COL = { studio: '#e9d8b4', b1: '#d9b36f', b2: '#a9c4bd', b3: '#6f9f97', b4: '#457a74' };
-/** One floor drawn from the same layout as the figures: homes by type, corridor, stair and lift cores. */
-function floorPlan(x, px, py, w, h) {
-  const l = x.layout, outer = x.m.shapes.flatMap((k) => k.outer), a = Math.atan2(...longest(x.m.shapes).slice().reverse()), rot = ([u, v]) => [u * Math.cos(-a) - v * Math.sin(-a), u * Math.sin(-a) + v * Math.cos(-a)];
-  const b = P.bbox(outer.map(rot)), k = Math.min(w / b.w, (h - 16) / b.h), ox = px + (w - b.w * k) / 2 - b.x0 * k, oy = py + (h - 16 + b.h * k) / 2 + b.y0 * k;
-  const d = (r) => [r.outer, ...(r.holes || [])].map((q) => `M${q.map((c) => { const [u, v] = rot(c); return `${(ox + u * k).toFixed(2)},${(oy - v * k).toFixed(2)}`; }).join('L')}Z`).join('');
-  const draw = (rs, fill, sw = 0.25) => (rs || []).map((r) => `<path d="${d(r)}" fill="${fill}" fill-rule="evenodd" stroke="${C.ink}" stroke-width="${sw}"/>`).join('');
-  let s = draw(x.m.shapes, '#ffffff', 0.6) + draw(l.corridor, '#f1f3f3', 0.1);
-  for (const u of l.units) {
-    s += draw(u.shape, TYPE_COL[u.type] || C.soft);
-    const big = [...u.shape].sort((p, q) => P.regionArea([q]) - P.regionArea([p]))[0], [cu, cv] = rot(P.centroid(big.outer)), t = UNIT_TYPES.find((q) => q.key === u.type)?.label || '';
-    const size = Math.min(3.4, Math.sqrt(P.regionArea([big])) * k * 0.17), at = `${area(u.areas?.internal || u.area)}`;
-    if (size > 1.5) s += T(ox + cu * k, oy - cv * k, t, { size, bold: true, anchor: 'middle' }) + T(ox + cu * k, oy - cv * k + size * 1.25, at, { size: size * 0.9, anchor: 'middle' });
+/** One floor, north up as on the drawings: walls, doors, windows, rooms, stairs and lifts from the layout of the figures. */
+function floorPlan(project, D, x, px, py, w, h) {
+  const l = x.layout, k0 = Math.max(0, (x.floorData || []).findIndex((f) => f.layout === l)), kit = floorKit(x, k0, project), H = h - 20;
+  const b = P.bbox(x.m.shapes.flatMap((q) => q.outer)), need = Math.max((b.w * 1000) / w, (b.h * 1000) / H);
+  const scale = [50, 75, 100, 125, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000].find((q) => q >= need) || Math.ceil(need / 1000) * 1000;
+  const k = 1000 / scale, ox = px + (w - b.w * k) / 2 - b.x0 * k, oy = py + (H + b.h * k) / 2 + b.y0 * k, X = (p) => ox + p[0] * k, Y = (p) => oy - p[1] * k;
+  const ring = (r, close = true) => `M${r.map((p) => `${X(p).toFixed(2)},${Y(p).toFixed(2)}`).join('L')}${close ? 'Z' : ''}`;
+  const fill = (R0, col) => { const d = (R0 || []).map((q) => [q.outer, ...(q.holes || [])].map((r) => ring(r)).join('')).join(''); return d ? `<path d="${d}" fill="${col}" fill-rule="evenodd" stroke="none"/>` : ''; };
+  const line = (list, col, sw, close = false, f = 'none') => (list.length ? `<path d="${list.map((r) => ring(r, close)).join('')}" fill="${f}" stroke="${col}" stroke-width="${sw}"/>` : '');
+  const fine = scale <= 400;
+  let s = fill(x.m.shapes, '#ffffff') + fill(l.corridor, '#f1f3f3');
+  for (const { u, rooms } of kit.homes) { s += fill(u.shape, `${TYPE_COL[u.type] || C.soft}`) + fill(rooms.filter((r) => r.kind === 'bath').flatMap((r) => r.shape), '#eef4f6'); }
+  s += fill(l.cores, '#e9eced');
+  if (fine) s += line(kit.homes.flatMap((q) => q.items.map((i) => i.ring)), '#6d7a80', 0.07, true, '#ffffff');
+  for (const c of kit.cores) s += line(c.stairs.flatMap((q) => q.treads), '#6d7a80', 0.08) + line(c.lifts.flatMap((q) => [[q.ring[0], q.ring[2]], [q.ring[1], q.ring[3]]]), '#6d7a80', 0.08) + line(c.lifts.map((q) => q.ring), C.ink, 0.12, true);
+  s += line(kit.windows.map((q) => [q.a, q.b, [q.b[0] - q.n[0] * kit.tExt, q.b[1] - q.n[1] * kit.tExt], [q.a[0] - q.n[0] * kit.tExt, q.a[1] - q.n[1] * kit.tExt]]), '#4f7c96', 0.1, true, '#cfe2ec');
+  s += fill(kit.walls.partition, '#59666b') + fill(kit.walls.party, C.ink) + fill(kit.walls.core, C.ink) + fill(kit.walls.external, C.ink);
+  if (fine) s += line([...kit.doors, ...kit.cores.flatMap((c) => c.doors)].map((d) => d.leaf), C.ink, 0.16) + line(kit.doors.map((d) => d.arc), '#6d7a80', 0.06);
+  // home type and area in the largest room, then the room names; a label that does not fit its room is left out
+  const used = [], put = (lines, R0, size) => {
+    const q = P.bbox(P.regionPts(R0)), tw = Math.max(...lines.map((t) => textWidth(t.s, size, t.bold))) + 0.8, th = lines.length * size * 1.22;
+    let best = null;
+    for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) {
+      const cx = X([q.x0, 0]) + tw / 2 + ((q.w * k - tw) * i) / 8, cy = Y([0, q.y1]) + th / 2 + ((q.h * k - th) * j) / 8, box = [cx - tw / 2, cy - th / 2, cx + tw / 2, cy + th / 2];
+      if (q.w * k < tw || q.h * k < th || used.some((v) => box[0] < v[2] && box[2] > v[0] && box[1] < v[3] && box[3] > v[1])) continue;
+      if (![[0, 1], [2, 1], [2, 3], [0, 3]].every(([m, n]) => P.inRegion([(box[m] - ox) / k, (oy - box[n]) / k], R0))) continue;
+      const cost = Math.hypot(i - 4, j - 4);
+      if (!best || cost < best.cost) best = { cost, box, cx, cy };
+    }
+    if (!best) return false;
+    used.push(best.box);
+    s += R(best.box[0], best.box[1], tw, th, '#ffffff', 'fill-opacity="0.72"') + lines.map((t, i) => T(best.cx, best.cy - th / 2 + size * (0.95 + 1.22 * i), t.s, { size, bold: !!t.bold, anchor: 'middle', fill: t.fill || C.ink })).join('');
+    return true;
+  };
+  for (const { u, rooms } of kit.homes) {
+    if (!u.shape?.length) continue;
+    const t = UNIT_TYPES.find((q) => q.key === u.type)?.label || '', lines = [{ s: t, bold: true }, { s: area(u.areas?.internal || u.area) }], net = P.offset(u.shape, -0.15), big = [...rooms].sort((p, q) => (q.area || 0) - (p.area || 0))[0];
+    for (const [R0, size] of [[big && P.offset(big.shape, -0.1), 3], [net, 3], [net, 2.4], [net, 1.9]]) if (R0?.length && put(lines, R0, size)) break;
   }
-  s += draw(l.cores, '#7c888d');
+  if (fine) for (const { rooms } of kit.homes) for (const r of rooms) { const n = String(r.label || r.kind), R0 = P.offset(r.shape, -0.08); if (r.kind !== 'void' && R0.length) for (const size of [2.2, 1.9]) if (put([{ s: n, fill: C.mute }], R0, size)) break; }
+  // scale bar, north and the summary line
+  const step = [2, 5, 10, 20, 25, 50].find((v) => v * k >= 14) || 50, by = py + h - 9, nx = px + w - 4;
+  s += L(px, by, px + step * k, by, C.ink, 0.6) + T(px + 2 + step * k, by + 1, `${step} m, scale 1:${n0(scale)} at A4`, { size: 2.9 });
+  s += `<path d="M${nx},${by - 9}L${nx - 2.4},${by - 2}L${nx},${(by - 3.6).toFixed(2)}L${nx + 2.4},${by - 2}Z" fill="${C.ink}"/>` + T(nx, by + 1.8, 'N', { size: 3.2, bold: true, anchor: 'middle' });
   const sum = [`${l.units.length} homes on this floor`, `${n0(100 * (l.eff || 0))}% of the floor is net area`, `${x.m.floors} floors in this building`];
   if (Number.isFinite(l.maxTravel)) sum.push(`longest walk to a stair ${n0(l.maxTravel, 1)} m`);
-  s += R(px, py + h - 5.6, 3.4, 3.4, '#7c888d') + T(px + 5, py + h - 2.7, 'Stairs and lifts', { size: 3.2 });
-  return s + T(px + w, py + h - 2.7, `${sum.join(', ')}.`, { size: 3.2, fill: C.mute, anchor: 'end' });
-}
-function longest(shapes) {
-  let best = [1, 0], len = 0;
-  for (const { outer } of shapes) outer.forEach((p, i) => { const q = outer[(i + 1) % outer.length], v = [q[0] - p[0], q[1] - p[1]], g = Math.hypot(...v); if (g > len + 1e-6) { len = g; best = v; } });
-  return best;
+  return s + T(px, py + h - 2.7, 'Wall thickness and furniture are indicative.', { size: 2.9, fill: C.mute }) + T(px + w, py + h - 2.7, `${sum.join(', ')}.`, { size: 3.2, fill: C.mute, anchor: 'end' });
 }
 
 /** Cumulative cash position over the months, zero line and lowest point marked. */
@@ -195,6 +220,7 @@ export function buildReport(project, rows, { pictures = {}, cover = null, recomm
   const chosen = all.options.find((o) => o.id === recommendedId) || all.best || all.options[0];
   let shown = optionIds ? all.options.filter((o) => optionIds.includes(o.id)) : all.options;
   shown = [chosen, ...shown.filter((o) => o.id !== chosen.id).sort((p, q) => (q.r.residualLand || 0) - (p.r.residualLand || 0))].slice(0, 3);
+  const blocked = (chosen.blocking || chosen.fails).length > 0;          // it breaks a limit or an escape rule: shown, never recommended
   const D = chosen.D, r = chosen.r, money = !hideFinance && r.status === 'ready';
   const renting = appraisalMode(project) === 'rent', term = renting ? 'Rent' : 'Price';
   const ctx = { project, date, no: 0 }, { w, h, m } = PAGE, W = w - 2 * m, pages = [];
@@ -212,6 +238,7 @@ export function buildReport(project, rows, { pictures = {}, cover = null, recomm
       ? `${chosen.name}: ${unitsText(D)}, ${area(D.gfa)} GFA, ${n0(D.height, 1)} m high.`
       : verdictText(r, chosen.name);
     s += para(m, y + 2, answer, W * 0.6, { size: 5, lh: 6.8, max: 4 }).svg;
+    if (blocked) s += para(m, y + 27, `Not a recommendation: this design does not meet ${(chosen.blocking || chosen.fails).length === 1 ? 'one planning, parking or escape limit' : `${(chosen.blocking || chosen.fails).length} planning, parking or escape limits`}. See the checks page.`, W * 0.6, { size: 4.2, lh: 5.6, max: 2, fill: C.bad }).svg;
     const fx = m + W * 0.69, fw = W * 0.31;
     const facts = [['Plot', `${area(D.plotArea)}`], ['GFA', `${area(D.gfa)}`], [D.units || !D.keys ? 'Homes' : 'Hotel keys', n0(D.units || D.keys)], ['Height', `${n0(D.height, 1)} m, ${D.storeys} storeys`]];
     if (money) facts.push(['Land worth up to', `AED ${aed(r.residualLand)}`]);
@@ -228,7 +255,7 @@ export function buildReport(project, rows, { pictures = {}, cover = null, recomm
     shown.forEach((o, i) => {
       if (o.id === chosen.id) s += R(cx(i) - 2, top - 2, cw + 4, h - 19 - top, '#e6f0ee');
       s += picture(pictures[o.id], cx(i), top, pw, ph) + T(cx(i), top + ph + 7, cut(o.name, 4.4, cw, true), { size: 4.4, bold: true });
-      if (o.id === chosen.id) s += T(cx(i), top + ph + 12, 'Recommended', { size: 3.3, bold: true, fill: C.deep });
+      if (o.id === chosen.id) s += T(cx(i), top + ph + 12, blocked ? 'Shown in this report' : 'Recommended', { size: 3.3, bold: true, fill: C.deep });
     });
     const lines = [
       ['GFA', (o) => `${area(o.D.gfa)}`], ['Net area', (o) => `${area(o.D.nia)} (${n0(100 * o.D.efficiency)}%)`],
@@ -268,7 +295,7 @@ export function buildReport(project, rows, { pictures = {}, cover = null, recomm
     const x = m + pw + 12, cw = W - pw - 12;
     const a = table(x, top + 4, [cw * 0.52, cw * 0.48], [
       ['Plot area', `${area(D.plotArea)}`], ['Gross floor area (GFA)', `${area(D.gfa)}`], ['Net area', `${area(D.nia)}`],
-      ['Buildings', n0(D.masses.length)], ['Open space at ground', `${area(D.plotArea - D.footprint)} (${n0(D.openSpace)}%)`],
+      ['Buildings', n0(D.masses.filter((k) => k.m.base < 0.1).length)], ['Open space at ground', `${area(D.plotArea - D.footprint)} (${n0(D.openSpace)}%)`],
       ['Parking planned / needed', `${n0(D.parking.provided)} / ${n0(D.parking.required)}`], ['Basement levels', Number.isFinite(D.parking.basements) ? n0(D.parking.basements) : 'does not fit'],
     ].map((cells) => ({ cells })));
     s += a.svg;
@@ -283,13 +310,13 @@ export function buildReport(project, rows, { pictures = {}, cover = null, recomm
       }
       s += T(x, y + 0.5, `Average home ${area(D.masses.flatMap((k) => k.floorData || []).filter((f) => f.use === 'residential').reduce((t, f) => t + f.nia, 0) / D.units)} net`, { size: 3.3, fill: C.mute });
     }
-    pages.push(page(ctx, `Recommended scheme: ${cut(chosen.name, 7.4, 150, true)}`, s));
+    pages.push(page(ctx, `${blocked ? 'Scheme shown' : 'Recommended scheme'}: ${cut(chosen.name, 7.4, 150, true)}`, s));
   }
 
   // Typical floor of the building with most homes
   {
     const x = D.masses.filter((k) => k.layout?.units?.length && k.m.use !== 'parking').sort((p, q) => q.units - p.units)[0];
-    if (x) pages.push(page(ctx, `Typical floor: ${cut(x.m.name || 'Building', 7.4, 170, true)}`, floorPlan(x, m, 28, W, h - 19 - 28)));
+    if (x) pages.push(page(ctx, `Typical floor: ${cut(x.m.name || 'Building', 7.4, 170, true)}`, floorPlan(project, D, x, m, 28, W, h - 19 - 28)));
   }
 
   // 4. Money

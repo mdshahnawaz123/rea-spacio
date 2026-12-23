@@ -34,9 +34,11 @@ const p=newProject("IFC 'quoted' #123 ; DATA; project"),m=createBuilding([[10,10
 setFloorOverrides(m,{0:{use:'retail',height:5},1:{height:2.4},2:{use:'office',height:4}});
 const verify=m=>{
   const D=computeDesign(p,{masses:[m]}),facades=ifcFacades(m),expected=buildingParts(m).windows,text=toIFC(p,D),report=assertIFC(text);
-  assert.equal(report.counts.IFCWINDOW||0,expected.length);assert.equal(report.counts.IFCOPENINGELEMENT||0,expected.length);
-  assert.equal(report.counts.IFCRELVOIDSELEMENT||0,expected.length);assert.equal(report.counts.IFCRELFILLSELEMENT||0,expected.length);
-  assert.equal([...report.records.values()].filter(r=>r.type==='IFCWALL'&&/^'Facade wall/.test(r.args[2])).length,facades.length);assert.equal(report.counts.IFCWALL-facades.length,[...report.records.values()].filter(r=>r.type==='IFCWALL'&&/^'(Party|Corridor|Core) wall/.test(r.args[2])).length);assert.equal(ifcFacadeSummary(D).windows,expected.length);
+  // every home now has an entrance door with its own opening, so openings = facade windows + doors
+  const homeDoors=[...report.records.values()].filter(r=>r.type==='IFCDOOR'&&/^'Home entrance door/.test(r.args[2])).length;assert.equal(report.counts.IFCDOOR||0,homeDoors);
+  assert.equal(report.counts.IFCWINDOW||0,expected.length);assert.equal(report.counts.IFCOPENINGELEMENT||0,expected.length+homeDoors);
+  assert.equal(report.counts.IFCRELVOIDSELEMENT||0,expected.length+homeDoors);assert.equal(report.counts.IFCRELFILLSELEMENT||0,expected.length+homeDoors);
+  assert.equal([...report.records.values()].filter(r=>r.type==='IFCWALL'&&/^'Facade wall/.test(r.args[2])).length,facades.length);assert.equal(report.counts.IFCWALL-facades.length,[...report.records.values()].filter(r=>r.type==='IFCWALL'&&/^'(Party|Corridor|Core|Basement[^']*) wall/.test(r.args[2])).length);assert.equal(ifcFacadeSummary(D).windows,expected.length);
   for(const product of report.records.values())if(product.type==='IFCWINDOW') {
     const match=product.args[2].match(/L(\d+) F(\d+)-(\d+)/),f=facades.find(f=>f.floor===Number(match[1])&&f.index===Number(match[2])-1),w=f.windows[Number(match[3])-1];
     const actual=productCenter(report.records,product);close(actual.center[0],w.source.x,.005);close(actual.center[1],w.source.y,.005);close(actual.center[2],w.source.z,.005);close(actual.height,w.source.h);close(Number(product.args[8]),w.height);close(Number(product.args[9]),w.width);
@@ -57,7 +59,11 @@ assert.ok(ifcFacades(courtyard).some(f=>f.courtyard));verify(courtyard);
 const curved=structuredClone(m);setOutline(curved,{points:[[10,10],[40,10],[40,30],[10,30]],bows:[4,0,0,0]});assert.ok(ifcFacades(curved).some(f=>f.curved));verify(curved);
 const off=structuredClone(m);off.details.windows=false;assert.equal(verify(off).report.counts.IFCWINDOW,undefined);
 const short=structuredClone(m);short.details.sill=3;short.details.ground_height=2.4;setFloorOverrides(short,{0:{height:2.4},1:{height:2.4},2:{height:2.4}});assert.equal(verify(short).report.counts.IFCWINDOW,undefined);
-const legacy=structuredClone(m);delete legacy.details;assert.equal(verify(legacy).report.counts.IFCWINDOW,undefined);
+// A massing with no facade of its own now gets the windows its elevations draw (facade-rhythm.js): same count and size.
+const legacy=structuredClone(m);delete legacy.details;
+{const D=computeDesign(p,{masses:[legacy]}),report=assertIFC(toIFC(p,D)),{rhythmWindows}=await import('../web/js/facade-rhythm.js'),{facadePaths}=await import('../web/js/curves.js'),{storeyHeight,floorUse}=await import('../web/js/parametric.js');
+  let n=0;for(const path of facadePaths(legacy))for(let k=0;k<legacy.floors;k++)if(floorUse(legacy,k)!=='parking')n+=rhythmWindows(path.length,storeyHeight(legacy,k),p.units.wwr/100).length;
+  assert.ok(n>0);assert.equal(report.counts.IFCWINDOW,n);assert.equal(report.counts.IFCOPENINGELEMENT-(report.counts.IFCDOOR||0),n);}
 const sharp=createBuilding([[0,0],[1,0],[1,10],[0,10]],{use:'residential',floors:1,ftf:3,details:{...DETAIL_DEFAULTS,wall:1}});setOutline(sharp,{points:[[0,0],[1,0],[1,10],[0,10]],bows:[.6,0,0,0]});assert.throws(()=>ifcFacades(sharp),/crosses itself/);
 const records=straight.report.records,one=type=>[...records.values()].find(r=>r.type===type),replace=(r,body)=>straight.text.replace(`#${r.id}=${r.type}(${r.body});`,()=>`#${r.id}=${r.type}(${body});`);
 const opening=one('IFCOPENINGELEMENT'),voidRel=one('IFCRELVOIDSELEMENT'),fillRel=one('IFCRELFILLSELEMENT'),window=one('IFCWINDOW');

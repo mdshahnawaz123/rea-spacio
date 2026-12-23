@@ -60,7 +60,7 @@ ok(walls > 32, `walls in IFC ${walls}`);
 ok(count(/IFCWALL\([^;]*\.PARTITIONING\.\)/g) > 0 && count(/IFCWALL\([^;]*\.SHEAR\.\)/g) > 0, 'partition and core walls typed');
 ok(cols > 0 && /Indicative column/.test(ifc) && /not a structural design/.test(ifc), 'indicative columns labelled');
 ok(count(/=IFCWALLTYPE\(/g) >= 3 && count(/=IFCSLABTYPE\(/g) >= 1 && count(/=IFCCOLUMNTYPE\(/g) === 1, 'element types');
-ok(/IFCRELDECLARES\(/.test(ifc) && count(/=IFCRELDEFINESBYTYPE\(/g) === count(/=IFC(?:WALL|SLAB|COLUMN)TYPE\(/g), 'types declared and assigned');
+ok(/IFCRELDECLARES\(/.test(ifc) && count(/=IFCRELDEFINESBYTYPE\(/g) === count(/=IFC(?:WALL|SLAB|COLUMN|DOOR)TYPE\(/g), 'types declared and assigned');
 for (const mat of ['Concrete (concept)', 'Blockwork (concept)', 'Glazing (concept)', 'Facade wall (concept)']) ok(ifc.includes(`IFCMATERIAL('${mat}'`), `material ${mat}`);
 for (const qn of ['Qto_WallBaseQuantities', 'Qto_SlabBaseQuantities', 'Qto_SpaceBaseQuantities', 'Qto_WindowBaseQuantities', 'Qto_ColumnBaseQuantities']) ok(ifc.includes(`'${qn}'`), qn);
 ok(/IFCORGANIZATION\(\$,'REA Spacio'/.test(ifc) && !/Siteform'\)/.test(ifc.split('DATA;')[1].slice(0, 2000)), 'authoring application named');

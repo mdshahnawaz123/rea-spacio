@@ -1,4 +1,5 @@
 import { regionArea, union } from './poly.js';
+import { costPlan, ELEMENT_RATE_FIELDS } from './submission.js';
 // Explicit concept assumptions in AED. No market data or AI inference.
 export const INVESTMENT_DISCLAIMER =
   'Estimate from your assumptions. Excludes finance, tax, phasing and transaction costs.';
@@ -291,6 +292,16 @@ function surfaceAreaOf(surface) {
   return area;
 }
 
+/** How many of the element rates of the cost plan are entered. With all of them, they price the building instead of the single rate. */
+export function elementRates(project) {
+  const f = project?.feasibility || {}, set = ELEMENT_RATE_FIELDS.filter(([k]) => Number(f[k]) > 0).length;
+  return { set, of: ELEMENT_RATE_FIELDS.length, used: set === ELEMENT_RATE_FIELDS.length };
+}
+
+/**
+ * Cost and income of a design. Every screen, report and export goes through here, so there is one construction cost: from
+ * the element rates when all are entered, else from the single rate. A cost plan already at hand can be passed in.
+ */
 export function feasibility(project, D, { costPlanResult = null, unitPremiums = null } = {}) {
   const f = { ...FEASIBILITY_DEFAULTS, ...project.feasibility };
   const basementArea = Number.isFinite(D.parking.basements)
@@ -300,6 +311,7 @@ export function feasibility(project, D, { costPlanResult = null, unitPremiums = 
   const surfaceParkingCost = surfaceParkingArea * f.surface_parking_cost;
   const landscapeCost = D.landscape?.cost || 0; // on the user's landscape rates; 0 when there is no landscape
 
+  if (!costPlanResult && elementRates(project).set) costPlanResult = costPlan(project, { ...D, feasibility: { basementArea, surfaceParkingCost, landscapeCost } });
   const useElemental = Boolean(costPlanResult && Number.isFinite(costPlanResult.elementalTotal));
   let construction = null;
   let costMethod = 'single construction rate';

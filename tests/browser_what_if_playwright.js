@@ -22,7 +22,7 @@ const post = (u, body) => new Promise((res, rej) => { const s = JSON.stringify(b
     const { newProject } = await import('./web/js/model.js'); const { createBuilding } = await import('./web/js/building.js');
     const { DETAIL_DEFAULTS } = await import('./web/js/parametric.js');
     const p = newProject('What-if browser check'); p.site.plot = [[0,0],[120,0],[120,90],[0,90]];
-    Object.assign(p.parking, { studio: 1.5, b1: 3, b2: 3.5, b3: 4, visitor_pct: 20 });
+    Object.assign(p.parking, { layout_style: 'legacy' /* the bay count this cascade was worked out for */, studio: 1.5, b1: 3, b2: 3.5, b3: 4, visitor_pct: 20 });
     const t = createBuilding([[20,20],[62,20],[62,44],[20,44]], { name: 'Tower A', use: 'residential', floors: 18, ftf: 3.2, details: { ...DETAIL_DEFAULTS, ground_height: 4.5 } });
     p.alternatives = [{ id: 'altB', name: 'Option B', masses: [t] }]; p.activeAlt = 'altB';
     process.stdout.write(JSON.stringify(p));`], { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString();

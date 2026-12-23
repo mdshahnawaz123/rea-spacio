@@ -21,7 +21,7 @@ export const FURNITURE_CATALOG = Object.freeze({
   sofa: Object.freeze({ label: '3-seat sofa', w: 2.20, l: 0.90, clearFront: 0.50 }),
   coffee_table: Object.freeze({ label: 'Coffee table', w: 1.10, l: 0.60, clearFront: 0 }),
   dining_table: Object.freeze({ label: 'Dining table (4p)', w: 1.40, l: 0.85, clearAll: 0.60 }),
-  kitchen_run: Object.freeze({ label: 'Kitchen run', w: 2.40, l: 0.60, clearFront: 1.00 }),
+  kitchen_run: Object.freeze({ label: 'Kitchen run', w: 2.40, l: 0.60, clearFront: 1.20 }),
   wc: Object.freeze({ label: 'WC', w: 0.40, l: 0.65, clearFront: 0.60 }),
   basin: Object.freeze({ label: 'Basin', w: 0.55, l: 0.45, clearFront: 0.60 }),
   shower: Object.freeze({ label: 'Shower', w: 0.90, l: 0.90, clearFront: 0.60 }),
@@ -85,6 +85,8 @@ export const DBC_ROOM_RULES = Object.freeze({
   }),
 });
 
+const OPEN_KITCHEN = Object.freeze({ minArea: null, minWidth: null, maxDepthRatio: null, clearance: null, source: 'not set: Dubai Building Code 2021, Table B.3 sets a minimum for enclosed kitchens only' });
+
 /** Clauses that still need official DBC 2021 text verification before thresholds can be enabled. */
 export const DBC_UNVERIFIED_CLAUSES = Object.freeze([
   'Dubai Building Code 2021, Part B, Table B.3 — minimum bathroom / WC area and minimum width',
@@ -92,15 +94,6 @@ export const DBC_UNVERIFIED_CLAUSES = Object.freeze([
   'Dubai Building Code 2021, Part B / Part C — WC, basin, shower and bath front fixture clearances',
   'Dubai Building Code 2021, Part B, Table B.3 — minimum studio habitable zone width (beyond 21 m² total)',
 ]);
-
-function rectRing(x0, y0, x1, y1, toW) {
-  return [
-    toW([x0, y0]),
-    toW([x1, y0]),
-    toW([x1, y1]),
-    toW([x0, y1]),
-  ];
-}
 
 function insideRoom(ring, roomShape, minRatio = 0.88) {
   if (!roomShape?.length) return true;
@@ -116,6 +109,13 @@ function insideRoom(ring, roomShape, minRatio = 0.88) {
  * inside it, so furniture is set out against real walls instead of the corners of a bounding box outside the room.
  */
 function roomFrame(room) {
+  if (!room?.keep) return findFrame(room);
+  if (!frames.has(room)) frames.set(room, findFrame(room));
+  return frames.get(room);
+}
+const frames = new WeakMap();      // rooms from apartment-rooms.js are shared between equal homes and never changed
+
+function findFrame(room) {
   if (P.regionPts(room.shape || []).length < 3) return null;
   const f = wallFrame(room.shape);
   let b = f.b;
@@ -123,193 +123,172 @@ function roomFrame(room) {
   return { b, toL: f.toL, toW: f.toW, w: b.w, h: b.h, minDim: Math.min(b.w, b.h), maxDim: Math.max(b.w, b.h) };
 }
 
+/** The four walls a piece can stand against, in the room's own frame: 'S' v = 0, 'N' v = V, 'W' u = 0, 'E' u = U. */
+const WALL_SIDES = ['S', 'N', 'W', 'E'];
+const hit = (p, q, by = 0.02) => Math.min(p[2], q[2]) - Math.max(p[0], q[0]) > by && Math.min(p[3], q[3]) - Math.max(p[1], q[1]) > by;
+
 /**
  * Place 2D furniture blocks and dashed clearance zones inside one room and test geometric fit.
- * Tests whether required furniture + clearances genuinely fit inside the room's polygon
- * (even when no area rule is set).
+ * Every piece stands against a wall (the dining table free in the room), clear of door swings (room.keep, from
+ * apartment-rooms.js) and with its own clearance zone free of other pieces. fitOk is false where a piece the room needs
+ * has no such place, even when no area rule is set.
  */
 export function furnishRoom(room, opts = {}) {
+  // equal homes on other floors share their room objects, so each room is furnished once
+  if (!room?.keep || opts.singleBed) return placeFurniture(room, opts);
+  let out = furnished.get(room);
+  if (!out) furnished.set(room, out = placeFurniture(room, opts));
+  return out;
+}
+const furnished = new WeakMap();
+
+function placeFurniture(room, opts) {
   const frame = roomFrame(room);
-  if (!frame) {
-    return { items: [], fitOk: false, fitIssue: 'furniture does not fit (no room geometry)' };
+  if (!frame) return { items: [], fitOk: false, fitIssue: 'furniture does not fit (no room geometry)' };
+  const { b, toW, toL } = frame, U = b.w, V = b.h, kind = room.kind || '';
+  const G = 0.05;                                                      // gap between a piece and its wall
+  const local = (pts) => { const q = P.bbox(pts.map(toL)); return [q.x0 - b.x0, q.y0 - b.y0, q.x1 - b.x0, q.y1 - b.y0]; };
+  const keep = (room.keep || []).map(local);
+  const sideOfWindow = new Set((room.windows || []).map((w) => {
+    const q = local([w.a, w.b]);
+    return q[2] - q[0] > q[3] - q[1] ? (q[1] < V / 2 ? 'S' : 'N') : (q[0] < U / 2 ? 'W' : 'E');
+  }));
+  const uv = ([u, v]) => toW([b.x0 + u, b.y0 + v]);
+  const ring = (r) => [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]].map(uv);
+  /** Rectangle standing on a wall: from t to t + w along it, and from d0 to d1 into the room. */
+  const on = (side, t, w, d0, d1) => (side === 'S' ? [t, d0, t + w, d1] : side === 'N' ? [t, V - d1, t + w, V - d0] : side === 'W' ? [d0, t, d1, t + w] : [U - d1, t, U - d0, t + w]);
+  const lengthOf = (side) => (side === 'S' || side === 'N' ? U : V);
+  const within = (r) => r[0] >= -0.011 && r[1] >= -0.011 && r[2] <= U + 0.011 && r[3] <= V + 0.011;
+
+  const spots = (L, w, step = 0.15) => {                                // middle first, then outwards
+    const lo = G, hi = L - w - G, out = [];
+    if (hi < lo - 0.011) return out;
+    const m = Math.max(lo, (L - w) / 2);
+    out.push(m, lo, hi);
+    for (let d = step; d < m - lo; d += step) out.push(m - d, m + d);
+    return out;
+  };
+  /** Places for a piece w along the wall and l deep, with clearances beside it and in front, clear of what is placed. */
+  function* places(piece, w, l, { side = 0, front = 0, sides = WALL_SIDES, placed = [], step } = {}) {
+    for (const wall of sides) for (const t of spots(lengthOf(wall), w, step)) {
+      if (t - side < -0.011 || t + w + side > lengthOf(wall) + 0.011) continue;
+      const body = on(wall, t, w, G, G + l), clear = on(wall, t - side, w + 2 * side, 0, G + l + front);
+      if (!within(clear) || keep.some((k) => hit(k, body))) continue;
+      if (placed.some((p) => hit(p.body, clear) || hit(p.clear, body))) continue;
+      yield { ...piece, wall, t, w, l, body, clear };
+    }
   }
-
-  const { b, toW } = frame;
-  // Orient working axes so U is the longer span (L) and V is the shorter span (S)
-  const swap = b.h > b.w;
-  const U = swap ? b.h : b.w;
-  const V = swap ? b.w : b.h;
-  const uv = (u, v) => (swap ? toW([b.x0 + v, b.y0 + u]) : toW([b.x0 + u, b.y0 + v]));
-  const makeRect = (u0, v0, u1, v1) => [uv(u0, v0), uv(u1, v0), uv(u1, v1), uv(u0, v1)];
-
   const items = [];
-  const pushItem = (kind, label, u0, v0, u1, v1, clr = null, detailLines = []) => {
-    const rect = makeRect(u0, v0, u1, v1);
-    const clearanceRect = clr ? makeRect(clr[0], clr[1], clr[2], clr[3]) : null;
-    const bodyFits = insideRoom(rect, room.shape, 0.90);
-    const clrFits = clearanceRect ? insideRoom(clearanceRect, room.shape, 0.85) : true;
+  const push = (x, details = []) => {
+    const rect = ring(x.body), clearanceRect = x.noClear ? null : ring(x.clear);
+    const bodyFits = insideRoom(rect, room.shape, 0.9), clrFits = clearanceRect ? insideRoom(clearanceRect, room.shape, 0.85) : true;
     items.push({
-      kind,
-      label,
-      rect,
-      clearanceRect,
-      details: detailLines.map((seg) => seg.map(([pu, pv]) => uv(pu, pv))),
-      fits: bodyFits && clrFits,
-      bodyFits,
-      clrFits,
+      kind: x.kind, label: x.label, rect, clearanceRect, details: details.map((seg) => seg.map(uv)), fits: bodyFits && clrFits, bodyFits, clrFits,
       // only a piece that is wholly inside the room is drawn, with its clearance zone cut off at the walls
       inside: insideRoom(rect, room.shape, 0.995),
       clearanceDrawn: clearanceRect && room.shape?.length ? P.intersect([{ outer: P.ccw(clearanceRect), holes: [] }], room.shape).map((sh) => sh.outer) : (clearanceRect ? [clearanceRect] : []),
     });
-    return bodyFits && clrFits;
   };
-
-  let fitOk = true;
-  let fitIssue = null;
-  const kind = room.kind || '';
+  const C = FURNITURE_CATALOG, size = `${r2(Math.max(U, V))} × ${r2(Math.min(U, V))} m`;
+  let fitOk = true, fitIssue = null;
+  const fail = (text) => { fitOk = false; fitIssue = `furniture does not fit (${text}; room is ${size})`; };
+  const line = (x, d) => { const r = on(x.wall, x.t, x.w, d, d); return [[r[0], r[1]], [r[2], r[3]]]; };
+  const make = (key, extra) => ({ kind: key, label: C[key].label, ...extra });
 
   if (kind === 'bedroom' || kind === 'studio') {
-    const bed = opts.singleBed ? FURNITURE_CATALOG.single_bed : FURNITURE_CATALOG.double_bed;
-    const reqW = bed.w + bed.clearLeft + bed.clearRight; // 2.80 m for double bed
-    const reqL = bed.l + bed.clearFoot + bed.clearHead;  // 2.60 m for double bed
-
-    // Try orientation A: headboard against V=0 (needs U >= reqW, V >= reqL)
-    // Try orientation B: headboard against U=0 (needs U >= reqL, V >= reqW)
-    const fitsA = U + 1e-4 >= reqW && V + 1e-4 >= reqL;
-    const fitsB = U + 1e-4 >= reqL && V + 1e-4 >= reqW;
-
-    let bedPlacedOk = false;
-    if (fitsB || (!fitsA && V >= U)) {
-      // Headboard along u=0, bed extends along +U (length bed.l), width along V (centered)
-      const vc = V / 2;
-      const v0 = Math.max(0.05, vc - bed.w / 2);
-      const v1 = v0 + bed.w;
-      const u0 = 0.05;
-      const u1 = u0 + bed.l;
-      const clr = [
-        Math.max(0, u0 - bed.clearHead),
-        v0 - bed.clearLeft,
-        u1 + bed.clearFoot,
-        v1 + bed.clearRight,
-      ];
-      // Pillow line near headboard
-      const pillow = [[u0 + 0.35, v0], [u0 + 0.35, v1]];
-      bedPlacedOk = pushItem('bed', bed.label, u0, v0, u1, v1, clr, [pillow]) && fitsB;
-      // Place wardrobe along opposite wall u=U if room remains
-      const wd = FURNITURE_CATALOG.wardrobe;
-      if (U - (u1 + bed.clearFoot) >= wd.l + 0.05 && V >= wd.w + 0.2) {
-        const wu1 = U - 0.05;
-        const wu0 = wu1 - wd.l;
-        const wv0 = Math.max(0.1, (V - wd.w) / 2);
-        pushItem('wardrobe', wd.label, wu0, wv0, wu1, wv0 + wd.w, [wu0 - wd.clearFront, wv0, wu1, wv0 + wd.w]);
-      }
-    } else {
-      // Headboard along v=0, bed extends along +V (length bed.l), width along U (centered)
-      const uc = Math.min(U / 2, Math.max(bed.clearLeft + bed.w / 2, (U - 0.8) / 2));
-      const u0 = Math.max(0.05, uc - bed.w / 2);
-      const u1 = u0 + bed.w;
-      const v0 = 0.05;
-      const v1 = v0 + bed.l;
-      const clr = [
-        u0 - bed.clearLeft,
-        Math.max(0, v0 - bed.clearHead),
-        u1 + bed.clearRight,
-        v1 + bed.clearFoot,
-      ];
-      const pillow = [[u0, v0 + 0.35], [u1, v0 + 0.35]];
-      bedPlacedOk = pushItem('bed', bed.label, u0, v0, u1, v1, clr, [pillow]) && fitsA;
-      // Place wardrobe along u=U side wall if clear of bed side clearance
-      const wd = FURNITURE_CATALOG.wardrobe;
-      if (U - (u1 + bed.clearRight) >= wd.l + 0.05 && V >= wd.w + 0.2) {
-        const wu1 = U - 0.05;
-        const wu0 = wu1 - wd.l;
-        const wv0 = Math.max(0.1, (V - wd.w) / 2);
-        pushItem('wardrobe', wd.label, wu0, wv0, wu1, wv0 + wd.w, [wu0 - wd.clearFront, wv0, wu1, wv0 + wd.w]);
-      }
+    const bed = opts.singleBed ? C.single_bed : C.double_bed, wd = C.wardrobe, sf = C.sofa;
+    // headboard on a solid wall if there is one, never under the window unless nothing else works
+    const walls = [...WALL_SIDES].sort((p, q) => sideOfWindow.has(p) - sideOfWindow.has(q));
+    let best = null, tries = 0;
+    for (const p of places({ kind: 'bed', label: bed.label }, bed.w, bed.l, { side: bed.clearLeft, front: bed.clearFoot, sides: walls })) {
+      const w = places(make('wardrobe'), wd.w, wd.l, { front: wd.clearFront, placed: [p] }).next().value;
+      let s = null;
+      if (w && kind === 'studio') s = places(make('sofa'), sf.w, sf.l, { front: sf.clearFront, placed: [p, w] }).next().value;
+      const score = (w ? 4 : 0) + (s ? 2 : 0) - (sideOfWindow.has(p.wall) ? 1 : 0) - 0.4 * Math.abs(p.t + p.w / 2 - lengthOf(p.wall) / 2) / lengthOf(p.wall);
+      if (!best || score > best.score) best = { score, p, w, s };
+      if ((w && (s || kind !== 'studio') && !sideOfWindow.has(p.wall)) || ++tries > 60) break;
     }
-
-    if (!bedPlacedOk || (!fitsA && !fitsB)) {
-      fitOk = false;
-      fitIssue = `furniture does not fit (${bed.label} + clearances needs ${reqW.toFixed(1)} × ${reqL.toFixed(1)} m; room is ${r2(U)} × ${r2(V)} m)`;
-    }
-
-    // Studio also gets a compact dining/sofa seating set if length permits
-    if (kind === 'studio' && U >= 4.8 && V >= 2.8) {
-      const sf = FURNITURE_CATALOG.sofa;
-      const su0 = U - sf.l - 0.15;
-      const sv0 = Math.max(0.15, (V - sf.w) / 2);
-      if (su0 > bed.l + bed.clearFoot + 0.4) {
-        pushItem('sofa', sf.label, su0, sv0, su0 + sf.l, sv0 + sf.w, [su0 - sf.clearFront, sv0, su0 + sf.l, sv0 + sf.w]);
-      }
-    }
+    if (best) {
+      push(best.p, [line(best.p, 0.4)]);
+      if (best.w) push(best.w);
+      if (best.s) push(best.s);
+    } else fail(`${bed.label} + clearances needs ${(bed.w + bed.clearLeft + bed.clearRight).toFixed(1)} × ${(bed.l + bed.clearFoot).toFixed(1)} m clear of the doors`);
   } else if (kind === 'living') {
-    const sf = FURNITURE_CATALOG.sofa;
-    const ct = FURNITURE_CATALOG.coffee_table;
-    const dt = FURNITURE_CATALOG.dining_table;
-    const su0 = 0.25;
-    const su1 = su0 + Math.min(sf.w, Math.max(1.5, U - 0.5));
-    const sv0 = 0.12;
-    const sv1 = sv0 + sf.l;
-    const sofaOk = pushItem('sofa', sf.label, su0, sv0, su1, sv1, [su0, sv0, su1, sv1 + sf.clearFront]);
-    // Coffee table in front of sofa
-    const ctu0 = su0 + (su1 - su0 - ct.w) / 2;
-    const ctv0 = sv1 + 0.45;
-    if (ctv0 + ct.l <= V - 0.15 && ctu0 >= 0.1) {
-      pushItem('coffee_table', ct.label, ctu0, ctv0, ctu0 + ct.w, ctv0 + ct.l);
+    const sf = C.sofa, ct = C.coffee_table, dt = C.dining_table, front = 0.35 + ct.l + 0.3;
+    const walls = [...WALL_SIDES].sort((p, q) => sideOfWindow.has(p) - sideOfWindow.has(q));
+    const table = (placed) => {
+      const a = dt.clearAll;
+      for (const [w, l] of U >= V ? [[dt.w, dt.l], [dt.l, dt.w]] : [[dt.l, dt.w], [dt.w, dt.l]]) {
+        let far = null;
+        for (let u = a; u + w + a <= U + 0.01; u += 0.25) for (let v = a; v + l + a <= V + 0.01; v += 0.25) {
+          const body = [u, v, u + w, v + l], clear = [u - a, v - a, u + w + a, v + l + a];
+          if (keep.some((k) => hit(k, body)) || placed.some((p) => hit(p.body, clear) || hit(p.clear, body))) continue;
+          const d = Math.min(...placed.map((p) => Math.hypot((p.body[0] + p.body[2]) / 2 - u - w / 2, (p.body[1] + p.body[3]) / 2 - v - l / 2)));
+          if (!far || d > far.d) far = { ...make('dining_table'), body, clear, d };
+        }
+        if (far) return far;
+      }
+      return null;
+    };
+    let best = null, tries = 0;
+    for (const deep of [front, sf.clearFront]) {
+      for (const p of places(make('sofa'), sf.w, sf.l, { front: deep, sides: walls, step: 0.4 })) {
+        const t = table([p]), score = (t ? 4 : 0) + (sideOfWindow.has(p.wall) ? 0 : 1);
+        if (!best || score > best.score) best = { score, p, t, deep };
+        if (score === 5 || ++tries > 24) break;
+      }
+      if (best) break;
     }
-    // Dining table if room has room beside or beyond seating zone
-    if (U >= sf.w + dt.w + 1.1 && V >= dt.l + 1.0) {
-      const du0 = U - dt.w - 0.65;
-      const dv0 = Math.max(0.55, (V - dt.l) / 2);
-      pushItem('dining_table', dt.label, du0, dv0, du0 + dt.w, dv0 + dt.l, [
-        du0 - dt.clearAll, dv0 - dt.clearAll, du0 + dt.w + dt.clearAll, dv0 + dt.l + dt.clearAll,
-      ]);
-    } else if (V >= sv1 + 0.45 + ct.l + dt.l + 0.9 && U >= dt.w + 1.0) {
-      const du0 = Math.max(0.55, (U - dt.w) / 2);
-      const dv0 = V - dt.l - 0.65;
-      pushItem('dining_table', dt.label, du0, dv0, du0 + dt.w, dv0 + dt.l, [
-        du0 - dt.clearAll, dv0 - dt.clearAll, du0 + dt.w + dt.clearAll, dv0 + dt.l + dt.clearAll,
-      ]);
-    }
-    if (!sofaOk || V < sf.l + sf.clearFront + 0.4) {
-      fitOk = false;
-      fitIssue = `furniture does not fit (sofa + circulation needs ${(sf.l + sf.clearFront + 0.4).toFixed(1)} m depth; room is ${r2(U)} × ${r2(V)} m)`;
-    }
+    if (best) {
+      const p = { ...best.p, clear: on(best.p.wall, best.p.t, sf.w, 0, G + sf.l + sf.clearFront) };
+      push(p);
+      if (best.deep === front) push({ ...make('coffee_table'), noClear: true, body: on(p.wall, p.t + (sf.w - ct.w) / 2, ct.w, G + sf.l + 0.35, G + sf.l + 0.35 + ct.l) });
+      if (best.t) push(best.t);
+    } else fail(`sofa + circulation needs ${sf.w.toFixed(1)} × ${(sf.l + sf.clearFront).toFixed(1)} m clear of the doors`);
   } else if (kind === 'kitchen') {
-    const kr = FURNITURE_CATALOG.kitchen_run;
-    const runLen = Math.max(1.2, U - 0.16);
-    const u0 = 0.08;
-    const u1 = u0 + runLen;
-    const v0 = 0.05;
-    const v1 = v0 + kr.l;
-    // Sink + hob marks on counter
-    const sinkBox = [[u0 + runLen * 0.2, v0 + 0.1], [u0 + runLen * 0.42, v0 + 0.1], [u0 + runLen * 0.42, v1 - 0.1], [u0 + runLen * 0.2, v1 - 0.1], [u0 + runLen * 0.2, v0 + 0.1]];
-    const okRun = pushItem('kitchen_run', kr.label, u0, v0, u1, v1, [u0, v0, u1, v1 + kr.clearFront], [sinkBox]);
-    if (!okRun || V + 1e-4 < kr.l + kr.clearFront) {
-      fitOk = false;
-      fitIssue = `furniture does not fit (kitchen run + 1.0 m work clearance needs ${(kr.l + kr.clearFront).toFixed(1)} m; room width is ${r2(V)} m)`;
+    const kr = C.kitchen_run, minRun = 1.5;
+    // the longest stretch of wall that no door needs, up to 4.2 m of counter
+    let best = null;
+    for (const wall of WALL_SIDES) {
+      const L = lengthOf(wall), cuts = [G, L - G];
+      if ((wall === 'S' || wall === 'N' ? V : U) < G + kr.l + kr.clearFront - 0.06) continue;
+      const block = keep.filter((k) => hit(k, on(wall, 0, L, 0, G + kr.l))).map((k) => (wall === 'S' || wall === 'N' ? [k[0], k[2]] : [k[1], k[3]]));
+      for (const k of block) cuts.push(...k);
+      for (const p of cuts) for (const q of cuts) {
+        const len = Math.min(q - p, 4.2);
+        if (len < minRun || p < G - 1e-6 || q > L - G + 1e-6 || block.some((k) => Math.min(k[1], q) - Math.max(k[0], p) > 0.02)) continue;
+        const score = len - (sideOfWindow.has(wall) ? 0.1 : 0);
+        if (!best || score > best.score) best = { ...make('kitchen_run'), score, wall, t: p, w: len, l: kr.l, body: on(wall, p, len, G, G + kr.l), clear: on(wall, p, len, 0, G + kr.l + kr.clearFront) };
+      }
     }
+    if (best) {
+      const box = (s0, s1) => { const r = on(best.wall, best.t + best.w * s0, best.w * (s1 - s0), G + 0.1, G + kr.l - 0.1); return [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]], [r[0], r[1]]]; };
+      push(best, [box(0.15, 0.4), box(0.62, 0.87)]);
+    } else fail(`a counter of ${minRun.toFixed(1)} m with ${kr.clearFront.toFixed(1)} m clear in front needs ${(kr.l + kr.clearFront).toFixed(1)} m of width`);
   } else if (kind === 'bath') {
-    const wc = FURNITURE_CATALOG.wc;
-    const bs = FURNITURE_CATALOG.basin;
-    const sh = FURNITURE_CATALOG.shower;
-    const bt = FURNITURE_CATALOG.bath;
-    const useTub = U >= 2.4 && V >= 1.6;
-    let bOk = true;
-    if (useTub) {
-      bOk = pushItem('bath', bt.label, U - bt.l - 0.05, 0.05, U - 0.05, 0.05 + bt.w, [U - bt.l - bt.clearFront, 0.05, U - 0.05, 0.05 + bt.w]) && bOk;
-    } else {
-      bOk = pushItem('shower', sh.label, U - sh.w - 0.05, 0.05, U - 0.05, 0.05 + sh.l, [U - sh.w - sh.clearFront, 0.05, U - 0.05, 0.05 + sh.l]) && bOk;
+    const key = Math.max(U, V) >= 2.4 && Math.min(U, V) >= 1.6 ? ['bath', 'shower'] : ['shower'];
+    let best = null;
+    search: for (const k of key) {
+      const f = C[k]; let n = 0;
+      for (const p of places(make(k), f.w, f.l, { front: f.clearFront })) {
+        // a shower or bathtub stands in a corner
+        const L = lengthOf(p.wall);
+        if (p.t > G + 0.01 && p.t < L - p.w - G - 0.01) continue;
+        for (const q of places(make('wc'), C.wc.w, C.wc.l, { front: C.wc.clearFront, placed: [p], step: 0.1 })) {
+          const s = places(make('basin'), C.basin.w, C.basin.l, { front: C.basin.clearFront, placed: [p, q], step: 0.1 }).next().value;
+          if (s) { best = [p, q, s]; break search; }
+          if (++n > 80) break;
+        }
+      }
     }
-    bOk = pushItem('wc', wc.label, 0.15, 0.05, 0.15 + wc.w, 0.05 + wc.l, [0.15, 0.05, 0.15 + wc.w, 0.05 + wc.l + wc.clearFront]) && bOk;
-    bOk = pushItem('basin', bs.label, 0.72, 0.05, 0.72 + bs.w, 0.05 + bs.l, [0.72, 0.05, 0.72 + bs.w, 0.05 + bs.l + bs.clearFront]) && bOk;
-    if (!bOk || V < 1.35 || U < 1.75) {
-      fitOk = false;
-      fitIssue = `furniture does not fit (sanitary fixtures + clearances; room is ${r2(U)} × ${r2(V)} m)`;
+    // clearances of WC and basin may overlap (one person uses the room); try that before giving up
+    if (!best) out: for (const p of places(make('shower'), C.shower.w, C.shower.l, { front: 0.6 })) for (const q of places(make('wc'), C.wc.w, C.wc.l, { front: C.wc.clearFront, step: 0.1 })) {
+      if (hit(p.body, q.body) || hit(p.body, q.clear)) continue;
+      for (const s of places(make('basin'), C.basin.w, C.basin.l, { front: C.basin.clearFront, step: 0.1 })) if (![p, q].some((x) => hit(x.body, s.body) || hit(x.body, s.clear)) && !hit(q.clear, s.body)) { best = [p, q, s]; break out; }
     }
+    if (best) best.forEach((x) => push(x)); else fail('shower, WC and basin with their clearances');
   }
-
-  return { items, fitOk, fitIssue, dims: { u: r2(U), v: r2(V) } };
+  return { items, fitOk, fitIssue, dims: { u: r2(Math.max(U, V)), v: r2(Math.min(U, V)) } };
 }
 
 /**
@@ -317,7 +296,8 @@ export function furnishRoom(room, opts = {}) {
  * Blank / null thresholds return status "not checked" (never invented values).
  */
 export function checkRoom(room, opts = {}) {
-  const baseRule = DBC_ROOM_RULES[room.kind] || { minArea: null, minWidth: null, maxDepthRatio: null, clearance: null, source: 'not set' };
+  // the kitchen minimums of Table B.3 are for an enclosed kitchen, not for one open to the living room
+  const baseRule = (room.kind === 'kitchen' && room.enclosed === false ? OPEN_KITCHEN : DBC_ROOM_RULES[room.kind]) || { minArea: null, minWidth: null, maxDepthRatio: null, clearance: null, source: 'not set' };
   const override = opts.ruleOverrides?.[room.kind] || {};
   const rule = {
     minArea: 'minArea' in override ? override.minArea : baseRule.minArea,
@@ -444,7 +424,7 @@ export function analyzeDesignRooms(D, project, opts = {}) {
     for (let k = 0; k < x.m.floors; k++) {
       if (floorUse(x.m, k) !== 'residential') continue;
       const L = floorLayout(x, k);
-      const access = [...(L.corridor || []), ...(L.cores || [])];
+      const access = { corridor: L.corridor || [], cores: L.cores || [] };
       for (const [uIdx, u] of (L.units || []).entries()) {
         if (!u.shape?.length) continue;
         const others = (L.units || []).filter((v) => v !== u).flatMap((v) => v.shape || []);

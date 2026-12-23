@@ -1,5 +1,6 @@
 // "Towers and floor plans" panel: (1) how many towers the plot can take with the required distance between them,
 // (2) the best-fit test of the typical floor plan of every building. All figures come from generated geometry.
+import { autoTranslate } from './dom-i18n.js';
 import { FIT_WEIGHTS } from './floor-plan-fit.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -64,6 +65,7 @@ export function setupPlanFit(api) {
         <div id="mf-out" aria-live="polite" style="margin-top:6px"></div>
       </section>`;
     document.body.appendChild(el);
+    autoTranslate(el);
     el.querySelector('#fit-close').onclick = close;
     el.querySelector('#fit-code').onchange = (e) => { api.setRuleSet(e.target.value); fill(); };
     // generating options is a heavy action: 1 credit on the web version (free on the desktop app and with the subscription)

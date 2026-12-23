@@ -9,12 +9,54 @@
 <link rel="stylesheet" href="/css/app.css">
 <link rel="stylesheet" href="/css/spacio.css">
 <link rel="stylesheet" href="/css/cad-inspector.css">
+<link rel="stylesheet" href="/css/shell.css">
 <link rel="stylesheet" href="/css/rtl.css">
 <script type="importmap">{ "imports": { "three": "/vendor/three.module.js", "three-mesh-bvh": "/vendor/three-mesh-bvh.module.js", "three-gpu-pathtracer": "/vendor/three-gpu-pathtracer.module.js", "three/examples/jsm/postprocessing/Pass.js": "/vendor/three-pass.module.js" } }</script>
 <script src="/vendor/clipper.js"></script>
 <script src="/vendor/leaflet/leaflet.js"></script>
 </head>
 <body class="spacio-theme">
+<svg xmlns="http://www.w3.org/2000/svg" id="line-icons" width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="li-question" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 115 0c0 1.7-2.5 2-2.5 3.8M12 16.8v.4"/></symbol>
+  <symbol id="li-plot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7l7-3 9 4-2 11-12 1z"/><circle cx="4" cy="7" r="1.4"/><circle cx="20" cy="8" r="1.4"/></symbol>
+  <symbol id="li-building" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4h9v17M14 9h5v12M3 21h18M8 8h3M8 12h3M8 16h3"/></symbol>
+  <symbol id="li-inside" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h18v18H3zM3 11h7M10 3v5M10 11v10M14 14h7M14 14v7"/></symbol>
+  <symbol id="li-describe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 11h10M4 16h6M14 20l1-4 5-5 3 3-5 5z"/></symbol>
+  <symbol id="li-floors" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4zM4 12h16M12 4v16"/></symbol>
+  <symbol id="li-ruler" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 16L16 3l5 5L8 21zM7 12l2 2M10 9l2 2M13 6l2 2"/></symbol>
+  <symbol id="li-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></symbol>
+  <symbol id="li-more" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></symbol>
+  <symbol id="li-line" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19l6-11 5 6 5-9"/><circle cx="4" cy="19" r="1.4"/><circle cx="20" cy="5" r="1.4"/></symbol>
+  <symbol id="li-block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10"/></symbol>
+  <symbol id="li-tree" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 016 6c0 3-2.5 5.5-6 5.5S6 12 6 9a6 6 0 016-6zM12 10v11M8 21h8"/></symbol>
+  <symbol id="li-road" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3L4 21M17 3l3 18M12 4v3M12 11v3M12 18v3"/></symbol>
+  <symbol id="li-hill" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19c4-8 7-8 10-3 2 3 5 1 8-4M3 13c4-7 8-7 12-4"/></symbol>
+  <symbol id="li-map" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14"/></symbol>
+  <symbol id="li-pencil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-5L16 4l4 4L9 19zM14 6l4 4"/></symbol>
+  <symbol id="li-fit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+  <symbol id="li-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></symbol>
+  <symbol id="li-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/></symbol>
+  <symbol id="li-facade" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h14v18H5zM8 7h3v3H8zM13 7h3v3h-3zM8 14h3v3H8zM13 14h3v3h-3z"/></symbol>
+  <symbol id="li-camera" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+  <symbol id="li-cube" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10"/></symbol>
+  <symbol id="li-square" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4zM4 10h16M10 10v10"/></symbol>
+  <symbol id="li-height" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"/></symbol>
+  <symbol id="li-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/></symbol>
+  <symbol id="li-move" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></symbol>
+  <symbol id="li-scale" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v10h10zM10 4h10v10M20 4l-9 9"/></symbol>
+  <symbol id="li-rotate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 11-3-6.2M20 4v5h-5"/></symbol>
+  <symbol id="li-mirror" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M8 7L3 17h5zM16 7l5 10h-5z"/></symbol>
+  <symbol id="li-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="li-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="li-export" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M8 11l4 4 4-4M4 19h16"/></symbol>
+  <symbol id="li-import" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4M8 8l4-4 4 4M4 19h16"/></symbol>
+  <symbol id="li-chat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v12H9l-5 4z"/></symbol>
+  <symbol id="li-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 006 0l3-3a4 4 0 00-6-6l-1 1M14 10a4 4 0 00-6 0l-3 3a4 4 0 006 6l1-1"/></symbol>
+  <symbol id="li-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol>
+  <symbol id="li-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l16-8-6 17-3-7z"/></symbol>
+  <symbol id="li-warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l9 16H3zM12 10v4M12 17v.5"/></symbol>
+  <symbol id="li-columns" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h5v14H3zM10 5h4v14h-4zM16 5h5v14h-5z"/></symbol>
+</svg>
 <div class="spacio-viewport-root main">
   <!-- 3D WebGL Viewport (100% full screen) -->
   <section class="spacio-vp-canvas" id="vp" tabindex="0"></section>
@@ -40,14 +82,13 @@
 
   <!-- Floating Context Hover Badge (Figure 13: Emerald Context + CTRL+Click) -->
   <div id="context-hover-badge" style="display: none; position: fixed; pointer-events: none; z-index: 95; flex-direction: column; gap: 3px; transform: translate(-50%, -115%);">
-    <div style="background: #10b981; color: #fff; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 6px; box-shadow: 0 4px 12px rgba(16,185,129,0.35); width: fit-content;">Context</div>
+    <div style="background: #10b981; color: #fff; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 6px; box-shadow: 0 4px 12px rgba(16,185,129,0.35); width: fit-content;">Neighbour</div>
     <div style="background: #0f172a; color: #f8fafc; font-size: 11px; padding: 4px 10px; border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,0.28); white-space: nowrap;"><b>CTRL + Click</b> to select</div>
   </div>
 
   <!-- Global Master Scene Editing Banner (Figure 2) -->
   <div class="master-scene-banner" id="master-scene-banner" style="display: none;">
     <div class="banner-content">
-      <span class="banner-icon">🌿</span>
       <span class="banner-text">Editing master scene - Changes will affect 1 sketch</span>
     </div>
     <button class="master-done-btn" id="btn-master-done">Done</button>
@@ -55,37 +96,32 @@
 
   <!-- Top Floating 3D CAD Transform Toolbar (Black Pill Dock from Figures 2-5) -->
   <div class="top-transform-toolbar" id="top-transform-toolbar" style="display: none;">
-    <button class="trans-btn" id="tool-extrude" title="Vertical Extrude / Push-Pull Height">↕</button>
-    <div class="trans-sep"></div>
-    <button class="trans-btn" id="tool-wireframe" title="Ghost / X-Ray Wireframe">👁/</button>
-    <div class="trans-sep"></div>
-    <button class="trans-btn" id="tool-translate" title="2D Move / Translate">✥</button>
-    <button class="trans-btn" id="tool-scale" title="Scale / Reframe Footprint">⬚</button>
-    <button class="trans-btn" id="tool-rotate" title="Centroid Rotate (45°)">↻</button>
-    <button class="trans-btn" id="tool-mirror" title="Mirror Footprint">⧎</button>
-    <div class="trans-sep"></div>
-    <button class="trans-btn danger" id="tool-delete" title="Delete Selected Massing">🗑</button>
+    <button class="trans-btn" id="tool-extrude" title="Add a storey"><svg class="li" aria-hidden="true"><use href="#li-height"/></svg><span data-i18n="edit.storey">Storey</span></button>
+    <button class="trans-btn" id="tool-wireframe" title="See through the building"><svg class="li" aria-hidden="true"><use href="#li-eye"/></svg><span data-i18n="edit.see_through">See through</span></button>
+    <button class="trans-btn" id="tool-translate" title="Move the building"><svg class="li" aria-hidden="true"><use href="#li-move"/></svg><span data-i18n="edit.move">Move</span></button>
+    <button class="trans-btn" id="tool-scale" title="Make the footprint larger"><svg class="li" aria-hidden="true"><use href="#li-scale"/></svg><span data-i18n="edit.scale">Enlarge</span></button>
+    <button class="trans-btn" id="tool-rotate" title="Turn by 45 degrees"><svg class="li" aria-hidden="true"><use href="#li-rotate"/></svg><span data-i18n="edit.rotate">Turn</span></button>
+    <button class="trans-btn" id="tool-mirror" title="Mirror the footprint"><svg class="li" aria-hidden="true"><use href="#li-mirror"/></svg><span data-i18n="edit.mirror">Mirror</span></button>
+    <button class="trans-btn danger" id="tool-delete" title="Delete the selected building"><svg class="li" aria-hidden="true"><use href="#li-trash"/></svg><span data-i18n="edit.delete">Delete</span></button>
   </div>
 
-  <!-- Spacio Floating Top Bar (Exact 1:1 Match to Live Session) -->
+  <!-- Top bar: project, figures, design options, Quick start and Money are always in view; the rest is in the menu -->
   <header class="spacio-top-bar" id="spacio-top-bar">
     <div class="top-left-section">
       <a class="spacio-logo-badge" href="/" title="REA Workspace Dashboard" data-i18n-title="top.dashboard">
         <svg viewBox="0 0 24 24" class="logo-svg"><circle cx="12" cy="12" r="10" fill="#2563eb"/><path d="M12 7v5m0 3v2" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>
       </a>
 
-      <!-- Project Name Dropdown -->
       <div class="project-pill" id="project-selector">
         <div class="project-title-group">
           <input class="pname-input" id="pname" dir="auto" title="Click to rename project" data-i18n-title="top.rename" value="Default (copy)">
-          <span class="project-sub" id="project-sub-label" dir="auto">untitled</span>
+          <span class="project-meta" id="project-meta"><span class="save-status" id="save">Saved</span></span>
+          <span class="project-sub" id="project-sub-label" dir="auto" hidden>untitled</span>
         </div>
-        <span class="pill-caret">▼</span>
       </div>
+      <div class="recovery-warn-pill" id="recovery-warn-pill" style="display:none; font-size:11px; background:#fef3c7; color:#b45309; border:1px solid #fcd34d; padding:2px 8px; border-radius:4px; cursor:pointer; font-weight:600;" title="Click for details"><svg class="li" aria-hidden="true"><use href="#li-warn"/></svg> Recovery degraded</div>
 
-      <!-- Live Pinned Metric Pills -->
       <div class="pinned-metrics-row">
-        <!-- Metric: GFA -->
         <div class="metric-pill group-hover" id="pill-gfa">
           <div class="metric-pill-inner">
             <span class="metric-title" data-i18n="metrics.gfa_short">GFA</span>
@@ -97,8 +133,6 @@
             <button class="metric-act-btn" data-action="unpin" data-i18n="top.unpin">Unpin metric</button>
           </div>
         </div>
-
-        <!-- Metric: GIA -->
         <div class="metric-pill group-hover" id="pill-gia">
           <div class="metric-pill-inner">
             <span class="metric-title" data-i18n="metrics.gia_short">GIA</span>
@@ -110,8 +144,24 @@
             <button class="metric-act-btn" data-action="unpin" data-i18n="top.unpin">Unpin metric</button>
           </div>
         </div>
-
-        <!-- Metric: Terrain Cut -->
+        <div class="metric-pill group-hover" id="pill-homes">
+          <div class="metric-pill-inner">
+            <span class="metric-title" data-i18n="metrics.homes">Homes</span>
+            <b class="metric-val" id="metric-homes">0</b>
+          </div>
+        </div>
+        <div class="metric-pill group-hover" id="pill-parking">
+          <div class="metric-pill-inner">
+            <span class="metric-title" data-i18n="metrics.parking">Parking</span>
+            <b class="metric-val" id="metric-parking">0</b>
+          </div>
+        </div>
+        <div class="metric-pill group-hover" id="pill-far">
+          <div class="metric-pill-inner">
+            <span class="metric-title" data-i18n="metrics.far_short">FAR</span>
+            <b class="metric-val" id="metric-far">0.00</b>
+          </div>
+        </div>
         <div class="metric-pill group-hover" id="pill-cut">
           <div class="metric-pill-inner">
             <span class="metric-title" data-i18n="metrics.cut">Terrain Cut</span>
@@ -123,57 +173,34 @@
             <button class="metric-act-btn" data-action="unpin" data-i18n="top.unpin">Unpin metric</button>
           </div>
         </div>
-
-        <!-- Metric: FAR -->
-        <div class="metric-pill group-hover" id="pill-far">
-          <div class="metric-pill-inner">
-            <span class="metric-title" data-i18n="metrics.far_short">FAR</span>
-            <b class="metric-val" id="metric-far">0.00</b>
-          </div>
-        </div>
       </div>
 
-      <!-- Location Search Input Box (Spacio Signature Location Search) -->
-      <div class="search-location-box" id="top-search-box" style="margin-left: 8px;">
+      <div class="alts-container" id="alts"></div>
+      <button type="button" id="btn-options" aria-pressed="false" title="Compare up to three designs side by side" data-i18n-title="options.title"><svg class="li" aria-hidden="true"><use href="#li-columns"/></svg><span data-i18n="options.button">Compare</span></button>
+    </div>
+
+    <button type="button" id="btn-quick-start" data-open-quick title="From plot size to building options and land value on one short form" data-i18n-title="top.quick_title" data-i18n="top.quick">Quick start</button>
+    <button class="btn-upgrade primary" id="btn-upgrade" data-open-money title="What the land is worth, whether each design pays, and the client report" data-i18n-title="top.money_title" data-i18n="top.money_report">Money and report</button>
+    <button type="button" id="tools-more" aria-label="Menu" aria-expanded="false" aria-controls="top-tools"><svg class="li" aria-hidden="true"><use href="#li-more"/></svg><span data-i18n="top.menu">Menu</span></button>
+    <div class="top-right-section" id="top-tools">
+      <div class="search-location-box" id="top-search-box">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
         <input type="text" id="top-search-input" placeholder="Search address or city..." data-i18n-placeholder="top.search_placeholder" dir="auto" value="">
         <button type="button" class="btn-search" id="btn-top-search" data-i18n="top.search">Search</button>
       </div>
-
-      <!-- Sketches / Alternatives Tabs -->
-      <div class="alts-container" id="alts"></div>
-    </div>
-
-    <button type="button" id="btn-quick-start" data-open-quick title="From plot size to building options and land value on one short form" data-i18n-title="top.quick_title" data-i18n="top.quick">Quick start</button>
-    <button type="button" id="tools-more" aria-expanded="false" aria-controls="top-tools" data-i18n="top.all_tools">All tools</button>
-    <!-- Top Right Controls -->
-    <div class="top-right-section" id="top-tools">
-      <div class="save-status" id="save">Saved</div>
-      <div class="recovery-warn-pill" id="recovery-warn-pill" style="display:none; font-size:11px; background:#fef3c7; color:#b45309; border:1px solid #fcd34d; padding:2px 8px; border-radius:4px; cursor:pointer; font-weight:600;" title="Click for details">⚠️ Recovery Degraded</div>
-      
-
-
-      <button class="btn-upgrade primary" id="btn-upgrade" data-open-money title="What the land is worth, whether each design pays, and the client report" data-i18n-title="top.money_title" data-i18n="top.money_report">Money and report</button>
-      <button class="btn-upgrade" id="btn-top-residential" title="Boundary-Driven Residential Design Workflow" style="background:#059669;color:#fff;font-weight:700;margin-left:4px;" data-i18n-title="top.res_title" data-i18n="top.resWorkflow">Residential Workflow</button>
-      <button class="btn-upgrade" id="btn-mt" data-open-mt title="Masterplan Twin: bring in a real IFC model it has already read" style="background:#0f172a;color:#7dd3fc;font-weight:700;margin-left:4px;border:1px solid #7dd3fc;" data-i18n-title="top.model_title" data-i18n="top.model">Model</button>
-      <button class="btn-upgrade" id="btn-atelier" data-open-atelier title="Atelier: a canvas of connected blocks for briefs, views and generated images" style="background:#f4f1ea;color:#0f172a;font-weight:700;margin-left:4px;border:1px solid #b8862f;" data-i18n-title="top.atelier_title" data-i18n="top.atelier">Atelier</button>
-      <button class="btn-upgrade" id="btn-showcase" data-open-showcase title="Showcase: present the design options full screen, with the building rising, a sun sweep and the headline figures" style="background:#0f172a;color:#e8b86b;font-weight:700;margin-left:4px;border:1px solid #e8b86b;" data-i18n-title="top.showcase_title" data-i18n="top.showcase">Showcase</button>
-      <button class="btn-upgrade" id="btn-render" title="Photo-quality still render of the massing (in-browser path tracer, 0 credits)" style="background:#0f172a;color:#38bdf8;font-weight:700;margin-left:4px;border:1px solid #38bdf8;" data-i18n-title="top.render_title" data-i18n="top.render">Render</button>
-      <button class="btn-upgrade" id="btn-top-cutaway" title="Toggle 3D Floorplate, Corridor & Stair/Lift Core Cutaway" style="background:#4f46e5;color:#fff;font-weight:700;margin-left:4px;" data-i18n-title="top.cutaway_title" data-i18n="top.cutaway">3D Cutaway</button>
-      
-      <button class="btn-upgrade" id="btn-versions" title="Go back to a saved version" data-i18n-title="top.versions_title" data-i18n="top.versions">Earlier versions</button>
-      <button class="btn-upgrade" id="btn-office" title="Use your own prices, unit mix and parking rates in every project" data-i18n-title="top.office_title" data-i18n="top.office">My office settings</button>
-      <div class="action-icon-group">
-        <button class="top-icon-btn" id="btn-top-download" title="Export Design" data-i18n-title="top.export_title">📥</button>
-        <button class="top-icon-btn" id="btn-top-upload" title="Import Model / DXF" data-i18n-title="top.import_title">📤</button>
-        <button class="top-icon-btn" id="btn-top-ai" title="REA AI Architect Copilot" style="color:#6366f1;" data-i18n-title="top.ai_title">💬</button>
-        <button class="top-icon-btn" id="btn-top-share" title="Copy Local Project Link" data-i18n-title="top.share_title">🔗</button>
-      </div>
-
-      <!-- Spacio View Mode Switcher -->
+      <button type="button" class="btn-upgrade" id="btn-top-residential" title="Boundary-Driven Residential Design Workflow" data-i18n-title="top.res_title"><svg class="li" aria-hidden="true"><use href="#li-building"/></svg><span data-i18n="top.resWorkflow">Residential Workflow</span></button>
+      <button type="button" class="btn-upgrade" id="btn-mt" data-open-mt title="Masterplan Twin: bring in a real IFC model it has already read" data-i18n-title="top.model_title"><svg class="li" aria-hidden="true"><use href="#li-block"/></svg><span data-i18n="top.model">Model</span></button>
+      <button type="button" class="btn-upgrade" id="btn-atelier" data-open-atelier title="Atelier: a canvas of connected blocks for briefs, views and generated images" data-i18n-title="top.atelier_title"><svg class="li" aria-hidden="true"><use href="#li-columns"/></svg><span data-i18n="top.atelier">Atelier</span></button>
+      <button type="button" class="btn-upgrade" id="btn-showcase" data-open-showcase title="Showcase: present the design options full screen, with the building rising, a sun sweep and the headline figures" data-i18n-title="top.showcase_title"><svg class="li" aria-hidden="true"><use href="#li-eye"/></svg><span data-i18n="top.showcase">Showcase</span></button>
+      <button type="button" class="btn-upgrade" id="btn-render" title="Photo-quality still render of the massing (in-browser path tracer, 0 credits)" data-i18n-title="top.render_title"><svg class="li" aria-hidden="true"><use href="#li-camera"/></svg><span data-i18n="top.render_menu">Photo render</span></button>
+      <button type="button" class="btn-upgrade" id="btn-top-cutaway" title="Show one floor from inside" data-i18n-title="top.cutaway_title"><svg class="li" aria-hidden="true"><use href="#li-inside"/></svg><span data-i18n="top.cutaway_menu">Cutaway</span></button>
+      <button type="button" class="btn-upgrade" id="btn-versions" title="Go back to a saved version" data-i18n-title="top.versions_title"><svg class="li" aria-hidden="true"><use href="#li-rotate"/></svg><span data-i18n="top.versions">Earlier versions</span></button>
+      <button type="button" class="btn-upgrade" id="btn-office" title="Use your own prices, unit mix and parking rates in every project" data-i18n-title="top.office_title"><svg class="li" aria-hidden="true"><use href="#li-pencil"/></svg><span data-i18n="top.office">My office settings</span></button>
+      <button type="button" class="top-icon-btn" id="btn-top-download" title="Export Design" data-i18n-title="top.export_title"><svg class="li" aria-hidden="true"><use href="#li-export"/></svg><span data-i18n="top.export_menu">Export design</span></button>
+      <button type="button" class="top-icon-btn" id="btn-top-upload" title="Import Model / DXF" data-i18n-title="top.import_title"><svg class="li" aria-hidden="true"><use href="#li-import"/></svg><span data-i18n="top.import_menu">Import a file</span></button>
+      <button type="button" class="top-icon-btn" id="btn-top-ai" title="REA AI Architect Copilot" data-i18n-title="top.ai_title"><svg class="li" aria-hidden="true"><use href="#li-chat"/></svg><span data-i18n="nav.aiChat">AI Chat</span></button>
+      <button type="button" class="top-icon-btn" id="btn-top-share" title="Copy Local Project Link" data-i18n-title="top.share_title"><svg class="li" aria-hidden="true"><use href="#li-link"/></svg><span data-i18n="top.share_menu">Copy project link</span></button>
       <button type="button" class="view-mode-pill" id="btn-view-mode" title="Toggle Presentation / Edit View Mode" data-i18n-title="top.view_title" data-i18n="top.viewMode">View Mode</button>
-
-      <!-- User Avatar Profile -->
       <div class="user-avatar-badge" id="people" title="Signed in">M</div>
     </div>
   </header>
@@ -226,13 +253,13 @@
   <div class="floating-drawer" id="drawer-chatbot" style="display: none; width: 440px; z-index: 55;">
     <div class="drawer-header" style="padding: 12px 14px;">
       <div style="display: flex; align-items: center; gap: 8px;">
-        <span style="font-size: 18px;">🤖</span>
+        <span><svg class="li" aria-hidden="true"><use href="#li-chat"/></svg></span>
         <div>
           <div style="font-weight: 700; font-size: 13.5px; letter-spacing: -0.2px; color: #0f172a;" id="chat-title-text">REA Architect Copilot</div>
           <div style="font-size: 11px; color: #64748b;" id="chat-subtitle-text">Google Gemini Studio & Claude Integration</div>
         </div>
       </div>
-      <button class="close-btn" data-close-drawer>✕</button>
+      <button class="close-btn" data-close-drawer aria-label="Close"><svg class="li" aria-hidden="true"><use href="#li-close"/></svg></button>
     </div>
 
     <!-- AI Provider Status Bar (Server-Managed) -->
@@ -258,7 +285,7 @@
       <div id="chatbot-messages" style="flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px;">
         <!-- Welcome Message -->
         <div class="chat-msg chat-assistant" style="display: flex; gap: 8px; align-items: flex-start;">
-          <div style="width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0;">🤖</div>
+          <div style="width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0;"><svg class="li" aria-hidden="true"><use href="#li-chat"/></svg></div>
           <div style="background: #f1f5f9; border-radius: 10px; padding: 10px 12px; font-size: 12px; color: #1e293b; line-height: 1.5; max-width: 90%;">
             <b>Welcome to REA Architect Copilot!</b><br>
             When server Cloud AI is enabled (<code>SPACIO_ENABLE_CLOUD_AI=1</code> with Google Gemini, Anthropic Claude, or OpenAI), I can assist you to:
@@ -274,17 +301,17 @@
 
       <!-- Quick Action Prompt Chips -->
       <div style="padding: 6px 12px; background: #f8fafc; border-top: 1px solid #e2e8f0; display: flex; flex-wrap: wrap; gap: 5px;">
-        <button type="button" id="chip-curved-parcel-ai" style="background: linear-gradient(135deg, #eff6ff, #e0e7ff); border: 1px solid #818cf8; border-radius: 999px; padding: 3px 9px; font-size: 10.5px; font-weight: 700; color: #3730a3; cursor: pointer;">🌙 Curved Parcel + 4 AI Options</button>
-        <button type="button" class="chat-chip" data-chat-prompt="Make Tower 1 18 storeys with 3.4m floor heights and convert to Commercial Office" style="background: #fff; border: 1px solid #cbd5e1; border-radius: 999px; padding: 3px 8px; font-size: 10.5px; color: #334155; cursor: pointer;">🏢 18-Storey Office Tower</button>
-        <button type="button" class="chat-chip" data-chat-prompt="Generate a 3-building mixed-use option with 30,000 m² GFA on this plot" style="background: #fff; border: 1px solid #cbd5e1; border-radius: 999px; padding: 3px 8px; font-size: 10.5px; color: #334155; cursor: pointer;">📐 3-Building Design (30k GFA)</button>
-        <button type="button" class="chat-chip" data-chat-prompt="Add a 3-storey retail podium along the frontage and a central landscaped plaza" style="background: #fff; border: 1px solid #cbd5e1; border-radius: 999px; padding: 3px 8px; font-size: 10.5px; color: #334155; cursor: pointer;">🛍️ Retail Podium + Plaza</button>
-        <button type="button" class="chat-chip" data-chat-prompt="Audit GFA efficiency, daylight, and zoning compliance, and apply optimal value-engineering fixes" style="background: #fff; border: 1px solid #cbd5e1; border-radius: 999px; padding: 3px 8px; font-size: 10.5px; color: #334155; cursor: pointer;">⚡ Audit & Optimize</button>
+        <button type="button" id="chip-curved-parcel-ai" style="background: linear-gradient(135deg, #eff6ff, #e0e7ff); border: 1px solid #818cf8; border-radius: 999px; padding: 3px 9px; font-size: 10.5px; font-weight: 700; color: #3730a3; cursor: pointer;">Curved Parcel + 4 AI Options</button>
+        <button type="button" class="chat-chip" data-chat-prompt="Make Tower 1 18 storeys with 3.4m floor heights and convert to Commercial Office" style="background: #fff; border: 1px solid #cbd5e1; border-radius: 999px; padding: 3px 8px; font-size: 10.5px; color: #334155; cursor: pointer;">18-Storey Office Tower</button>
+        <button type="button" class="chat-chip" data-chat-prompt="Generate a 3-building mixed-use option with 30,000 m² GFA on this plot" style="background: #fff; border: 1px solid #cbd5e1; border-radius: 999px; padding: 3px 8px; font-size: 10.5px; color: #334155; cursor: pointer;">3-Building Design (30k GFA)</button>
+        <button type="button" class="chat-chip" data-chat-prompt="Add a 3-storey retail podium along the frontage and a central landscaped plaza" style="background: #fff; border: 1px solid #cbd5e1; border-radius: 999px; padding: 3px 8px; font-size: 10.5px; color: #334155; cursor: pointer;">Retail Podium + Plaza</button>
+        <button type="button" class="chat-chip" data-chat-prompt="Audit GFA efficiency, daylight, and zoning compliance, and apply optimal value-engineering fixes" style="background: #fff; border: 1px solid #cbd5e1; border-radius: 999px; padding: 3px 8px; font-size: 10.5px; color: #334155; cursor: pointer;">Audit & Optimize</button>
       </div>
 
       <!-- Input Bar -->
       <div style="padding: 10px 12px; background: #fff; border-top: 1px solid #e2e8f0; display: flex; gap: 6px; align-items: flex-end;">
         <textarea id="chatbot-input" rows="2" placeholder="Ask AI Architect Copilot to modify buildings or explore options..." style="flex: 1; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 10px; font-size: 12px; font-family: inherit; resize: none; outline: none;"></textarea>
-        <button type="button" id="btn-chatbot-send" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #fff; border: none; border-radius: 8px; padding: 10px 14px; font-size: 13px; font-weight: 700; cursor: pointer; height: 42px;">➤</button>
+        <button type="button" id="btn-chatbot-send" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #fff; border: none; border-radius: 8px; padding: 10px 14px; font-size: 13px; font-weight: 700; cursor: pointer; height: 42px;" aria-label="Send"><svg class="li" aria-hidden="true"><use href="#li-send"/></svg></button>
       </div>
     </div>
   </div>
@@ -300,7 +327,7 @@
         <button class="stat-tab-btn" data-stat-tab="parking">Parking</button>
         <button class="stat-tab-btn" data-stat-tab="terrain">Terrain</button>
       </div>
-      <button class="close-btn" data-close-drawer>✕</button>
+      <button class="close-btn" data-close-drawer aria-label="Close"><svg class="li" aria-hidden="true"><use href="#li-close"/></svg></button>
     </div>
     <div class="stat-controls-row">
       <select class="stat-unit-select" id="stat-unit-select">
@@ -329,7 +356,7 @@
   <div class="floating-drawer assets-drawer" id="drawer-assets" style="display: none; width: 340px;">
     <div class="drawer-header">
       <span class="drawer-title">Assets & Street Sections</span>
-      <button class="close-btn" data-close-drawer>✕</button>
+      <button class="close-btn" data-close-drawer aria-label="Close"><svg class="li" aria-hidden="true"><use href="#li-close"/></svg></button>
     </div>
     <div class="drawer-body">
       <!-- Import Card 1 -->
@@ -338,7 +365,7 @@
         <p class="asset-card-desc">Use an Import tool to add DXF, OBJ, 3DM or 3DS files — they are shared across all sketches.</p>
         <div class="asset-btn-split">
           <button class="btn-asset-primary" id="btn-import-dxf-main">+ Import DXF</button>
-          <button class="btn-asset-caret" id="btn-import-dxf-menu">▼</button>
+          <button class="btn-asset-caret" id="btn-import-dxf-menu" aria-label="More import options"><svg class="li" aria-hidden="true"><use href="#li-down"/></svg></button>
         </div>
         <button class="btn-asset-primary" id="btn-import-3dm" style="width: 100%; margin-top: 6px;">+ Import Rhino (.3dm)</button>
       </div>
@@ -354,7 +381,7 @@
       <div class="street-sections-header">
         <div class="street-title-group">
           <span class="street-sections-title">STREET SECTIONS</span>
-          <span class="street-info-icon" title="Standard Municipal Cross-Section Profiles">ⓘ</span>
+          <span class="street-info-icon" title="Standard Municipal Cross-Section Profiles"><svg class="li" aria-hidden="true"><use href="#li-info"/></svg></span>
         </div>
         <button class="street-add-btn" id="btn-add-street" title="Create Custom Street Section">+</button>
       </div>
@@ -437,12 +464,18 @@
   <div class="floating-drawer" id="drawer-inspector" style="display: none; width: 330px;">
     <div class="drawer-header">
       <span class="drawer-title">Building Inspector</span>
-      <button class="close-btn" data-close-drawer>✕</button>
+      <button class="close-btn" data-close-drawer aria-label="Close"><svg class="li" aria-hidden="true"><use href="#li-close"/></svg></button>
     </div>
     <div class="drawer-body">
+      <div class="inspector-empty" id="inspector-empty">
+        <svg class="li" aria-hidden="true"><use href="#li-building"/></svg>
+        <b data-i18n="inspect.empty_title">No building selected</b>
+        <p data-i18n="inspect.empty_text">Click a building in the model to see and change its name, use, storeys and floor height.</p>
+      </div>
+      <div id="inspector-fields" hidden>
       <div class="drawer-card">
         <label class="field-label">Building Name</label>
-        <input type="text" id="prop-name" value="Building 1" class="drawer-input">
+        <input type="text" id="prop-name" value="" class="drawer-input">
       </div>
       <div class="drawer-card">
         <label class="field-label">Primary Programme / Use</label>
@@ -458,13 +491,14 @@
         <div class="field-row-split">
           <div>
             <label class="field-label">Storeys</label>
-            <input type="number" id="prop-floors" min="1" max="80" value="8" class="drawer-input">
+            <input type="number" id="prop-floors" min="1" max="80" value="" class="drawer-input">
           </div>
           <div>
             <label class="field-label">Floor Height (m)</label>
-            <input type="number" id="prop-ftf" min="2.5" max="6.0" step="0.1" value="3.5" class="drawer-input">
+            <input type="number" id="prop-ftf" min="2.5" max="6.0" step="0.1" value="" class="drawer-input">
           </div>
         </div>
+      </div>
       </div>
     </div>
   </div>
@@ -473,7 +507,7 @@
   <div class="floating-drawer" id="drawer-plot" style="display: none; width: 350px; max-height: calc(100vh - 100px);">
     <div class="drawer-header">
       <span class="drawer-title">Plot & Generative Layout</span>
-      <button class="close-btn" data-close-drawer>✕</button>
+      <button class="close-btn" data-close-drawer aria-label="Close"><svg class="li" aria-hidden="true"><use href="#li-close"/></svg></button>
     </div>
     <div class="drawer-body" style="overflow-y: auto; max-height: calc(100vh - 165px);">
       <div class="drawer-card" style="background:#f0fdf4; border:1px solid #bbf7d0; display:flex; justify-content:space-between; align-items:center;">
@@ -490,36 +524,36 @@
       <!-- Curved Parcel Presets & AI Multi-Option Generator -->
       <div class="drawer-card" style="background: linear-gradient(180deg, #f5f3ff 0%, #ffffff 100%); border: 1px solid #c4b5fd;">
         <div class="drawer-card-title" style="margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; color:#4c1d95;">
-          <span>🌙 CURVED PARCEL & AI OPTIONS</span>
+          <span>CURVED PARCEL & AI OPTIONS</span>
           <span style="font-size:10px; background:#ede9fe; color:#6d28d9; padding:2px 6px; border-radius:4px; font-weight:700;">Gemini Studio</span>
         </div>
         <div style="display:grid; grid-template-columns: 1fr 1fr; gap:6px; margin-bottom:8px;">
           <button type="button" class="btn-asset-primary curved-parcel-btn" data-curved-preset="crescent" style="text-align:left; padding:7px 9px; display:flex; flex-direction:column; gap:1px;">
-            <span style="font-size:12px; font-weight:700;">🌙 Boulevard Crescent</span>
+            <span style="font-size:12px; font-weight:700;">Boulevard Crescent</span>
             <span style="font-size:10px; opacity:0.8;">Sweeping arc parcel</span>
           </button>
           <button type="button" class="btn-asset-primary curved-parcel-btn" data-curved-preset="fan" style="text-align:left; padding:7px 9px; display:flex; flex-direction:column; gap:1px;">
-            <span style="font-size:12px; font-weight:700;">🌊 Waterfront Fan</span>
+            <span style="font-size:12px; font-weight:700;">Waterfront Fan</span>
             <span style="font-size:10px; opacity:0.8;">Radial sector parcel</span>
           </button>
           <button type="button" class="btn-asset-primary curved-parcel-btn" data-curved-preset="bullnose" style="text-align:left; padding:7px 9px; display:flex; flex-direction:column; gap:1px;">
-            <span style="font-size:12px; font-weight:700;">🔄 Bullnose Corner</span>
+            <span style="font-size:12px; font-weight:700;">Bullnose Corner</span>
             <span style="font-size:10px; opacity:0.8;">Filleted avenue plot</span>
           </button>
           <button type="button" class="btn-asset-primary curved-parcel-btn" data-curved-preset="scurve" style="text-align:left; padding:7px 9px; display:flex; flex-direction:column; gap:1px;">
-            <span style="font-size:12px; font-weight:700;">〰️ Organic S-Curve</span>
+            <span style="font-size:12px; font-weight:700;">Organic S-Curve</span>
             <span style="font-size:10px; opacity:0.8;">Sinuous park edge</span>
           </button>
         </div>
         <button type="button" class="btn-asset-primary" id="btn-ai-curved-options" style="width:100%; background:linear-gradient(135deg, #4f46e5, #7c3aed); color:#fff; border:none; font-weight:700; padding:9px 12px; border-radius:7px; cursor:pointer; box-shadow:0 2px 6px rgba(79,70,229,0.25);">
-          🧠 AI Analyze Plot & Propose Best Engineering
+          AI Analyze Plot & Propose Best Engineering
         </button>
         <div style="display:grid; grid-template-columns: 1fr 1fr; gap:6px; margin-top:6px;">
           <button type="button" data-open-money style="background:#0f172a; color:#fff; border:none; font-weight:700; font-size:11px; padding:7px 8px; border-radius:6px; cursor:pointer;">
             Money and client report
           </button>
           <button type="button" id="btn-toggle-3d-cutaway" style="background:#f1f5f9; color:#0f172a; border:1px solid #cbd5e1; font-weight:700; font-size:11px; padding:7px 8px; border-radius:6px; cursor:pointer;">
-            🔪 3D Floorplate Cutaway
+            3D Floorplate Cutaway
           </button>
         </div>
         <div id="curved-engineering-brief" style="display:none; margin-top:8px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; padding:8px 10px; font-size:10.5px; color:#334155; line-height:1.4;"></div>
@@ -528,14 +562,14 @@
 
       <!-- Requirements in words -->
       <div class="drawer-card">
-        <div class="drawer-card-title" style="margin-bottom:6px;"><span>✍ DESCRIBE YOUR BUILDING</span></div>
+        <div class="drawer-card-title" style="margin-bottom:6px;"><span>DESCRIBE YOUR BUILDING</span></div>
         <div class="small muted" style="margin-bottom:8px;">Write storeys, GFA, uses and form in your own words; the massing is created from it.</div>
         <button class="btn-asset-primary" data-open-requirements style="width:100%; font-weight:600;">Write requirements…</button>
       </div>
 
       <!-- Towers and floor plans -->
       <div class="drawer-card">
-        <div class="drawer-card-title" style="margin-bottom:6px;"><span>▦ TOWERS AND FLOOR PLANS</span></div>
+        <div class="drawer-card-title" style="margin-bottom:6px;"><span>TOWERS AND FLOOR PLANS</span></div>
         <div class="small muted" style="margin-bottom:8px;">See how many towers the plot can take, then test the best-fit floor plan of every building.</div>
         <button class="btn-asset-primary" data-open-planfit style="width:100%; font-weight:600;">Towers and floor plans…</button>
       </div>
@@ -543,12 +577,12 @@
       <!-- Generative Typologies Grid -->
       <div class="drawer-card">
         <div class="drawer-card-title" style="margin-bottom:8px; display:flex; justify-content:space-between; align-items:center;">
-          <span>✨ GENERATIVE BUILDING TYPOLOGIES</span>
+          <span>GENERATIVE BUILDING TYPOLOGIES</span>
           <span class="small muted">1-Click Fit</span>
         </div>
         <div id="plot-typology-grid" style="display:grid; grid-template-columns: 1fr 1fr; gap:7px;">
           <button class="btn-asset-primary gen-typology-btn" data-gen-typology="courtyard" style="text-align:left; padding:8px 10px; display:flex; flex-direction:column; gap:2px;">
-            <span style="font-size:13px; font-weight:700;">⬜ Courtyard Block</span>
+            <span style="font-size:13px; font-weight:700;">Courtyard Block</span>
             <span style="font-size:10.5px; opacity:0.8;">Perimeter courtyard</span>
           </button>
           <button class="btn-asset-primary gen-typology-btn" data-gen-typology="u_block" style="text-align:left; padding:8px 10px; display:flex; flex-direction:column; gap:2px;">
@@ -556,31 +590,31 @@
             <span style="font-size:10.5px; opacity:0.8;">Open south court</span>
           </button>
           <button class="btn-asset-primary gen-typology-btn" data-gen-typology="l_block" style="text-align:left; padding:8px 10px; display:flex; flex-direction:column; gap:2px;">
-            <span style="font-size:13px; font-weight:700;">└ L-Shape Block</span>
+            <span style="font-size:13px; font-weight:700;">L-Shape Block</span>
             <span style="font-size:10.5px; opacity:0.8;">Corner street edge</span>
           </button>
           <button class="btn-asset-primary gen-typology-btn" data-gen-typology="slabs" style="text-align:left; padding:8px 10px; display:flex; flex-direction:column; gap:2px;">
-            <span style="font-size:13px; font-weight:700;">☰ Parallel Slabs</span>
+            <span style="font-size:13px; font-weight:700;">Parallel Slabs</span>
             <span style="font-size:10.5px; opacity:0.8;">Linear solar bars</span>
           </button>
           <button class="btn-asset-primary gen-typology-btn" data-gen-typology="podium_towers" style="text-align:left; padding:8px 10px; display:flex; flex-direction:column; gap:2px;">
-            <span style="font-size:13px; font-weight:700;">🏙 Podium + Towers</span>
+            <span style="font-size:13px; font-weight:700;">Podium + Towers</span>
             <span style="font-size:10.5px; opacity:0.8;">Retail base + towers</span>
           </button>
           <button class="btn-asset-primary gen-typology-btn" data-gen-typology="point_tower" style="text-align:left; padding:8px 10px; display:flex; flex-direction:column; gap:2px;">
-            <span style="font-size:13px; font-weight:700;">🗼 Point Tower</span>
+            <span style="font-size:13px; font-weight:700;">Point Tower</span>
             <span style="font-size:10.5px; opacity:0.8;">Tower + open plaza</span>
           </button>
         </div>
         <button class="btn-asset-primary" id="btn-gen-all-sketches" style="width:100%; margin-top:8px; background:#2563eb; color:#fff; border-color:#1d4ed8; font-weight:600;">
-          ✨ Generate All 6 Layouts as Sketches
+          Generate All 6 Layouts as Sketches
         </button>
       </div>
 
       <!-- Full AI Architectural Studio Card (Optimize • Render • Redraw • Audit) -->
       <div class="drawer-card" id="ai-studio-card" style="background: linear-gradient(180deg, #eff6ff 0%, #f8fafc 100%); border: 1px solid #bfdbfe;">
         <div class="drawer-card-title" style="color: #1e40af; display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-          <span>✨ REA FEASIBILITY & ENGINEERING STUDIO</span>
+          <span>REA FEASIBILITY & ENGINEERING STUDIO</span>
           <span id="ai-key-badge" style="font-size:10px; background:#dbeafe; color:#1d4ed8; padding:2px 6px; border-radius:4px; font-weight:700;">Claude Active</span>
         </div>
 
@@ -604,10 +638,10 @@
 
         <!-- 4 AI Capability Mode Tabs -->
         <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:4px; background:#e2e8f0; padding:3px; border-radius:8px; margin-bottom:10px;">
-          <button type="button" class="ai-mode-tab active" data-ai-tab="optimize" style="border:none; border-radius:6px; padding:6px 4px; font-size:11px; font-weight:700; cursor:pointer; background:#fff; color:#1e40af; box-shadow:0 1px 2px rgba(0,0,0,0.08);">🧠 Optimize</button>
-          <button type="button" class="ai-mode-tab" data-ai-tab="render" style="border:none; border-radius:6px; padding:6px 4px; font-size:11px; font-weight:700; cursor:pointer; background:transparent; color:#475569;">🎨 Render</button>
-          <button type="button" class="ai-mode-tab" data-ai-tab="redraw" style="border:none; border-radius:6px; padding:6px 4px; font-size:11px; font-weight:700; cursor:pointer; background:transparent; color:#475569;">✏️ Redraw</button>
-          <button type="button" class="ai-mode-tab" data-ai-tab="copilot" style="border:none; border-radius:6px; padding:6px 4px; font-size:11px; font-weight:700; cursor:pointer; background:transparent; color:#475569;">💬 Audit</button>
+          <button type="button" class="ai-mode-tab active" data-ai-tab="optimize" style="border:none; border-radius:6px; padding:6px 4px; font-size:11px; font-weight:700; cursor:pointer; background:#fff; color:#1e40af; box-shadow:0 1px 2px rgba(0,0,0,0.08);">Optimize</button>
+          <button type="button" class="ai-mode-tab" data-ai-tab="render" style="border:none; border-radius:6px; padding:6px 4px; font-size:11px; font-weight:700; cursor:pointer; background:transparent; color:#475569;">Render</button>
+          <button type="button" class="ai-mode-tab" data-ai-tab="redraw" style="border:none; border-radius:6px; padding:6px 4px; font-size:11px; font-weight:700; cursor:pointer; background:transparent; color:#475569;">Redraw</button>
+          <button type="button" class="ai-mode-tab" data-ai-tab="copilot" style="border:none; border-radius:6px; padding:6px 4px; font-size:11px; font-weight:700; cursor:pointer; background:transparent; color:#475569;">Audit</button>
         </div>
 
         <!-- TAB 1: AI Boundary & Requirement Optimizer -->
@@ -617,7 +651,7 @@
             <input type="text" id="ai-design-prompt" value="Maximize target GFA accuracy, high NIA efficiency, courtyard daylight & full zoning compliance" class="drawer-input" style="padding:6px 8px; font-size:12px;">
           </div>
           <button class="btn-asset-primary" id="btn-ai-optimize-plot" style="width:100%; background:linear-gradient(135deg, #2563eb, #7c3aed); color:#fff; border:none; font-weight:700; padding:9px 12px; box-shadow:0 4px 12px rgba(37,99,235,0.25);">
-            🧠 Analyze Boundary & Generate Optimum Option
+            Analyze Boundary & Generate Optimum Option
           </button>
           <div id="ai-opt-report" style="display:none; margin-top:10px; background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px; font-size:11.5px; line-height:1.45; color:#1e293b;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
@@ -635,11 +669,11 @@
           <div style="margin-bottom:6px;">
             <label class="field-label">Architectural Visualization Style</label>
             <select id="ai-render-style" class="drawer-select" style="padding:6px 8px; font-size:12px;">
-              <option value="photoreal_daylight">☀️ Photorealistic Daylight Glass & Timber</option>
-              <option value="golden_hour">🌅 Golden Hour Sunset Aerial</option>
-              <option value="clay_model">🏛️ Competition White Clay & Wood Maquette</option>
-              <option value="nordic_dusk">🌧️ Nordic Blue-Hour Rainy Street Reflections</option>
-              <option value="watercolor_sketch">🖌️ Architectural Pen & Watercolor Sketch</option>
+              <option value="photoreal_daylight">Photorealistic Daylight Glass & Timber</option>
+              <option value="golden_hour">Golden Hour Sunset Aerial</option>
+              <option value="clay_model">Competition White Clay & Wood Maquette</option>
+              <option value="nordic_dusk">Nordic Blue-Hour Rainy Street Reflections</option>
+              <option value="watercolor_sketch">Architectural Pen & Watercolor Sketch</option>
             </select>
           </div>
           <div style="margin-bottom:8px;">
@@ -647,12 +681,12 @@
             <input type="text" id="ai-render-prompt" value="Floor-to-ceiling double glazed curtain walls, warm timber soffits, landscaped courtyard trees, pedestrians, soft global illumination" class="drawer-input" style="padding:6px 8px; font-size:12px;">
           </div>
           <button class="btn-asset-primary" id="btn-ai-render-view" style="width:100%; background:linear-gradient(135deg, #0ea5e9, #2563eb); color:#fff; border:none; font-weight:700; padding:9px 12px; box-shadow:0 4px 12px rgba(14,165,233,0.25);">
-            🎨 Render 3D Viewport with AI
+            Render 3D Viewport with AI
           </button>
           <div id="ai-render-preview-card" style="display:none; margin-top:10px; background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:8px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
               <b id="ai-render-title" style="font-size:11.5px; color:#0f172a;">AI Render Complete</b>
-              <button type="button" id="btn-open-render-modal" style="background:#eff6ff; color:#2563eb; border:1px solid #bfdbfe; border-radius:5px; padding:2px 8px; font-size:11px; font-weight:600; cursor:pointer;">⛶ Split Compare</button>
+              <button type="button" id="btn-open-render-modal" style="background:#eff6ff; color:#2563eb; border:1px solid #bfdbfe; border-radius:5px; padding:2px 8px; font-size:11px; font-weight:600; cursor:pointer;">Split Compare</button>
             </div>
             <img id="ai-render-thumb" src="" alt="AI Render" style="width:100%; height:140px; object-fit:cover; border-radius:6px; border:1px solid #e2e8f0; cursor:pointer;">
             <div id="ai-render-caption" style="font-size:11px; color:#475569; margin-top:6px; line-height:1.35;"></div>
@@ -664,9 +698,9 @@
           <div style="margin-bottom:6px;">
             <label class="field-label">Quick AI Redraw Presets</label>
             <div style="display:flex; flex-wrap:wrap; gap:4px;">
-              <button type="button" class="ai-redraw-chip" data-redraw-preset="Stepped Mixed-Use Campus: 3-storey retail podium along the south edge, two 14-storey residential towers on the north corners, and a central landscaped public plaza." style="background:#fff; border:1px solid #cbd5e1; border-radius:999px; padding:3px 8px; font-size:10.5px; cursor:pointer; color:#334155;">🏙️ Stepped Mixed-Use Campus</button>
-              <button type="button" class="ai-redraw-chip" data-redraw-preset="European Perimeter Superblock with a diagonal pedestrian green boulevard cutting through the center into two triangular courtyard buildings." style="background:#fff; border:1px solid #cbd5e1; border-radius:999px; padding:3px 8px; font-size:10.5px; cursor:pointer; color:#334155;">🌳 Diagonal Green Superblock</button>
-              <button type="button" class="ai-redraw-chip" data-redraw-preset="Three staggered solar-oriented residential slabs (8, 11, and 14 floors) with 55% facade glazing and terraced pocket parks between bars." style="background:#fff; border:1px solid #cbd5e1; border-radius:999px; padding:3px 8px; font-size:10.5px; cursor:pointer; color:#334155;">☀️ Staggered Solar Terraces</button>
+              <button type="button" class="ai-redraw-chip" data-redraw-preset="Stepped Mixed-Use Campus: 3-storey retail podium along the south edge, two 14-storey residential towers on the north corners, and a central landscaped public plaza." style="background:#fff; border:1px solid #cbd5e1; border-radius:999px; padding:3px 8px; font-size:10.5px; cursor:pointer; color:#334155;">Stepped Mixed-Use Campus</button>
+              <button type="button" class="ai-redraw-chip" data-redraw-preset="European Perimeter Superblock with a diagonal pedestrian green boulevard cutting through the center into two triangular courtyard buildings." style="background:#fff; border:1px solid #cbd5e1; border-radius:999px; padding:3px 8px; font-size:10.5px; cursor:pointer; color:#334155;">Diagonal Green Superblock</button>
+              <button type="button" class="ai-redraw-chip" data-redraw-preset="Three staggered solar-oriented residential slabs (8, 11, and 14 floors) with 55% facade glazing and terraced pocket parks between bars." style="background:#fff; border:1px solid #cbd5e1; border-radius:999px; padding:3px 8px; font-size:10.5px; cursor:pointer; color:#334155;">Staggered Solar Terraces</button>
             </div>
           </div>
           <div style="margin-bottom:8px;">
@@ -674,7 +708,7 @@
             <textarea id="ai-redraw-prompt" rows="3" class="drawer-input" style="padding:6px 8px; font-size:11.5px; resize:vertical;">Stepped Mixed-Use Campus: 3-storey retail podium along the south edge, two 14-storey residential towers on the north corners, and a central landscaped public plaza.</textarea>
           </div>
           <button class="btn-asset-primary" id="btn-ai-redraw-exec" style="width:100%; background:linear-gradient(135deg, #8b5cf6, #ec4899); color:#fff; border:none; font-weight:700; padding:9px 12px; box-shadow:0 4px 12px rgba(139,92,246,0.25);">
-            ✏️ AI Redraw Buildings & Landscape on Plot
+            AI Redraw Buildings & Landscape on Plot
           </button>
           <div id="ai-redraw-report" style="display:none; margin-top:10px; background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px; font-size:11.5px; color:#1e293b;"></div>
         </div>
@@ -686,7 +720,7 @@
             <input type="text" id="ai-copilot-question" value="Audit GFA efficiency, solar daylight, parking basements & financial surplus, and recommend value-engineering fixes." class="drawer-input" style="padding:6px 8px; font-size:12px;">
           </div>
           <button class="btn-asset-primary" id="btn-ai-copilot-exec" style="width:100%; background:linear-gradient(135deg, #10b981, #059669); color:#fff; border:none; font-weight:700; padding:9px 12px; box-shadow:0 4px 12px rgba(16,185,129,0.25);">
-            💬 Run AI Feasibility & Value-Engineering Audit
+            Run AI Feasibility & Value-Engineering Audit
           </button>
           <div id="ai-copilot-report" style="display:none; margin-top:10px; background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px; font-size:11.5px; color:#1e293b;"></div>
         </div>
@@ -733,7 +767,7 @@
   <div class="floating-drawer" id="drawer-interop" style="display: none; width: 330px;">
     <div class="drawer-header">
       <span class="drawer-title">BIM & CAD Handoff</span>
-      <button class="close-btn" data-close-drawer>✕</button>
+      <button class="close-btn" data-close-drawer aria-label="Close"><svg class="li" aria-hidden="true"><use href="#li-close"/></svg></button>
     </div>
     <div class="drawer-body">
       <div class="drawer-card">
@@ -758,7 +792,7 @@
           <button class="btn-asset-primary" id="btn-export-3dm" style="flex:1;">Rhino</button>
           <button class="btn-asset-primary" id="btn-export-json" style="flex:1;">JSON</button>
         </div>
-        <button class="btn-asset-primary" id="btn-export-sheets" style="width:100%; background:#1e293b;">📐 A3 Drawing Sheets (PDF/DXF)</button>
+        <button class="btn-asset-primary" id="btn-export-sheets" style="width:100%; background:#1e293b;">A3 Drawing Sheets (PDF/DXF)</button>
       </div>
     </div>
   </div>
@@ -767,15 +801,15 @@
   <div class="floating-drawer" id="drawer-basemap" style="display: none; width: 330px;">
     <div class="drawer-header">
       <span class="drawer-title">Basemap Switcher</span>
-      <button class="close-btn" data-close-drawer>✕</button>
+      <button class="close-btn" data-close-drawer aria-label="Close"><svg class="li" aria-hidden="true"><use href="#li-close"/></svg></button>
     </div>
     <div class="drawer-body">
       <div class="drawer-card click" id="basemap-arcgis">
-        <div class="drawer-card-title">🛰️ ArcGIS Satellite Imagery</div>
+        <div class="drawer-card-title">ArcGIS Satellite Imagery</div>
         <div class="small muted">High-resolution global satellite photography.</div>
       </div>
       <div class="drawer-card click" id="basemap-positron" style="margin-top:8px;">
-        <div class="drawer-card-title">🗺️ Carto Positron Light</div>
+        <div class="drawer-card-title">Carto Positron Light</div>
         <div class="small muted">Minimalist architectural monochrome vector tiles.</div>
       </div>
     </div>
@@ -784,28 +818,28 @@
   <!-- Bottom Building Proposal Action Ribbon (Figures 3, 4, 5) -->
   <div class="building-bottom-ribbon" id="building-bottom-ribbon" style="display: none;">
     <div class="ribbon-status-info">
-      <span class="ribbon-building-icon">🏢</span>
+      <span class="ribbon-building-icon"><svg class="li" aria-hidden="true"><use href="#li-building"/></svg></span>
       <span class="ribbon-text" id="ribbon-building-name">Building • 0 Defined Properties</span>
     </div>
     <div class="ribbon-actions-group">
-      <button class="ribbon-circle-btn" id="btn-ribbon-globe" title="Cadastral Geoportal Info">🌐</button>
-      <button class="ribbon-action-btn" id="btn-convert-context">Convert to context</button>
+      <button class="ribbon-circle-btn" id="btn-ribbon-globe" title="Plot information"><svg class="li" aria-hidden="true"><use href="#li-info"/></svg></button>
+      <button class="ribbon-action-btn" id="btn-convert-context" title="Keep it as a neighbouring building: it no longer counts in your figures" data-i18n="ribbon.neighbour">Make it a neighbour</button>
       <button class="ribbon-action-btn" id="btn-save-building-type">Save as building type</button>
       <button class="ribbon-action-btn" id="btn-split-building">Split building</button>
-      <button class="ribbon-action-btn primary" id="btn-ribbon-project">Project</button>
+      <button class="ribbon-action-btn primary" id="btn-ribbon-project" data-i18n="ribbon.details">Edit details</button>
     </div>
   </div>
 
   <!-- Bottom Context Selection Action Ribbon (Figure 13) -->
   <div class="building-bottom-ribbon" id="context-bottom-ribbon" style="display: none;">
     <div class="ribbon-status-info">
-      <span class="ribbon-building-icon" style="background: #10b981; color: #fff; padding: 2px 7px; border-radius: 5px; font-size: 11px; font-weight: 700;">Context</span>
+      <span class="ribbon-building-icon" style="background: #10b981; color: #fff; padding: 2px 7px; border-radius: 5px; font-size: 11px; font-weight: 700;" data-i18n="ribbon.neighbour_tag">Neighbour</span>
       <span class="ribbon-text" id="ribbon-context-name">Context Building • Cadastral Volume</span>
     </div>
     <div class="ribbon-actions-group">
-      <button class="ribbon-circle-btn" id="btn-ctx-globe" title="Cadastral Geoportal Info">🌐</button>
-      <button class="ribbon-action-btn" id="btn-ctx-activate">Activate editing</button>
-      <button class="ribbon-action-btn primary" id="btn-convert-to-building">Convert to building</button>
+      <button class="ribbon-circle-btn" id="btn-ctx-globe" title="Plot information"><svg class="li" aria-hidden="true"><use href="#li-info"/></svg></button>
+      <button class="ribbon-action-btn" id="btn-ctx-activate">Edit it</button>
+      <button class="ribbon-action-btn primary" id="btn-convert-to-building">Make it my building</button>
     </div>
   </div>
 
@@ -816,13 +850,13 @@
       <span class="ribbon-text" id="ribbon-plot-name">Plot Boundary • 8,800 m²</span>
     </div>
     <div class="ribbon-actions-group">
-      <button class="ribbon-action-btn" data-gen-typology="courtyard">⬜ Courtyard</button>
+      <button class="ribbon-action-btn" data-gen-typology="courtyard">Courtyard</button>
       <button class="ribbon-action-btn" data-gen-typology="u_block">⊔ U-Block</button>
-      <button class="ribbon-action-btn" data-gen-typology="l_block">└ L-Block</button>
-      <button class="ribbon-action-btn" data-gen-typology="slabs">☰ Slabs</button>
-      <button class="ribbon-action-btn" data-gen-typology="podium_towers">🏙 Podium + Towers</button>
-      <button class="ribbon-action-btn" data-gen-typology="point_tower">🗼 Point Tower</button>
-      <button class="ribbon-action-btn primary" id="btn-plot-open-gen">✨ Generative Studio</button>
+      <button class="ribbon-action-btn" data-gen-typology="l_block">L-Block</button>
+      <button class="ribbon-action-btn" data-gen-typology="slabs">Slabs</button>
+      <button class="ribbon-action-btn" data-gen-typology="podium_towers">Podium + Towers</button>
+      <button class="ribbon-action-btn" data-gen-typology="point_tower">Point Tower</button>
+      <button class="ribbon-action-btn primary" id="btn-plot-open-gen">Generative Studio</button>
     </div>
   </div>
 
@@ -833,21 +867,26 @@
 
   <!-- Bottom Center 12-Tool Architectural CAD Ribbon (Figure 29) -->
   <div class="bottom-dock-container" id="bottom-dock">
-    <div class="bottom-dock-ribbon">
-      <button class="bottom-tool-btn" id="btool-globe" title="Geoportal & Cadastre">🌐</button>
-      <button class="bottom-tool-btn" id="btool-plot" title="Plot: draw the boundary as a rectangle or any shape">⬡</button>
-      <button class="bottom-tool-btn" id="btool-building" title="Building: draw it as a rectangle, any shape or a line">🏢</button>
-      <button class="bottom-tool-btn" id="btool-rooms" title="Space Planning & Units">🪟</button>
-      <button class="bottom-tool-btn" id="btool-describe" data-open-requirements title="Describe your building: write the requirements and the massing is created">✍</button>
-      <button class="bottom-tool-btn" id="btool-planfit" data-open-planfit title="Towers and floor plans: how many towers fit, and the best-fit floor plan of every building">▦</button>
-      <button class="bottom-tool-btn" id="btool-link" title="Line building: click a line, the building follows it">🔗</button>
-      <button class="bottom-tool-btn" id="btool-cloud" title="Massing Volume">☁</button>
-      <button class="bottom-tool-btn" id="btool-trees" title="Vegetation & Landscape">🌳</button>
-      <button class="bottom-tool-btn" id="btool-roads" title="Roads & Connectivity">🚗</button>
-      <button class="bottom-tool-btn" id="btool-terrain" title="Terrain Contours">〰</button>
-      <button class="bottom-tool-btn" id="btool-measure" title="Dimensions & Measurement">📐</button>
-      <button class="bottom-tool-btn" id="btool-draw" title="2D Drawing Tools">✏</button>
-      <button class="bottom-tool-btn" id="btool-delete" title="Delete / Clear">⌫</button>
+    <div class="bottom-dock-ribbon" id="main-tools">
+      <button class="bottom-tool-btn" id="btool-plot" title="Draw the plot boundary as a rectangle or any shape"><svg class="li" aria-hidden="true"><use href="#li-plot"/></svg><span data-i18n="nav.plot">Plot</span></button>
+      <button class="bottom-tool-btn" id="btool-building" title="Draw a building as a rectangle, any shape or a line"><svg class="li" aria-hidden="true"><use href="#li-building"/></svg><span data-i18n="tool.building">Building</span></button>
+      <button class="bottom-tool-btn" id="btool-rooms" aria-pressed="false" title="Look inside one floor: homes, corridor and cores. The design does not change."><svg class="li" aria-hidden="true"><use href="#li-inside"/></svg><span data-i18n="tool.inside">Inside</span></button>
+      <button class="bottom-tool-btn" id="btool-describe" data-open-requirements title="Write what you need and the massing is created"><svg class="li" aria-hidden="true"><use href="#li-describe"/></svg><span data-i18n="tool.describe">Describe</span></button>
+      <button class="bottom-tool-btn" id="btool-planfit" data-open-planfit title="How many towers fit, and the best-fit floor plan of every building"><svg class="li" aria-hidden="true"><use href="#li-floors"/></svg><span data-i18n="tool.floorplans">Floor plans</span></button>
+      <button class="bottom-tool-btn" id="btool-measure" title="Measure distances and areas. Nothing is added to the design."><svg class="li" aria-hidden="true"><use href="#li-ruler"/></svg><span data-i18n="tool.measure">Measure</span></button>
+      <button class="bottom-tool-btn" id="btool-delete" title="Delete the selection"><svg class="li" aria-hidden="true"><use href="#li-trash"/></svg><span data-i18n="edit.delete">Delete</span></button>
+      <button type="button" class="bottom-tool-btn" id="btn-all-tools" aria-expanded="false" aria-controls="all-tools"><svg class="li" aria-hidden="true"><use href="#li-more"/></svg><span data-i18n="top.all_tools">All tools</span></button>
+    </div>
+    <div class="all-tools-sheet" id="all-tools" hidden>
+      <div class="all-tools-grid" id="all-tools-grid">
+        <button class="bottom-tool-btn" id="btool-link" title="Click a line and the building follows it"><svg class="li" aria-hidden="true"><use href="#li-line"/></svg><span data-i18n="tool.line">Line building</span></button>
+        <button class="bottom-tool-btn" id="btool-cloud" title="Add a simple building block"><svg class="li" aria-hidden="true"><use href="#li-block"/></svg><span data-i18n="tool.block">Add block</span></button>
+        <button class="bottom-tool-btn" id="btool-draw" title="Draw a building outline corner by corner"><svg class="li" aria-hidden="true"><use href="#li-pencil"/></svg><span data-i18n="tool.outline">Draw outline</span></button>
+        <button class="bottom-tool-btn" id="btool-trees" title="Add a green area to the site"><svg class="li" aria-hidden="true"><use href="#li-tree"/></svg><span data-i18n="tool.green">Green area</span></button>
+        <button class="bottom-tool-btn" id="btool-roads" title="Add an access road"><svg class="li" aria-hidden="true"><use href="#li-road"/></svg><span data-i18n="tool.road">Road</span></button>
+        <button class="bottom-tool-btn" id="btool-terrain" title="Try a made-up sloping ground, or return to flat ground"><svg class="li" aria-hidden="true"><use href="#li-hill"/></svg><span data-i18n="tool.slope">Sample slope</span></button>
+        <button class="bottom-tool-btn" id="btool-globe" title="Choose the map behind the site"><svg class="li" aria-hidden="true"><use href="#li-map"/></svg><span data-i18n="tool.map">Map layer</span></button>
+      </div>
     </div>
   </div>
 
@@ -855,7 +894,7 @@
   <div class="welcome-card" id="welcome-modal" style="display:none !important">
     <div class="welcome-header">
       <span class="welcome-title">Welcome</span>
-      <button class="close-btn" id="btn-close-welcome" title="Dismiss">✕</button>
+      <button class="close-btn" id="btn-close-welcome" title="Dismiss" aria-label="Close"><svg class="li" aria-hidden="true"><use href="#li-close"/></svg></button>
     </div>
     <p class="welcome-sub">Let's get you started with your REA workspace.</p>
 
@@ -933,22 +972,20 @@
 
   <!-- Right Floating Tool Ribbon (3D Camera, Sun, Layers, LOD) -->
   <aside class="spacio-right-ribbon" id="right-ribbon">
-    <button class="ribbon-icon-btn active" id="btn-view-3d" title="3D Orbit View">3D</button>
-    <button class="ribbon-icon-btn" id="btn-view-2d" title="2D Orthographic Plan">2D</button>
-    <button class="ribbon-icon-btn" id="btn-view-fit" title="Zoom to Fit">⛶</button>
-    <button class="ribbon-icon-btn" id="btn-cam-snap" title="Perspective Camera Snapshot">📷</button>
-    <button class="ribbon-icon-btn" id="btn-sun-study" title="Solar & Shadow Path">☀️</button>
-    <button class="ribbon-icon-btn" id="btn-layer-toggle" title="Layers & Visibility">☰</button>
-    <button class="ribbon-icon-btn" id="btn-lod-mode" title="LOD Level of Detail">LOD</button>
-    <button class="ribbon-icon-btn" id="btn-terrain-cut" title="Earthworks & Topography">⛰️</button>
-    <button class="ribbon-icon-btn" id="btn-ruler" title="Distance Measurement">📐</button>
+    <button class="ribbon-icon-btn active" id="btn-view-3d" title="3D view"><svg class="li" aria-hidden="true"><use href="#li-cube"/></svg><span data-i18n="view.three">3D</span></button>
+    <button class="ribbon-icon-btn" id="btn-view-2d" title="Plan from above"><svg class="li" aria-hidden="true"><use href="#li-square"/></svg><span data-i18n="view.plan">Plan</span></button>
+    <button class="ribbon-icon-btn" id="btn-view-fit" title="Fit the site on screen"><svg class="li" aria-hidden="true"><use href="#li-fit"/></svg><span data-i18n="view.fit">Fit</span></button>
+    <button class="ribbon-icon-btn" id="btn-sun-study" title="Sun and shadows: each click moves two hours on"><svg class="li" aria-hidden="true"><use href="#li-sun"/></svg><span data-i18n="view.sun">Sun</span></button>
+    <button class="ribbon-icon-btn" id="btn-layer-toggle" title="Show or hide the surroundings"><svg class="li" aria-hidden="true"><use href="#li-layers"/></svg><span data-i18n="view.context">Context</span></button>
+    <button class="ribbon-icon-btn" id="btn-lod-mode" title="White model: hide windows and balconies (the design does not change)"><svg class="li" aria-hidden="true"><use href="#li-facade"/></svg><span data-i18n="view.white">White</span></button>
+    <button class="ribbon-icon-btn" id="btn-cam-snap" title="Save a picture of this view"><svg class="li" aria-hidden="true"><use href="#li-camera"/></svg><span data-i18n="view.picture">Picture</span></button>
   </aside>
 
   <!-- Drawer 7: Advanced Engineering Studio (OSM Overpass, 3D Heatmaps, Parking Bays, A-101 Drawing Sheets) -->
   <div class="floating-drawer studio-drawer" id="drawer-studio" style="display: none; width: 410px; max-height: calc(100vh - 100px);">
     <div class="drawer-header">
       <span class="drawer-title" data-i18n="top.studio_title">Engineering Studio & Drawing Sheets</span>
-      <button class="close-btn" data-close-drawer>✕</button>
+      <button class="close-btn" data-close-drawer aria-label="Close"><svg class="li" aria-hidden="true"><use href="#li-close"/></svg></button>
     </div>
     <nav class="studio-rail-tabs" id="rail"></nav>
     <div class="drawer-body studio-scroll-body" style="overflow-y: auto; max-height: calc(100vh - 205px); padding: 10px 14px;">
@@ -962,12 +999,12 @@
     <div style="background:#ffffff; border-radius:16px; width:min(1080px, 94vw); max-height:90vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 25px 60px rgba(0,0,0,0.45);">
       <div style="display:flex; justify-content:space-between; align-items:center; padding:14px 20px; border-bottom:1px solid #e2e8f0;">
         <div>
-          <b id="ai-modal-title" style="font-size:15px; color:#0f172a;">🎨 REA Architectural Visualization</b>
+          <b id="ai-modal-title" style="font-size:15px; color:#0f172a;">REA Architectural Visualization</b>
           <span id="ai-modal-badge" style="margin-left:8px; font-size:11px; background:#dbeafe; color:#1d4ed8; padding:2px 8px; border-radius:999px; font-weight:700;">Photorealistic Render</span>
         </div>
         <div style="display:flex; gap:8px; align-items:center;">
-          <button type="button" id="btn-download-ai-render" style="background:#2563eb; color:#fff; border:none; border-radius:8px; padding:7px 14px; font-size:12px; font-weight:700; cursor:pointer;">⬇ Download HD Render</button>
-          <button type="button" id="btn-close-ai-render" style="background:#f1f5f9; color:#334155; border:none; border-radius:8px; padding:7px 12px; font-size:13px; font-weight:700; cursor:pointer;">✕</button>
+          <button type="button" id="btn-download-ai-render" style="background:#2563eb; color:#fff; border:none; border-radius:8px; padding:7px 14px; font-size:12px; font-weight:700; cursor:pointer;">Download HD Render</button>
+          <button type="button" id="btn-close-ai-render" aria-label="Close" style="background:#f1f5f9; color:#334155; border:none; border-radius:8px; padding:7px 12px; font-size:13px; font-weight:700; cursor:pointer;"><svg class="li" aria-hidden="true"><use href="#li-close"/></svg></button>
         </div>
       </div>
       <div style="position:relative; width:100%; height:560px; background:#0f172a; overflow:hidden; user-select:none;" id="ai-compare-stage">
@@ -976,10 +1013,10 @@
           <img id="ai-modal-before-img" src="" alt="3D Viewport" style="width:100%; height:100%; object-fit:cover;">
         </div>
         <div id="ai-compare-divider" style="position:absolute; top:0; bottom:0; left:50%; width:3px; background:#ffffff; box-shadow:0 0 12px rgba(0,0,0,0.6); pointer-events:none;">
-          <div style="position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:34px; height:34px; border-radius:50%; background:#2563eb; color:#fff; display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:700; border:2px solid #fff; box-shadow:0 4px 12px rgba(0,0,0,0.35);">↔</div>
+          <div style="position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:34px; height:34px; border-radius:50%; background:#2563eb; color:#fff; display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:700; border:2px solid #fff; box-shadow:0 4px 12px rgba(0,0,0,0.35);">&#8596;</div>
         </div>
         <span style="position:absolute; top:14px; left:14px; background:rgba(15,23,42,0.75); color:#fff; padding:4px 10px; border-radius:6px; font-size:11px; font-weight:700;">3D BIM Massing</span>
-        <span style="position:absolute; top:14px; right:14px; background:rgba(37,99,235,0.88); color:#fff; padding:4px 10px; border-radius:6px; font-size:11px; font-weight:700;">✨ AI Architectural Render</span>
+        <span style="position:absolute; top:14px; right:14px; background:rgba(37,99,235,0.88); color:#fff; padding:4px 10px; border-radius:6px; font-size:11px; font-weight:700;">AI Architectural Render</span>
         <input type="range" id="ai-compare-slider" min="0" max="100" value="50" style="position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:ew-resize; margin:0;">
       </div>
       <div id="ai-modal-caption" style="padding:12px 20px; font-size:12.5px; color:#334155; background:#f8fafc; border-top:1px solid #e2e8f0;"></div>

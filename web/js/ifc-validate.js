@@ -29,7 +29,7 @@ export function inspectIFC(text) {
     const values=r.args[0]?.match(/^\((.*)\)$/)?.[1].split(',').map(Number)||[];
     if(![2,3].includes(values.length)||!values.every(Number.isFinite)||(type==='IFCDIRECTION'&&!values.some(v=>v!==0)))errors.push(`Invalid coordinates/direction #${r.id}.`);
   }
-  const roots=new Set(['IFCPROJECT','IFCSITE','IFCBUILDING','IFCBUILDINGSTOREY','IFCWALL','IFCSLAB','IFCSPACE','IFCROOF','IFCDOOR','IFCWINDOW','IFCOPENINGELEMENT','IFCPROPERTYSET','IFCRELAGGREGATES','IFCRELDEFINESBYPROPERTIES','IFCRELCONTAINEDINSPATIALSTRUCTURE','IFCRELVOIDSELEMENT','IFCRELFILLSELEMENT']),guids=new Set();
+  const roots=new Set(['IFCPROJECT','IFCSITE','IFCBUILDING','IFCBUILDINGSTOREY','IFCWALL','IFCSLAB','IFCSPACE','IFCROOF','IFCDOOR','IFCWINDOW','IFCOPENINGELEMENT','IFCPROPERTYSET','IFCRELAGGREGATES','IFCRELDEFINESBYPROPERTIES','IFCRELCONTAINEDINSPATIALSTRUCTURE','IFCRELVOIDSELEMENT','IFCRELFILLSELEMENT','IFCCOLUMN','IFCSTAIR','IFCTRANSPORTELEMENT']),guids=new Set();
   for(const r of records.values())if(roots.has(r.type)){const guid=r.args[0];if(!/^'[0-3][0-9A-Za-z_$]{21}'$/.test(guid)||guids.has(guid))errors.push(`Invalid/duplicate GlobalId #${r.id}.`);guids.add(guid);}
   const contained=new Map();
   for(const r of all('IFCRELCONTAINEDINSPATIALSTRUCTURE')){const st=ref(r.args[5],'IFCBUILDINGSTOREY');for(const id of refs(r.args[4]||'')){if(!contained.has(id))contained.set(id,[]);contained.get(id).push(st?.id);}}

@@ -613,6 +613,33 @@
     justify-content: flex-end;
     gap: 10px;
   }
+  .nav-space { flex: 1; }
+  .dash-top-actions { flex: 0 0 auto; }
+  .no-match { color: var(--spacio-muted); font-size: 14px; align-self: center; }
+  [dir="rtl"] .search-icon-svg { left: auto; right: 10px; }
+  [dir="rtl"] .search-input { padding: 7px 34px 7px 12px; }
+  [dir="rtl"] .shortcut-kbd { right: auto; left: 8px; }
+  /* phone: the project actions and the search come first, nothing leaves the screen */
+  @media (max-width: 760px) {
+    .spacio-dash-nav { height: auto; flex-wrap: wrap; padding: 8px 12px; gap: 8px; }
+    .nav-space, .shortcut-kbd, .team-switcher, #signInLink:not([href^="http"]) { display: none !important; }
+    .dash-top-actions { margin-inline-start: auto; gap: 8px; }
+    .search-wrapper { order: 5; flex: 1 0 100%; max-width: none; margin: 0; }
+    .search-input { height: 42px; font-size: 16px; padding-inline: 36px 12px !important; }
+    .user-avatar-btn { width: 40px; height: 40px; }
+    #spacio-lang-toggle, .gen-link-pill { min-height: 40px; display: inline-flex; align-items: center; }
+    .spacio-subbar { height: auto; flex-direction: column-reverse; align-items: stretch; gap: 8px; padding: 10px 12px; }
+    .subbar-right { gap: 8px; }
+    .subbar-right > * { flex: 1 1 0; min-height: 44px; justify-content: center; box-sizing: border-box; white-space: nowrap; }
+    .tab-group { gap: 2px; }
+    .tab-item { flex: 1 1 auto; justify-content: center; min-height: 40px; padding: 0 8px; box-sizing: border-box; white-space: nowrap; }
+    .spacio-main-container { padding: 18px 12px 60px; }
+    .add-project-card { min-height: 96px; }
+    .thumb-menu-btn, .modal-close-btn { width: 40px; height: 40px; }
+    .menu-action-item { min-height: 40px; }
+    .form-group input, .form-group select, .modal-foot button { min-height: 42px; font-size: 16px !important; }
+    .spacio-modal { margin: 0 10px; max-height: calc(100vh - 20px); overflow: auto; }
+  }
 </style>
 </head>
 <body>
@@ -643,16 +670,16 @@
       <circle cx="11" cy="11" r="8"></circle>
       <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
     </svg>
-    <input type="text" class="search-input" id="searchProjects" placeholder="Search projects, locations, or sketches...">
+    <input type="text" class="search-input" id="searchProjects" aria-label="Search projects" placeholder="Search projects, locations, or sketches...">
     <span class="shortcut-kbd">⌘K</span>
   </div>
 
-  <div style="flex: 1"></div>
+  <div class="nav-space"></div>
 
   <!-- Top Right Hub -->
   <div class="dash-top-actions">
     <a href="/login.html" class="gen-link-pill" id="signInLink" title="Local Workspace Profile">Local Profile</a>
-    <button class="user-avatar-btn" id="avatarBtn" title="Local Workspace Profile">M</button>
+    <button class="user-avatar-btn" id="avatarBtn" aria-label="Your name" title="Local Workspace Profile">M</button>
   </div>
 </header>
 
@@ -749,7 +776,7 @@
   <div class="spacio-modal">
     <div class="modal-head">
       <h3>Create New Feasibility Project</h3>
-      <button class="modal-close-btn" id="btnCloseModal">✕</button>
+      <button class="modal-close-btn" id="btnCloseModal" aria-label="Close">✕</button>
     </div>
     <div class="modal-body">
       <div class="form-group">
@@ -954,7 +981,7 @@ function renderGrid(list) {
           </div>
         `}
         <div class="thumb-top-badge">${altsCount} Sketch${altsCount === 1 ? '' : 'es'}</div>
-        <button class="thumb-menu-btn" data-menu="${p.id}" title="Options">•••</button>
+        <button class="thumb-menu-btn" data-menu="${p.id}" title="Options" aria-label="Options">•••</button>
         <div class="card-menu-dropdown" id="menu-${p.id}">
           <button class="menu-action-item" data-fav="${p.id}">
             <span>⭐</span> Toggle Favorite
@@ -968,7 +995,7 @@ function renderGrid(list) {
         </div>
       </div>
       <div class="card-body">
-        <h3 class="card-title">${H(p.name)}</h3>
+        <h3 class="card-title" data-no-i18n>${H(p.name)}</h3>
         ${p.is_demo ? '<div style="display:inline-block;margin:2px 0 6px;padding:2px 8px;border-radius:999px;background:#dbeafe;color:#1e40af;font-size:11px;font-weight:700;">Sample project, sample figures</div>' : ''}
         <div class="card-address">
           <span>📍</span>
@@ -1063,6 +1090,7 @@ function applyFilters() {
     );
   }
   renderGrid(list);
+  if (query && !list.length) document.getElementById('projectGrid').insertAdjacentHTML('beforeend', '<p class="no-match" role="status">No project matches this search.</p>');
 }
 
 document.querySelectorAll('.tab-item[data-tab]').forEach(tab => {
@@ -1108,16 +1136,7 @@ document.querySelectorAll('.gen-link-pill[data-gen]').forEach(pill => {
 
 // Search Filter
 document.getElementById('searchProjects')?.addEventListener('input', (e) => {
-  const query = e.target.value.toLowerCase().trim();
-  if (!query) {
-    renderGrid(allProjects);
-    return;
-  }
-  const filtered = allProjects.filter(p =>
-    (p.name && p.name.toLowerCase().includes(query)) ||
-    (p.address && p.address.toLowerCase().includes(query))
-  );
-  renderGrid(filtered);
+  applyFilters();
 });
 
 // Modal Logic
@@ -1181,9 +1200,11 @@ document.getElementById('imp')?.addEventListener('change', async (e) => {
 });
 
 import { initI18n, mountLangToggle } from '/js/i18n.js';
+import { autoTranslate } from '/js/dom-i18n.js';
 initI18n().then(() => {
   const nav = document.querySelector('.spacio-dash-nav');
-  if (nav) mountLangToggle(nav);
+  if (nav) mountLangToggle(nav.querySelector('.dash-top-actions') || nav);
+  autoTranslate(document.body);
 });
 load();
 </script>

@@ -4,7 +4,7 @@
 import { UNIT_TYPES } from './model.js';
 import { INVESTMENT_DISCLAIMER, feasibility } from './feasibility.js';
 import { isConfidential } from './confidential.js';
-import { planningFails } from './appraisal.js';
+import { blockingFails, failedInWords } from './check-words.js';
 import { tr, tx, dirAuto } from './i18n.js';
 
 export const RANK_MEASURES = [
@@ -88,7 +88,9 @@ export function compareInvestmentOptions(project, computedOptions, { rankBy = 's
       surplus: surplusSet ? f.profit : null,
       margin: surplusSet && Number.isFinite(f.margin) ? f.margin : null,
       breakEven: costSet && Number.isFinite(f.breakEven) ? f.breakEven : null,
-      limitsNotMet: planningFails(D).map((c) => c.rule),
+      limitsNotMet: blockingFails(D).map((c) => c.rule), // planning, site, parking and escape
+      notMet: failedInWords(D),
+      notMetShown: failedInWords(D, tr, (q) => tx('checks.rule', q)),
       isBest: false,
       rank: null,
     };
@@ -178,12 +180,13 @@ export function investmentComparisonSheets(report, { hideFinance = false } = {})
     'Surplus (AED) [estimate from your assumptions]',
     'Margin (%) [estimate from your assumptions]',
     'Break-even (AED/m² NIA) [estimate from your assumptions]',
+    'Checks not met',
   ]);
 
   for (const o of report.options) {
     summary.push([
       o.name,
-      o.isBest ? `Best (${report.measureLabel})` : (o.rank ? `#${o.rank}` : 'n/a'),
+      o.isBest ? `Best (${report.measureLabel})${o.limitsNotMet?.length ? ', but not allowed yet' : ''}` : (o.rank ? `#${o.rank}` : 'n/a'),
       Math.round(o.gfa * 10) / 10,
       Math.round(o.nia * 10) / 10,
       o.mix.studio || 0,
@@ -202,6 +205,7 @@ export function investmentComparisonSheets(report, { hideFinance = false } = {})
       mask(o.surplus != null ? Math.round(o.surplus) : (o.revenue == null ? 'rate not set' : 'n/a')),
       mask(o.margin != null ? Math.round(o.margin * 10) / 10 : (o.revenue == null ? 'rate not set' : 'n/a')),
       mask(o.breakEven != null ? Math.round(o.breakEven) : 'n/a'),
+      o.notMet?.length ? o.notMet.map((q) => q.text).join('; ') : 'none',
     ]);
   }
 
@@ -343,7 +347,7 @@ export function renderInvestmentComparisonHTML(report, { hideFinance = false } =
   const tableRows = opts.map((o) => {
     const mixText = UNIT_TYPES.map((t) => `${tx('unittype', t.label)}: ${o.mix[t.key] || 0}`).join(' · ');
     const rowCls = o.isBest ? ' class="inv-best-row" style="background:#f0fdf4;"' : '';
-    const limitPill = o.limitsNotMet?.length ? ` <span class="pill fail" title="${esc(o.limitsNotMet.map((q) => tx('checks.rule', q)).join(tr('common.comma', ', ')))}">${o.limitsNotMet.length === 1 ? tr('compare.limit_not_met', '{n} limit not met', { n: 1 }) : tr('compare.limits_not_met', '{n} limits not met', { n: o.limitsNotMet.length })}</span>` : '';
+    const limitPill = o.limitsNotMet?.length ? ` <span class="pill fail" title="${esc((o.notMetShown || []).filter((q) => q.blocking).map((q) => q.text).join('\n'))}">${o.limitsNotMet.length === 1 ? tr('compare.limit_not_met', '{n} limit not met', { n: 1 }) : tr('compare.limits_not_met', '{n} limits not met', { n: o.limitsNotMet.length })}</span>` : '';
     const bestPill = o.isBest
       ? `<span style="display:inline-block;margin-left:6px;background:${o.limitsNotMet?.length ? '#b45309' : '#15803d'};color:#fff;border-radius:999px;padding:1px 7px;font-size:10px;font-weight:700;">${o.limitsNotMet?.length ? tr('compare.best_not_allowed', 'Best figure, but not allowed yet') : tr('compare.best', 'BEST')}</span>`
       : '';
@@ -358,6 +362,7 @@ export function renderInvestmentComparisonHTML(report, { hideFinance = false } =
     return `<tr data-alt-id="${esc(o.id)}"${rowCls}>
       <td style="text-align:left;font-weight:700;white-space:nowrap;">
         <div>${esc(o.name)}${bestPill}${limitPill}</div>
+        ${o.notMetShown?.length ? `<ul class="small" style="white-space:normal;min-width:220px;max-width:340px;margin:5px 0;padding-inline-start:16px;font-weight:400;color:#475569;">${o.notMetShown.map((q) => `<li${q.blocking ? ' style="color:#b91c1c;"' : ''}>${esc(q.text)}</li>`).join('')}</ul>` : ''}
         <button type="button" class="btn sm" data-open="${esc(o.id)}" style="margin-top:4px;">${tr('compare.open', 'Open')}</button>
       </td>
       <td>${fmtNum(o.gfa, 0)}</td>

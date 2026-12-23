@@ -7,8 +7,10 @@ import { vehicleClearance } from './vehicle-clearance.js';
 import { entryDoor,doorAccessReport } from './door-access.js';
 import { innerRegion, roofAccessRegion, detailsOf, floorUse, floorBase, storeyHeight } from './parametric.js';
 import { feasibility, FEASIBILITY_DEFAULTS } from './feasibility.js';
-import { costPlan } from './submission.js';
+import { areaLedger } from './area-ledger.js';
+import { homeBedrooms, sellAsDrawn } from './home-rooms.js';
 // Live figures for one design (alternative): areas, homes, parking and the code checks.
+import { shaftReport } from './shafts.js';
 import * as P from './poly.js';
 import { buildable, plotRegion, plotArea, plotHolesArea, plotNetArea, edgeRoles } from './sitecalc.js';
 import { layoutMass } from './layout.js';
@@ -38,8 +40,8 @@ function houseLayout(m, project, floor) {
 }
 function layoutFor(m, project, floor=0, above=null) {
   if (m.wholeHome && m.use === 'residential') return houseLayout(m, project, floor);
-  const floorKey = m.corePlan||(m.details&&detailsOf(m).core_access!=='legacy') ? floor : (m.use === 'residential' ? (floor === 0 ? 0 : 1) : 0);
-  const key = JSON.stringify([m.use, m.floors, m.ftf, m.base, m.shapes, m.details, m.floorOverrides, m.planFit, m.corePlan, m.entryDoorId,m.entryDoorId?m.doorPlan:null, floorKey, project.units, project.rules, usesSchematicPlan(m), m.typology, m.modulePlan?.key, m.modulePlan?.homes?.length, above]);
+  const floorKey = m.corePlan||(m.details&&detailsOf(m).core_access!=='legacy') ? floor : (floor === 0 ? 0 : 1);
+  const key = JSON.stringify([m.use, m.floors, m.ftf, m.base, m.shapes, m.details, m.floorOverrides, m.planFit, m.corePlan, m.entryDoorId,m.entryDoorId?m.doorPlan:null, floorKey, project.units, project.rules, usesSchematicPlan(m), m.typology, m.modulePlan?.key, m.modulePlan?.homes?.length, m.setOut, !!m.soldAsDrawn, !!m.columnGrid, project.site?.frontEdges, floorKey ? 0 : project.site?.plot, above]);
   let L = layoutCache.get(key);
   if (!L) {
     // Buildings placed by the residential workflow keep its schematic 2/4/6-home plan, so the
@@ -82,7 +84,7 @@ function layoutFor(m, project, floor=0, above=null) {
         L.mix=L.units.reduce((t,u)=>{t[u.type]=(t[u.type]||0)+1;return t;},{});
         L.eff=L.gross ? L.nia/L.gross : 0;
       }
-      if(m.details && !detailsOf(m).spaces) { L={...L,units:[],mix:{},nia:0,eff:0}; }
+      // details.spaces only says whether the inner walls are shown in 3D (building-view.js); homes and areas never depend on it
       if(m.details) L.eff=P.regionArea(m.shapes) ? L.nia/P.regionArea(m.shapes) : 0;
     }
     if (layoutCache.size > 400) layoutCache.clear();
@@ -94,19 +96,33 @@ function layoutFor(m, project, floor=0, above=null) {
 /** Typical-floor layout of one building (cached), as used for the design figures. */
 export const typicalLayout = (m, project, floor = 0, above = null) => layoutFor(m, project, floor, above);
 
+/** What a layout hands down to the floor below it. */
+const handDown = (L) => {
+  const plans = L.flatMap((x) => x.corePlans || []), cores = P.union(L.flatMap((x) => x.cores)), max = (k) => Math.max(...L.map((x) => x.core?.[k] || 0));
+  return { cores, ...(plans.length ? { corePlans: plans } : {}), zone: P.union([...cores, ...L.flatMap((x) => (x.units.length ? x.corridor : []))]), stairs: L.length === 1 ? L[0].stairs || null : null,
+    core: { lifts: max('lifts'), service: max('service'), fire: max('fire'), stairs: max('stairs'), area: max('area') } };
+};
 /**
- * What the buildings standing on each building bring down through it: Map(mass → { cores, zone, stairs, core }).
+ * Cores that floor k of a building must keep: those of the buildings on top, and, where its floors have different uses, those
+ * of the use most floors have (set out first), so a shop or lobby floor holds the stairs and lifts of the floors above it.
+ */
+function aboveFloor(m, k, project, top) {
+  if (!m.floorOverrides) return top;
+  const uses = Array.from({ length: m.floors }, (_, i) => floorUse(m, i)), main = [...new Set(uses)].sort((a, b) => uses.filter((u) => u === b).length - uses.filter((u) => u === a).length || uses.lastIndexOf(b) - uses.lastIndexOf(a))[0];
+  if (uses[k] === main || m.corePlan) return top;
+  const L = layoutFor({ ...m, use: main }, project, Math.max(1, uses.indexOf(main)), top);
+  return L.corePlans?.length ? handDown([L]) : top;
+}
+/**
+ * What the buildings standing on each building bring down through it: Map(mass → { cores, zone, stairs, core, corePlans }).
  * Worked out from the top down, so a tower on a podium on a car park reaches the ground through both.
  */
 export function carriedCores(masses, project) {
   const out = new Map(), onTop = new Map();
   for (const m of masses) { const s = support(m, masses); if (s && !m.wholeHome && !s.wholeHome) onTop.set(s, [...(onTop.get(s) || []), m]); }
   for (const m of [...onTop.keys()].sort((a, b) => b.base - a.base)) {
-    const L = onTop.get(m).map((o) => layoutFor({ ...o, use: floorUse(o, 0) }, project, 0, out.get(o) || null)).filter((x) => x.cores.length);
-    if (!L.length) continue;
-    const cores = P.union(L.flatMap((x) => x.cores)), max = (k) => Math.max(...L.map((x) => x.core?.[k] || 0));
-    out.set(m, { cores, zone: P.union([...cores, ...L.flatMap((x) => (x.units.length ? x.corridor : []))]), stairs: L.length === 1 ? L[0].stairs || null : null,
-      core: { lifts: max('lifts'), service: max('service'), fire: max('fire'), stairs: max('stairs'), area: max('area') } });
+    const L = onTop.get(m).map((o) => layoutFor({ ...o, use: floorUse(o, 0) }, project, 0, aboveFloor(o, 0, project, out.get(o) || null))).filter((x) => x.cores.length);
+    if (L.length) out.set(m, handDown(L));
   }
   return out;
 }
@@ -151,7 +167,19 @@ export function settleBases(masses) {
   return masses;
 }
 
-export function computeDesign(project, alt, analysis) {
+/** Where along the road edge the basement ramp starts: the middle, or the nearest place where it misses the stairs and lifts. */
+function rampPlace(region, cores, middle, edge, project, options, masses) {
+  if (!middle || !edge || project.parking.ramp_design || !cores.length || !masses.some((m) => m.setOut)) return middle;
+  const area = P.offset(region, -(options.setback ?? 0.6)); if (!P.regionArea(area)) return middle;
+  const m = P.mrr(P.regionPts(area)), a = options.angle == null ? m.angle : options.angle * Math.PI / 180, toL = (p) => P.rot(p, m.c, -a), b = P.bbox(P.regionPts(area).map(toL)), C = P.offset(P.mapRegion(cores, toL), 0.5);
+  const hits = (p) => { const f = toL(p), x = Math.max(b.x0 + 1, Math.min(b.x1 - 8, f[0] - 3.5)), y = f[1] < (b.y0 + b.y1) / 2 ? b.y0 : b.y1 - 32; return P.regionArea(P.intersect(P.rect(x, y, x + 7, y + 32), C)); };
+  if (hits(middle) < 0.02) return middle;
+  let best = { v: hits(middle), p: middle };
+  for (let i = 1; i <= 24; i++) { const t = 0.5 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) / 24, p = [edge[0][0] + (edge[1][0] - edge[0][0]) * t, edge[0][1] + (edge[1][1] - edge[0][1]) * t], v = hits(p); if (v < 0.02) return p; if (v < best.v - 0.5) best = { v, p }; }
+  return best.p;
+}
+
+export function computeDesign(project, alt, analysis, { rooms = true } = {}) {
   const site = project.site, brief = project.brief;
   const plot = plotRegion(site), A = plotArea(site), holesArea = plotHolesArea(site), netPlotArea = plotNetArea(site);
   const { region: B } = buildable(site, brief);
@@ -162,7 +190,8 @@ export function computeDesign(project, alt, analysis) {
     const area = P.regionArea(m.shapes);
     const floorGia=m.details?P.regionArea(innerRegion(m)):area*(1-f.wall_pct/100);
     const floorData=Array.from({length:m.floors},(_,k)=>{
-      const use=floorUse(m,k),layout=layoutFor({...m,use},project,k,carried.get(m)||null);
+      const use=floorUse(m,k),layout=layoutFor({...m,use},project,k,aboveFloor(m,k,project,carried.get(m)||null));
+      if(rooms&&m.soldAsDrawn&&use==='residential'&&!m.wholeHome&&!m.details&&!m.floorOverrides)sellAsDrawn(layout,project.units?.mix);
       return {k,use,base:floorBase(m,k),height:storeyHeight(m,k),layout,
         gia:floorGia,
         gfa:area*(use==='parking'?f.parking_gfa_pct/100:1),nia:layout.nia,units:layout.units.length};
@@ -218,7 +247,7 @@ export function computeDesign(project, alt, analysis) {
   const frontMid = fi >= 0 ? [(ring[fi][0] + ring[(fi + 1) % ring.length][0]) / 2, (ring[fi][1] + ring[(fi + 1) % ring.length][1]) / 2] : null;
   const custom=pk.basement_boundary?.length?P.intersect(plot,parkingBoundary(pk.basement_boundary)):plot;
   const options={style:pk.layout_style||'legacy',angle:pk.layout_angle,setback:pk.boundary_setback,checkFrontage:!!pk.surface_enabled||!!pk.basement_boundary?.length};
-  const basement = basementLayout(project, custom, groundCores, frontMid,{...options,entry:pk.basement_entry});
+  const basement = basementLayout(project, custom, groundCores, rampPlace(custom, groundCores, frontMid, fi >= 0 ? [ring[fi], ring[(fi + 1) % ring.length]] : null, project, options, masses),{...options,entry:pk.basement_entry});
   const {lots:surfaceLots,aggregate:surface}=surfaceParkingLots(project,plot,fpU,options);
   let surfaceBays = surface.perLevel, surfaceStatus = surface.perLevel ? 'layout' : null, surfaceStalls = null, surfaceAccess = null;
   if ((!surfaceBays || surfaceBays === 0) && (alt?.parkingLayout || alt?.parking)) {
@@ -276,20 +305,19 @@ export function computeDesign(project, alt, analysis) {
   D.parking.layout.vehicle=vehicleClearance(D.parking.layout,pk);
   D.roofSpaceArea=per.reduce((n,x)=>n+(x.roofSpace?.area||0),0);
   D.verticalAccess=per.map(x=>({massId:x.m.id,name:x.m.name||'Building',stacked:!!support(x.m,masses),parkingEnabled:!x.m.details||detailsOf(x.m).core_parking_access,coreArea:P.regionArea(x.layout.cores),parkingArea:coreAreaToGround(x,per),roofEnabled:!!x.m.details&&detailsOf(x.m).core_roof_access,roofRegion:roofAccessRegion(x.m,x.floorData)}));
+  D.shafts = shaftReport(per, (m) => support(m, masses), { levels: isFinite(basements) ? basements : 0, cores: basement.cores || [], ramp: basement.ramp || [] });
   D.unitProgram=unitProgramReport(D,project.units.mix);
   D.landscape = landscapeFigures(project, alt, D); // zones, trees, canopy, cost (landscape.js)
-  D.feasibility = feasibility(project, D);
-  if (project.feasibility && Object.keys(project.feasibility).some((k) => k.startsWith('rate_') && Number(project.feasibility[k]) > 0)) {
-    const cp = costPlan(project, D);
-    D.feasibility = feasibility(project, D, { costPlanResult: cp });
-  }
+  D.feasibility = feasibility(project, D);   // prices by element rates by itself when all of them are entered
+  D.areas = areaLedger(D);
+  if (rooms) D.homeRooms = homeBedrooms(D);          // the slow part: searches that only compare areas leave it out
   D.checks = runChecks(project, D);
   return D;
 }
 
 /** A short signature of the geometry, used to tell whether analysis results are out of date. */
 export function designHash(project, alt) {
-  const s = JSON.stringify(['unit-access-v1',alt?.masses?.map((m) => [m.use, m.floors, m.ftf, m.base, m.shapes, m.details, m.floorOverrides, m.corePlan, m.doorPlan, m.entryDoorId]), project.site, project.units, project.parking, project.rules, project.energy, project.analysis]);
+  const s = JSON.stringify(['unit-access-v1',alt?.masses?.map((m) => [m.use, m.floors, m.ftf, m.base, m.shapes, m.details?.spaces === false ? { ...m.details, spaces: true } : m.details, m.floorOverrides, m.corePlan, m.doorPlan, m.entryDoorId]), project.site, project.units, project.parking, project.rules, project.energy, project.analysis]);
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
   return (h >>> 0).toString(36);

@@ -13,7 +13,7 @@ export const FIT_KEY = { residential: 'unit_depth', office: 'office_depth' };
 /** How the ranking score is built (shown to the user). */
 export const FIT_WEIGHTS = { mix: 0.5, size: 0.2 };
 
-const withPlan = (m, key, value) => ({ ...m, planFit: { ...(m.planFit || {}), [key]: value }, details: { ...(m.details || { ...DETAIL_DEFAULTS, ground_height: m.ftf }), spaces: true } });
+const withPlan = (m, key, value) => ({ ...m, planFit: { ...(m.planFit || {}), [key]: value }, ...(m.details ? { details: { ...m.details, spaces: true } } : {}) });      // a plain massing stays one: the plan is measured as the design shows it
 
 /** Measure one generated layout against the unit mix and the escape rule. */
 export function measureLayout(L, mix, rules, kind) {
@@ -58,7 +58,9 @@ export function fitBuilding(m, project, depths, masses = [m]) {
     const L = typicalLayout(withPlan(m, key, value), project, floor, above);
     return { value, ...measureLayout(L, U.mix, project.rules, m.use) };
   });
-  const order = rank(rows, U[key]);
+  const order = rank(rows, U[key]), at = rows.findIndex((r) => r.value === current), safe = (r) => r.works && r.travelOK && r.deadEndOK && r.exitSepOK;
+  // never offer less to sell as the "best": a plan that already works and earns more stays first
+  if (at >= 0 && order[0] !== at && safe(rows[at]) && rows[at].nia > rows[order[0]].nia * 1.005) { order.splice(order.indexOf(at), 1); order.unshift(at); }
   return { id: m.id, name: m.name || 'Building', use: m.use, key, floors: m.floors, current, floor, rows, order, best: order[0], currentRow: rows.findIndex((r) => r.value === current) };
 }
 
@@ -79,7 +81,7 @@ export function applyFit(masses, fit, choice = {}) {
     if (!m) continue;
     const value = choice[b.id] ?? b.rows[b.best].value;
     m.planFit = { ...(m.planFit || {}), [b.key]: value };
-    m.details = { ...(m.details || { ...DETAIL_DEFAULTS, ground_height: m.ftf }), spaces: true, cores: true };
+    if (m.details) m.details = { ...m.details, spaces: true, cores: true };
     changed++;
   }
   return changed;

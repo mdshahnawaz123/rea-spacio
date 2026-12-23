@@ -12,6 +12,8 @@ import { buildingGrid, DEFAULT_SPAN, IN_HOME, ON_LINE } from './structure.js';
 
 /** Closest two lines may stand unless a building above needs both (m). Concept assumption. */
 const MIN_GAP = 1.2;
+/** Lines closer than this are only worth it where a home would otherwise get a column in a room (m). Concept assumption. */
+const CLOSE = 4.5;
 const r3 = (v) => Math.round(v * 1000) / 1000;
 
 /** Best set of lines from -half to half: cost(position) summed, no gap over `max`, `fixed` lines always kept. */
@@ -25,7 +27,7 @@ function pickLines(cands, half, max, cost, fixed) {
       const gap = list[j] - list[i];
       if (gap > max + 1e-6) break;
       if (best[i] < Infinity && (gap >= MIN_GAP || (must && (i === 0 || keep.has(list[i]))))) {
-        const c = best[i] + cost(list[j], list[i]) + 1 + 0.3 * (gap / max) ** 2;
+        const c = best[i] + cost(list[j], list[i]) + 1 + 0.3 * (gap / max) ** 2 + (gap < CLOSE && !must ? 18 : 0);
         if (c < best[j] - 1e-9) { best[j] = c; from[j] = i; }
       }
       if (keep.has(list[i])) break;                    // a kept line is never skipped
@@ -45,7 +47,7 @@ function planGrid(m, x, project, above) {
   const loc = (p) => { const q = P.rot(p, k.c, -k.angle); return [q[0] - k.c[0], q[1] - k.c[1]]; };
   const local = (R) => P.mapRegion(R, loc), plate = local(m.shapes);
   const homes = L.units.flatMap((u) => local(Array.isArray(u.shape) ? u.shape : [u.shape])).map((s) => ({ s, b: P.bbox(s.outer) }));
-  const cores = (L.stairs?.shapes?.length ? [] : L.cores).filter((c) => P.shapeArea(c) > 4).map((c) => P.bbox(local([c])[0].outer));
+  const cores = (L.stairs?.shapes?.length && !L.corePlans ? [] : L.cores).filter((c) => P.shapeArea(c) > 4).map((c) => P.bbox(local([c])[0].outer));
   // lines of the building above, where the two stand parallel or square to each other
   const fx = [], fy = [];
   for (const a of above) {
@@ -71,8 +73,10 @@ function planGrid(m, x, project, above) {
   };
   const near = (v, lo, hi) => Math.abs(v - lo) <= ON_LINE - 0.05 || Math.abs(v - hi) <= ON_LINE - 0.05;
   // a column in a home counts most; a line on a core wall is worth moving for, once per core
+  // a core that a line from the building above already meets asks for no line of its own
+  const free = { x0: cores.filter((c) => !fixX.some((v) => near(v, c.x0, c.x1))), y0: cores.filter((c) => !fixY.some((v) => near(v, c.y0, c.y1))) };
   const cost = (others, lo, hi, swap, col) => (v, prev) => col * others.reduce((t, o) => t + (swap ? bad(o, v) : bad(v, o)), 0)
-    - cores.reduce((t, c) => t + (near(v, c[lo], c[hi]) && !near(prev, c[lo], c[hi]) ? 25 : 0), 0);
+    - free[lo].reduce((t, c) => t + (near(v, c[lo], c[hi]) && !near(prev, c[lo], c[hi]) ? 25 : 0), 0);
   const score = (xs, ys) => 2 * xs.reduce((t, a) => t + ys.reduce((u, b) => u + bad(a, b), 0), 0)
     + 3 * cores.filter((c) => !xs.some((v) => near(v, c.x0, c.x1)) || !ys.some((v) => near(v, c.y0, c.y1))).length + 0.001 * xs.length * ys.length;
   let best = null;
@@ -88,7 +92,42 @@ function planGrid(m, x, project, above) {
     }
   }
   if (!best || (!above.length && best.s >= score(g.xs, g.ys))) return null;
-  return { w: r3(k.w), d: r3(k.d), area: r3(P.regionArea(m.shapes)), xs: best.xs, ys: best.ys };
+  const own = { w: r3(k.w), d: r3(k.d), area: r3(P.regionArea(m.shapes)), xs: best.xs, ys: best.ys };
+  const outer = above.length === 1 ? besideTower(own, P.bbox(above[0].outline.map(loc)), max, local([...(L.entrance?.shape || []), ...(L.exits || []).flatMap((q) => q.shape)])) : null;
+  return outer ? { ...own, outer } : own;
+}
+
+/** Tower lines nearer than this to the next one are not carried on outside the tower's footprint (m). Concept assumption. */
+const APART = 4;
+/**
+ * Column lines of a floor outside the footprint `b` of the one tower on it: the same lines, but where two tower lines stand close
+ * together (the walls of a corridor) the bay round them is divided evenly. Columns that would stand in a lobby or exit passage
+ * move to its side. Returns { box, xs, ys, moved: [[x, y, new x, new y]] }, or null where the tower covers the floor or no lines are close.
+ */
+function besideTower(g, b, max, ways) {
+  if (b.w * b.h > 0.85 * g.w * g.d) return null;
+  const even = (list, lo, hi) => {
+    const out = [...list];
+    for (let i = 1; i < out.length; i++) {
+      if (out[i] - out[i - 1] >= APART) continue;
+      // the pair and the lines beside it, as far as lines that must stay (tower faces, outside walls)
+      const stay = (v) => [out[0], out.at(-1), lo, hi].some((q) => Math.abs(q - v) < 0.05); let p = i - 1, n = i;
+      if (!stay(out[p])) p--; if (!stay(out[n])) n++;
+      const gap = out[n] - out[p], parts = Math.max(1, Math.ceil(gap / max - 1e-6)); if (gap / parts < APART && parts > 1) continue;
+      out.splice(p + 1, n - p - 1, ...Array.from({ length: parts - 1 }, (_, q) => r3(out[p] + (gap * (q + 1)) / parts))); i = p + 1;
+    }
+    return out;
+  };
+  const xs = even(g.xs, b.x0, b.x1), ys = even(g.ys, b.y0, b.y1), moved = [], inside = (x, y) => x > b.x0 - 0.05 && x < b.x1 + 0.05 && y > b.y0 - 0.05 && y < b.y1 + 0.05;
+  for (const x of xs) for (const y of ys) {
+    if (inside(x, y)) continue;
+    const s = ways.find((q) => P.inShape([x, y], q)); if (!s) continue;
+    // sideways to the nearest free place, clear of the passage by half a column
+    let best = null; const free = (v) => !ways.some((q) => P.inShape(v, q) || P.ringDist(v, q.outer) < 0.3);
+    for (let d = 0.1; d <= 2.6 && !best; d += 0.1) best = [[x - d, y], [x + d, y], [x, y - d], [x, y + d]].find((v) => Math.abs(v[0]) <= g.w / 2 && Math.abs(v[1]) <= g.d / 2 && free(v) && (Math.abs(x) < g.w / 2 - 0.1 || v[0] === x) && (Math.abs(y) < g.d / 2 - 0.1 || v[1] === y)) || null;
+    if (best) moved.push([x, y, r3(best[0]), r3(best[1])]);
+  }
+  return moved.length || xs.join() !== g.xs.join() || ys.join() !== g.ys.join() ? { box: [b.x0, b.y0, b.x1, b.y1].map(r3), xs, ys, moved } : null;
 }
 
 /** Gives every building of a generated design a column grid that follows its plan. Changes and returns `masses`. */
@@ -97,12 +136,13 @@ export function fitColumnGrids(masses, project) {
   const carried = carriedCores(masses, project), lines = new Map();
   for (const m of [...masses].sort((a, b) => b.base - a.base)) {
     if (m.use === 'parking' || !m.shapes?.length) continue;
-    delete m.columnGrid;
+    delete m.columnGrid; m.setOut = true;                 // planned by set-out.js, also after it is edited
     const use = floorUse(m, 0), layout = typicalLayout({ ...m, use }, project, 0, carried.get(m) || null), x = { m, layout, floorData: [{ use, layout }] };
     const above = masses.filter((o) => o !== m && support(o, masses) === m && lines.has(o)).map((o) => lines.get(o));
     const grid = planGrid(m, x, project, above);
     if (grid) m.columnGrid = grid;
-    lines.set(m, buildingGrid(x, project).grid);
+    const set = buildingGrid(x, project).grid;
+    lines.set(m, { ...set, ...(set.inner || {}), outline: P.regionPts(m.shapes) });
   }
   return masses;
 }

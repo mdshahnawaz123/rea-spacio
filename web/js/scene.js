@@ -11,56 +11,36 @@ import * as P from './poly.js';
 import { USES, massTop } from './model.js';
 import { heightAt, baseOf, contours } from './terrain.js';
 import { ZONE_KINDS } from './landscape.js';
-import { PLANTS } from './plants-uae.js';
-const PLANT_FORM = Object.fromEntries(PLANTS.map((p) => [p.id, p]));
+import { makeSky, makeHaze, skyLook, fadingGround, glassMaterial } from './scene-sky.js';
+import { buildFacade, buildRoof } from './scene-facade.js';
+import { mainDoors } from './scene-doors.js';
+import { treeMeshes, shrubMeshes, carMeshes, peopleMeshes, streetSides, streetParts, streetLife } from './scene-site.js';
+import { Solids, groundTexture, textureQuality, steady } from './scene-kit.js';
 
 export const W = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
 const toPlan = (v) => [v.x, -v.z];
 
+/** Which parts of the plain sky background are the app's own; another colour (dark basemap mode) hides the sky. */
+const DAY_BACKGROUND = 0xdfe4ea;
+
 /**
- * Indicative windows for a massing that has no facade of its own yet, so a concept reads as a building in the view and in
- * the report. A picture only: nothing is stored on the building and no figure uses it. Sizes in metres.
+ * Distance and target that make every point fill the frame. points: world vectors; th, ph: the orbit angles;
+ * box: the part of the frame to use, in screen fractions from -1 to 1. Pure, tested in Node.
  */
-const FACADES = {
-  residential: { bay: 3.6, wide: 2.2, sill: 0.35, head: 0.55, balcony: 3 }, hotel: { bay: 3.8, wide: 2.4, sill: 0.4, head: 0.6 },
-  office: { bay: 1.8, wide: 1.62, sill: 0.75, head: 0.45 }, retail: { bay: 5, wide: 4.4, sill: 0.15, head: 0.9 },
-};
-const MAX_WINDOWS = 9000;
-function conceptFacade(m, rings, clip, isSel) {
-  const F = FACADES[m.use], glass = [], slabs = [], rails = [];
-  if (!F) return [];
-  const edges = [];
-  rings.forEach((r, ri) => {
-    const area = r.reduce((t, p, i) => { const q = r[(i + 1) % r.length]; return t + p[0] * q[1] - q[0] * p[1]; }, 0), out = (area > 0 ? 1 : -1) * (ri ? -1 : 1);
-    r.forEach((p, i) => {
-      const q = r[(i + 1) % r.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.floor((len - 0.8) / F.bay);
-      if (n > 0) edges.push({ p, d: [(q[0] - p[0]) / len, (q[1] - p[1]) / len], o: [out * (q[1] - p[1]) / len, -out * (q[0] - p[0]) / len], n, start: (len - n * F.bay) / 2 });
-    });
-  });
-  const per = edges.reduce((t, e) => t + e.n, 0) * m.floors;
-  if (!per || per > MAX_WINDOWS) return [];
-  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-  const put = (list, e, along, off, y, w, h, t) => { const c = W(e.p[0] + e.d[0] * along + e.o[0] * off, e.p[1] + e.d[1] * along + e.o[1] * off, y); Q.setFromAxisAngle(up, Math.atan2(e.d[1], e.d[0])); list.push(M.clone().compose(c, Q, new THREE.Vector3(w, h, t))); };
-  for (let k = 0; k < m.floors; k++) {
-    const y0 = floorBase(m, k), y1 = k + 1 < m.floors ? floorBase(m, k + 1) : massTop(m), h = y1 - y0 - F.sill - F.head;
-    if (h < 0.6) continue;
-    for (const e of edges) for (let i = 0; i < e.n; i++) {
-      const x = e.start + (i + 0.5) * F.bay, open = F.balcony && k > 0 && i % F.balcony === 1 && e.n > 2;
-      put(glass, e, x, 0.02, open ? y0 + (h + F.sill) / 2 + 0.1 : y0 + F.sill + h / 2, open ? F.bay * 0.78 : F.wide, open ? h + F.sill - 0.1 : h, 0.08);
-      if (open) { put(slabs, e, x, 0.65, y0 + 0.02, F.bay * 0.94, 0.18, 1.3); put(rails, e, x, 1.27, y0 + 0.62, F.bay * 0.94, 1.0, 0.05); }
-    }
+export function frameFit(points, th, ph, fov, aspect, box = { x0: -0.86, x1: 0.86, y0: -0.8, y1: 0.78 }) {
+  const back = new THREE.Vector3().setFromSpherical(new THREE.Spherical(1, ph, th)), right = new THREE.Vector3(Math.cos(th), 0, -Math.sin(th)), up = new THREE.Vector3().crossVectors(back, right);
+  const tv = Math.tan(fov * Math.PI / 360), tx = tv * aspect, t = new THREE.Vector3(); points.forEach((p) => t.add(p)); t.divideScalar(points.length || 1);
+  let r = 10;
+  for (let k = 0; k < 24; k++) {
+    const q = points.map((p) => { const v = p.clone().sub(t); return [v.dot(right), v.dot(up), v.dot(back)]; });
+    const ex = (dist) => { let a = [Infinity, -Infinity, Infinity, -Infinity]; for (const [x, y, z] of q) { const d = Math.max(0.5, dist - z), X = x / d / tx, Y = y / d / tv; a = [Math.min(a[0], X), Math.max(a[1], X), Math.min(a[2], Y), Math.max(a[3], Y)]; } return a; };
+    let lo = Math.max(2, ...q.map((v) => v[2] + 1)), hi = lo + 40000;
+    for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2, e = ex(m); if (e[1] - e[0] > box.x1 - box.x0 || e[3] - e[2] > box.y1 - box.y0) lo = m; else hi = m; }
+    r = hi; const e = ex(r), dx = ((e[0] + e[1]) - (box.x0 + box.x1)) / 2 * r * tx, dy = ((e[2] + e[3]) - (box.y0 + box.y1)) / 2 * r * tv;
+    t.addScaledVector(right, dx).addScaledVector(up, dy);
+    if (Math.abs(dx) + Math.abs(dy) < r * 1e-4) break;
   }
-  const box = (list, material, shadow) => {
-    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, list.length);
-    list.forEach((x, i) => mesh.setMatrixAt(i, x));
-    mesh.castShadow = shadow; mesh.receiveShadow = true; mesh.raycast = () => {};           // picking and dragging see the building itself
-    return mesh;
-  };
-  const tint = isSel ? { emissive: 0x203060, emissiveIntensity: 0.5 } : {};
-  const all = [box(glass, new THREE.MeshStandardMaterial({ color: 0x5b7686, roughness: 0.25, metalness: 0.15, clippingPlanes: clip, ...tint }), false)];
-  if (slabs.length) all.push(box(slabs, new THREE.MeshStandardMaterial({ color: 0xf3efe8, roughness: 0.9, clippingPlanes: clip, ...tint }), true),
-    box(rails, new THREE.MeshStandardMaterial({ color: 0xb9ccd3, roughness: 0.3, transparent: true, opacity: 0.55, clippingPlanes: clip, ...tint }), false));
-  return all;
+  return { t, r };
 }
 
 export class Scene3D {
@@ -73,30 +53,46 @@ export class Scene3D {
     host.appendChild(this.canvas);
     this.labelsEl = document.createElement('div'); this.labelsEl.className = 'vp-labels'; host.appendChild(this.labelsEl);
     this.r = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, preserveDrawingBuffer: true });
-    this.r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-    this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFSoftShadowMap; this.r.localClippingEnabled = true;
+    const info = this.r.getContext().getExtension('WEBGL_debug_renderer_info');
+    /** No graphics card: smaller shadows, one pixel per pixel. The picture has the same parts. */
+    this.software = /swiftshader|llvmpipe|software|basic render/i.test(String(info ? this.r.getContext().getParameter(info.UNMASKED_RENDERER_WEBGL) : ''));
+    this.fullRatio = this.software ? 1 : Math.min(2, window.devicePixelRatio || 1); this.ratio = this.fullRatio;
+    this.r.setPixelRatio(this.fullRatio);
+    this.r.shadowMap.autoUpdate = false;                                       // shadows are redrawn when something moves, not on every camera step
+    this.r.shadowMap.enabled = true; this.r.shadowMap.type = this.software ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; textureQuality(this.software ? 1 : 4); this.r.localClippingEnabled = true;
     this.clipH = null;
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0xdfe4ea);
+    this.scene.background = new THREE.Color(DAY_BACKGROUND);
+    this.sky = makeSky(); this.haze = makeHaze(); this.scene.add(this.sky.mesh);
     this.scene.fog = null;
     this.cam = new THREE.PerspectiveCamera(38, 1, 0.5, 20000);
     this.hemi = new THREE.HemisphereLight(0xffffff, 0xb8bfca, 1.35);
     this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xffffff, 1.9);
-    this.sun.castShadow = true; this.sun.shadow.mapSize.set(4096, 4096); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.4;
+    this.sun.castShadow = true; this.sun.shadow.mapSize.set(this.software ? 2048 : 4096, this.software ? 2048 : 4096); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.07;
     this.scene.add(this.sun, this.sun.target);
-    this.gContext = new THREE.Group(); this.gMass = new THREE.Group(); this.gHandles = new THREE.Group(); this.gDraft = new THREE.Group(); this.gOverlay = new THREE.Group(); this.gUnits = new THREE.Group(); this.gEnvelope = new THREE.Group();
-    this.scene.add(this.gContext, this.gMass, this.gHandles, this.gDraft, this.gOverlay, this.gUnits, this.gEnvelope);
+    this.gContext = new THREE.Group(); this.gMass = new THREE.Group(); this.gHandles = new THREE.Group(); this.gDraft = new THREE.Group(); this.gOverlay = new THREE.Group(); this.gUnits = new THREE.Group(); this.gEnvelope = new THREE.Group(); this.gDecor = new THREE.Group();
+    this.scene.add(this.gDecor, this.gContext, this.gMass, this.gHandles, this.gDraft, this.gOverlay, this.gUnits, this.gEnvelope);
     this.ray = new THREE.Raycaster();
-    this.orbit = { t: new THREE.Vector3(), r: 300, th: -0.75, ph: 0.95 };
+    this.home = { th: -0.62, ph: 1.24 }; this.orbit = { t: new THREE.Vector3(), r: 300, ...this.home };
     this.extent = { x0: 0, y0: 0, x1: 100, y1: 100 }; this.span = 100;
     this.sunDir = new THREE.Vector3(0.5, 0.8, 0.3).normalize();
     this.bindEvents();
     new ResizeObserver(() => this.resize()).observe(host);
     this.need = true;
-    const loop = () => { if (this.need) { this.need = false; this.render(); } requestAnimationFrame(loop); };
+    this.setSun(this.sunDir.clone());
+    const loop = (now) => { if (this.need) { this.need = false; this.pace(now); this.render(); } else if (this.ratio !== this.fullRatio && now - this.lastFrame > 160) { this.setRatio(this.fullRatio); this.render(); } requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
   }
+
+  /** While the view keeps moving on a slow computer, draw fewer pixels; the full picture returns as soon as it rests. */
+  pace(now) {
+    const gap = now - (this.lastFrame || 0); this.lastFrame = now;
+    if (gap > 400) { this.slow = 0; return; }
+    this.slow = gap > 75 ? Math.min(6, (this.slow || 0) + 1) : Math.max(0, (this.slow || 0) - 0.25);
+    if (this.slow >= 4 && this.ratio === this.fullRatio) this.setRatio(this.fullRatio * 0.6);
+  }
+  setRatio(k) { this.ratio = k; this.r.setPixelRatio(k); }
 
   // ----------------------------------------------------------- context
   setSite(project, D) {
@@ -119,9 +115,10 @@ export class Scene3D {
     const plotR = D.plot;
     const useGradedPlot = !!(T && pads.length > 0);
     const relSite = (x, y) => (T && (useGradedPlot || !P.inRegion([x, y], plotR)) ? rel(x, y) : 0);
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshLambertMaterial({ color: 0xe9ecef }));
-    ground.rotation.x = -Math.PI / 2; ground.position.set(cx, T ? Math.min(...T.z) - pl - 0.5 : -0.05, -cy); ground.receiveShadow = true; ground.userData.ground = true;
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(12000, 12000), fadingGround(0xd9d2c5, this.haze));
+    ground.rotation.x = -Math.PI / 2; ground.position.set(cx, T ? Math.min(...T.z) - pl - 0.5 : -0.16, -cy); ground.receiveShadow = true; ground.userData.ground = true;
     g.add(ground);
+    this.haze.hazeAt.value.set(cx, -cy); this.haze.hazeRange.value.set(this.span * 1.1 + 40, this.span * 4.5 + 260);
     if (T) {
       const geo = new THREE.BufferGeometry(), pos = [], idx = [];
       for (let j = 0; j < T.ny; j++) for (let i = 0; i < T.nx; i++) { const x = T.x0 + i * T.dx, y = T.y0 + j * T.dx; pos.push(x, (!useGradedPlot && P.inRegion([x, y], plotR)) ? -0.06 : T.z[j * T.nx + i] - pl - 0.06, -y); }
@@ -133,21 +130,30 @@ export class Scene3D {
       for (const c of contours(T, (Math.max(...T.z) - Math.min(...T.z)) > 40 ? 5 : 1)) for (const [a, b2] of c.segs) segs.push(W(a[0], a[1], c.level - pl), W(b2[0], b2[1], c.level - pl));
       if (segs.length) g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(segs), new THREE.LineBasicMaterial({ color: 0xa79f8c, transparent: true, opacity: 0.55 })));
     } else this.terrainMesh = null;
-    const flat = (R, h, color, opacity = 1, drape = true) => {
+    const flat = (R, h, color, opacity = 1, drape = true, grain = null) => {
       for (const s of R) {
         const geo = new THREE.ShapeGeometry(shapeOf(s)); geo.rotateX(-Math.PI / 2);
         if (T && drape) { const a = geo.attributes.position; for (let k = 0; k < a.count; k++) a.setY(k, relSite(a.getX(k), -a.getZ(k))); a.needsUpdate = true; }
-        const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity >= 1, polygonOffset: true, polygonOffsetFactor: -1 - h * 10, polygonOffsetUnits: -1 - h * 40 }));
+        const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color, map: grain ? groundTexture(grain) : null, transparent: opacity < 1, opacity, depthWrite: opacity >= 1, polygonOffset: true, polygonOffsetFactor: -1 - h * 10, polygonOffsetUnits: -1 - h * 40 }));
         m.position.y = h; m.receiveShadow = true; g.add(m);
       }
     };
     (ctx.waters || []).forEach((w) => flat([{ outer: w, holes: [] }], 0.0, 0xa9cbe8));
-    (ctx.greens || []).forEach((w) => flat([{ outer: w, holes: [] }], 0.01, 0xbcd9a8));
-    (ctx.roads || []).forEach((rd) => { const R = P.strip(rd.pts, rd.width || 7); flat(R, 0.02, 0xc9cdd3); });
+    (ctx.greens || []).forEach((w) => flat([{ outer: w, holes: [] }], 0.01, 0xbcd9a8, 1, true, 'lawn'));
+    (ctx.roads || []).forEach((rd) => { const R = P.strip(rd.pts, rd.width || 7); flat(R, 0.02, 0xc9cdd3, 1, true, 'asphalt'); });
+    // roads from the site data get kerbs and a centre line; without one beside the plot, a plain front street is drawn (indicative)
+    if (!T && (ctx.roads || []).length) this.addRoadLines(g, ctx.roads);
+    this.drives = this.carWays(site, D);
+    this.street = T || (site.underlay?.src && site.underlay.visible !== false) || (site.villaRoads || []).length ? null : streetParts(site, D.plot, this.span * 5 + 260, this.drives);
+    if (this.street) {
+      const st = this.street, fade = (R, y, color, grain) => { for (const s of R) { const geo = new THREE.ShapeGeometry(shapeOf(s)); geo.rotateX(-Math.PI / 2); const mat = fadingGround(color, this.haze); mat.map = groundTexture(grain); const m = new THREE.Mesh(geo, mat); m.position.y = y; m.receiveShadow = true; m.userData.street = true; g.add(m); } };
+      fade(st.road, -0.12, 0xc9cdd3, 'asphalt');
+      for (const k of [st.solids, st.lines]) { const m = k.mesh({}, false), mat = fadingGround(0xffffff, this.haze); mat.vertexColors = true; m.material.dispose(); m.material = mat; m.userData.street = true; g.add(m); }
+    }
     this.plotMeshes = [];
     for (const s of D.plot) {
       const geo = new THREE.ShapeGeometry(shapeOf(s)); geo.rotateX(-Math.PI / 2);
-      const pm = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: this.selPlot ? 0xdbeafe : 0xf4f6f2, transparent: useGradedPlot, opacity: useGradedPlot ? 0.12 : 1, depthWrite: !useGradedPlot, polygonOffset: true, polygonOffsetFactor: -1.3, polygonOffsetUnits: -5 }));
+      const pm = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: this.selPlot ? 0xdbeafe : 0xebe5da, map: groundTexture('paving'), transparent: useGradedPlot, opacity: useGradedPlot ? 0.12 : 1, depthWrite: !useGradedPlot, polygonOffset: true, polygonOffsetFactor: -1.3, polygonOffsetUnits: -5 }));
       pm.position.y = 0.03; pm.receiveShadow = true; pm.userData = { plot: true };
       g.add(pm); this.plotMeshes.push(pm);
     }
@@ -207,9 +213,10 @@ export class Scene3D {
         g.add(hl); this.plotLines.push(hl);
       }
     }
+    this.setbackLines = [];
     for (const s of D.buildable) {
-      const l = ring(s.outer, 0.09, 0xe0a526, true); g.add(l);
-      for (const h of s.holes || []) { const hl = ring(h, 0.09, 0xe0a526, true); g.add(hl); }
+      const l = ring(s.outer, 0.09, 0xe0a526, true); g.add(l); this.setbackLines.push(l);
+      for (const h of s.holes || []) { const hl = ring(h, 0.09, 0xe0a526, true); g.add(hl); this.setbackLines.push(hl); }
     }
     this.villaSubPlotLines = [];
     if (Array.isArray(site.villaRoads) && site.villaRoads.length) {
@@ -223,7 +230,7 @@ export class Scene3D {
         g.add(sl); this.villaSubPlotLines.push(sl);
       }
     }
-    const ctxMat = new THREE.MeshLambertMaterial({ color: 0xf2f2f0 });
+    const ctxMat = new THREE.MeshLambertMaterial({ color: 0xf1efeb });
     const ctxSelMat = new THREE.MeshLambertMaterial({ color: 0x3b82f6, emissive: 0x1d4ed8, emissiveIntensity: 0.25 });
     const ctxHoverMat = new THREE.MeshLambertMaterial({ color: 0xd1fae5, emissive: 0x10b981, emissiveIntensity: 0.15 });
     const edgeMat = new THREE.LineBasicMaterial({ color: 0x9aa0a8, transparent: true, opacity: 0.6 });
@@ -243,8 +250,29 @@ export class Scene3D {
       g.add(edgeLine);
     });
     this.setUnderlay(site.underlay);
+    this.site = site; this.decorKey = null;
+    // the first look: three quarters on to the street side (between both streets on a corner plot)
+    const sides = streetSides(site), o = sides.slice(0, 2).reduce((t, s) => [t[0] + s.o[0], t[1] + s.o[1]], [0, 0]);
+    if (sides.length && Math.hypot(...o) > 0.2) this.home.th = Math.atan2(o[0], -o[1]) - (sides.length > 1 && Math.hypot(...o) < 1.9 ? 0.12 : 0.62);
     this.updateSunBox();
     this.need = true;
+  }
+  /** Where cars meet the street: the design's own basement ramp or car park entry, as [{side, x along it, w}]. */
+  carWays(site, D) {
+    const sides = streetSides(site), out = [];
+    const near = (pts, w) => {
+      let best = null;
+      sides.forEach((s, side) => { const xs = pts.map((p) => (p[0] - s.a[0]) * s.d[0] + (p[1] - s.a[1]) * s.d[1]), off = Math.min(...pts.map((p) => Math.abs((p[0] - s.a[0]) * s.o[0] + (p[1] - s.a[1]) * s.o[1]))); if (off < 3.2 && (!best || off < best.off)) best = { side, off, x: (Math.min(...xs) + Math.max(...xs)) / 2, w: Math.min(7.5, w || Math.max(...xs) - Math.min(...xs)) }; });
+      if (best && best.w > 2 && best.x > 0 && best.x < sides[best.side].len) out.push({ ...best, ...(w ? {} : { ramp: pts }) });
+    };
+    for (const s of [...(D.parking?.layout?.ramp || []), ...(D.parking?.surface?.ramp || [])]) near(s.outer, 0);
+    for (const e of D.parking?.surface?.entries || []) if (e.points?.length) near(e.points, 6);
+    return out;
+  }
+  addRoadLines(g, roads) {
+    const k = new Solids();
+    for (const r of roads) { const w = r.width || 7; if (w < 5) continue; for (let i = 1; i < (r.pts || []).length; i++) { const a = r.pts[i - 1], b = r.pts[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), ang = Math.atan2(b[1] - a[1], b[0] - a[0]); for (let x = 3; x < L - 3 && k.p.length < 400000; x += 7) k.box(a[0] + (b[0] - a[0]) * x / L, a[1] + (b[1] - a[1]) * x / L, 0.045, 0.05, 3, 0.13, ang, 0xf7f5ef); } }
+    if (!k.empty) g.add(k.mesh({}, false));
   }
   setSelectedContext(ctxIdx) {
     this.selCtx = ctxIdx;
@@ -262,7 +290,7 @@ export class Scene3D {
     this.selPlot = !!active;
     this.buildHandles();
     if (this.plotMeshes) {
-      this.plotMeshes.forEach(m => m.material.color.setHex(this.selPlot ? 0xdbeafe : 0xf4f6f2));
+      this.plotMeshes.forEach(m => m.material.color.setHex(this.selPlot ? 0xdbeafe : 0xebe5da));
     }
     if (this.plotLines) {
       this.plotLines.forEach(l => l.material.color.setHex(this.selPlot ? 0x2563eb : 0xe5534b));
@@ -283,17 +311,23 @@ export class Scene3D {
   }
 
   updateSunBox() {
-    const cx = this.center?.[0] || 0, cy = this.center?.[1] || 0, e = Math.max(160, this.span * 2.2);
-    const d = this.sunDir;
+    const cx = this.center?.[0] || 0, cy = this.center?.[1] || 0, d = this.sunDir, h = Math.max(10, ...this.masses.map(massTop));
+    // wide enough for the plot and the longest useful shadow; as tight as possible so shadow edges stay crisp
+    const reach = h * Math.max(0.7, Math.min(2.4, Math.hypot(d.x, d.z) / Math.max(0.05, d.y))), e = this.shadowReach || Math.max(45, this.span * 0.72 + reach, this.contextMeshes?.length ? this.span * 1.6 + 60 : 0);
     this.sun.position.set(cx + d.x * e * 2, Math.max(5, d.y * e * 2), -cy + d.z * e * 2);
     this.sun.target.position.set(cx, 0, -cy);
     const sc = this.sun.shadow.camera;
-    sc.left = -e; sc.right = e; sc.top = e; sc.bottom = -e; sc.near = 1; sc.far = e * 6; sc.updateProjectionMatrix();
-    this.need = true;
+    sc.left = -e; sc.right = e; sc.top = e; sc.bottom = -e; sc.near = 0.1; sc.far = e * 5; sc.updateProjectionMatrix();
+    this.shadows();
   }
+  shadows() { this.r.shadowMap.needsUpdate = true; this.need = true; }
   setSun(dir) {
-    if (!dir || dir.y <= 0.01) { this.sun.intensity = 0.0; this.hemi.intensity = 1.5; this.need = true; return; }
-    this.sunDir.copy(dir).normalize(); this.sun.intensity = 1.9; this.hemi.intensity = 1.25; this.updateSunBox();
+    const up = dir && dir.y > 0.01, look = skyLook(dir ? dir.y : -1);
+    if (up) this.sunDir.copy(dir).normalize();
+    this.sun.intensity = up ? look.sunPower : 0; this.sun.color.copy(look.sun).lerp(new THREE.Color(0xffffff), 0.45);
+    this.hemi.intensity = look.skyPower; this.hemi.color.copy(look.skyLight); this.hemi.groundColor.copy(look.groundLight);
+    this.sky.set(look, up ? this.sunDir : new THREE.Vector3(0, -1, 0)); this.haze.hazeColor.value.copy(look.low); this.look = look;
+    this.updateSunBox();
   }
 
   // ----------------------------------------------------------- masses
@@ -303,86 +337,85 @@ export class Scene3D {
     const g = this.gLand;
     g.traverse((o) => { if (o === g) return; o.geometry?.dispose(); if (Array.isArray(o.material)) o.material.forEach((m) => m.dispose()); else o.material?.dispose(); });
     g.clear();
-    if (!LF) return;
+    this.gTrees = null; this.trees = [];
+    this.bare = !LF || LF.empty !== false;
+    if (!LF) { this.updateDecor(); this.shadows(); return; }
+    const LOOK = { lawn: [0x9fc27c, 'lawn'], planting: [0x9aa678, 'bed'], paving: [0xe0d8ca, 'paving'], road: [0xa9abad, 'paving'], water: [0x86b8cc, null], play: [0xe2b877, 'lawn'], pool: [0xc9e6f3, 'deck'], gravel: [0xe2d3b4, 'gravel'], wadi: [0xcdb995, 'gravel'] };
     for (const z of LF.zones || []) {
       const kind = ZONE_KINDS[z.kind];
       if (!kind) continue;
       for (const s of z.region || []) {
         const geo = new THREE.ShapeGeometry(shapeOf(s)); geo.rotateX(-Math.PI / 2);
-        const mat = new THREE.MeshLambertMaterial({ color: kind.color, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
+        const [tone, grain] = LOOK[z.kind] || [kind.color, null], offset = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 };
+        const mat = z.kind === 'water' ? glassMaterial(tone, 0.35, { ...offset, name: '' }) : new THREE.MeshLambertMaterial({ color: tone, map: grain ? groundTexture(grain) : null, ...offset });
         const m = new THREE.Mesh(geo, mat);
         m.position.y = z.level === 'roof' ? (z.top || 0) + 0.06 : 0.07;
         m.receiveShadow = true; m.userData.landscape = z.id;
         g.add(m);
+        if (kind.soft || z.kind === 'water') { const edge = P.difference([s], P.offset([s], -0.14)); if (edge.length) { const e = new Solids().slab(edge, m.position.y, m.position.y + 0.12, 0xe9e3d8).mesh(); e.userData.landscape = z.id; g.add(e); } }
       }
     }
-    const all = LF.treeList || [];
-    const palms = all.filter((t) => PLANT_FORM[t.species]?.form === 'palm'), trees = all.filter((t) => PLANT_FORM[t.species]?.form !== 'palm');
-    if (palms.length) { // tall thin trunk, small flat crown
-      const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.22, 1, 6), new THREE.MeshLambertMaterial({ color: 0x8a6f4d }), palms.length);
-      const crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: 0x3f7f4a }), palms.length);
-      const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3();
-      palms.forEach((t, i) => {
-        const r = (t.canopy || 5) / 2, h = Math.max(4, Math.min(PLANT_FORM[t.species]?.height_m || 8, 14));
-        M.compose(W(t.x, t.y, h / 2), Q, V.set(1, h, 1)); trunks.setMatrixAt(i, M);
-        M.compose(W(t.x, t.y, h + r * 0.15), Q, V.set(r, r * 0.35, r)); crowns.setMatrixAt(i, M);
-      });
-      trunks.castShadow = crowns.castShadow = true;
-      g.add(trunks, crowns);
-    }
-    if (trees.length) {
-      const trunkGeo = new THREE.CylinderGeometry(0.15, 0.2, 1, 6), crownGeo = new THREE.IcosahedronGeometry(1, 1);
-      const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: 0x7a5a3a }), trees.length);
-      const crowns = new THREE.InstancedMesh(crownGeo, new THREE.MeshLambertMaterial({ color: 0x4f8f46 }), trees.length);
-      const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3();
-      trees.forEach((t, i) => {
-        const r = (t.canopy || 6) / 2, trunkH = Math.max(1.8, r * 0.9);
-        M.compose(W(t.x, t.y, trunkH / 2), Q, V.set(1, trunkH, 1)); trunks.setMatrixAt(i, M);
-        M.compose(W(t.x, t.y, trunkH + r * 0.7), Q, V.set(r, r * 0.85, r)); crowns.setMatrixAt(i, M);
-      });
-      trunks.castShadow = crowns.castShadow = true;
-      g.add(trunks, crowns);
-    }
+    for (const m of shrubMeshes((LF.zones || []).filter((z) => z.kind === 'planting' || z.kind === 'wadi').map((z) => ({ region: z.region || [], h: z.level === 'roof' ? (z.top || 0) + 0.06 : 0.07, dry: z.kind === 'wadi' })), { most: this.software ? 500 : 900 })) g.add(m);
+    this.gTrees = new THREE.Group(); g.add(this.gTrees); this.trees = LF.treeList || []; this.placeTrees();
+    this.updateDecor(); this.shadows();
+  }
+  /** Trees of the design; one that would stand inside a building being shown (another option, a drag) is left out of the picture. */
+  placeTrees() {
+    if (!this.gTrees) return;
+    const g = this.gTrees; g.traverse((o) => { if (o !== g) { o.geometry?.dispose(); o.material?.dispose(); } }); g.clear();
+    const list = (this.trees || []).filter((t) => !this.masses.some((m) => (m.base || 0) < 1 && m.shapes.some((s) => P.inShape([t.x, t.y], s))));
+    if (list.length) g.add(...treeMeshes(list));
   }
 
   setMasses(masses, sel, opts = {}) {
     this.masses = masses; this.sel = sel; this.preview = !!opts.preview; this.bad = opts.bad || new Set();
-    this.rebuild();
+    this.rebuild(); this.placeTrees();
   }
   rebuild() {
     this.showFaceHover?.(null);
     const g = this.gMass;
     g.traverse((o) => { o.geometry?.dispose(); if (Array.isArray(o.material)) o.material.forEach((m) => m.dispose()); else o.material?.dispose(); });
     g.clear();
+    const designed = (id) => this.design?.masses?.find((x) => x.m.id === id), same = this.masses.every((m) => designed(m.id)), plain = this.masses.length > 24;
+    const doors = this.mainDoors(), gardens = new Set((same && this.design?.landscape?.zones || []).filter((z) => z.level === 'roof').map((z) => z.massId));
+    const roofOf = (m, more = {}) => {
+      const top = massTop(m), x = designed(m.id), L = x?.floorData?.at(-1)?.layout || x?.layout;
+      const covered = this.masses.filter((o) => o !== m && Math.abs((o.base || 0) - top) < 1.2 || (o !== m && (o.base || 0) < top - 0.1 && massTop(o) > top + 0.1)).flatMap((o) => o.shapes);
+      return buildRoof(m, { cores: covered.length ? [] : L?.cores || [], covered, garden: gardens.has(m.id), plain, ...more });
+    };
     for (const m of this.masses) {
       const isSel = m.id === this.sel, bad = this.bad.has(m.id);
       const col = new THREE.Color(USES[m.use]?.color ?? 0xcccccc);
       const mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.85, metalness: 0, emissive: isSel ? new THREE.Color(0x203060) : 0x000000, emissiveIntensity: isSel ? 0.6 : 0 });
       if (this.overlayOn) { mat.color.set(0xf0f0f0); }
-      else if (!m.details && FACADES[m.use]) mat.color.lerp(new THREE.Color(0xffffff), 0.5);      // the use colour stays readable, the building looks like one
       const clip = this.clipH != null ? [new THREE.Plane(new THREE.Vector3(0, -1, 0), this.clipH)] : null;
       mat.clippingPlanes = clip; mat.side = clip ? THREE.DoubleSide : THREE.FrontSide;
       const h = bodyHeight(m);
       if(m.details || hasFacadeStudy(m)) {
         mat.dispose();
         const x=this.design?.masses.find(x=>x.m.id===m.id);
-        g.add(detailedBuilding(m,x?.floorData||x?.layout,clip,isSel));
+        const built = detailedBuilding(m,x?.floorData||x?.layout,clip,isSel);
+        built.traverse((o) => { if (o.isMesh && o.material.color?.getHex() === 0x526e83) { const old = o.material; o.material = glassMaterial(0x5a7688, 0.4, { transparent: old.transparent, opacity: old.opacity, depthWrite: old.depthWrite, side: old.side, clippingPlanes: clip }); old.dispose(); } });
+        g.add(built);
+        if (!this.overlayOn && (m.details?.roof ?? 'flat') === 'flat' && !x?.roofSpace) { const crown = roofOf(m, { clip, parapet: true }); if (crown.length) g.add(...crown); }
         continue;
       }
+      const facade = this.overlayOn ? [] : buildFacade(m, { clip, selected: isSel, others: this.masses, door: doors.find((d) => d.massId === m.id) || null, garage: this.garageOf(m), plain });
+      if (facade.length) { g.add(...facade); const crown = roofOf(m, { clip }); if (crown.length) g.add(...crown); }
       for (const s of m.shapes) {
         const geo = new THREE.ExtrudeGeometry(shapeOf(s), { depth: h, bevelEnabled: false });
         geo.rotateX(-Math.PI / 2);
         const mesh = new THREE.Mesh(geo, mat); mesh.position.y = m.base; mesh.castShadow = true; mesh.receiveShadow = true; mesh.userData.mass = m.id;
+        mesh.visible = !facade.length;                                        // the plain body stays as the part that clicks, pushes and pulls act on
         g.add(mesh);
+        if (facade.length && !bad && !isSel) continue;
         const seg = [];
         const rings = [s.outer, ...(s.holes || [])];
         for (let k = 1; k < m.floors; k++) {
           const y = floorBase(m,k);
           for (const r of rings) for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length]; seg.push(W(a[0], a[1], y), W(b[0], b[1], y)); }
         }
-        if (!this.overlayOn) g.add(...conceptFacade(m, rings, clip, isSel));
-        const lines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(seg), new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.16, clippingPlanes: clip }));
-        g.add(lines);
+        if (!facade.length) g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(seg), new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.16, clippingPlanes: clip })));
         const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), new THREE.LineBasicMaterial({ color: bad ? 0xff2d20 : isSel ? 0x1d4ed8 : 0x40454f, transparent: !bad && !isSel, opacity: bad || isSel ? 1 : 0.55, clippingPlanes: clip }));
         edges.position.y = m.base; g.add(edges);
       }
@@ -425,7 +458,56 @@ export class Scene3D {
     for(const entry of parking?.entries||(parking?.entry?[parking.entry]:[])){const points=entry.points.map(p=>W(p[0],p[1],.14));g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color:entry.valid?0x188655:0xc0392b})));}
     if(parking?.bays.length){for(const [i,s]of parking.bays.entries()){const tag=parking.bayTags?.[i]?.kind;if(tag==='accessible'||tag==='ev'){const geo=new THREE.ShapeGeometry(shapeOf(s));geo.rotateX(-Math.PI/2);const mesh=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({color:tag==='accessible'?0xb8d7f4:0xcde9d1}));mesh.position.y=.06;g.add(mesh);}}for(const s of parking.accessAisles||[]){const geo=new THREE.ShapeGeometry(shapeOf(s));geo.rotateX(-Math.PI/2);const mesh=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({color:0xdcecf9}));mesh.position.y=.06;g.add(mesh);}for(const island of parking.islands||[]){const geometry=new THREE.ShapeGeometry(shapeOf(island));geometry.rotateX(-Math.PI/2);const mesh=new THREE.Mesh(geometry,new THREE.MeshLambertMaterial({color:0xbfd4a0}));mesh.position.y=.06;g.add(mesh);}const points=[];for(const shape of [...parking.bays,...parking.aisles])for(const ring of [shape.outer,...(shape.holes||[])])for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];points.push(W(a[0],a[1],.08),W(b[0],b[1],.08));}g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color:0x397c96})));}
     this.buildHandles();
-    this.need = true;
+    this.updateDecor();
+    this.updateSunBox();
+  }
+  mainDoors() {
+    const s = this.site && streetSides(this.site)[0]; if (!s || !this.masses.length) return [];
+    const known = this.masses.every((m) => this.design?.masses?.some((x) => x.m.id === m.id));
+    return mainDoors({ masses: this.masses.map((m) => ({ m })), parking: known ? this.design.parking : null }, [(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2]);
+  }
+  /** Where the design's own car ramp passes under this building: the opening in its street face. */
+  garageOf(m) {
+    if ((m.base || 0) > 0.6 || !this.site || !this.design?.masses?.some((x) => x.m.id === m.id)) return null;
+    const sides = streetSides(this.site);
+    for (const w of this.drives || []) {
+      const s = sides[w.side]; if (!w.ramp || !s) continue;
+      const deep = Math.max(...w.ramp.map((p) => -((p[0] - s.a[0]) * s.o[0] + (p[1] - s.a[1]) * s.o[1])));
+      for (let q = 0.2; q < deep; q += 0.2) {
+        const p = [s.a[0] + s.d[0] * w.x - s.o[0] * q, s.a[1] + s.d[1] * w.x - s.o[1] * q]; if (!P.inRegion(p, m.shapes)) continue;
+        let best = null; for (const z of m.shapes) { const r = P.ccw(z.outer); r.forEach((a, i) => { const b = r[(i + 1) % r.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < w.w) return; const d = P.segDist(p, a, b), n = [(b[1] - a[1]) / L, -(b[0] - a[0]) / L]; if (d < 0.4 && n[0] * s.o[0] + n[1] * s.o[1] > 0.7 && (!best || d < best.d)) best = { d, n }; }); }
+        return best ? { at: p, out: best.n, w: Math.min(6.4, w.w) } : null;
+      }
+    }
+    return null;
+  }
+  /** Things for scale and calm around the building: never part of the design, its landscape or its figures. */
+  updateDecor() {
+    if (!this.gDecor) return;
+    this.gDecor.visible = !this.overlayOn;
+    if (!this.site || !this.plotRing) return;
+    const key = JSON.stringify([this.masses.map((m) => [m.id, m.base, m.shapes]), this.bare !== false, this.site.plot, this.site.frontEdges, this.drives?.length]); if (key === this.decorKey) return; this.decorKey = key;
+    const g = this.gDecor; g.traverse((o) => { if (o !== g) { o.geometry?.dispose(); o.material?.dispose(); } }); g.clear();
+    if (this.terrain) return;
+    const doors = this.mainDoors(), plot = [{ outer: P.ccw(this.plotRing), holes: [] }], solid = this.masses.filter((m) => (m.base || 0) < 1).flatMap((m) => m.shapes), sides = streetSides(this.site);
+    const drive = (this.drives || []).filter((w) => w.ramp).flatMap((w) => { const s = sides[w.side], q = (x, o) => [s.a[0] + s.d[0] * x - s.o[0] * o, s.a[1] + s.d[1] * x - s.o[1] * o]; return P.difference(P.intersect([{ outer: P.ccw([q(w.x - w.w / 2, 0), q(w.x + w.w / 2, 0), q(w.x + w.w / 2, 14), q(w.x - w.w / 2, 14)]), holes: [] }], plot), solid).filter((z) => P.ringDist(q(w.x, 0), z.outer) < 1.5); });
+    if (drive.length) g.add(new Solids().slab(drive, 0.03, 0.085, 0xb4aea4).mesh({}, false));
+    const life = streetLife(this.street, doors, this.drives || [], steady(this.masses.map((m) => m.id).join('/')));
+    if (this.bare !== false && this.masses.length && !this.design?.parking?.surface?.bays?.length) this.addForecourt(g, plot, solid, doors, drive, life);
+    for (const m of [...carMeshes(life.cars), ...peopleMeshes(life.people), ...(life.palms.length ? treeMeshes(life.palms, { pale: 1 }) : [])]) g.add(m);
+  }
+  /** No landscape designed yet: a paved approach and a low green edge, so the building does not stand on a bare sheet. */
+  addForecourt(g, plot, solid, doors, drive, life) {
+    const walks = [];
+    for (const d of doors) { let q = 1; while (q < 80 && P.inRegion([d.at[0] + d.out[0] * q, d.at[1] + d.out[1] * q], plot)) q += 0.25; if (q < 79) walks.push(...P.strip([[d.at[0], d.at[1]], [d.at[0] + d.out[0] * q, d.at[1] + d.out[1] * q]], 3.4)); }
+    const blocks = [...P.offset(solid, 1.5), ...(walks.length ? P.offset(walks, 0.3) : []), ...(drive.length ? P.offset(drive, 0.6) : [])];
+    const edge = P.difference(P.difference(P.offset(plot, -0.35), P.offset(plot, -1.9)), blocks), beds = edge.filter((s) => P.shapeArea(s) > 3);
+    if (walks.length) g.add(new Solids().slab(P.intersect(walks, plot), 0.03, 0.07, 0xd3c8b6).mesh({}, false));
+    if (!beds.length) return;
+    g.add(new Solids().slab(beds, 0.03, 0.1, 0x97a273).mesh({}, false)); for (const m of shrubMeshes([{ region: beds, h: 0.1 }], { most: 420, seed: 9 })) g.add(m);
+    // small trees along the green edge, away from the street front
+    const ringPts = P.offset(plot, -1.2)[0]?.outer || [], sides = streetSides(this.site); let carry = 4;
+    for (let i = 0; i < ringPts.length; i++) { const a = ringPts[i], b = ringPts[(i + 1) % ringPts.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (; carry < L; carry += 8.5) { const p = [a[0] + (b[0] - a[0]) * carry / L, a[1] + (b[1] - a[1]) * carry / L]; if (P.inRegion(p, beds) && !P.inRegion(p, P.offset(solid, 2.4)) && !sides.some((s) => P.segDist(p, s.a, s.b) < 3)) life.palms.push({ x: p[0], y: p[1], canopy: 4, species: 'sidr' }); } carry -= L; }
   }
 
   buildHandles() {
@@ -575,28 +657,37 @@ export class Scene3D {
   resize() {
     const w = this.host.clientWidth, h = this.host.clientHeight;
     if (!w || !h) return;
-    this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.need = true;
+    this.r.setSize(w, h, false); this.cam.aspect = w / h; this.setShift(this.shift); this.need = true;
   }
+  /** Moves the picture sideways or up inside the frame (Showcase keeps the building clear of its figures). Parts of the frame, 0 = centred. */
+  setShift(shift) { this.shift = shift || null; const aspect = this.cam.aspect; if (shift) { this.cam.setViewOffset(1000, 1000, -shift[0] * 1000, -shift[1] * 1000, 1000, 1000); this.cam.aspect = aspect; } else this.cam.clearViewOffset(); this.cam.updateProjectionMatrix(); this.need = true; }
   place() {
     const o = this.orbit;
     this.cam.position.copy(o.t).add(new THREE.Vector3().setFromSpherical(new THREE.Spherical(o.r, o.ph, o.th)));
-    this.cam.lookAt(o.t); this.need = true;
+    this.cam.lookAt(o.t); this.cam.near = Math.max(0.3, o.r * 0.01); this.cam.updateProjectionMatrix(); this.need = true;
   }
+  /** The points that must be in the picture: the plot, and the buildings to their full height. */
+  framePoints() {
+    const e = this.extent, plot = this.plotRing?.length ? this.plotRing : [[e.x0, e.y0], [e.x1, e.y0], [e.x1, e.y1], [e.x0, e.y1]];
+    return [...plot.map((p) => W(p[0], p[1], 0)), ...this.masses.flatMap((m) => m.shapes.flatMap((s) => s.outer.map((p) => W(p[0], p[1], massTop(m) + 1))))];
+  }
+  /** The flattering first angle: low enough to see the front and some sky, a little higher for wide low buildings. */
+  homeAngle() { const h = Math.max(0, ...this.masses.map(massTop)); this.home.ph = Math.PI / 2 - (h > this.span * 0.9 ? 0.2 : h > this.span * 0.45 ? 0.25 : 0.31); this.orbit.ph = this.home.ph; this.orbit.th = this.home.th; }
   fit(top) {
-    const e = this.extent;
-    const hmax = Math.max(0, ...this.masses.map(massTop));
-    this.orbit.t.set((e.x0 + e.x1) / 2, top ? 0 : hmax * 0.38, -(e.y0 + e.y1) / 2);
-    this.orbit.r = Math.max(this.span * 2.0, hmax * 2.9, 60) * (this.cam.aspect < 1 ? 1.3 / Math.max(0.5, this.cam.aspect) : 1);
-    if (top) { this.orbit.ph = 0.0001; this.orbit.th = 0; } else if (this.orbit.ph < 0.1) { this.orbit.ph = 0.95; this.orbit.th = -0.75; }
+    if (top) { this.orbit.ph = 0.0001; this.orbit.th = 0; } else if (this.orbit.ph < 0.1 || !this.turned) this.homeAngle();
+    const f = frameFit(this.framePoints(), this.orbit.th, this.orbit.ph, this.cam.fov, this.cam.aspect || 1, (top && this.clearBox?.()) || undefined);
+    this.orbit.t.copy(f.t); if (top) this.orbit.t.y = 0; this.orbit.r = Math.max(18, f.r + (top ? f.t.y : 0));
     this.place();
   }
   view(kind) {
     if (kind === 'top') return this.fit(true);
-    if (this.orbit.ph < 0.1) { this.orbit.ph = 0.95; this.orbit.th = -0.75; }
-    if (kind === 'eye') { this.orbit.ph = 1.45; this.orbit.r = this.span * 1.4; }
+    if (this.orbit.ph < 0.1) this.homeAngle();
+    if (kind === 'eye') { const e = this.extent; this.orbit.ph = 1.5; this.orbit.t.set((e.x0 + e.x1) / 2, Math.max(4, Math.min(14, Math.max(0, ...this.masses.map(massTop)) * 0.42)), -(e.y0 + e.y1) / 2); this.orbit.r = this.span * 1.4 + 10; }
     this.place();
   }
   render() {
+    const plainSky = this.scene.background.getHex() !== DAY_BACKGROUND; this.sky.mesh.visible = !plainSky; this.haze.hazeColor.value.copy(plainSky ? this.scene.background : this.look.low);
+    const shown = `${this.gContext.visible}${this.gMass.visible}${this.gLand?.visible}`; if (shown !== this.shown) { this.shown = shown; this.r.shadowMap.needsUpdate = true; }
     this.r.render(this.scene, this.cam);
     this.drawLabels();
     if (this.cb.onRender) this.cb.onRender();
@@ -613,18 +704,23 @@ export class Scene3D {
     }
     this.labelsEl.innerHTML = html;
   }
+  /** A clean picture of the design: no handles, overlays, setback lines or selection. Small pictures are drawn double size and reduced, so facades stay clear. */
   snapshot(w = 480, h = 300, type = 'image/jpeg') {
-    const ow = this.host.clientWidth, oh = this.host.clientHeight;
-    const prevSel = this.sel; this.sel = null; this.rebuild();
-    const hidden = [this.gOverlay, this.gHandles, this.gDraft, this.gUnits].map((g) => [g, g.visible]);
+    const ow = this.host.clientWidth, oh = this.host.clientHeight, prevSel = this.sel, ov = this.overlayOn, redraw = prevSel != null || ov, shift = this.shift;
+    this.sel = null; this.overlayOn = false; if (redraw) this.rebuild();
+    const hidden = [this.gOverlay, this.gHandles, this.gDraft, this.gUnits, ...(this.setbackLines || []), ...(this.faceHoverMesh ? [this.faceHoverMesh] : [])].map((g) => [g, g.visible]);
     hidden.forEach(([g]) => (g.visible = false));
-    const ov = this.overlayOn; this.overlayOn = false; this.rebuild();
-    this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
+    const tint = (this.plotLines || []).map((l) => [l, l.material.color.getHex()]); tint.forEach(([l]) => l.material.color.setHex(0xd8877c));
+    const small = Math.max(w, h) <= 700, k = small ? 2 : this.fullRatio;
+    this.r.setPixelRatio(k); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.setShift(null);
+    const plainSky = this.scene.background.getHex() !== DAY_BACKGROUND; this.sky.mesh.visible = !plainSky;
     this.r.render(this.scene, this.cam);
-    hidden.forEach(([g, v]) => (g.visible = v)); this.overlayOn = ov;
-    const url = this.canvas.toDataURL(type, 0.85);
-    this.sel = prevSel; this.rebuild();
-    this.r.setSize(ow, oh, false); this.cam.aspect = ow / oh; this.cam.updateProjectionMatrix(); this.need = true;
+    let from = this.canvas;
+    if (small) { from = document.createElement('canvas'); from.width = w; from.height = h; const c = from.getContext('2d'); c.imageSmoothingQuality = 'high'; c.drawImage(this.canvas, 0, 0, w, h); }
+    const url = from.toDataURL(type, 0.88);
+    hidden.forEach(([g, v]) => (g.visible = v)); tint.forEach(([l, c]) => l.material.color.setHex(c));
+    this.overlayOn = ov; this.sel = prevSel; if (redraw) this.rebuild();
+    this.ratio = this.fullRatio; this.r.setPixelRatio(this.fullRatio); this.r.setSize(ow, oh, false); this.cam.aspect = ow / oh; this.setShift(shift); this.need = true;
     return url;
   }
   toScreen(x, y, h = 0) {
@@ -724,7 +820,7 @@ export class Scene3D {
         drag.o = { ...this.orbit, t: this.orbit.t.clone() };
       }
       if (drag.kind === 'orbit') {
-        this.orbit.th = drag.o.th - dx * 0.006; this.orbit.ph = Math.max(0.0001, Math.min(1.53, drag.o.ph - dy * 0.006)); this.place();
+        this.turned = true; this.orbit.th = drag.o.th - dx * 0.006; this.orbit.ph = Math.max(0.0001, Math.min(1.53, drag.o.ph - dy * 0.006)); this.place();
       } else if (drag.kind === 'pan') {
         const k = this.orbit.r * 0.0015;
         const right = new THREE.Vector3().setFromMatrixColumn(this.cam.matrix, 0); right.y = 0; right.normalize();

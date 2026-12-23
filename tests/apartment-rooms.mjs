@@ -7,7 +7,7 @@ vm.runInThisContext(fs.readFileSync(new URL('../web/vendor/clipper.js', import.m
 const P = await import('../web/js/poly.js');
 const { newProject } = await import('../web/js/model.js');
 const { createBuilding } = await import('../web/js/building.js');
-const { roomsForUnit, roomsForLayout, DBC_ROOMS, ROOM_MODULES } = await import('../web/js/apartment-rooms.js');
+const { roomsForUnit, roomsForLayout, wallPieces, DBC_ROOMS, ROOM_MODULES } = await import('../web/js/apartment-rooms.js');
 const { parsePlanPrompt, planOptions, planSvg } = await import('../web/js/floor-plan-prompt.js');
 
 let checks = 0;
@@ -20,33 +20,62 @@ const corridorBelow = rect(-50, -2, 50, 0);   // corridor along y = 0, homes abo
 const by = (r, kind) => r.rooms.filter((x) => x.kind === kind);
 const sumArea = (r) => r.rooms.reduce((t, x) => t + x.area, 0);
 
-// 1. a 2-bed home 10 m wide × 9 m deep, corridor at the bottom. By hand:
-//    service band 0.33 × 9 = 2.97 m; facade band 6.03 m deep; bedroom width max(3, 10.5/6.03) = 3 m;
-//    living 10 − 2×3 = 4 m wide (24.12 m²); bedrooms 3 × 6.03 = 18.09 m²; hall 1.4 m; two baths 1.9 m; kitchen 10 − 1.4 − 3.8 = 4.8 m
+const ys = (x) => P.regionPts(x.shape).map((p) => p[1]);
+/** What every plan must keep to: a door to every room, bedrooms never through another bedroom, walls and windows where they belong. */
+const sound = (r, name) => {
+  const swing = (d) => r.rooms[d.rooms[0]], len = (w) => Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+  eq(r.doors.filter((d) => d.kind === 'entry').length, 1, `${name}: one front door`);
+  ok(swing(r.doors.find((d) => d.kind === 'entry')).kind === 'hall', `${name}: it opens into the entry hall`);
+  const seen = new Set([r.rooms.findIndex((x) => x.kind === 'hall')]);
+  for (let k = 0; k < r.rooms.length; k++) {
+    for (const o of r.openings) if (o.rooms.some((i) => seen.has(i))) o.rooms.forEach((i) => seen.add(i));
+    for (const d of r.doors) if (d.rooms[1] != null && seen.has(d.rooms[1])) seen.add(d.rooms[0]);
+  }
+  eq(seen.size, r.rooms.length, `${name}: every room can be reached from the front door`);
+  for (const d of r.doors) {
+    const w = r.walls[d.wall];
+    ok(w && [d.a, d.b].every((p) => P.segDist(p, w.a, w.b) < 0.03), `${name}: door on its wall`);
+    ok(Math.abs(len(d) - d.w) < 0.01 && d.w >= 0.78 && Math.abs(Math.hypot(d.leaf[1][0] - d.a[0], d.leaf[1][1] - d.a[1]) - d.w) < 0.01, `${name}: door width and leaf`);
+    ok(P.inRegion([(d.leaf[1][0] + d.b[0]) / 2, (d.leaf[1][1] + d.b[1]) / 2], swing(d).shape), `${name}: the door swings into its room`);
+    if (swing(d).kind === 'bedroom') ok(r.rooms[d.rooms[1]].kind !== 'bedroom', `${name}: no bedroom through another bedroom`);
+  }
+  for (const w of r.windows) eq(r.walls[w.wall].kind, 'external', `${name}: windows only in outside walls`);
+  r.rooms.forEach((x, i) => { if (['bedroom', 'living', 'studio'].includes(x.kind)) ok(r.windows.some((w) => w.room === i), `${name}: ${x.label} has a window`); });
+  eq(r.bedsFit, r.rooms.filter((x) => x.kind === 'bedroom').length, `${name}: bedsFit is what stands`);
+  ok(r.rooms.every((x) => x.kind !== 'store' || x.area <= 6), `${name}: no oversized store`);
+};
+// 1. a 2-bed home 10 m wide × 9 m deep between two neighbours, corridor at the bottom: two bedrooms side by side of the
+//    living room along the only outside wall (y = 9), so living + 2 bedrooms = the 10 m of it
+const sides = [...rect(-10, 0, 0, 9), ...rect(10, 0, 20, 9)];
 {
-  const r = roomsForUnit(unit('b2', 0, 0, 10, 9), corridorBelow);
+  const r = roomsForUnit(unit('b2', 0, 0, 10, 9), corridorBelow, sides);
   eq(r.frame.side, 'bottom', 'the corridor side is found');
-  eq(r.rooms.map((x) => x.label), ['Living', 'Bed 1', 'Bed 2', 'Entry', 'Kitchen', 'Bath 1', 'Bath 2'], 'rooms');
-  near(by(r, 'living')[0].area, 4 * 6.03, 0.02, 'living area'); near(by(r, 'bedroom')[0].area, 3 * 6.03, 0.02, 'bedroom area');
-  near(by(r, 'kitchen')[0].area, 4.8 * 2.97, 0.02, 'kitchen area'); near(by(r, 'bath')[0].area, 1.9 * 2.97, 0.02, 'bath area');
+  eq([by(r, 'living').length, by(r, 'bedroom').length, by(r, 'hall').length, by(r, 'kitchen').length], [1, 2, 1, 1], 'rooms');
+  ok(by(r, 'bath').length >= 2, 'at least two bathrooms');
+  eq([r.bedsWanted, r.bedsFit, r.reason], [2, 2, null], 'both bedrooms stand');
   near(sumArea(r), 90, 0.05, 'the rooms tile the whole home: no gap, no overlap');
   ok(r.ok && r.checks.every((c) => c.ok && c.clause.startsWith('DBC')), 'all DBC checks pass, each with its clause');
-  // living and bedrooms touch the facade (y = 9); hall, kitchen, baths touch the corridor (y = 0)
-  const ys = (x) => P.regionPts(x.shape).map((p) => p[1]);
   ok([...by(r, 'living'), ...by(r, 'bedroom')].every((x) => Math.max(...ys(x)) > 8.99), 'living room and bedrooms are on the facade');
-  ok([...by(r, 'hall'), ...by(r, 'kitchen'), ...by(r, 'bath')].every((x) => Math.min(...ys(x)) < 0.01 && Math.max(...ys(x)) < 3), 'entry, kitchen and baths are on the corridor side');
+  ok([...by(r, 'hall'), ...by(r, 'kitchen')].every((x) => Math.min(...ys(x)) < 0.01), 'entry and kitchen are on the corridor side');
+  ok(by(r, 'bath').every((x) => Math.max(...ys(x)) < 5.5), 'bathrooms stand away from the window wall');
+  ok(by(r, 'bath').some((x) => x.ensuite) && by(r, 'bath').some((x) => !x.ensuite), 'one bathroom for guests, one off a bedroom');
+  sound(r, '2-bed');
+  // wall data for the drawings: the outer walls add up to the outline, 10 m of it outside, 10 m on the corridor
+  const len = (list) => list.reduce((t, w) => t + Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), 0);
+  near(len(r.walls.filter((w) => w.kind === 'external')), 10, 0.01, 'outside wall'); near(len(r.walls.filter((w) => w.to === 'corridor')), 10, 0.01, 'corridor wall'); near(len(r.walls.filter((w) => w.to === 'home')), 18, 0.01, 'party walls');
+  near(len(wallPieces(r)), len(r.walls) - len(r.doors) - len(r.windows), 0.02, 'wall pieces are the walls less doors and windows');
 }
 // 2. the same home turned: corridor on the right, or on top; rotated 30°: same room areas
 {
-  const base = roomsForUnit(unit('b2', 0, 0, 10, 9), corridorBelow).rooms.map((x) => x.area).sort();
-  const right = roomsForUnit(unit('b2', 0, 0, 9, 10), rect(9, -50, 11, 50));
+  const base = roomsForUnit(unit('b2', 0, 0, 10, 9), corridorBelow, sides).rooms.map((x) => x.area).sort();
+  const right = roomsForUnit(unit('b2', 0, 0, 9, 10), rect(9, -50, 11, 50), [...rect(0, -10, 9, 0), ...rect(0, 10, 9, 20)]);
   eq(right.rooms.map((x) => x.area).sort(), base, 'corridor on the right: same rooms');
   const xs = (x) => P.regionPts(x.shape).map((p) => p[0]);
-  ok(right.rooms.filter((x) => x.kind === 'bath').every((x) => Math.max(...xs(x)) > 8.99), 'baths against the corridor on the right');
+  ok(right.rooms.filter((x) => x.kind === 'hall' || x.kind === 'kitchen').every((x) => Math.max(...xs(x)) > 8.99), 'entry and kitchen against the corridor on the right');
   const rot = (p) => P.rot(p, [0, 0], Math.PI / 6);
   const turned = { type: 'b2', area: 90, shape: [{ outer: [[0, 0], [10, 0], [10, 9], [0, 9]].map(rot), holes: [] }] };
   const corr = [{ outer: [[-50, -2], [50, -2], [50, 0], [-50, 0]].map(rot), holes: [] }];
-  const t = roomsForUnit(turned, corr);
+  const t = roomsForUnit(turned, corr, sides.map((s) => P.mapShape(s, rot)));
   ok(t.rooms.map((x) => x.area).sort().every((v, i) => Math.abs(v - base[i]) < 0.03), 'rotated 30°: same room areas');
 }
 // 3. types: studio, 1-bed, 3-bed
@@ -58,7 +87,8 @@ const sumArea = (r) => r.rooms.reduce((t, x) => t + x.area, 0);
   const b1 = roomsForUnit(unit('b1', 0, 0, 7, 9), corridorBelow);
   eq(by(b1, 'bedroom').length, 1, 'one bedroom'); eq(by(b1, 'bath').length, 1, 'one bath');
   const b3 = roomsForUnit(unit('b3', 0, 0, 14, 9.5), corridorBelow);
-  eq([by(b3, 'bedroom').length, by(b3, 'bath').length], [3, 2], '3 bedrooms, 2 baths');
+  eq(by(b3, 'bedroom').length, 3, '3 bedrooms'); ok(by(b3, 'bath').length >= 2, 'at least 2 baths');
+  sound(st, 'studio'); sound(b1, '1-bed'); sound(b3, '3-bed');
   near(sumArea(b3), 14 * 9.5, 0.05, 'rooms tile the home');
 }
 // 4. honest failures
@@ -79,17 +109,24 @@ const sumArea = (r) => r.rooms.reduce((t, x) => t + x.area, 0);
   const k = by(small, 'kitchen')[0];
   ok(k && k.label === 'Open kitchen' && !small.checks.some((x) => x.rule === 'Kitchen size'), 'a small kitchen zone is an open kitchen (the enclosed-kitchen minimum does not apply)');
   // an L-shaped home (corner home wrapping the corridor end): 10 × 4 m leg + 4 × 6 m leg = 64 m².
-  // Its largest rectangle (10 × 4 = 40 m²) is the main part; the other leg (4 × 6 = 24 m², 4 m wide) is a code-size bedroom.
   const L = { type: 'b2', shape: [{ outer: [[0, 0], [10, 0], [10, 4], [4, 4], [4, 10], [0, 10]], holes: [] }], area: 64 };
   const lr = roomsForUnit(L, corridorBelow);
-  ok(lr.lShaped && !lr.irregular && lr.rooms.length >= 4, 'an L-shaped home is set out as a main part plus its leg');
-  const legRoom = lr.rooms.find((x) => Math.abs(x.area - 24) < 0.1);
-  ok(legRoom && legRoom.kind === 'bedroom', 'the 24 m² leg is a bedroom');
-  near(lr.rooms.reduce((t, x) => t + x.area, 0), 64, 0.3, 'main part and leg together cover the home');
+  ok(lr.lShaped && !lr.irregular && lr.rooms.length >= 4 && lr.bedsFit >= 1, 'a small L-shaped home is set out');
+  near(lr.rooms.reduce((t, x) => t + x.area, 0), 64, 0.3, 'the rooms cover the home');
   ok(lr.checks.some((x) => x.rule === 'Bedrooms that fit'), 'bedroom count is still checked');
-  // a leg too narrow for a bedroom (2 m wide) is a store, not a bedroom
+  // a leg too narrow for a bedroom (2 m wide) is used, not written off as a 12 m² store
   const thin = roomsForUnit({ type: 'b2', shape: [{ outer: [[0, 0], [10, 0], [10, 8], [2, 8], [2, 14], [0, 14]], holes: [] }], area: 92 }, corridorBelow);
-  ok(thin.rooms.some((x) => x.kind === 'store' && Math.abs(x.area - 12) < 0.1), 'a 2 m wide leg is a store');
+  sound(thin, 'home with a narrow leg'); eq(thin.bedsFit, 2, 'both its bedrooms stand');
+  // a full-size L-shaped corner home, a shallow home, and one with skewed walls hold their bedrooms
+  const corner = roomsForUnit({ type: 'b3', shape: [{ outer: [[0, 0], [9, 0], [9, 7], [16, 7], [16, 16], [0, 16]], holes: [] }], area: 207 }, rect(9, 5.2, 40, 7), [...rect(16, 7, 30, 16), ...rect(-20, -9, 9, 0)]);
+  sound(corner, 'L-shaped corner home'); eq(corner.bedsFit, 3, 'three bedrooms in it');
+  const shallow = roomsForUnit(unit('b2', 0, 0, 13, 6.2), corridorBelow, [...rect(-10, 0, 0, 6.2), ...rect(13, 0, 20, 6.2)]);
+  sound(shallow, 'shallow home'); eq(shallow.bedsFit, 2, 'two bedrooms in 6.2 m of depth');
+  const skew = roomsForUnit({ type: 'b2', shape: [{ outer: [[0, 0], [11, 0], [11, 8.6], [0, 9.6]], holes: [] }], area: 100.1 }, corridorBelow, [...rect(-10, 0, 0, 12), ...rect(11, 0, 20, 12)]);
+  sound(skew, 'skewed home'); eq(skew.bedsFit, 2, 'two bedrooms behind a skewed window wall');
+  // a 5.6 m wide 1-bed keeps its bedroom: the living room narrows to a bay beside it; at 5 m it is said not to fit
+  const slim = (w) => roomsForUnit(unit('b1', 0, 0, w, 9), corridorBelow, [...rect(-10, 0, 0, 9), ...rect(w, 0, w + 9, 9)]);
+  sound(slim(5.6), 'slim 1-bed'); eq([slim(5.6).bedsFit, slim(5).bedsFit, slim(5).bedsWanted], [1, 0, 1], 'slim homes'); ok(/5 m of outside wall/.test(slim(5).reason), 'and the reason is given');
   // a triangle has no usable rectangle: flagged, and no rooms are made up
   const tri = roomsForUnit({ type: 'studio', shape: [{ outer: [[0, 0], [9, 0], [0, 9]], holes: [] }], area: 40.5 }, corridorBelow);
   ok(tri.irregular && tri.rooms.length === 0 && tri.checks.some((x) => x.rule === 'Regular outline' && !x.ok), 'a triangular home gets no made-up rooms and is flagged');
@@ -121,7 +158,7 @@ const sumArea = (r) => r.rooms.reduce((t, x) => t + x.area, 0);
     if (u.irregular) { ok(u.rooms.length === 0 && !u.ok, `home ${u.id}: irregular, flagged, no rooms drawn`); continue; }
     const outside = u.rooms.reduce((t, r) => t + P.regionArea(P.difference(r.shape, P.offset(home.shape, 0.02))), 0);
     ok(outside < 0.1, `home ${u.id}: rooms inside the home`);
-    ok(sumArea(u) <= home.area + 0.1 && sumArea(u) >= home.area * 0.97, `home ${u.id}: rooms cover the home (${sumArea(u).toFixed(1)} of ${home.area.toFixed(1)} m²)`);
+    ok(sumArea(u) <= home.area + 0.1 && sumArea(u) + u.unused.reduce((t, x) => t + x.area, 0) >= home.area * 0.97, `home ${u.id}: rooms cover the home (${sumArea(u).toFixed(1)} of ${home.area.toFixed(1)} m²)`);
     ok(by(u, 'bath').length >= 1 && by(u, 'hall').length === 1 && (by(u, 'living').length === 1 || u.type === 'studio'), `home ${u.id}: entry, bath and living room`);
   }
   eq(R.summary.irregular, R.units.filter((u) => u.irregular).length, 'irregular homes are counted');

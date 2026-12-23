@@ -19,7 +19,7 @@ import { VILLA_MODES, generateVillasAlongPath, subdivideVillaMasterplan, applyVi
 import { ENVELOPE_DEFAULTS, buildZoningEnvelope, checkZoningEnvelope } from './zoning-envelope.js';
 import { extractPdfPlainText, parseAffectionPlanText, applyAffectionPlanToBrief } from './affection-plan.js';
 import { readPdfText } from './pdf-text.js';
-import { OPTIMIZER_DEFAULTS, optimizeMassing } from './massing-optimizer.js';
+import { OPTIMIZER_DEFAULTS } from './massing-optimizer.js';
 import { computeCarbonScorecard, carbonScorecardCSV } from './carbon-scorecard.js';
 import { DEFAULT_TWIN_ENDPOINT, buildTwinPublishBundle, publishBundleToTwin } from './twin-publish.js';
 import { buildInteractiveOptionBoardHTML } from './client-board-html.js';
@@ -99,8 +99,9 @@ import { setupQuickStart, openQuickStart, isNewEmpty, quickStartNote, massKey } 
 import { buildFlythroughPath, recordOptionFlythrough, DEFAULT_FLYTHROUGH_SEC } from './flythrough.js';
 import {
   initI18n, mountLangToggle, setLocale, getLocale, isRTL, t as i18nT,
-  formatNumber as i18nFormatNumber, formatDate as i18nFormatDate, onLocaleChange, tr, tx, dirAuto, applyTranslations,
+  designName, formatNumber as i18nFormatNumber, formatDate as i18nFormatDate, onLocaleChange, tr, tx, dirAuto, applyTranslations,
 } from './i18n.js';
+import { setupShell } from './shell.js';
 import {
   openFirstRunGuide, readGuideDismissed, saveGuideDismissed, GUIDE_STEPS,
 } from './onboarding-guide.js';
@@ -108,6 +109,7 @@ import { parseRequirements, massingFromRequirements } from './requirements-massi
 import { setupRequirements } from './requirements-panel.js';
 import { proposeTowers } from './tower-proposal.js';
 import { fitDesign, applyFit } from './floor-plan-fit.js';
+import { autoTranslate } from './dom-i18n.js';
 import { setupPlanFit } from './plan-fit-panel.js';
 import { setupShowcase, showcaseFigures } from './showcase.js';
 import { setupRenderPanel } from './render-panel.js';
@@ -271,6 +273,7 @@ function refresh(opts = {}) {
   updateSun();
   setHint();
   updateSpacioUI();
+  window.__shellRefresh?.();
 }
 const liveRefresh = throttle(() => {
   compute();
@@ -326,7 +329,7 @@ function updateRecoveryWarningUI(degraded, warning) {
   if (!pill) return;
   if (degraded) {
     pill.style.display = 'inline-block';
-    pill.textContent = '⚠️ Recovery Degraded';
+    pill.textContent = 'Recovery Degraded';
     pill.title = `Document saved, but recovery snapshot failed: ${warning || 'Disk quota or write error'}. Click for info.`;
   } else {
     pill.style.display = 'none';
@@ -342,7 +345,7 @@ async function showConflictDialog(cur) {
   const updatedBy = cur?.by || 'Another session';
   const updatedTime = cur?.updated ? new Date(cur.updated * 1000).toLocaleTimeString() : 'recently';
 
-  const choice = await modal('⚠️ Save Conflict Detected', `
+  const choice = await modal('Save Conflict Detected', `
     <div style="font-size:13px;color:#334155;line-height:1.5;">
       <p style="margin-top:0;">Another session or user saved revision <b>v${curVer}</b> (by <i>${H(updatedBy)}</i> at ${updatedTime}) while you were editing (your base was v${S.version}).</p>
       <p style="margin-bottom:8px;">To prevent data loss, automatic saving is paused. What would you like to do?</p>
@@ -384,6 +387,7 @@ async function showConflictDialog(cur) {
   } else if (choice === 'reload') {
     S.conflictActive = false;
     S.conflictServerDoc = null;
+    S.undo = []; S.redo = [];      // an older step would write over the other person's work
     loadDoc(cur);
     toast(`Loaded server revision v${curVer}`);
   } else {
@@ -525,7 +529,7 @@ async function poll() {
   try {
     if (!S.dirty && !S.saving && !S.editing) {
       const v = await api(`/api/projects/${S.id}/version`);
-      if (v.version > S.version) { const doc = await api(`/api/projects/${S.id}`); loadDoc(doc); if (doc.by_client !== ME.id) toast(`Updated with ${doc.by || 'a colleague'}'s changes`); }
+      if (v.version > S.version) { const doc = await api(`/api/projects/${S.id}`); S.undo = []; S.redo = []; loadDoc(doc); if (doc.by_client !== ME.id) toast(tr('save.colleague', "Updated with {name}'s changes. Undo starts again from here.", { name: doc.by || tr('save.a_colleague', 'a colleague') })); }
     }
     S.people = await api(`/api/projects/${S.id}/presence`, { method: 'POST', body: JSON.stringify({ client: ME.id, name: ME.name, alt: S.altId }) });
     renderPeople();
@@ -535,6 +539,7 @@ async function poll() {
 // ================================================================== scene
 const vp = $('#vp');
 let plotDrawing = false;
+let measuring = false; // the ruler uses the drawing tool but never adds anything
 const scene = new Scene3D(vp, {
   select: selectBuilding,
   selectScope: selectObject,
@@ -556,13 +561,27 @@ const scene = new Scene3D(vp, {
   riders: (m) => ridersOf(m),
   moveCompanions: (m) => groupCompanions(m),
   faceRange: (edge,from,through,depth) => pushFaceOnFloors(edge,from,through,depth),
-  addShape: (ring) => window.__landscapeShape ? window.__landscapeShape(ring) : plotDrawing ? savePlotBoundary(ring) : (parkingDrawing ? saveParkingBoundary(ring) : addMass(ring)),
+  addShape: (ring) => measuring ? showMeasure(ring) : window.__landscapeShape ? window.__landscapeShape(ring) : plotDrawing ? savePlotBoundary(ring) : (parkingDrawing ? saveParkingBoundary(ring) : addMass(ring)),
   pathSettings: ()=>window.__landscapePath?{width:1,alignment:'center',offset:0,elevation:0,free:true}:parkingEntryDrawing?{width:S.project.parking.aisle_w,alignment:'center',offset:0,elevation:0}:{width:buildingSettings.path_width,alignment:buildingSettings.path_side,offset:buildingSettings.path_offset||0,elevation:buildingSettings.path_elevation},
   addPath: (definition,elevation)=>{if(window.__landscapePath)return window.__landscapePath(definition);if(parkingEntryDrawing){const mode=parkingEntryDrawing;if(changeParking(parkingAreaPatch('entry',parkingEntry(definition.points),mode))){setTool('select');return true;}return false;}const shape=pathFootprint(definition);return addMass(shape[0].outer,null,null,definition,elevation);},
   previewVillaLine: (pts) => generateVillasAlongPath(pts, { ...villaSettings, buildableRegion: S.D?.buildable, plotRegion: S.D?.plot }),
   addVillaLine: (pts) => placeVillasAlongLine(pts),
   snapSources: () => [...S.D.plot.flatMap((s) => s.outer), ...S.D.buildable.flatMap((s) => s.outer)],
 });
+/** The part of the view the bars leave free, so a plan is framed clear of them (screen fractions, -1 to 1). */
+scene.clearBox = () => {
+  const r = vp.getBoundingClientRect(); if (!r.width || !r.height) return null;
+  const seen = (q) => { const el = document.querySelector(q), b = el?.getBoundingClientRect(); return b?.width && b.height && getComputedStyle(el).visibility !== 'hidden' ? b : null; };
+  const pad = 18, low = seen('#over') ? null : seen('.bottom-dock-container .bottom-dock-ribbon');
+  const top = Math.max(r.top, ...['#spacio-top-bar', '.pinned-metrics-row', '#spacio-sample-badge'].map(seen).filter((b) => b && b.top < r.top + r.height / 3).map((b) => b.bottom)) + pad;
+  const bottom = Math.min(r.bottom, low ? low.top : r.bottom) - pad;
+  const sides = document.body.classList.contains('phone') ? [] : ['.spacio-dark-dock', '.spacio-right-ribbon'].map(seen).filter(Boolean);
+  const mid = r.left + r.width / 2;
+  const left = Math.max(r.left, ...sides.filter((b) => b.right < mid).map((b) => b.right)) + pad, right = Math.min(r.right, ...sides.filter((b) => b.left > mid).map((b) => b.left)) - pad;
+  if (right - left < 80 || bottom - top < 80) return null;
+  const X = (x) => 2 * (x - r.left) / r.width - 1, Y = (y) => 1 - 2 * (y - r.top) / r.height;
+  return { x0: X(left), x1: X(right), y0: Y(bottom), y1: Y(top) };
+};
 S.scene = scene;
 S.selectBuilding = selectBuilding;
 function ridersOf(m, depth = 0) {
@@ -636,7 +655,13 @@ function rotateSel(deg) {
 }
 function setFloors(d) { const m = selected(); if (!m || S.scope || !requireAlt()) return; pushUndo(); m.floors = Math.max(1, Math.min(250, m.floors + d)); commit(); }
 let parkingDrawing=null,parkingEntryDrawing=null,parkingMode='surface',parkingLotId='primary';
-function setTool(t) { parkingDrawing=null;parkingEntryDrawing=null;window.__landscapeShape=null;window.__landscapePath=null; if(t==='select'){const sc=document.getElementById('shape-chooser');if(sc)sc.style.display='none';} if(t!=='select'){if($('#over'))closeOver();S.scope=null;scene.scopeSelection=false;}S.tool = t; scene.setTool(t); renderTools();renderRight();setHint(); window.__landscapePanelRefresh?.(); }
+/** What the ruler found: nothing is stored. */
+function showMeasure(ring) {
+  const around = ring.reduce((t, p, i) => { const q = ring[(i + 1) % ring.length]; return t + Math.hypot(q[0] - p[0], q[1] - p[1]); }, 0);
+  toast(tr('tool.measure_result', 'Around: {length} m. Area: {area} m².', { length: N(around, 1), area: N(Math.abs(P.area2(ring)) / 2) }), 9000);
+  setTool('select');
+}
+function setTool(t) { measuring=false; if(t==='select')document.getElementById('btool-measure')?.classList.remove('active'); parkingDrawing=null;parkingEntryDrawing=null;window.__landscapeShape=null;window.__landscapePath=null; if(t==='select'){const sc=document.getElementById('shape-chooser');if(sc)sc.style.display='none';} if(t!=='select'){if($('#over'))closeOver();S.scope=null;scene.scopeSelection=false;}S.tool = t; scene.setTool(t); renderTools();renderRight();setHint(); window.__landscapePanelRefresh?.(); }
 
 // ================================================================== alternatives
 function newAlt(name, ms, from) {
@@ -671,8 +696,8 @@ async function altMenu(a) {
   if (v === 'ren') { const n = await promptText('Rename design', a.name); if (n) { a.name = n; markDirty(); renderAlts(); } }
   if (v === 'dup') { newAlt(`${a.name} copy`, a.masses, a.from); refresh(); }
   if (v === 'del') {
-    const ok = await modal('Delete design?', `<p>“${H(a.name)}” will be removed from the project.</p>`, [{ label: 'Cancel', value: false }, { label: 'Delete', value: true, primary: true }]);
-    if (ok) { S.project.alternatives = S.project.alternatives.filter((x) => x !== a); if (S.altId === a.id) S.altId = S.project.alternatives[0]?.id || null; S.project.activeAlt = S.altId; markDirty(); refresh(); }
+    const ok = await modal('Delete design?', `<p>“${H(a.name)}” will be removed from the project. Ctrl+Z brings it back.</p>`, [{ label: 'Cancel', value: false }, { label: 'Delete', value: true, primary: true }]);
+    if (ok) { pushUndo(); S.project.alternatives = S.project.alternatives.filter((x) => x !== a); if (S.altId === a.id) S.altId = S.project.alternatives[0]?.id || null; S.project.activeAlt = S.altId; markDirty(); refresh(); }
   }
 }
 
@@ -682,8 +707,8 @@ function renderAlts() {
   const list = S.project.alternatives;
   el.innerHTML = list.map((a) => {
     const fails = a.id === S.altId && S.D ? failCount(S.D.checks) : a.kpi?.fails;
-    return `<button class="alt ${a.id === S.altId && S.preview == null ? 'on' : ''}" data-id="${a.id}" title="${tr('top.alt_title', 'Click to open · double-click for options')}"><span class="dot ${fails ? 'bad' : ''}"></span>${H(a.name)}</button>`;
-  }).join('') + `<button class="btn sm" id="newAlt" title="${tr('top.new_design_title', 'New empty design')}">${icon('plus')}${tr('nav.design', 'Design')}</button>`;
+    return `<button class="alt ${a.id === S.altId && S.preview == null ? 'on' : ''}" data-id="${a.id}" title="${H(designName(a.name))} · ${tr('top.alt_title', 'Click to open · double-click for options')}"><span class="dot ${fails ? 'bad' : ''}"></span><span class="alt-name">${H(designName(a.name))}</span></button>`;
+  }).join('') + `<button class="btn sm" id="newAlt" title="${tr('top.new_design_title', 'New empty design')}" aria-label="${tr('top.new_design_title', 'New empty design')}">${icon('plus')}</button>`;
   el.querySelectorAll('.alt').forEach((b) => {
     b.onclick = () => switchAlt(b.dataset.id);
     b.ondblclick = () => altMenu(list.find((a) => a.id === b.dataset.id));
@@ -733,7 +758,7 @@ function paneParking() {
     const safeV = (value == null || value === '' || !Number.isFinite(+value)) ? '' : String(value);
     return `<label class="field">${H(label)}<input id="${H(id)}" type="number" step="0.1" value="${safeV}"></label>`;
   };
-  return `<h2>Parking</h2><div class="sub">Draw a parking boundary and generate perpendicular bays and aisles. Surface parking deducts building footprints; underground parking reserves ground cores.</div><label class="field">Parking area<select id="parkingMode"><option value="surface" ${parkingMode==='surface'?'selected':''}>Surface</option><option value="basement" ${parkingMode==='basement'?'selected':''}>Underground</option></select></label>${parkingMode==='surface'?`<label class="field">Surface area<select id="surfaceLotSelect"><option value="primary">Main surface area</option>${p.surface_lots.map(l=>`<option value="${H(l.id)}" ${l.id===parkingLotId?'selected':''}>${H(l.name)}</option>`).join('')}</select></label><div class="row"><button class="btn" id="addSurfaceLot">Add area</button>${lot?'<button class="btn" id="renameSurfaceLot">Rename</button><button class="btn" id="removeSurfaceLot">Remove area</button>':''}</div><label class="chk"><input id="surfaceLotEnabled" type="checkbox" ${(lot?lot.enabled!==false:p.surface_primary_enabled!==false)?'checked':''}>Include this area</label><div class="note">All surface areas: ${N(S.D.parking.surfaceBays)} bays. Earlier areas take priority; overlaps are excluded from later areas. ${S.D.parking.surfaceLots.find(l=>l.id===parkingLotId)?.overlap?N(S.D.parking.surfaceLots.find(l=>l.id===parkingLotId).overlap,1)+' m² overlap excluded.':''}${lot&&!lot.boundary?.length?'Draw this area boundary to generate bays.':''}</div>`:''}<label class="chk"><input id="surfaceParkingEnabled" type="checkbox" ${p.surface_enabled?'checked':''}>Include surface parking</label><div class="kpis"><div class="kpi"><span>This area</span><b>${N(L.perLevel)} bays</b></div><div class="kpi"><span>Required</span><b>${N(S.D.parking.required)}</b></div><div class="kpi"><span>Provided</span><b>${N(S.D.parking.provided)}</b></div><div class="kpi"><span>Basements needed</span><b>${N(S.D.parking.basements)}</b></div></div><div class="row" style="margin:10px 0;flex-wrap:wrap"><button class="btn" id="drawParkingRect">Draw rectangle</button><button class="btn" id="drawParkingPolygon">Draw polygon</button><button class="btn" id="finishParking">Finish</button><button class="btn" id="cancelParking">Cancel</button></div><label class="field">Boundary · X, Y in metres per line<textarea id="parkingBoundaryPoints" rows="5">${H(boundary.map(p=>p.join(', ')).join('\n'))}</textarea></label><div class="row"><button class="btn primary" id="applyParkingBoundary">Apply boundary</button><button class="btn" id="resetParkingBoundary">Use plot boundary</button></div><label class="field">Layout style<select id="parkingStyle">${[['legacy','Existing rows'],['optimized','Optimized'],['island','Island'],['grid','Grid']].map(([v,l])=>`<option value="${v}" ${(p.layout_style||'legacy')===v?'selected':''}>${l}</option>`).join('')}</select></label><div class="note">${L.components>1?`${L.components} aisle components; ${L.unservedBays||0} candidate bays excluded by access checks and connector reservations. Counted bays use ${L.rampInfo?'the ramp-connected':L.entry?'the entry-connected':'the largest connected'} aisle region.`:'Styles reserve cross aisles. Island adds 2 m end planting strips; Grid repeats cross aisles every eight bays. Optimized selects the highest bay count from its tested arrangements. Road access and turning still need review.'}</div><div class="fields" style="margin-top:12px">${field('parkingAngle','Row angle (degrees, blank = automatic)',p.layout_angle)}${field('parkingSetback','Boundary inset (m)',p.boundary_setback)}${field('parkingBayWidth','Bay width (m)',p.bay_w)}${field('parkingBayLength','Bay length (m)',p.bay_l)}${field('parkingAisleWidth','Aisle width (m)',p.aisle_w)}</div><button class="btn" id="applyParkingSettings">Regenerate this area</button>${parkingMode==='surface'?'<button class="btn" id="resetSurfaceSettings">Use shared defaults</button><div class="note">Dimensions, style, angle and bay targets edit this area only. Use shared defaults restores inheritance. Vehicle settings remain shared.</div>':''}<button class="btn" id="parkingDrawings">Open parking drawings</button><details class="sec" id="parkingAllocationSection" ${S.parkingAllocationOpen?'open':''}><summary>Accessible and EV bays</summary><div class="fields"><label class="field">Accessible target per area / level<input id="accessibleBays" type="number" min="0" max="500" step="1" value="${p.accessible_bays??0}"></label><label class="field">EV target per area / level<input id="evBays" type="number" min="0" max="500" step="1" value="${p.ev_bays??0}"></label>${field('accessibleWidth','Accessible bay width (m)',p.accessible_width??3.6)}${field('accessibleAisle','Side access aisle (m)',p.accessible_aisle??1.2)}</div><div class="row"><button class="btn" id="applyParkingAllocation">Allocate bays</button><button class="btn" id="exportParkingAllocation">Bay schedule CSV</button>${parkingMode==='surface'?'<button class="btn" id="exportAllParkingAreas">All surface areas CSV</button>':''}</div><div class="note" id="parkingAllocationStatus">${L.allocation?`Accessible: ${L.allocation.accessible}/${L.allocation.accessibleTarget} · EV: ${L.allocation.ev}/${L.allocation.evTarget} · capacity reduction: ${L.allocation.capacityLost} bays${L.allocation.missingAccessible||L.allocation.missingEV?' · target not met':''}`:'No allocated parking layout.'}</div><div class="note">Targets edit the selected surface area or the typical basement level. Widened bays and side aisles replace contiguous regular spaces. Blue AC bays and green EV bays are distinct; EV allocation uses regular bays only. These are concept provisions: pedestrian access, slopes, chargers, electrical capacity and approval remain unverified. Dimensions are editable assumptions.</div></details>${parkingMode==='surface'?`<details class="sec"><summary>Pedestrian route screen</summary><label class="field">Route · X, Y in metres per line<textarea id="pedestrianPoints" rows="4">${H((lot?.pedestrian?.points||(!lot?p.surface_pedestrian?.points:[])||[]).map(q=>q.join(', ')).join('\n'))}</textarea></label>${field('pedestrianWidth','Clear width (m)',lot?.pedestrian?.width||(!lot?p.surface_pedestrian?.width:0)||1.2)}<button class="btn" id="applyPedestrian">Check route</button><button class="btn" id="clearPedestrian">Remove route</button><div class="note" id="pedestrianStatus">${L.pedestrian?H(`${L.pedestrian.connected}/${L.pedestrian.total} side aisles reached. ${L.pedestrian.issues.join('. ')||'Plan corridor clear.'}`):'No pedestrian route defined.'}</div><div class="note">Screen full corridor width against plot, buildings and all surface bays. Driving crossings require review. Destination entrance, gradients, kerbs and headroom are unverified. Does not reserve ground or alter bays.</div></details>`:''}<details class="sec" id="vehicleCheckSection" ${S.vehicleCheckOpen?'open':''}><summary>Vehicle clearance</summary><label class="chk"><input id="vehicleCheckEnabled" type="checkbox" ${p.vehicle_check?'checked':''}>Run sampled vehicle-envelope checks</label><div class="fields">${field('vehicleLength','Body length (m)',p.vehicle_length??4.8)}${field('vehicleWidth','Body width (m)',p.vehicle_width??1.9)}${field('vehicleMargin','Clearance on each side (m)',p.vehicle_margin??.25)}${field('vehicleRadius','Body-centre turning radius (m)',p.vehicle_radius??5)}</div><button class="btn" id="applyVehicleCheck">Check vehicle clearance</button><div class="note" id="vehicleCheckStatus">${!L.vehicle?.enabled?'Not run. Enable to screen the entrance and ramp connector.':!L.vehicle.routes.length?'No entrance or ramp connector is available to test.':L.vehicle.routes.map(v=>H(`${v.name}: ${v.passed?'sampled envelope fits':v.issue||v.failedPoses+' sampled poses need more driving space'}`)).join('<br>')+(L.vehicle.pinch?'<br>Possible aisle pinch after allowing for vehicle width.':'')}</div><div class="note">Rigid body with circular bends; samples at up to 0.5 m / 5°. Only the modelled parking area is tested. Outside-boundary approach, wheelbase/steering, bay manoeuvres, grades and headroom remain untested. Results do not change bay counts. A-104 shows envelopes and failed poses.</div></details><details class="sec" id="parkingRampSection" ${S.parkingRampOpen?'open':''}><summary>Basement ramp</summary><label class="chk"><input id="rampDesign" type="checkbox" ${p.ramp_design?'checked':''}>Use a dimensioned first-basement ramp</label><label class="chk"><input id="rampVehicleRoute" type="checkbox" ${p.ramp_vehicle_route?'checked':''}>Design connector for the vehicle settings</label><div class="note">Tests forward departures and reserves the sampled body envelope. May reduce bay count. If no tested route fits, basement capacity is zero. Vehicle clearance checks are enabled with this option.</div><div class="fields">${field('rampWidth','Ramp width (m)',p.ramp_width??7)}${field('rampRatio','Inclination 1:n',p.ramp_ratio??7)}${field('rampLanding','Level landing at each end (m)',p.ramp_landing??3)}${field('rampDrop','First-basement drop (m)',p.basement_h)}${field('rampTransition','Easing length at each end (m)',p.ramp_transition??0)}</div><label class="chk"><input id="rampClearanceEnabled" type="checkbox" ${p.ramp_clearance_check?'checked':''}>Screen underside and declared headroom</label><div class="fields">${field('rampHeadroom','Declared clear height (m)',p.ramp_headroom??2.4)}${field('vehicleHeight','Vehicle height (m)',p.vehicle_height??1.8)}${field('vehicleWheelbase','Wheelbase (m)',p.vehicle_wheelbase??2.8)}${field('vehicleGround','Ground clearance (m)',p.vehicle_ground??.15)}${field('vehicleBottomMargin','Underside margin (m)',p.vehicle_bottom_margin??.03)}${field('vehicleRoofMargin','Roof margin (m)',p.vehicle_roof_margin??.2)}</div><button class="btn" id="applyParkingRamp">Apply ramp</button><div class="note" id="parkingRampStatus">${S.D.parking.layout.rampInfo?H(S.D.parking.layout.rampInfo.valid?`${N(S.D.parking.layout.rampInfo.grade,2)}% slope · ${N(S.D.parking.layout.rampInfo.run,2)} m main slope run · ${N(S.D.parking.layout.rampInfo.length,2)} m total · full reservation fits · ${S.D.parking.layout.rampInfo.connected?S.D.parking.layout.rampInfo.servedBays+' aisle-connected bays':S.D.parking.layout.rampInfo.connectionIssue}`:S.D.parking.layout.rampInfo.issue):'Legacy 7 × 32 m reservation. Enable this option to calculate the ramp from its drop and inclination.'}</div><div class="note" id="rampClearanceStatus">${S.D.parking.layout.rampInfo?.clearance?.enabled?H(`Underside: ${S.D.parking.layout.rampInfo.clearance.bottomPass?'passes sampled profile':'review required'} (${N(S.D.parking.layout.rampInfo.clearance.minimumBottom*1000,0)} mm after margin). Declared headroom: ${S.D.parking.layout.rampInfo.clearance.declaredHeadroomPass?'sufficient':'insufficient'}; overhead geometry is not checked.`):'Clearance screen not run. Easing changes the ramp length; declared clear height is an assumption, not a measured overhead clearance.'}</div><div class="note">Located automatically near the designated road side. The full reservation must fit and clear cores. Only the first basement is modelled; sampled grade/clearance results still need engineering review; steering and street connections remain separate. A-103 shows the concept section. Inclination is an editable assumption.</div></details><details class="sec" id="parkingEntrySection" ${S.parkingEntryOpen?'open':''}><summary>Vehicle entrance</summary><div class="note">Start on this parking area's boundary, then add points to reach an aisle. The route uses the configured aisle width and reserves space before counting bays. This is a plan connection, not a road permit, turning-path or ramp-slope check.</div><button class="btn" id="drawParkingEntry">Draw entry route</button><div class="note">Click a boundary start and route points, then use Finish above or Enter. Esc cancels.</div><label class="field">Entry route · X, Y in metres per line<textarea id="parkingEntryPoints" rows="4">${H(entryPoints.map(q=>q.join(', ')).join('\n'))}</textarea></label><div class="row"><button class="btn primary" id="applyParkingEntry">Apply entry route</button><button class="btn" id="clearParkingEntry">Remove entry route</button></div><div class="note" id="parkingEntryStatus">${L.entry?(L.entry.valid?'Connected to counted bays':H(L.entry.issue)):'No entrance defined. Counts show layout capacity; vehicle access has not been checked.'}</div></details><div class="note" style="margin-top:10px">Surface dimensions and row angle apply to the selected area. Underground settings also serve as shared defaults for areas without overrides. Polygon: click corners, Enter or Finish to close. Rectangle: drag. Each surface area and the basement have their own boundary, clipped to the plot. Surface bays appear in the model and A-102; basement layout is A-101. Counts do not certify drive access, ramps, turning, accessible bays or Dubai approval. Paved bay and aisle areas use the editable surface parking allowance in Brief.</div>`;
+  return `<h2>Parking</h2><div class="sub">Draw a parking boundary and generate perpendicular bays and aisles. Surface parking deducts building footprints; underground parking reserves ground cores.</div><label class="field">Parking area<select id="parkingMode"><option value="surface" ${parkingMode==='surface'?'selected':''}>Surface</option><option value="basement" ${parkingMode==='basement'?'selected':''}>Underground</option></select></label>${parkingMode==='surface'?`<label class="field">Surface area<select id="surfaceLotSelect"><option value="primary">Main surface area</option>${p.surface_lots.map(l=>`<option value="${H(l.id)}" ${l.id===parkingLotId?'selected':''}>${H(l.name)}</option>`).join('')}</select></label><div class="row"><button class="btn" id="addSurfaceLot">Add area</button>${lot?'<button class="btn" id="renameSurfaceLot">Rename</button><button class="btn" id="removeSurfaceLot">Remove area</button>':''}</div><label class="chk"><input id="surfaceLotEnabled" type="checkbox" ${(lot?lot.enabled!==false:p.surface_primary_enabled!==false)?'checked':''}>Include this area</label><div class="note">All surface areas: ${N(S.D.parking.surfaceBays)} bays. Earlier areas take priority; overlaps are excluded from later areas. ${S.D.parking.surfaceLots.find(l=>l.id===parkingLotId)?.overlap?N(S.D.parking.surfaceLots.find(l=>l.id===parkingLotId).overlap,1)+' m² overlap excluded.':''}${lot&&!lot.boundary?.length?'Draw this area boundary to generate bays.':''}</div>`:''}<label class="chk"><input id="surfaceParkingEnabled" type="checkbox" ${p.surface_enabled?'checked':''}>Include surface parking</label><div class="kpis"><div class="kpi"><span>This area</span><b>${N(L.perLevel)} bays</b></div><div class="kpi"><span>Required</span><b>${N(S.D.parking.required)}</b></div><div class="kpi"><span>Provided</span><b>${N(S.D.parking.provided)}</b></div><div class="kpi"><span>Basements needed</span><b>${N(S.D.parking.basements)}</b></div></div><div class="row" style="margin:10px 0;flex-wrap:wrap"><button class="btn" id="drawParkingRect">Draw rectangle</button><button class="btn" id="drawParkingPolygon">Draw polygon</button><button class="btn" id="finishParking">Finish</button><button class="btn" id="cancelParking">Cancel</button></div><label class="field">Boundary · X, Y in metres per line<textarea id="parkingBoundaryPoints" rows="5">${H(boundary.map(p=>p.join(', ')).join('\n'))}</textarea></label><div class="row"><button class="btn primary" id="applyParkingBoundary">Apply boundary</button><button class="btn" id="resetParkingBoundary">Use plot boundary</button></div><label class="field">Layout style<select id="parkingStyle">${[['joined','Rows joined by cross aisles'],['legacy','Rows only (aisles not joined)'],['optimized','Optimized'],['island','Island'],['grid','Grid']].map(([v,l])=>`<option value="${v}" ${(p.layout_style||'legacy')===v?'selected':''}>${l}</option>`).join('')}</select></label><div class="note">${L.components>1?`${L.components} aisle components; ${L.unservedBays||0} candidate bays excluded by access checks and connector reservations. Counted bays use ${L.rampInfo?'the ramp-connected':L.entry?'the entry-connected':'the largest connected'} aisle region.`:'Styles reserve cross aisles. Island adds 2 m end planting strips; Grid repeats cross aisles every eight bays. Optimized selects the highest bay count from its tested arrangements. Road access and turning still need review.'}</div><div class="fields" style="margin-top:12px">${field('parkingAngle','Row angle (degrees, blank = automatic)',p.layout_angle)}${field('parkingSetback','Boundary inset (m)',p.boundary_setback)}${field('parkingBayWidth','Bay width (m)',p.bay_w)}${field('parkingBayLength','Bay length (m)',p.bay_l)}${field('parkingAisleWidth','Aisle width (m)',p.aisle_w)}</div><button class="btn" id="applyParkingSettings">Regenerate this area</button>${parkingMode==='surface'?'<button class="btn" id="resetSurfaceSettings">Use shared defaults</button><div class="note">Dimensions, style, angle and bay targets edit this area only. Use shared defaults restores inheritance. Vehicle settings remain shared.</div>':''}<button class="btn" id="parkingDrawings">Open parking drawings</button><details class="sec" id="parkingAllocationSection" ${S.parkingAllocationOpen?'open':''}><summary>Accessible and EV bays</summary><div class="fields"><label class="field">Accessible target per area / level<input id="accessibleBays" type="number" min="0" max="500" step="1" value="${p.accessible_bays??0}"></label><label class="field">EV target per area / level<input id="evBays" type="number" min="0" max="500" step="1" value="${p.ev_bays??0}"></label>${field('accessibleWidth','Accessible bay width (m)',p.accessible_width??3.6)}${field('accessibleAisle','Side access aisle (m)',p.accessible_aisle??1.2)}</div><div class="row"><button class="btn" id="applyParkingAllocation">Allocate bays</button><button class="btn" id="exportParkingAllocation">Bay schedule CSV</button>${parkingMode==='surface'?'<button class="btn" id="exportAllParkingAreas">All surface areas CSV</button>':''}</div><div class="note" id="parkingAllocationStatus">${L.allocation?`Accessible: ${L.allocation.accessible}/${L.allocation.accessibleTarget} · EV: ${L.allocation.ev}/${L.allocation.evTarget} · capacity reduction: ${L.allocation.capacityLost} bays${L.allocation.missingAccessible||L.allocation.missingEV?' · target not met':''}`:'No allocated parking layout.'}</div><div class="note">Targets edit the selected surface area or the typical basement level. Widened bays and side aisles replace contiguous regular spaces. Blue AC bays and green EV bays are distinct; EV allocation uses regular bays only. These are concept provisions: pedestrian access, slopes, chargers, electrical capacity and approval remain unverified. Dimensions are editable assumptions.</div></details>${parkingMode==='surface'?`<details class="sec"><summary>Pedestrian route screen</summary><label class="field">Route · X, Y in metres per line<textarea id="pedestrianPoints" rows="4">${H((lot?.pedestrian?.points||(!lot?p.surface_pedestrian?.points:[])||[]).map(q=>q.join(', ')).join('\n'))}</textarea></label>${field('pedestrianWidth','Clear width (m)',lot?.pedestrian?.width||(!lot?p.surface_pedestrian?.width:0)||1.2)}<button class="btn" id="applyPedestrian">Check route</button><button class="btn" id="clearPedestrian">Remove route</button><div class="note" id="pedestrianStatus">${L.pedestrian?H(`${L.pedestrian.connected}/${L.pedestrian.total} side aisles reached. ${L.pedestrian.issues.join('. ')||'Plan corridor clear.'}`):'No pedestrian route defined.'}</div><div class="note">Screen full corridor width against plot, buildings and all surface bays. Driving crossings require review. Destination entrance, gradients, kerbs and headroom are unverified. Does not reserve ground or alter bays.</div></details>`:''}<details class="sec" id="vehicleCheckSection" ${S.vehicleCheckOpen?'open':''}><summary>Vehicle clearance</summary><label class="chk"><input id="vehicleCheckEnabled" type="checkbox" ${p.vehicle_check?'checked':''}>Run sampled vehicle-envelope checks</label><div class="fields">${field('vehicleLength','Body length (m)',p.vehicle_length??4.8)}${field('vehicleWidth','Body width (m)',p.vehicle_width??1.9)}${field('vehicleMargin','Clearance on each side (m)',p.vehicle_margin??.25)}${field('vehicleRadius','Body-centre turning radius (m)',p.vehicle_radius??5)}</div><button class="btn" id="applyVehicleCheck">Check vehicle clearance</button><div class="note" id="vehicleCheckStatus">${!L.vehicle?.enabled?'Not run. Enable to screen the entrance and ramp connector.':!L.vehicle.routes.length?'No entrance or ramp connector is available to test.':L.vehicle.routes.map(v=>H(`${v.name}: ${v.passed?'sampled envelope fits':v.issue||v.failedPoses+' sampled poses need more driving space'}`)).join('<br>')+(L.vehicle.pinch?'<br>Possible aisle pinch after allowing for vehicle width.':'')}</div><div class="note">Rigid body with circular bends; samples at up to 0.5 m / 5°. Only the modelled parking area is tested. Outside-boundary approach, wheelbase/steering, bay manoeuvres, grades and headroom remain untested. Results do not change bay counts. A-104 shows envelopes and failed poses.</div></details><details class="sec" id="parkingRampSection" ${S.parkingRampOpen?'open':''}><summary>Basement ramp</summary><label class="chk"><input id="rampDesign" type="checkbox" ${p.ramp_design?'checked':''}>Use a dimensioned first-basement ramp</label><label class="chk"><input id="rampVehicleRoute" type="checkbox" ${p.ramp_vehicle_route?'checked':''}>Design connector for the vehicle settings</label><div class="note">Tests forward departures and reserves the sampled body envelope. May reduce bay count. If no tested route fits, basement capacity is zero. Vehicle clearance checks are enabled with this option.</div><div class="fields">${field('rampWidth','Ramp width (m)',p.ramp_width??7)}${field('rampRatio','Inclination 1:n',p.ramp_ratio??7)}${field('rampLanding','Level landing at each end (m)',p.ramp_landing??3)}${field('rampDrop','First-basement drop (m)',p.basement_h)}${field('rampTransition','Easing length at each end (m)',p.ramp_transition??0)}</div><label class="chk"><input id="rampClearanceEnabled" type="checkbox" ${p.ramp_clearance_check?'checked':''}>Screen underside and declared headroom</label><div class="fields">${field('rampHeadroom','Declared clear height (m)',p.ramp_headroom??2.4)}${field('vehicleHeight','Vehicle height (m)',p.vehicle_height??1.8)}${field('vehicleWheelbase','Wheelbase (m)',p.vehicle_wheelbase??2.8)}${field('vehicleGround','Ground clearance (m)',p.vehicle_ground??.15)}${field('vehicleBottomMargin','Underside margin (m)',p.vehicle_bottom_margin??.03)}${field('vehicleRoofMargin','Roof margin (m)',p.vehicle_roof_margin??.2)}</div><button class="btn" id="applyParkingRamp">Apply ramp</button><div class="note" id="parkingRampStatus">${S.D.parking.layout.rampInfo?H(S.D.parking.layout.rampInfo.valid?`${N(S.D.parking.layout.rampInfo.grade,2)}% slope · ${N(S.D.parking.layout.rampInfo.run,2)} m main slope run · ${N(S.D.parking.layout.rampInfo.length,2)} m total · full reservation fits · ${S.D.parking.layout.rampInfo.connected?S.D.parking.layout.rampInfo.servedBays+' aisle-connected bays':S.D.parking.layout.rampInfo.connectionIssue}`:S.D.parking.layout.rampInfo.issue):'Legacy 7 × 32 m reservation. Enable this option to calculate the ramp from its drop and inclination.'}</div><div class="note" id="rampClearanceStatus">${S.D.parking.layout.rampInfo?.clearance?.enabled?H(`Underside: ${S.D.parking.layout.rampInfo.clearance.bottomPass?'passes sampled profile':'review required'} (${N(S.D.parking.layout.rampInfo.clearance.minimumBottom*1000,0)} mm after margin). Declared headroom: ${S.D.parking.layout.rampInfo.clearance.declaredHeadroomPass?'sufficient':'insufficient'}; overhead geometry is not checked.`):'Clearance screen not run. Easing changes the ramp length; declared clear height is an assumption, not a measured overhead clearance.'}</div><div class="note">Located automatically near the designated road side. The full reservation must fit and clear cores. Only the first basement is modelled; sampled grade/clearance results still need engineering review; steering and street connections remain separate. A-103 shows the concept section. Inclination is an editable assumption.</div></details><details class="sec" id="parkingEntrySection" ${S.parkingEntryOpen?'open':''}><summary>Vehicle entrance</summary><div class="note">Start on this parking area's boundary, then add points to reach an aisle. The route uses the configured aisle width and reserves space before counting bays. This is a plan connection, not a road permit, turning-path or ramp-slope check.</div><button class="btn" id="drawParkingEntry">Draw entry route</button><div class="note">Click a boundary start and route points, then use Finish above or Enter. Esc cancels.</div><label class="field">Entry route · X, Y in metres per line<textarea id="parkingEntryPoints" rows="4">${H(entryPoints.map(q=>q.join(', ')).join('\n'))}</textarea></label><div class="row"><button class="btn primary" id="applyParkingEntry">Apply entry route</button><button class="btn" id="clearParkingEntry">Remove entry route</button></div><div class="note" id="parkingEntryStatus">${L.entry?(L.entry.valid?'Connected to counted bays':H(L.entry.issue)):'No entrance defined. Counts show layout capacity; vehicle access has not been checked.'}</div></details><div class="note" style="margin-top:10px">Surface dimensions and row angle apply to the selected area. Underground settings also serve as shared defaults for areas without overrides. Polygon: click corners, Enter or Finish to close. Rectangle: drag. Each surface area and the basement have their own boundary, clipped to the plot. Surface bays appear in the model and A-102; basement layout is A-101. Counts do not certify drive access, ramps, turning, accessible bays or Dubai approval. Paved bay and aisle areas use the editable surface parking allowance in Brief.</div>`;
 }
 function changeParking(next) {
   if(!requireAlt())return false;
@@ -2044,7 +2069,7 @@ function paneDesign() {
     h += `<div class="sec"><h3>Options <button class="btn sm ghost" id="closeOpts">Close</button></h3><div class="list">`;
     S.options.forEach((o, i) => {
       const D = o.D, f = failCount(D.checks);
-      h += `<div class="card click ${S.preview === i ? 'sel' : ''}" data-opt="${i}" data-kind="${H(o.kind)}"><div class="opt"><img src="${o.thumb || ''}" alt=""><div><b>${H(o.name)}</b>
+      h += `<div class="card click ${S.preview === i ? 'sel' : ''}" data-opt="${i}" data-kind="${H(o.kind)}"><div class="opt"><img src="${o.thumb || ''}" alt=""><div><b>${H(designName(o.name))}</b>
         <div class="small muted">${N(D.gfa)} m² · FAR ${N(D.far, 2)} · ${D.storeys} st.</div><div class="small muted">${N(D.units)} homes · eff. ${N(100 * D.efficiency)}%</div>
         <span class="pill ${f ? 'bad' : 'ok'}">${f ? f + ' issue' + (f > 1 ? 's' : '') : 'Concept checks only'}</span></div></div>
         ${o.reason ? `<div class="small muted opt-reason" style="margin-top:6px">Why chosen: ${H(o.reason)}</div>` : ''}
@@ -2057,7 +2082,7 @@ function paneDesign() {
     <div class="row" style="flex-wrap:wrap;gap:6px"><button class="btn sm" data-add="tower">${icon('plus')}Tower</button><button class="btn sm" data-add="podium">${icon('plus')}Podium</button><button class="btn sm" data-add="bar">${icon('plus')}Bar</button>
     <button class="btn sm" data-tool="draw">${icon('draw')}Draw</button><button class="btn sm" data-tool="rect">${icon('rect')}Rectangle</button></div>
     <div class="note" style="margin-top:8px">Click a building to select it. Drag the <b style="color:#d48806">yellow arrow</b> for storeys, the <b style="color:#2f6fed">blue arrows</b> to push or pull a face, white dots to move a corner, or the building itself to move it.<br>Keys: R rotate · Del delete · Ctrl+D duplicate · +/− storeys · Ctrl+Z undo.</div></div>`;
-  if (a) h += `<div class="sec"><h3>${H(a.name)} <span class="muted small">${a.masses.length} building volume${a.masses.length === 1 ? '' : 's'}</span></h3>
+  if (a) h += `<div class="sec"><h3>${H(designName(a.name))} <span class="muted small">${a.masses.length} building volume${a.masses.length === 1 ? '' : 's'}</span></h3>
     <div class="list">${a.masses.map((m, i) => `<button class="card click small" style="text-align:left;display:flex;gap:8px;align-items:center" data-m="${m.id}"><i style="width:10px;height:10px;border-radius:2px;background:${USES[m.use]?.css}"></i><span class="grow">${USES[m.use]?.label} ${i + 1}</span><span class="muted">${m.floors} st. · ${N(P.regionArea(m.shapes))} m²</span></button>`).join('')}</div></div>`;
   return h;
 }
@@ -2126,7 +2151,12 @@ async function runParetoOptimizer() {
   const { region: B } = buildable(p.site, p.brief);
   if (!P.regionArea(B)) { toast('Nothing is left to build on after the setbacks.'); return; }
   const ctx = { B, plotArea: plotArea(p.site), brief: p.brief, roadAngle: roadFrame() };
-  const res = optimizeMassing(p, ctx, S.optWeights || OPTIMIZER_DEFAULTS);
+  const button = $('#runOptimize'); if (button) { if (button.disabled) return; button.disabled = true; button.textContent = 'Comparing designs …'; }
+  let res;
+  try { res = await runJob({ type: 'optimize', project: p, ctx, weights: S.optWeights || OPTIMIZER_DEFAULTS }); }
+  catch (e) { console.error(e); toast(`The designs could not be compared: ${e.message}`, 6000); return; }
+  finally { if (button) { button.disabled = false; button.textContent = 'Optimize Massing (Pareto)'; } }
+  if (S.project !== p) return;
   if (!res.top.length) { toast('Optimizer found no valid massing inside the setback boundary.'); return; }
   S.optSummary = { evaluatedCount: res.evaluatedCount, compliantCount: res.compliantCount, paretoCount: res.paretoCount, allFailed: res.allFailed };
   S.options = res.top;
@@ -3025,7 +3055,7 @@ function paneCompare() {
     <button class="btn" style="width:100%;margin-top:6px" data-open-money>${tr('compare.money', 'Money and client report')}</button>
     <button class="btn" style="width:100%;margin-top:6px" id="openBoard">${tr('compare.board', 'Client Option Board &amp; Flythrough')}</button>
     <button class="btn" style="width:100%;margin-top:6px" id="exportClientBoardHtml">${tr('compare.board_export', 'Export Interactive Client Board (.html)')}</button>
-    <div class="list" style="margin-top:10px">${S.project.alternatives.map((a) => `<div class="card"><b>${H(a.name)}</b><div class="small muted">${tr('compare.volumes', '{n} volumes', { n: a.masses.length })}${a.kpi ? tr('compare.card_figures', ' · {gfa} m² · {units} homes', { gfa: N(a.kpi.gfa), units: N(a.kpi.units) }) : ''}</div></div>`).join('')}</div>`;
+    <div class="list" style="margin-top:10px">${S.project.alternatives.map((a) => `<div class="card"><b>${H(designName(a.name))}</b><div class="small muted">${tr('compare.volumes', '{n} volumes', { n: a.masses.length })}${a.kpi ? tr('compare.card_figures', ' · {gfa} m² · {units} homes', { gfa: N(a.kpi.gfa), units: N(a.kpi.units) }) : ''}</div></div>`).join('')}</div>`;
 }
 function bindCompare() {
   $('#openCmp').onclick = openCompare;
@@ -3373,7 +3403,7 @@ function compareTable(precomputed) {
     ['Average home (m²)', (D) => D.avgUnit, 0, null], ['Open space (%)', (D) => D.openSpace, 1, 'max'], ['Parking required', (D) => D.parking.required, 0, null],
     ['Basement levels', (D) => D.parking.basements, 0, 'min'], ['Failed checks', (D) => failCount(D.checks), 0, 'min'],
   ];
-  let h = `<div class="cmp"><table><tr><th></th>${rows.map(({ a }) => `<th>${a.thumb ? `<img src="${H(a.thumb)}">` : ''}<div style="margin-top:6px">${H(a.name)}</div><button class="btn sm" data-open="${a.id}" style="margin-top:4px">${tr('compare.open', 'Open')}</button></th>`).join('')}</tr>`;
+  let h = `<div class="cmp"><table><tr><th></th>${rows.map(({ a }) => `<th>${a.thumb ? `<img src="${H(a.thumb)}">` : ''}<div style="margin-top:6px">${H(designName(a.name))}</div><button class="btn sm" data-open="${a.id}" style="margin-top:4px">${tr('compare.open', 'Open')}</button></th>`).join('')}</tr>`;
   for (const [label, fn, d, best] of lines) {
     const vals = rows.map(({ D }) => fn(D));
     let bi = -1;
@@ -3402,7 +3432,7 @@ function paneExport() {
       <button class="card click" data-x="png" style="text-align:left"><b>Image</b><div class="small muted">High-resolution picture of the current 3D view, with sun and shadows, for presentations and offers.</div></button>
       <button class="card click" data-x="obj" style="text-align:left"><b>OBJ</b><div class="small muted">Mesh of the volumes for Rhino, SketchUp, Blender and rendering tools.</div></button>
       <button class="card click" data-x="bim" style="text-align:left"><b>dotBIM</b><div class="small muted">Open mesh format with element data (.bim).</div></button>
-      <button class="card click" data-x="concept" style="text-align:left"><b>Concept package for Masterplan Twin</b><div class="small muted">This design option as a verifiable .concept.json: buildings, storeys, homes with IDs, parking, landscape and your figures. Import it in Masterplan Twin (Project ▾ → Concepts).</div><div class="small" style="margin-top:4px">${S.project.site?.origin ? '📍 Map location included: Masterplan Twin places it on the site automatically.' : '⚠ No map location (plot drawn by hand or from CAD): pick the plot on the map first, or place it by hand in Masterplan Twin.'}</div></button>
+      <button class="card click" data-x="concept" style="text-align:left"><b>Concept package for Masterplan Twin</b><div class="small muted">This design option as a verifiable .concept.json: buildings, storeys, homes with IDs, parking, landscape and your figures. Import it in Masterplan Twin (Project ▾ → Concepts).</div><div class="small" style="margin-top:4px">${S.project.site?.origin ? 'Map location included: Masterplan Twin places it on the site automatically.' : 'No map location (plot drawn by hand or from CAD): pick the plot on the map first, or place it by hand in Masterplan Twin.'}</div></button>
       <button class="card click" data-x="twin-publish" id="btnTwinPublish" style="text-align:left"><b>Publish to Masterplan Twin (Live Bridge)</b><div class="small muted">Export a versioned handoff bundle (geometry, KPIs, carbon scorecard, confidentiality filter) or push directly to a running Masterplan Twin server.</div></button>
       <button class="card click" data-x="client-board-html" id="btnClientBoardHtml" style="text-align:left"><b>Interactive Client Option Board (.html)</b><div class="small muted">Self-contained, offline-capable HTML option board comparing saved designs with 3D snapshots, KPIs, embodied carbon, confidentiality filter, and client review sign-off.</div></button>
       <button class="card click" data-x="revit" style="text-align:left"><b>Revit native handoff (revit-handoff.json)</b><div class="small muted">Versioned JSON for native Revit Levels, Grids, Walls (centrelines + assumed thickness), Floors, Cores, Rooms, and T-031 facade openings/fins in local metres.</div></button>
@@ -3662,8 +3692,8 @@ function renderRight() {
   const F = D.feasibility;
   const revLabel = F.revenue == null ? 'rate not set' : N(F.revenue);
   const profLabel = F.profit == null ? (F.revenue == null ? 'rate not set' : '—') : N(F.profit);
-  const margLabel = F.margin == null ? (F.revenue == null ? 'rate not set' : '—') : `${N(F.margin, 1)}% margin`;
-  h += `<div class="sec"><h3>Feasibility · AED</h3><div class="kpis">${k('Development cost', N(F.totalCost), H(F.costMethod || 'single construction rate'))}${k('Sales estimate', revLabel, H(F.revenueMethod || 'estimate from your assumptions'))}${k('Surplus / deficit', profLabel, margLabel, F.profit != null && F.profit < 0)}${k('Break-even', N(F.breakEven), 'AED/m² NIA')}</div><div class="small muted">${H(INVESTMENT_DISCLAIMER)}</div></div>`;
+  const margLabel = F.margin == null ? (F.revenue == null ? 'rate not set' : '—') : `${N(F.margin, 1)}% of sales income`;
+  h += `<div class="sec"><h3>Feasibility · AED</h3><div class="kpis">${k('Development cost', N(F.totalCost), H(F.costMethod || 'single construction rate'))}${k('Sales estimate', revLabel, H(F.revenueMethod || 'estimate from your assumptions'))}${k('Before land and finance', profLabel, margLabel, F.profit != null && F.profit < 0)}${k('Break-even', N(F.breakEven), 'AED/m² NIA')}</div><div class="small muted">${H(INVESTMENT_DISCLAIMER)}</div></div>`;
   if (mixTot) {
     h += `<div class="sec" style="margin-top:10px;padding-top:10px"><h3>Unit mix <span class="muted small">${N(mixTot)} homes</span></h3>
       <div class="mixbar">${UNIT_TYPES.map((t) => `<i style="width:${(100 * (D.mix[t.key] || 0)) / mixTot}%;background:${t.css}"></i>`).join('')}</div>
@@ -3838,7 +3868,7 @@ function updateFaceBar() {
     el.id = 'face-range';
     el.setAttribute('role', 'group');
     el.setAttribute('aria-label', 'Floors for face push and pull');
-    el.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:86px;z-index:1490;display:flex;gap:8px;align-items:center;padding:6px 10px;background:#fff;color:#0f172a;border:1px solid #e2e8f0;border-radius:12px;box-shadow:0 10px 30px rgba(15,23,42,.18);font:13px/1.3 system-ui,-apple-system,Segoe UI,sans-serif;white-space:nowrap';
+    el.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:86px;z-index:60;display:flex;gap:8px;align-items:center;padding:6px 10px;background:#fff;color:#0f172a;border:1px solid #e2e8f0;border-radius:12px;box-shadow:0 10px 30px rgba(15,23,42,.18);font:13px/1.3 system-ui,-apple-system,Segoe UI,sans-serif;white-space:nowrap';
     document.body.appendChild(el);
   }
   const on = !!faceRangeState, from = faceRangeState?.from ?? Math.min(m.floors, Math.ceil(m.floors / 2) + 1), through = faceRangeState?.through ?? m.floors;
@@ -4134,10 +4164,11 @@ function renderTools() {
 }
 function renderCutBox() {
   const ex = $('#vpExtra'); ex.querySelector('.vp-cut')?.remove();
+  syncCutUI();
   if (S.cut == null) { renderMetricPins();return; }
   const L = levels(S.D).list;
   const box = document.createElement('div'); box.className = 'vp-cut';
-  box.innerHTML = `<b>Floor</b> <span id="cutLbl"></span><input type="range" id="cutR" min="0" max="${Math.max(0, L.length - 1)}" step="1" value="${Math.min(S.cut, Math.max(0, L.length - 1))}"><div class="legend-row">${UNIT_TYPES.map((t) => `<span><i style="background:${t.css}"></i>${t.label}</span>`).join('')}<span><i style="background:#555"></i>Core</span></div>`;
+  box.innerHTML = `<b>${H(tr('cut.floor', 'Floor'))}</b> <span id="cutLbl"></span><input type="range" id="cutR" aria-label="${H(tr('cut.floor', 'Floor'))}" min="0" max="${Math.max(0, L.length - 1)}" step="1" value="${Math.min(S.cut, Math.max(0, L.length - 1))}"><div class="legend-row">${UNIT_TYPES.map((t) => `<span><i style="background:${t.css}"></i><bdi>${H(tx('unittype', t.label))}</bdi></span>`).join('')}<span><i style="background:#555"></i><bdi>${H(tr('cut.core', 'Core'))}</bdi></span></div>`;
   ex.appendChild(box);
   box.querySelector('#cutR').oninput = e=>{
     S.cut=Number(e.target.value);
@@ -4153,7 +4184,7 @@ function applyCut() {
   const L = levels(S.D).list;
   if (!L.length) return;
   const i = Math.min(S.cut, L.length - 1), l = L[i];
-  if (lbl) lbl.textContent = `Level ${i} · +${N(l.h, 1)} m`;
+  if (lbl) lbl.textContent = tr('cut.level', 'Level {i} · +{h} m', { i, h: N(l.h, 1) });
   scene.clipH = l.h + 1.3;
   const items = [];
   for (const x of l.present) {
@@ -4233,6 +4264,8 @@ async function start() {
   setupWhatIf({ toast }); // "What if?" panel (Change Impact Ledger)
   setupLandscape({ toast }); // Landscape panel: zones, trees, figures
   setupConfidential({ toast }); // Confidential switch: never send this project to cloud AI
+  setupShell({ state: () => S, rows: () => computeAllOptions(), pictures: reportPictures, scene, switchTo: (id) => switchAlt(id), closeInside: () => { if (S.cut != null) toggle3dFloorplateCutaway(false); } });
+  window.__toast = toast;
   setupI18nAndGuide();
   scene.fit();
   setSave('Saved');
@@ -4265,12 +4298,8 @@ async function setupI18nAndGuide() {
       if (lbl && railMap[key]) lbl.textContent = i18nT(railMap[key]);
     });
     const topMap = [
-      ['#landscape-btn', 'top.landscape'],
-      ['#whatif-btn', 'top.whatIf'],
       ['#btn-board-deck', 'top.boardDeck'],
       ['#btn-res-workflow', 'top.resWorkflow'],
-      ['#btn-render-panel', 'top.render'],
-      ['#btn-cutaway', 'top.cutaway'],
       ['#spacio-guide-btn', 'top.guide'],
     ];
     for (const [sel, k] of topMap) {
@@ -4320,12 +4349,15 @@ async function setupI18nAndGuide() {
   const redraw = () => {   // screens built in script are redrawn in the new language
     if (!S.project) return;
     renderAlts(); renderRail(); window.__confidentialRefresh?.(); setSave($('#save')?.dataset.state || 'Saved');
+    if (S.cut != null) renderCutBox();
+    window.__shellRefresh?.();
     const over = $('#over');
     if (!over) renderLeft();
     else if ($('#apBody', over)) { $('.over-h h2', over).textContent = tr('top.money_report', 'Money and report'); renderAppraisal($('#apBody', over), appraisalDeps); }
     else if ($('#cmpBody', over)) { $('.over-h h2', over).textContent = tr('compare.title', 'Compare designs & investment'); renderCompareOverlay(over); renderLeft(); }
   };
   onLocaleChange(redraw);
+  autoTranslate($('#left')); autoTranslate($('#right'));
   if (isRTL()) redraw();
 
   const openLivePanel = (opts = {}) => openLiveLinkPanel({
@@ -4493,9 +4525,9 @@ function selectContextBuilding(ctxIdx) {
   const bds = S.project?.site?.context?.buildings || [];
   if (ctxIdx != null && bds[ctxIdx]) {
     const cbd = bds[ctxIdx];
-    if (btn) btn.textContent = `🧠 AI Engineer Selected Parcel (${cbd.name || 'Blue Parcel'})`;
+    if (btn) btn.textContent = `AI Engineer Selected Parcel (${cbd.name || 'Blue Parcel'})`;
   } else if (btn) {
-    btn.textContent = '🧠 AI Analyze Plot & Propose Best Engineering';
+    btn.textContent = 'AI Analyze Plot & Propose Best Engineering';
   }
   refresh({ keepLeft: true });
 }
@@ -5488,20 +5520,20 @@ async function engineerSelectedContextParcel() {
   const btn = document.getElementById('btn-ai-curved-options');
   if (btn) {
     btn.disabled = false;
-    btn.textContent = '🧠 AI Analyze Plot & Propose Best Engineering';
+    btn.textContent = 'AI Analyze Plot & Propose Best Engineering';
   }
   const diagEl = document.getElementById('curved-engineering-brief');
   if (diagEl) {
     diagEl.style.display = 'block';
     diagEl.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-        <b style="color:#3730a3; font-size:11px;">📐 ENGINEERED SELECTED PARCEL: ${H(parcelName.toUpperCase())}</b>
+        <b style="color:#3730a3; font-size:11px;">ENGINEERED SELECTED PARCEL: ${H(parcelName.toUpperCase())}</b>
         <span style="background:#dcfce7; color:#15803d; font-size:9.5px; font-weight:700; padding:1px 6px; border-radius:999px;">0 Code Fails</span>
       </div>
       <div><b>Parcel Footprint:</b> ${N(pArea)} m² (${Math.round(bx.w)}m × ${Math.round(bx.h)}m)</div>
       <div><b>Proposed Solution:</b> 2F Curved Retail Base + ${towerFloors}F Sculpted Residential Tower</div>
       <div style="margin-top:4px; padding-top:4px; border-top:1px dashed #cbd5e1; color:#1e40af; font-weight:600;">
-        🏆 Added +${N(addedGfa)} m² Engineered GFA to Masterplan (Total GFA: ${N(Math.round(S.D.gfa))} m²)
+        Added +${N(addedGfa)} m² Engineered GFA to Masterplan (Total GFA: ${N(Math.round(S.D.gfa))} m²)
       </div>
     `;
     diagEl.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
@@ -5523,7 +5555,7 @@ async function generateAiCurvedDesignOptions(preset = null, askGemini = true) {
   const btn = document.getElementById('btn-ai-curved-options');
   if (btn) {
     btn.disabled = true;
-    btn.textContent = '🧠 Analyzing Plot Geometry & Solving Best Engineering...';
+    btn.textContent = 'Analyzing Plot Geometry & Solving Best Engineering...';
   }
 
   // 1. Apply the curved parcel geometry & measure its engineering profile
@@ -5586,8 +5618,8 @@ async function generateAiCurvedDesignOptions(preset = null, askGemini = true) {
     S.altId = bestOpt.altId;
     S.project.activeAlt = bestOpt.altId;
     const winAlt = S.project.alternatives.find(a => a.id === bestOpt.altId);
-    if (winAlt && !winAlt.name.startsWith('🏆')) {
-      winAlt.name = `🏆 ${bestOpt.shortName}`;
+    if (winAlt && !winAlt.name.endsWith('(suggested)')) {
+      winAlt.name = `${bestOpt.shortName} (suggested)`;
     }
     if (bestOpt.greens?.length) {
       S.project.site.context.greens = bestOpt.greens;
@@ -5603,14 +5635,14 @@ async function generateAiCurvedDesignOptions(preset = null, askGemini = true) {
     diagEl.style.display = 'block';
     diagEl.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-        <b style="color:#3730a3; font-size:11px;">📐 ${H(plotDiag.label.toUpperCase())} ENGINEERING</b>
+        <b style="color:#3730a3; font-size:11px;">${H(plotDiag.label.toUpperCase())} ENGINEERING</b>
         <span style="background:#dcfce7; color:#15803d; font-size:9.5px; font-weight:700; padding:1px 6px; border-radius:999px;">0 Code Fails</span>
       </div>
       <div><b>Envelope:</b> ${N(plotDiag.plot_area_m2)} m² Plot (${N(plotDiag.buildable_area_m2)} m² Buildable) · R=${plotDiag.curvature_radius_m}m Curve</div>
       <div><b>Frontage & Depth:</b> ${plotDiag.south_frontage_arc_m}m South Arc · ${plotDiag.cross_depth_m}m Cross-Depth</div>
       <div><b>Engineered Plate:</b> ${plotDiag.optimal_wing_depth_m}m Wing Depth (7.8m Units + 1.8m Core) · ≥19m Court Gap</div>
       <div style="margin-top:4px; padding-top:4px; border-top:1px dashed #cbd5e1; color:#1e40af; font-weight:600;">
-        🏆 Proposing: ${H(bestOpt.name)} (Score ${bestOpt.engScore}/100 · ${bestOpt.efficiency}% NIA Eff)
+        Proposing: ${H(bestOpt.name)} (Score ${bestOpt.engScore}/100 · ${bestOpt.efficiency}% NIA Eff)
       </div>
     `;
   }
@@ -5624,7 +5656,7 @@ async function generateAiCurvedDesignOptions(preset = null, askGemini = true) {
       return `
       <div class="curved-opt-card" data-curved-opt-idx="${idx}" data-alt-id="${o.altId}" style="background:${isBest ? '#eef2ff' : '#fff'}; border:${isBest ? '2px solid #4f46e5' : '1.5px solid #e2e8f0'}; border-radius:6px; padding:7px 9px; cursor:pointer; transition:all 0.15s ease;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:2px;">
-          <b style="font-size:11px; color:#1e1b4b;">${isBest ? '🏆 ' : ''}${H(o.name)}</b>
+          <b style="font-size:11px; color:#1e1b4b;">${isBest ? '' : ''}${H(o.name)}</b>
           <span style="font-size:9.5px; background:${isBest ? '#4f46e5' : (o.fails === 0 ? '#dcfce7' : '#fef3c7')}; color:${isBest ? '#fff' : (o.fails === 0 ? '#15803d' : '#b45309')}; padding:1px 6px; border-radius:999px; font-weight:700;">${isBest ? '#1 BEST · ' : ''}${o.engScore} pt</span>
         </div>
         <div style="font-size:10px; color:#475569; margin-bottom:3px; line-height:1.3;">${H(o.summary)}</div>
@@ -5645,7 +5677,7 @@ async function generateAiCurvedDesignOptions(preset = null, askGemini = true) {
 
   if (btn) {
     btn.disabled = false;
-    btn.textContent = '🧠 AI Analyze Plot & Propose Best Engineering';
+    btn.textContent = 'AI Analyze Plot & Propose Best Engineering';
   }
 
   toast(`AI Plot Engineering complete! Proposed #1 Best Engineering: ${bestOpt.shortName} (Score ${bestOpt.engScore}/100 · 0 Fails)`);
@@ -5686,7 +5718,7 @@ Keep action_type="none".`;
             'assistant',
             res.reply,
             `Proposed #1 Best Engineering: ${bestOpt.shortName} (${N(bestOpt.gfa)} m² · ${bestOpt.efficiency}% Eff · 0 Fails)`,
-            res.summary_badge || '🏆 Best Engineering'
+            res.summary_badge || 'Best Engineering'
           );
         }
       } catch (e) {
@@ -5759,23 +5791,23 @@ function toggle3dFloorplateCutaway(forceState = null) {
     S.scope = null;
     scene.scopeSelection = false;
   }
+  if (turnOn) { S.sel = null; S.selPlot = false; scene.setSelectedPlot?.(false); window.closeAllSpacioDrawers?.(); }
+  scene.sel = S.sel;
   applyCut();
   renderCutBox();
-  const btn = document.getElementById('btn-toggle-3d-cutaway');
-  if (btn) {
-    btn.style.background = S.cut != null ? '#4f46e5' : '#f1f5f9';
-    btn.style.color = S.cut != null ? '#ffffff' : '#0f172a';
-    btn.textContent = S.cut != null ? '🔪 Exit 3D Cutaway' : '🔪 3D Floorplate Cutaway';
-  }
-  const topBtn = document.getElementById('btn-top-cutaway');
-  if (topBtn) {
-    topBtn.style.background = S.cut != null ? '#dc2626' : '#4f46e5';
-    topBtn.textContent = S.cut != null ? '🔪 Exit Cutaway' : '🔪 3D Cutaway';
-  }
-  toast(S.cut != null
-    ? '3D Floorplate Cutaway Active: Showing internal Apartments, 1.80m DBC Corridor & Pressurized Stair/Lift Cores'
-    : 'Restored Full 3D Building Facade Massing');
+  updateSpacioUI();
+  if (turnOn) toast(tr('view.inside_on', 'One floor from inside: homes, corridor and cores. The design is not changed.'));
+  else toast(tr('view.inside_off', 'Whole building shown again.'));
   return S.cut;
+}
+/** Every control that shows the floor-inside view says whether it is on. */
+function syncCutUI() {
+  const on = S.cut != null;
+  document.body.classList.toggle('cutaway-on', on);
+  for (const id of ['btool-rooms', 'btn-top-cutaway', 'btn-toggle-3d-cutaway']) {
+    const b = document.getElementById(id);
+    if (b) { b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); }
+  }
 }
 window.toggle3dFloorplateCutaway = toggle3dFloorplateCutaway;
 
@@ -5964,7 +5996,7 @@ async function runAiPlotOptimization() {
   const userPrompt = document.getElementById('ai-design-prompt')?.value || 'Optimize for GFA accuracy, floorplate efficiency, daylight, and full zoning compliance.';
 
   const btn = document.getElementById('btn-ai-optimize-plot');
-  if (btn) { btn.disabled = true; btn.textContent = '🧠 Evaluating Boundary & 72 Parametric Layouts...'; }
+  if (btn) { btn.disabled = true; btn.textContent = 'Evaluating Boundary & 72 Parametric Layouts...'; }
 
   let chosen = analysis.candidates[0];
   let reasoning = '';
@@ -6042,7 +6074,7 @@ async function runAiPlotOptimization() {
   if (reportEl) {
     reportEl.style.display = 'block';
     const s = analysis.siteSummary;
-    document.getElementById('ai-opt-winner').textContent = `🏆 ${chosen.name} (${sourceLabel})`;
+    document.getElementById('ai-opt-winner').textContent = `${chosen.name} (${sourceLabel})`;
     document.getElementById('ai-opt-score').textContent = `${chosen.score} / 100`;
     document.getElementById('ai-opt-boundary').textContent = `Boundary: ${N(s.plot_area_m2)} m² (${s.bbox_width_m}×${s.bbox_depth_m}m) · Buildable: ${N(s.buildable_area_m2)} m² · GFA Accuracy: ${chosen.gfa_accuracy_pct}%`;
     document.getElementById('ai-opt-reasoning').textContent = reasoning;
@@ -6066,7 +6098,7 @@ async function runAiPlotOptimization() {
     }
   }
 
-  if (btn) { btn.disabled = false; btn.textContent = '🧠 Analyze Boundary & Generate Optimum Option'; }
+  if (btn) { btn.disabled = false; btn.textContent = 'Analyze Boundary & Generate Optimum Option'; }
   toast(`Optimum layout applied: ${chosen.name} (Score ${chosen.score}/100 · ${N(chosen.achieved_gfa)} m² GFA)`);
   return { chosen, reasoning, siteSummary: analysis.siteSummary, candidates: analysis.candidates };
 }
@@ -6210,7 +6242,7 @@ async function runAiViewportRender() {
   }
 
   const btn = document.getElementById('btn-ai-render-view');
-  if (btn) { btn.disabled = true; btn.textContent = '🎨 Rendering 3D Viewport with AI...'; }
+  if (btn) { btn.disabled = true; btn.textContent = 'Rendering 3D Viewport with AI...'; }
 
   // Ensure LOD 300 architectural facades are visible for crisp window/balcony detail
   masses().forEach(m => {
@@ -6234,7 +6266,7 @@ async function runAiViewportRender() {
         if (res.art_direction) artDir = { ...artDir, ...res.art_direction };
         if (res.rendered_image_b64) cloudImgUrl = `data:image/png;base64,${res.rendered_image_b64}`;
         if (res.provider === 'comfyui') {
-          artDir.title = `⚡ Local GPU (RTX 5080) · ${res.model || 'FLUX 3 Klein'}`;
+          artDir.title = `Local GPU (RTX 5080) · ${res.model || 'FLUX 3 Klein'}`;
           artDir.caption = `Rendered locally in ComfyUI (${res.filename || 'HD PNG'}). Zero cloud latency, 100% offline.`;
         }
       }
@@ -6255,11 +6287,11 @@ async function runAiViewportRender() {
   // Populate the Before/After Split Comparison Modal
   document.getElementById('ai-modal-before-img').src = beforeUrl;
   document.getElementById('ai-modal-after-img').src = afterUrl;
-  document.getElementById('ai-modal-title').textContent = `🎨 ${artDir.title || 'REA Architectural Render'}`;
+  document.getElementById('ai-modal-title').textContent = `${artDir.title || 'REA Architectural Render'}`;
   document.getElementById('ai-modal-badge').textContent = style.replace(/_/g, ' ').toUpperCase();
   document.getElementById('ai-modal-caption').textContent = artDir.caption || prompt;
 
-  if (btn) { btn.disabled = false; btn.textContent = '🎨 Render 3D Viewport with AI'; }
+  if (btn) { btn.disabled = false; btn.textContent = 'Render 3D Viewport with AI'; }
   toast('AI Architectural Render complete! Click Split Compare to inspect Before/After.');
   return { beforeUrl, afterUrl, style, artDir };
 }
@@ -6271,7 +6303,7 @@ async function runAiRedrawPlot() {
   const provider = document.getElementById('ai-provider')?.value || 'gemini';
 
   const btn = document.getElementById('btn-ai-redraw-exec');
-  if (btn) { btn.disabled = true; btn.textContent = '✏️ AI Redrawing Plot Massing & Landscape...'; }
+  if (btn) { btn.disabled = true; btn.textContent = 'AI Redrawing Plot Massing & Landscape...'; }
 
   const plotRing = S.project.site.plot || [[0, 0], [110, 0], [110, 80], [0, 80]];
   const bRing = S.D.buildable?.[0]?.outer || plotRing;
@@ -6437,7 +6469,7 @@ async function runAiRedrawPlot() {
   const plotRegion = [{ outer: P.ccw(plotRing), holes: [] }];
   redrawResult.greens = (redrawResult.greens || []).filter(okRing).flatMap((g) => { try { return P.intersect([{ outer: P.ccw(g), holes: [] }], plotRegion).map((sh) => sh.outer); } catch { return []; } });
   if (!redrawResult.buildings.length) {
-    if (btn) { btn.disabled = false; btn.textContent = '✏️ AI Redraw Buildings & Landscape on Plot'; }
+    if (btn) { btn.disabled = false; btn.textContent = 'AI Redraw Buildings & Landscape on Plot'; }
     toast('No redrawn building fits inside the buildable area. The design was not changed.');
     return null;
   }
@@ -6480,7 +6512,7 @@ async function runAiRedrawPlot() {
     const um = redrawResult.unit_mix || { studio: 20, '1br': 35, '2br': 30, '3br': 15 };
     repEl.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-        <b style="color:#7c3aed; font-size:12.5px;">✏️ ${H(redrawResult.concept_name || 'AI Custom Redraw')}</b>
+        <b style="color:#7c3aed; font-size:12.5px;">${H(redrawResult.concept_name || 'AI Custom Redraw')}</b>
         <span style="background:#f3e8ff; color:#6d28d9; font-size:10.5px; font-weight:700; padding:2px 7px; border-radius:999px;">${H(sourceLabel)}</span>
       </div>
       <div style="color:#334155; margin-bottom:6px; line-height:1.4;">${H(redrawResult.architectural_summary || '')}</div>
@@ -6491,7 +6523,7 @@ async function runAiRedrawPlot() {
     `;
   }
 
-  if (btn) { btn.disabled = false; btn.textContent = '✏️ AI Redraw Buildings & Landscape on Plot'; }
+  if (btn) { btn.disabled = false; btn.textContent = 'AI Redraw Buildings & Landscape on Plot'; }
   toast(`AI Redraw applied: "${redrawResult.concept_name}" (${newMasses.length} buildings · ${N(S.D.gfa)} m² GFA)`);
   return redrawResult;
 }
@@ -6503,7 +6535,7 @@ async function runAiCopilotAudit() {
   const provider = document.getElementById('ai-provider')?.value || 'gemini';
 
   const btn = document.getElementById('btn-ai-copilot-exec');
-  if (btn) { btn.disabled = true; btn.textContent = '💬 Auditing 6-Domain Feasibility & Daylight...'; }
+  if (btn) { btn.disabled = true; btn.textContent = 'Auditing 6-Domain Feasibility & Daylight...'; }
 
   const D = S.D;
   const metrics = {
@@ -6577,7 +6609,7 @@ async function runAiCopilotAudit() {
       <div style="font-size:10.5px; color:#64748b; margin-bottom:6px;">Engine: ${H(sourceLabel)}</div>
       <ul style="margin:0 0 8px 16px; padding:0; color:#334155; font-size:11px; line-height:1.4;">${pts}</ul>
       <button type="button" id="btn-apply-copilot-fix" style="width:100%; background:#059669; color:#fff; border:none; border-radius:6px; padding:7px 10px; font-size:11.5px; font-weight:700; cursor:pointer;">
-        ⚡ Apply AI Value-Engineering Fix
+        Apply AI Value-Engineering Fix
       </button>
     `;
     document.getElementById('btn-apply-copilot-fix')?.addEventListener('click', () => {
@@ -6597,7 +6629,7 @@ async function runAiCopilotAudit() {
     });
   }
 
-  if (btn) { btn.disabled = false; btn.textContent = '💬 Run AI Feasibility & Value-Engineering Audit'; }
+  if (btn) { btn.disabled = false; btn.textContent = 'Run AI Feasibility & Value-Engineering Audit'; }
   toast(`AI Feasibility Audit complete: ${copilot.feasibility_rating}`);
   return copilot;
 }
@@ -6609,7 +6641,7 @@ async function initLocalGpuStatus() {
 async function runExpoGenerativeEngine() {
   if (!S.project || !S.D || !requireAlt()) return;
   const btn = document.getElementById('btn-expo-generate');
-  if (btn) { btn.disabled = true; btn.textContent = '⏳ Calculating 4 Algorithmic Typologies + Grids...'; }
+  if (btn) { btn.disabled = true; btn.textContent = 'Calculating 4 Algorithmic Typologies + Grids...'; }
 
   let plotRing = null;
   if (Array.isArray(S.project.site.plot) && S.project.site.plot.length >= 3) {
@@ -6648,7 +6680,7 @@ async function runExpoGenerativeEngine() {
   } catch (err) {
     toast(`ExpoDesignAI generation failed: ${err.message}`);
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = '📐 Generate 4 Algorithmic Typologies + Structural Grids'; }
+    if (btn) { btn.disabled = false; btn.textContent = 'Generate 4 Algorithmic Typologies + Structural Grids'; }
   }
 }
 
@@ -6670,7 +6702,7 @@ function renderExpoOptions(options) {
           <b>GFA:</b> ${N(m.gfa || 0)} m² · <b>FAR:</b> ${m.far || 0} · <b>Coverage:</b> ${m.coverage_pct || 0}% · <b>Height:</b> ${m.height_m || 0} m
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; font-size:10.5px; color:#64748b; background:#f8fafc; padding:3px 6px; border-radius:4px;">
-          <span>🏛️ <b>${colsCount}</b> columns (${axesCount} grid axes)</span>
+          <span><b>${colsCount}</b> columns (${axesCount} grid axes)</span>
           <span style="color:#2563eb; font-weight:600;">1-Click Load →</span>
         </div>
       </div>
@@ -6757,7 +6789,7 @@ function appendChatBubble(role, text, actionSummary = '', badge = '') {
 
   const avatar = isUser
     ? `<div style="width:28px; height:28px; border-radius:50%; background:#2563eb; color:#fff; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; flex-shrink:0;">U</div>`
-    : `<div style="width:28px; height:28px; border-radius:50%; background:linear-gradient(135deg, #4f46e5, #7c3aed); color:#fff; display:flex; align-items:center; justify-content:center; font-size:13px; flex-shrink:0;">🤖</div>`;
+    : `<div style="width:28px; height:28px; border-radius:50%; background:linear-gradient(135deg, #4f46e5, #7c3aed); color:#fff; display:flex; align-items:center; justify-content:center; font-size:13px; flex-shrink:0;"></div>`;
 
   let formatted = H(text)
     .replace(/\*\*(.*?)\*\*/g, '<b>$1</b>')
@@ -6769,8 +6801,8 @@ function appendChatBubble(role, text, actionSummary = '', badge = '') {
   if (actionSummary) {
     actionHtml = `
       <div style="margin-top:8px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; padding:6px 10px; font-size:11px; color:#1e40af; display:flex; justify-content:space-between; align-items:center;">
-        <div><span>⚡ <b>Action:</b> ${H(actionSummary)}</span></div>
-        <button type="button" class="btn-chat-undo" style="background:#fff; border:1px solid #cbd5e1; border-radius:4px; padding:2px 7px; font-size:10px; font-weight:700; color:#334155; cursor:pointer;">↩️ Undo</button>
+        <div><span><b>Action:</b> ${H(actionSummary)}</span></div>
+        <button type="button" class="btn-chat-undo" style="background:#fff; border:1px solid #cbd5e1; border-radius:4px; padding:2px 7px; font-size:10px; font-weight:700; color:#334155; cursor:pointer;">Undo</button>
       </div>
     `;
   }
@@ -6806,7 +6838,7 @@ function appendTypingIndicator(id) {
   row.id = id;
   row.style.cssText = 'display:flex; gap:8px; align-items:center;';
   row.innerHTML = `
-    <div style="width:28px; height:28px; border-radius:50%; background:linear-gradient(135deg, #4f46e5, #7c3aed); color:#fff; display:flex; align-items:center; justify-content:center; font-size:13px; flex-shrink:0;">🤖</div>
+    <div style="width:28px; height:28px; border-radius:50%; background:linear-gradient(135deg, #4f46e5, #7c3aed); color:#fff; display:flex; align-items:center; justify-content:center; font-size:13px; flex-shrink:0;"></div>
     <div style="background:#f1f5f9; border-radius:10px; padding:8px 12px; font-size:11.5px; color:#475569; display:flex; gap:6px; align-items:center;">
       <span class="spinner" style="width:12px; height:12px; border:2px solid #cbd5e1; border-top-color:#4f46e5; border-radius:50%; display:inline-block; animation:spin 0.8s linear infinite;"></span>
       <span>Claude is reasoning & modifying 3D model...</span>
@@ -6988,11 +7020,11 @@ async function sendChatMessage() {
         if (actionNote) toast(`Copilot: ${actionNote}`);
       }
     } else {
-      appendChatBubble('assistant', `⚠️ ${res?.detail || 'AI request failed.'}`);
+      appendChatBubble('assistant', `${res?.detail || 'AI request failed.'}`);
     }
   } catch (err) {
     removeTypingIndicator(typingId);
-    appendChatBubble('assistant', `⚠️ Connection error: ${err.message}.`);
+    appendChatBubble('assistant', `Connection error: ${err.message}.`);
   }
 }
 
@@ -7142,7 +7174,7 @@ function updateCadAnnotations() {
     }
   }
 
-  if (!m) {
+  if (!m || S.cut != null) {
     if (topToolbar) topToolbar.style.display = 'none';
     if (bottomRibbon) bottomRibbon.style.display = 'none';
     if (overlay) overlay.style.display = 'none';
@@ -7225,6 +7257,13 @@ function updateSpacioUI() {
     const giaEl = document.getElementById('metric-gia'); if (giaEl) giaEl.textContent = N(D.gia);
     const cutEl = document.getElementById('metric-cut'); if (cutEl) cutEl.textContent = D.earth ? N(D.earth.cut) : '0';
     const farEl = document.getElementById('metric-far'); if (farEl) farEl.textContent = N(D.far, 2);
+    const homesEl = document.getElementById('metric-homes'); if (homesEl) homesEl.textContent = N(D.units);
+    const parkEl = document.getElementById('metric-parking');
+    if (parkEl) {
+      const pk = D.parking || {};
+      parkEl.textContent = !masses().length ? '0' : Number.isFinite(pk.provided) ? `${N(pk.provided)} / ${N(pk.required)}` : `0 / ${N(pk.required)}`;
+      document.getElementById('pill-parking').title = tr('metrics.parking_title', 'Parking spaces provided / required');
+    }
 
     // Dynamic Domain-Specific Statistics Card Table (Building / Site / Space / Element / Parking / Terrain)
     const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
@@ -7322,7 +7361,10 @@ function updateSpacioUI() {
     const m = selected();
     if (selCountEl) selCountEl.textContent = m ? `1 selected (${m.name || 'Building'})` : `${masses().length} buildings`;
 
-    // Sync Inspector Drawer Inputs with Selected Building
+    // Sync Inspector Drawer Inputs with Selected Building; with nothing selected there is nothing to show
+    const none = document.getElementById('inspector-empty'), fields = document.getElementById('inspector-fields');
+    if (none) none.hidden = !!m;
+    if (fields) fields.hidden = !m;
     if (m) {
       const pName = document.getElementById('prop-name');
       if (pName && document.activeElement !== pName) pName.value = m.name || 'Building';
@@ -7364,6 +7406,7 @@ function setupSpacioControls() {
     const btn = document.querySelector(`.spacio-dock-btn[data-drawer="${drawerKey}"]`);
     if (target) target.style.display = 'flex';
     if (btn) btn.classList.add('active');
+    if (drawerKey === 'inspector') updateSpacioUI();
     if (drawerKey === 'studio') {
       renderRail();
       renderLeft();
@@ -7405,7 +7448,7 @@ function setupSpacioControls() {
 
   // Inspector Drawer Two-Way Bindings
   document.getElementById('prop-name')?.addEventListener('change', (e) => {
-    const m = selected() || masses()[0];
+    const m = selected();
     if (!m || !requireAlt()) return;
     pushUndo();
     m.name = e.target.value.trim() || 'Building';
@@ -7413,7 +7456,7 @@ function setupSpacioControls() {
     commit();
   });
   document.getElementById('prop-use')?.addEventListener('change', (e) => {
-    const m = selected() || masses()[0];
+    const m = selected();
     if (!m || !requireAlt()) return;
     pushUndo();
     m.use = e.target.value;
@@ -7422,7 +7465,7 @@ function setupSpacioControls() {
     toast(`Updated space category to ${m.use}`);
   });
   document.getElementById('prop-floors')?.addEventListener('change', (e) => {
-    const m = selected() || masses()[0];
+    const m = selected();
     if (!m || !requireAlt()) return;
     pushUndo();
     m.floors = Math.max(1, Math.min(250, Math.round(Number(e.target.value) || 1)));
@@ -7430,7 +7473,7 @@ function setupSpacioControls() {
     commit();
   });
   document.getElementById('prop-ftf')?.addEventListener('change', (e) => {
-    const m = selected() || masses()[0];
+    const m = selected();
     if (!m || !requireAlt()) return;
     pushUndo();
     m.ftf = Math.max(2.4, Math.min(8, Number(e.target.value) || 3.2));
@@ -7472,7 +7515,7 @@ function setupSpacioControls() {
       const prov = document.getElementById('ai-provider')?.value || 'claude';
       const badge = document.getElementById('ai-key-badge');
       if (prov === 'comfyui') {
-        if (badge) { badge.textContent = '⚡ Local ComfyUI'; badge.style.background = '#dcfce7'; badge.style.color = '#15803d'; }
+        if (badge) { badge.textContent = 'Local ComfyUI'; badge.style.background = '#dcfce7'; badge.style.color = '#15803d'; }
         return;
       }
       const st = await api('/api/ai/status');
@@ -7854,7 +7897,7 @@ function setupSpacioControls() {
   });
 
   document.getElementById('recovery-warn-pill')?.addEventListener('click', () => {
-    modal('⚠️ Snapshot Recovery Degraded', `
+    modal('Snapshot Recovery Degraded', `
       <div style="font-size:12.5px;color:#334155;line-height:1.5;">
         <p style="margin-top:0;"><b>Your project was saved to disk successfully.</b></p>
         <p>However, the server could not create an automatic recovery snapshot:</p>
@@ -8026,13 +8069,16 @@ function setupSpacioControls() {
   // with a width. The drawing tools themselves already existed (keys D and the Building panel); the dock only offered
   // the rectangle.
   const SHAPES = {
-    rect: { label: 'Rectangle', icon: '▭', hint: 'drag a rectangle on the ground' },
-    draw: { label: 'Any shape', icon: '⬠', hint: 'click each corner; double-click, Enter or the first corner finishes' },
-    path: { label: 'Line', icon: '╱', hint: 'click the start and each turn; double-click or Enter finishes' },
+    rect: { label: 'Rectangle', icon: 'square', hint: 'drag a rectangle on the ground' },
+    draw: { label: 'Any shape', icon: 'plot', hint: 'click each corner; double-click, Enter or the first corner finishes' },
+    path: { label: 'Line', icon: 'line', hint: 'click the start and each turn; double-click or Enter finishes' },
   };
   const lastShape = (mode, set) => { try { if (set) localStorage.setItem(`rea.shape.${mode}`, set); return localStorage.getItem(`rea.shape.${mode}`); } catch { return null; } };
   function startShape(mode, shape) {
+    // the drawing needs the whole view
+    window.closeAllSpacioDrawers?.(); document.getElementById('welcome-modal')?.style.setProperty('display', 'none', 'important');
     if (mode === 'building' && !requireAlt()) return;
+    if (S.sel) selectBuilding(null);          // its buttons would cover the corners to be clicked
     plotDrawing = mode === 'plot';
     setTool(shape);
     if (shape !== 'rect') scene.view('top');
@@ -8055,10 +8101,10 @@ function setupSpacioControls() {
     el.dataset.mode = mode;
     el.setAttribute('aria-label', mode === 'plot' ? 'Plot shape' : 'Building shape');
     el.innerHTML = `<b style="margin:0 4px">${mode === 'plot' ? 'Plot' : 'Building'}</b>` + shapes.map((k) => `<button type="button" data-shape="${k}" title="${SHAPES[k].label}: ${SHAPES[k].hint}"
-        aria-pressed="${k === active}" style="font:inherit;padding:5px 10px;border-radius:8px;cursor:pointer;border:1px solid ${k === active ? '#0f172a' : '#cbd5e1'};background:${k === active ? '#0f172a' : '#f8fafc'};color:${k === active ? '#fff' : '#0f172a'}">${SHAPES[k].icon} ${SHAPES[k].label}</button>`).join('')
+        aria-pressed="${k === active}" style="font:inherit;padding:5px 10px;border-radius:8px;cursor:pointer;border:1px solid ${k === active ? '#0f172a' : '#cbd5e1'};background:${k === active ? '#0f172a' : '#f8fafc'};color:${k === active ? '#fff' : '#0f172a'}"><svg class="li" aria-hidden="true"><use href="#li-${SHAPES[k].icon}"/></svg> ${SHAPES[k].label}</button>`).join('')
       + (mode === 'building' ? `<label style="display:${active === 'path' ? 'inline-flex' : 'none'};gap:4px;align-items:center;margin-left:4px" id="shape-width-wrap">Width
           <input id="shape-width" type="number" min="3" max="80" step="0.5" value="${buildingSettings.path_width}" style="width:64px;font:inherit;padding:3px 6px;border:1px solid #cbd5e1;border-radius:6px"> m</label>` : '')
-      + `<button type="button" id="shape-close" aria-label="Close" title="Close" style="font:inherit;padding:4px 8px;border:0;background:none;cursor:pointer;color:#64748b">×</button>`;
+      + `<button type="button" id="shape-close" aria-label="Close" title="Close" style="font:inherit;padding:4px 8px;border:0;background:none;cursor:pointer;color:#64748b"><svg class="li" aria-hidden="true"><use href="#li-close"/></svg></button>`;
     el.style.display = 'flex';
     el.querySelectorAll('[data-shape]').forEach((b) => (b.onclick = () => startShape(mode, b.dataset.shape)));
     el.querySelector('#shape-close').onclick = () => { el.style.display = 'none'; setTool('select'); };
@@ -8082,16 +8128,9 @@ function setupSpacioControls() {
     startShape('building', SHAPES[last] ? last : 'rect');
   });
   document.getElementById('btool-rooms')?.addEventListener('click', () => {
-    activateDockBtn('btool-rooms');
-    const m = selected() || masses()[0];
-    if (m && requireAlt()) {
-      pushUndo();
-      m.details = m.details || { ...DETAIL_DEFAULTS, ground_height: m.ftf };
-      m.details.spaces = !m.details.spaces;
-      m.details.cores = true;
-      commit();
-      toast(m.details.spaces ? 'Space planning & unit layout enabled' : 'Space layout hidden');
-    }
+    if (S.cut == null && !masses().length) { toast(tr('view.inside_none', 'Draw or create a building first, then look inside it.')); return; }
+    activateDockBtn(null);
+    toggle3dFloorplateCutaway();
   });
   document.getElementById('btool-link')?.addEventListener('click', () => {
     activateDockBtn('btool-link');
@@ -8132,16 +8171,18 @@ function setupSpacioControls() {
       const nx = 12, ny = 12, dx = 15, x0 = -30, y0 = -30, z = [];
       for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) z.push(Math.sin(i * 0.35) * 2.5 + j * 0.45);
       S.project.site.terrain = { nx, ny, dx, x0, y0, z };
-      toast('Generated 3D elevation contours and earthwork cut/fill');
+      toast(tr('tool.slope_on', 'Made-up sample slope added. It is not a survey.'));
     }
     siteDirty = true;
     commit();
   });
   document.getElementById('btool-measure')?.addEventListener('click', () => {
-    activateDockBtn('btool-measure');
     plotDrawing = false;
     setTool('draw');
-    toast('Measurement & Polygon tool active: hover and click points for live distances');
+    measuring = true;
+    activateDockBtn('btool-measure');
+    scene.view('top');
+    toast(tr('tool.measure_hint', 'Click points to measure. Enter shows the total and area. Esc ends. Nothing is added to the design.'), 6000);
   });
   document.getElementById('btool-draw')?.addEventListener('click', () => {
     activateDockBtn('btool-draw');
@@ -8343,28 +8384,26 @@ function setupSpacioControls() {
     scene.need = true;
     toast(scene.gContext.visible ? 'Site context layers visible' : 'Site context layers hidden');
   });
+  // White model: how the buildings are drawn, never what they are
+  let plainFacades = false;
+  const rebuild = scene.rebuild.bind(scene);
+  scene.rebuild = () => {
+    if (!plainFacades) rebuild();
+    else {
+      const kept = scene.masses.map((m) => [m, m.details]), over = scene.overlayOn;
+      scene.overlayOn = true;
+      for (const [m] of kept) delete m.details;
+      try { rebuild(); } finally { scene.overlayOn = over; for (const [m, d] of kept) if (d !== undefined) m.details = d; }
+    }
+    if (S.cut != null) scene.gHandles?.clear(); // no drag handles over the floor-inside view
+  };
+  const handles = scene.buildHandles.bind(scene);
+  scene.buildHandles = () => { handles(); if (S.cut != null) scene.gHandles?.clear(); };
   document.getElementById('btn-lod-mode')?.addEventListener('click', (e) => {
-    if (!requireAlt()) return;
-    pushUndo();
-    const anyDetailed = masses().some(m => m.details);
-    masses().forEach(m => {
-      if (anyDetailed) delete m.details;
-      else m.details = { ...DETAIL_DEFAULTS, ground_height: m.ftf };
-    });
-    e.currentTarget.classList.toggle('active', !anyDetailed);
-    commit();
-    toast(!anyDetailed ? 'LOD 300 Architectural Facade enabled' : 'LOD 100 Conceptual Massing enabled');
-  });
-  document.getElementById('btn-terrain-cut')?.addEventListener('click', (e) => {
-    S.cut = S.cut == null ? 0 : null;
-    e.currentTarget.classList.toggle('active', S.cut != null);
-    if (S.cut == null) { scene.setClip(null); scene.need = true; }
-    else applyCut();
-    toast(S.cut != null ? 'Horizontal section cut active' : 'Section cut disabled');
-  });
-  document.getElementById('btn-ruler')?.addEventListener('click', () => {
-    plotDrawing = false;
-    setTool('draw');
-    toast('Ruler active: move cursor to measure distances');
+    plainFacades = !plainFacades;
+    e.currentTarget.classList.toggle('active', plainFacades);
+    scene.rebuild();
+    scene.need = true;
+    toast(plainFacades ? tr('view.white_on', 'White model. The design is not changed.') : tr('view.white_off', 'Windows and balconies shown.'));
   });
 }

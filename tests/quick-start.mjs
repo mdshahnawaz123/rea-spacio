@@ -98,7 +98,10 @@ assert.deepEqual(free.map((x) => x.limit), ['setbacks']);
 assert.ok(free[0].brief.setback_front < 13 && r.project.brief.setback_front === 13, 'the project itself is not changed');
 r = to({ width: '25', depth: '30', far: '8', floors: '30' });
 o = await Q.makeOptions(r.project, 'homes');
-assert.ok(o.length && o.every((x) => x.fails.some((c) => c.rule === 'Parking provided')), 'too many cars for the plot');
-free = await Q.whatStops(r.project, 'homes', o);
+// too many cars for the plot at the height asked: the option is lowered until its cars fit, and never says less than that
+const small = r.project.brief.max_far * 25 * 30;
+assert.ok(o.length && o.every((x) => x.fails.some((c) => c.rule === 'Parking provided') || (x.D.gfa < 0.6 * small && x.D.parking.provided >= x.D.parking.required)), 'too many cars for the plot');
+// a design that stays short of bays (as one kept at full height would): both ways out are offered
+free = await Q.whatStops(r.project, 'homes', [{ fails: [{ rule: 'Parking provided' }] }]);
 assert.ok(free.some((x) => x.limit === 'far' && x.brief.max_far < 8) && free.some((x) => x.limit === 'basements'), 'less floor area or more parking levels');
 console.log('quick-start: ok');

@@ -1,7 +1,7 @@
 // "Quick start": one short form from an empty plot to the Money screen. The first half has no page code (tested in Node);
 // it only turns what the person typed into project settings and runs the app's own generators, checks and measures.
 import { H, N, $, $$ } from './util.js';
-import { newProject } from './model.js';
+import { newProject, HOME_BAYS } from './model.js';
 import { buildable, plotArea } from './sitecalc.js';
 import { plotFromDimensions } from './plot-edit.js';
 import { extractPdfPlainText, parseAffectionPlanText } from './affection-plan.js';
@@ -9,6 +9,9 @@ import { readPdfText } from './pdf-text.js';
 import { regionArea } from './poly.js';
 import { runJob } from './design-jobs.js';
 import { closest, tick } from './quick-options.js';
+import { gfaShareOfBuiltUp, BUA_ASSUMED } from './area-ledger.js';
+import { blockingFails } from './check-words.js';
+import { elementRates } from './feasibility.js';
 export { makeOptions, whatStops } from './quick-options.js';
 import { tr, tx, ltr, onLocaleChange } from './i18n.js';
 
@@ -21,7 +24,9 @@ export const MIXES = {
   family: { studio: 0, b1: 20, b2: 45, b3: 30, b4: 5 },
 };
 /** Concept assumptions for villas: ground + one floor, 4 m between houses, room for a car in front. */
-const VILLA_FLOORS = 2, VILLA_GAP = 4;
+const VILLA_FLOORS = 2, VILLA_GAP = 4, VILLA_FAR = 1;         // starting values for villas: concept assumptions
+/** % of the floor area that is shops when they are asked for. Concept assumption. */
+const SHOP_SHARE = 15;
 /** form field -> [brief field, lowest, highest, whole number] ; metres except coverage, far and floors */
 const LIMITS = {
   far: ['max_far', 0.05, 40], gfa: ['target_gfa', 20, 5e6], floors: ['max_floors', 1, 250, true], height: ['max_height', 3, 1000], coverage: ['max_coverage', 1, 100],
@@ -31,7 +36,7 @@ const MONEY = { sale: 'sale_price', cost: 'build_cost', land: 'land_cost' };
 const blank = () => ({
   v: 1, area_unit: 'm2', len_unit: 'm', plot_mode: 'size', width: '', depth: '', area: '',
   far: '', gfa: '', floors: '', height: '', coverage: '', front: '', side: '', rear: '', gap: '',
-  build: 'homes', mix: 'balanced', own: {}, sale: '', cost: '', land: '', papers: null,
+  area_kind: 'gfa', bua_share: '', build: 'homes', mix: 'balanced', own: {}, sale: '', cost: '', land: '', papers: null,
 });
 
 /** A typed number: thousands commas, spaces and Arabic digits are fine. '' -> null, not a number -> NaN. */
@@ -62,6 +67,7 @@ export function openingInput(project) {
   };
   for (const [k, [field]] of Object.entries(LIMITS)) take(k, project.brief[field], base.brief[field], (v) => show(k === 'gfa' ? v / area : v));
   for (const k of ['sale', 'cost']) take(k, project.feasibility[MONEY[k]], base.feasibility[MONEY[k]], (v) => show(v * area));
+  if ('gfa' in input.kept) input.area_kind = 'gfa';   // the project holds GFA
   take('land', project.feasibility.land_cost, 0, (v) => show(v));
   return input;
 }
@@ -90,6 +96,7 @@ export function readPapers(input, text, name) {
   }
   if (metadata.plotAreaM2) values.area = show(metadata.plotAreaM2 / area, d);
   Object.assign(out, values);
+  if (values.gfa) out.area_kind = 'gfa';
   if (metadata.plotAreaM2 && !(num(input.width) > 0 && num(input.depth) > 0) && input.plot_mode !== 'project') out.plot_mode = 'area';
   out.papers = { name: String(name || '').slice(0, 120), plot: metadata.plotNumber, use: metadata.landUse, values, unused };
   return out;
@@ -100,6 +107,16 @@ export function sourceOf(input, k) {
   if (num(input[k]) === null) return 'start';
   if (input.papers?.values?.[k] === input[k]) return 'papers';
   return input.kept?.[k] === input[k] ? 'kept' : 'typed';
+}
+
+/** Share of a built-up area that counts as GFA with this mix of homes, worked out from the stated concept assumptions. */
+export function builtUpShare(project, input) {
+  const own = input.mix === 'own', shares = MIXES[input.mix] || MIXES.balanced, areaK = input.area_unit === 'sqft' ? SQFT : 1, pk = project.parking || {};
+  const mix = HOME_TYPES.map((k) => {
+    const o = (own && input.own?.[k]) || {}, size = own ? num(o.area) : null;
+    return { share: Math.max(0, own ? num(o.share) || 0 : shares[k]), area: size > 0 ? size * areaK : project.units.mix[k]?.area || 0, bays: Number.isFinite(Number(pk[k] ?? NaN)) ? Number(pk[k]) : HOME_BAYS[k] ?? 1 };
+  });
+  return gfaShareOfBuiltUp({ mix, visitors: Number(pk.visitor_pct) || 0, shops: input.build === 'shops' ? SHOP_SHARE : 0, shopArea: Number(pk.retail_m2_per_bay) || 0, villas: input.build === 'villas' });
 }
 
 /**
@@ -136,11 +153,16 @@ export function quickStartToProject(project, input) {
     const scale = k === 'gfa' ? areaK : 1, v = range(k, num(input[k]), lo / scale, hi / scale, whole);
     limits[k] = { value: v === null ? base[field] : v * scale, source: v === null ? 'start' : sourceOf(input, k) };
   }
+  // the plot limit is on GFA: a total built-up area is turned into GFA first, or the parking and balconies in it become homes
+  const kindBua = input.area_kind === 'bua', typedShare = kindBua ? range('bua_share', num(input.bua_share), 10, 100) : null;
+  const buaShare = !kindBua ? 1 : typedShare === null ? builtUpShare(project, input) : typedShare / 100;
+  if (kindBua && limits.gfa.source !== 'start') limits.gfa = { ...limits.gfa, value: limits.gfa.value * buaShare, bua: limits.gfa.value, share: buaShare, shareTyped: typedShare !== null };
   // floors and height are one limit said twice: a missing one follows the other, so a starting value never cuts a typed one
   const ground = B.podium_ftf, upper = B.typical_ftf, L = limits;
   if (villas && L.floors.source === 'start' && L.height.source === 'start') L.floors.value = VILLA_FLOORS;
   if (L.height.source === 'start' && (L.floors.source !== 'start' || villas)) L.height = { value: Math.ceil(ground + (L.floors.value - 1) * upper), source: 'start', follows: 'floors' };
   else if (L.floors.source === 'start' && L.height.source !== 'start') L.floors = { value: 1 + Math.max(0, Math.floor((L.height.value - ground) / upper + 1e-9)), source: 'start', follows: 'height' };
+  if (villas && L.far.source === 'start') L.far = { value: VILLA_FAR, source: 'start' };
   // FAR and total floor area: the lower one counts; with one typed, the other is worked out
   if (L.gfa.source === 'start') L.gfa = { value: L.far.value * A, source: L.far.source, follows: 'far' };
   else if (L.far.source === 'start') L.far = { value: A ? L.gfa.value / A : L.far.value, source: L.gfa.source, follows: 'gfa' };
@@ -148,11 +170,12 @@ export function quickStartToProject(project, input) {
   for (const [k, [field]] of Object.entries(LIMITS)) B[field] = L[k].value;
   if (A) B.max_far = Math.min(L.far.value, Math.floor((allowed / A) * 1e4 + 1e-6) / 1e4);
   B.target_gfa = Math.round(allowed * 100) / 100;
+  B.max_bua = L.gfa.bua || null;                 // a typed built-up area stays a limit of its own, checked on the finished design
 
   // what to build
   const shops = input.build === 'shops';
   if (!villas) {
-    Object.assign(B, shops ? { res_share: 85, retail_share: 15, office_share: 0, podium_floors: 1 } : { res_share: 100, retail_share: 0, office_share: 0, podium_floors: 1 });
+    Object.assign(B, shops ? { res_share: 100 - SHOP_SHARE, retail_share: SHOP_SHARE, office_share: 0, podium_floors: 1 } : { res_share: 100, retail_share: 0, office_share: 0, podium_floors: 1 });
     const own = input.mix === 'own', shares = MIXES[input.mix] || MIXES.balanced;
     let total = 0, ok = true;
     for (const k of HOME_TYPES) {
@@ -173,11 +196,12 @@ export function quickStartToProject(project, input) {
   // money: nothing is filled in for the person
   const F = p.feasibility, price = {};
   for (const k of ['sale', 'cost']) { const v = range(k, num(input[k]), 0.01, 1e7); price[k] = v; F[MONEY[k]] = v === null ? null : Math.round((v / areaK) * 100) / 100; }
+  F.entered = { ...F.entered, sale_price: price.sale !== null, build_cost: price.cost !== null };      // typed by the person, even when equal to a starting value
   F.land_cost = range('land', num(input.land), 0, 1e12) || 0;
   p.display = { ...p.display, area_unit: input.area_unit === 'sqft' ? 'sqft' : 'm2' };
   if (input.papers?.plot && !p.compliance.reference) p.compliance.reference = `Affection Plan ${input.papers.plot}`;
   const applied = { ...Object.fromEntries(Object.entries(LIMITS).map(([k, [f]]) => [k, B[f]])), sale: F.sale_price, cost: F.build_cost, land: F.land_cost };
-  return { project: p, errors, limits, ring, sameRing, area: A, allowed, applied, priced: price.sale !== null && price.cost !== null };
+  return { project: p, errors, limits, buaShare, ring, sameRing, area: A, allowed, applied, priced: price.sale !== null && price.cost !== null };
 }
 
 /** Limits still on a starting value, as [name, value]; `project` leaves out those changed in the app afterwards. */
@@ -212,7 +236,7 @@ const CSS = `
 .qs-seg input:focus-visible+span,#quick-start :is(button,.btn):focus-visible,.qs-file:focus-within{outline:2px solid #0f4c4a;outline-offset:2px}
 .qs-row{display:grid;gap:9px 10px;margin:0 0 9px}.qs-2{grid-template-columns:repeat(2,minmax(0,1fr))}.qs-3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .qs-f{display:flex;flex-direction:column;gap:3px;min-width:0;font-size:12.5px;justify-content:flex-end}.qs-f>span:first-child .u{color:var(--muted)}
-.qs-f input,.qs-f select{font-size:14px;padding:6px 8px;border-color:#cfd6da}.qs-f input::placeholder{color:#6b7380;opacity:1}
+.qs-f input,.qs-f select{font-size:14px;padding:6px 8px;border-color:#cfd6da}.qs-f select.qs-kind{font-size:12.5px;padding:0 2px;border:0;border-bottom:1px dashed #8a979c;border-radius:0;background:transparent;width:fit-content;max-width:100%;color:inherit}.qs-f input::placeholder{color:#6b7380;opacity:1}
 .qs-f input[aria-invalid=true]{border-color:var(--bad);background:#fff7f6}
 .qs-tag{font-size:11.5px;color:#0f4c4a;min-height:16px}.qs-row:not(:has(.qs-tag:not(:empty))) .qs-tag,.qs-tag:empty:only-child{min-height:0}.qs-tag.start{color:#855a05}.qs-tag.err{color:#a8322a;font-weight:600}
 .qs-note{margin:0 0 9px;color:var(--muted);font-size:12.5px}
@@ -277,6 +301,9 @@ export function openQuickStart() {
 const seg = (name, value, list, label) => `<div class="qs-seg" role="radiogroup" aria-label="${H(label)}">${list.map(([v, t]) => `<label><input type="radio" name="qs-${name}" data-qs-set="${name}" value="${v}" ${v === value ? 'checked' : ''}><span>${H(t)}</span></label>`).join('')}</div>`;
 const fld = (k, label, unit = '') => `<label class="qs-f"><span>${H(label)}${unit ? ` <span class="u">(${H(tx('unit', unit))})</span>` : ''}</span><input type="text" inputmode="decimal" autocomplete="off" id="qs-${k}" data-qs="${k}" value="${H(input[k])}" aria-describedby="qst-${k}"><span class="qs-tag" id="qst-${k}"></span></label>`;
 
+/** The floor area, with the kind of area it is in its label: only GFA is what the plot limit counts. */
+const areaField = (au) => `<div class="qs-f"><select data-qs-set="area_kind" id="qs-area_kind" class="qs-kind" aria-label="${H(tr('qs.area_kind', 'Kind of floor area'))}"><option value="gfa" ${input.area_kind === 'bua' ? '' : 'selected'}>${H(tr('qs.kind_gfa', 'or total GFA'))} (${H(au)})</option><option value="bua" ${input.area_kind === 'bua' ? 'selected' : ''}>${H(tr('qs.kind_bua', 'or total built-up area'))} (${H(au)})</option></select><input type="text" inputmode="decimal" autocomplete="off" id="qs-gfa" data-qs="gfa" value="${H(input.gfa)}" aria-label="${H(input.area_kind === 'bua' ? tr('qs.bua', 'Total built-up area') : tr('qs.gfa_full', 'Total GFA'))}" aria-describedby="qst-gfa"><span class="qs-tag" id="qst-gfa"></span></div>`;
+
 function paint(focus = null) {
   const S = session.state(), sq = input.area_unit === 'sqft', au = sq ? tr('qs.sqft', 'sq ft') : 'm²', villas = input.build === 'villas', P = input.papers;
   const drawn = input.plot_mode === 'project' || ringKey(S.project.site.plot) !== ringKey(newProject().site.plot), has = S.project.alternatives.filter((a) => a.masses.length).length;
@@ -294,7 +321,8 @@ function paint(focus = null) {
       : `<p class="qs-note">${tr('qs.drawn', 'The plot that is drawn in this project is used, with its road side and its own setbacks.')}</p>`}
           <button type="button" class="btn sm" id="qsDraw">${tr('qs.draw', 'Draw it or import a file instead')}</button></div><div id="qsPlan"></div></div></fieldset>
       <fieldset><legend>${tr('qs.limits', 'What the plot allows')}</legend>
-        <div class="qs-row qs-2">${fld('far', tr('qs.far', 'FAR (plot ratio)'))}${fld('gfa', tr('qs.gfa', 'or total floor area'), au)}</div>
+        <div class="qs-row qs-2">${fld('far', tr('qs.far', 'FAR (plot ratio)'))}${areaField(au)}</div>
+        ${input.area_kind === 'bua' ? `<div class="qs-row" style="grid-template-columns:150px minmax(0,1fr);align-items:start">${fld('bua_share', tr('qs.bua_share', 'Part that is GFA'), '%')}<p class="qs-note" id="qsBua" style="margin:0"></p></div>` : ''}
         <div class="qs-row qs-3">${fld('floors', tr('qs.floors', 'Floors with ground'))}${fld('height', tr('qs.height', 'Height'), 'm')}${fld('coverage', tr('qs.coverage', 'Ground covered'), '%')}</div>
         <div class="qs-row qs-3" style="margin:0">${fld('front', tr('qs.front', 'Road setback'), 'm')}${fld('side', tr('qs.side', 'Side setback'), 'm')}${fld('rear', tr('qs.rear', 'Back setback'), 'm')}</div></fieldset></div>
       <div><fieldset><legend>${tr('qs.build', 'What to build')}</legend>
@@ -342,7 +370,7 @@ function update(errors = []) {
     const k = el.dataset.qs, l = q.limits[k], err = shown.get(k);
     el.toggleAttribute('aria-invalid', false);
     if (l) {
-      const v = k === 'gfa' && sq ? l.value / SQFT : l.value, empty = num(input[k]) === null;
+      const v = k === 'gfa' ? l.value / q.buaShare / (sq ? SQFT : 1) : l.value, empty = num(input[k]) === null;
       el.placeholder = empty && (q.area || !['gfa'].includes(k)) && Number.isFinite(v) ? N(v, k === 'gfa' ? 0 : 2) : '';
       const src = empty ? 'start' : l.source;
       if (l.follows === 'far' || l.follows === 'gfa') tag(k, l.follows === 'far' ? tr('qs.from_far', 'from the FAR') : tr('qs.from_gfa', 'from the floor area'), l.source === 'start' ? 'start' : '');
@@ -358,7 +386,16 @@ function update(errors = []) {
     own.textContent = e ? e.text : tr('qs.own_total', 'Total {n}%. Empty sizes keep the grey starting size.', { n: N(sum, 1) });
     own.className = `qs-tag ${e ? 'err' : Math.abs(sum - 100) < 1e-4 ? '' : 'start'}`;
   }
-  const missing = num(input.sale) === null || num(input.cost) === null;
+  if (input.area_kind === 'bua') {
+    const g = q.limits.gfa, fixed = num(input.bua_share) !== null, size = (v) => `${N(sq ? v / SQFT : v)} ${sq ? tr('qs.sqft', 'sq ft') : 'm²'}`;
+    $('#qs-bua_share', box).placeholder = N(100 * q.buaShare);
+    if (!shown.get('bua_share')) tag('bua_share', fixed ? '' : tr('qs.bua_assumed', 'worked out'), fixed ? '' : 'start');
+    $('#qsBua', box).textContent = [g.bua ? tr('qs.bua_is', '{bua} built-up is taken as {gfa} of GFA.', { bua: size(g.bua), gfa: size(g.value) }) : '',
+      tr('qs.bua_why', 'Built-up area also counts covered parking, basements and balconies (Dubai Building Code 2021, A.5.2.2).'),
+      fixed ? '' : input.build === 'villas' ? tr('qs.bua_how_villas', 'Concept assumption: balconies and terraces are {balcony}% of GFA, cars stand in the open.', { balcony: BUA_ASSUMED.balcony })
+        : tr('qs.bua_how', 'Concept assumptions: {net}% of GFA is inside homes, a parking bay takes {bay} m² under cover, balconies are {balcony}% of GFA.', BUA_ASSUMED)].filter(Boolean).join(' ');
+  }
+  const missing = num(input.sale) === null || (num(input.cost) === null && !elementRates(S.project).used);
   $('#qsMoney', box).textContent = missing ? tr('qs.no_price', 'Add your sale price and building cost to see the money. Left empty they stay empty: this app has no market prices.') : '';
 
   const left = q.ring ? regionArea(buildable(q.project.site, q.project.brief).region) : 0, A = (v) => `${N(sq ? v / SQFT : v)} ${sq ? tr('qs.sqft', 'sq ft') : 'm²'}`;
@@ -476,7 +513,7 @@ function explain(q, options, free) {
 
 function finish({ q, options }) {
   const p = session.state().project, { kept, ...typed } = input;
-  const record = { v: 1, input: typed, done: true, ring: ringKey(q.project.site.plot), applied: q.applied, limits: q.limits, made: options.length, meet: options.filter((o) => !o.fails.length).length,
+  const record = { v: 1, input: typed, done: true, ring: ringKey(q.project.site.plot), applied: q.applied, limits: q.limits, made: options.length, meet: options.filter((o) => !blockingFails(o.D).length).length,
     used: Math.max(...options.map((o) => o.D.gfa)) / q.allowed, left: regionArea(buildable(q.project.site, q.project.brief).region), area: q.area, basements: options.some((o) => o.D.parking.basements > 0) };
   box.remove(); box = null;
   p.quickStart = record;
@@ -491,11 +528,14 @@ export function quickStartNote(project) {
   const start = startingLimits(r.limits, r.input.area_unit, project), F = project.feasibility, lines = [];
   const size = (v) => (r.input.area_unit === 'sqft' ? `${N(v / SQFT)} ${tr('qs.sqft', 'sq ft')}` : `${N(v)} m²`);
   if (r.made < 3) lines.push(r.made === 1 ? tr('qs.only_one', 'Only 1 kind of building fits this plot and these limits.') : tr('qs.only_two', 'Only 2 kinds of building fit this plot and these limits.'));
-  if (r.meet < r.made) lines.push(tr('qs.some_meet', '{n} of the {of} options meet all limits. The table shows which.', { n: r.meet, of: r.made }));
+  if (r.meet < r.made) lines.push(tr('qs.some_pass', 'Options that meet the plot limits and the escape rules: {n} of {of}. The list below says what fails in each.', { n: r.meet, of: r.made }));
+  const g = r.limits.gfa;
+  if (g?.bua) lines.push(g.shareTyped ? tr('qs.bua_used_typed', 'Your {bua} of built-up area is taken as {gfa} of GFA ({n}%, your figure).', { bua: size(g.bua), gfa: size(g.value), n: N(100 * g.share) })
+    : tr('qs.bua_used', 'Your {bua} of built-up area is taken as {gfa} of GFA ({n}%). That is a concept assumption about parking and balconies.', { bua: size(g.bua), gfa: size(g.value), n: N(100 * g.share) }));
   if (r.used < 0.9 && (r.limits.far.source !== 'start' || r.limits.gfa.source !== 'start')) lines.push(tr('qs.used', 'The largest option uses {n}% of the floor area allowed. The setbacks leave {left} of the {plot} plot to build on.', { n: N(r.used * 100), left: size(r.left), plot: size(r.area) }));
-  const noSale = !(F.sale_price > 0) && !Object.keys(F.sale_rates || {}).length, noCost = !(F.build_cost > 0);
+  const noSale = !(F.sale_price > 0) && !Object.keys(F.sale_rates || {}).length, noCost = !(F.build_cost > 0) && !elementRates(project).used;
   if (project.feasibility.appraisal?.mode !== 'rent' && (noSale || noCost)) lines.push(`<b>${noSale && noCost ? tr('qs.add_both', 'Add your sale price and construction cost under Prices to see the money.') : noSale ? tr('qs.add_sale', 'Add your sale price under Prices to see the money.') : tr('qs.add_cost', 'Add your construction cost under Prices to see the money.')}</b>`);
   if (start.length) lines.push(tr('qs.check_limits', "Starting values, not from the plot's papers: {list}. Check them before you rely on this.", { list: listed(start.map(([n, v]) => `${H(n)} ${ltr(H(v))}`)) }));
-  if (!noCost && r.basements && F.basement_cost === newProject().feasibility.basement_cost) lines.push(tr('qs.basement', 'Basements are priced at a starting value of AED {n} per m². Change it in the brief.', { n: N(F.basement_cost) }));
+  if (!noCost && !elementRates(project).used && r.basements && F.basement_cost === newProject().feasibility.basement_cost) lines.push(tr('qs.basement', 'Basements are priced at a starting value of AED {n} per m². Change it in the brief.', { n: N(F.basement_cost) }));
   return `<div class="qs-result" id="qsResult">${lines.map((l) => `<p>${l}</p>`).join('')}<button type="button" class="btn sm" data-open-quick>${tr('qs.change', 'Change the plot or limits')}</button></div>`;
 }

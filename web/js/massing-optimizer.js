@@ -70,15 +70,17 @@ export function optimizeMassing(project, ctx, opts = {}) {
     brief.podium_floors ?? 1,
     Math.max(0, (brief.podium_floors ?? 1) - 1),
   ])];
-  const farScales = [1.0, 0.9, 0.8];
-  const covScales = [1.0, 0.82];
+  // full size, a slimmer building of the same size, and two smaller ones
+  const sizes = [[1.0, 1.0], [1.0, 0.82], [0.9, 1.0], [0.8, 1.0]];
 
   const seen = new Set();
   const evaluated = [];
+  // the search compares areas, cost and limits; rooms are set out only in the designs it offers (below)
+  const rough = { ...project, rules: { ...project.rules, quick_plans: true } };
 
   for (const pf of podiumSet) {
-    for (const fs of farScales) {
-      for (const cs of covScales) {
+    for (const [fs, cs] of sizes) {
+      {
         const variantBrief = {
           ...brief,
           podium_floors: pf,
@@ -90,7 +92,7 @@ export function optimizeMassing(project, ctx, opts = {}) {
         for (const opt of raw) {
           if (!opt.masses?.length) continue;
           settleBases(opt.masses);
-          const D = computeDesign(project, { masses: opt.masses });
+          const D = computeDesign(rough, { masses: opt.masses }, undefined, { rooms: false });
           const fails = failCount(D.checks.filter((k) => k.rule !== 'Target GFA'));  // scored as gfaFit, not a limit
           const profit = Number.isFinite(D.feasibility?.profit) ? D.feasibility.profit : 0;
           const openSpace = Math.max(0, (D.plotArea || 0) - (D.footprint || 0));     // m²
@@ -158,6 +160,11 @@ export function optimizeMassing(project, ctx, opts = {}) {
     if (!top.includes(c)) top.push(c);
   }
 
+  for (const c of top) {
+    c.D = computeDesign(project, { masses: c.masses });
+    c.fails = failCount(c.D.checks.filter((k) => k.rule !== 'Target GFA'));
+    c.objectives = { ...c.objectives, profit: Number.isFinite(c.D.feasibility?.profit) ? c.D.feasibility.profit : 0 };
+  }
   const formatted = top.map((c, idx) => {
     const pctFit = Math.round(c.objectives.gfaFit * 100);
     const openPct = ctx.plotArea > 0 ? Math.round((c.objectives.openSpace / ctx.plotArea) * 100) : 0;

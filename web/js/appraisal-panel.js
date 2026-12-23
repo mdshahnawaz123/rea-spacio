@@ -1,16 +1,19 @@
 // "Money" screen: what the land is worth with each design, whether it pays, and the client report (PDF).
 import { H, N, $, $$, toast, download, slug, icon, useCredit } from './util.js';
-import { feasibility } from './feasibility.js';
+import { feasibility, elementRates } from './feasibility.js';
+import { failedInWords, soldWrong } from './check-words.js';
+import { areaLedger } from './area-ledger.js';
 import { appraiseOptions, appraisalAssumptions, appraisalMode, listWords, verdictText, startingRates, rentAssumptions, APPRAISAL_FIELDS, PACE_FIELDS, RENT_FIELDS, PRICE_STEPS, COST_STEPS } from './appraisal.js';
 import { buildReport, exportReportPDF, irrText, logoInfo, LOGO_MAX_BYTES, COMPANY_MAX } from './client-report.js';
 import { isConfidential } from './confidential.js';
-import { tr, tx, ltr, isRTL } from './i18n.js';
+import { designName, tr, tx, ltr, isRTL } from './i18n.js';
 import { mountShare } from './share-panel.js';
 
 const M = (v) => (!Number.isFinite(v) ? '–' : Math.abs(v) >= 1e6 ? tr('money.millions', '{n} M', { n: (v / 1e6).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }) : N(v));
 const RATE_FIELDS = [['land_cost', 'Land price asked (blank if unknown)', 'AED', 100000], ['sale_price', 'Sale price', 'AED/m² net', 100], ['build_cost', 'Construction above ground', 'AED/m² gross', 100]];
 
 const CSS = `
+@media (max-width:760px){#apOptions,#apOptions tbody{display:block}#apOptions thead{display:none}#apOptions tr{display:grid;grid-template-columns:1fr 1fr;gap:2px 14px;padding:10px;border-bottom:1px solid var(--line)}#apOptions td{display:flex;justify-content:space-between;gap:8px;border:0;padding:3px 0!important;font-size:12.5px;white-space:normal}#apOptions td[data-l]::before{content:attr(data-l);color:var(--muted)}#apOptions td:first-child,#apOptions td.ap-land{grid-column:1/-1}#apOptions td.ap-land{order:-1;font-size:15px}#apOptions td:first-child{order:-2;font-size:14px;justify-content:flex-start}}
 .ap{display:grid;grid-template-columns:290px minmax(0,1fr);gap:20px;max-width:1240px;margin:0 auto}
 .ap-in{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;align-self:start}
 .ap-in h3{font-size:13px;margin:0 0 8px}.ap-in h3+h3,.ap-in .field+h3,.ap-in div+h3{margin-top:16px}
@@ -25,6 +28,9 @@ const CSS = `
 .ap tbody tr[data-ap-opt]{cursor:pointer}.ap tbody tr[data-ap-opt]:hover{background:var(--panel2)}.ap tr.on{background:#e6f0ee}
 .ap h3.t{font-size:14px;margin:22px 0 6px}.ap .grid td{text-align:center}.ap .good{background:#dcefe4}.ap .mid{background:#f8efdc}.ap .bad{background:#f6dfdc}.ap .now{outline:2px solid var(--text);outline-offset:-2px}
 .ap .grid th,.ap .grid td{padding:7px 5px}#apOptions th,#apOptions td{padding-inline:5px}#apOptions th{white-space:normal;vertical-align:bottom}#apOptions td:first-child{white-space:normal}
+.ap-why{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px 22px;margin:10px 0 0}.ap-why h4{font-size:12.5px;margin:0 0 4px}.ap-why ul{margin:0;padding:0;list-style:none;font-size:12.5px;line-height:1.4}
+.ap-why li{position:relative;padding-inline-start:14px;margin:0 0 3px;color:var(--muted)}.ap-why li::before{content:"";position:absolute;inset-inline-start:1px;top:.45em;width:7px;height:7px;border-radius:50%;background:#b9812a}.ap-why li.stop{color:#8c2620}.ap-why li.stop::before{background:#a8322a}.ap-why li.none::before{background:#2f7d5b}
+.ap .pill{white-space:nowrap}#apAreas td{white-space:normal;vertical-align:top}#apAreas td:nth-child(2){white-space:nowrap}#apAreas td:last-child{text-align:start;color:var(--muted);font-size:12.5px;width:54%}#apAreas tr.part td:first-child{padding-inline-start:22px;color:var(--muted)}
 .ap-two{display:grid;grid-template-columns:minmax(0,.72fr) minmax(0,1fr);gap:20px}.ap-scroll{overflow-x:auto}
 @media(max-width:900px){.ap,.ap-two{grid-template-columns:minmax(0,1fr)}.ap-answer{font-size:18px}.ap-out{order:-1}}`;
 
@@ -38,6 +44,21 @@ function chart(r) {
     <path d="M${v.map((q, i) => `${x(i).toFixed(1)},${y(q).toFixed(1)}`).join('L')}" fill="none" stroke="#0f4c4a" stroke-width="2.5"/>
     ${r.peakFunding > 0 ? `<circle cx="${x(r.peakMonth)}" cy="${y(-r.peakFunding)}" r="4" fill="#a8322a"/><circle cx="${isRTL() ? w - 18 : 18}" cy="20" r="4" fill="#a8322a"/><text x="${isRTL() ? w - 27 : 27}" y="24"${isRTL() ? ' direction="rtl"' : ''} font-size="12" font-weight="600" fill="#a8322a">${H(tr('money.peak', 'Most cash needed AED {amount} in month {month}', { amount: M(r.peakFunding), month: r.peakMonth }))}</text>` : ''}
     <text x="8" y="${h - 7}"${isRTL() ? ' direction="rtl" text-anchor="end"' : ''} font-size="11" fill="#5b6b72">${tr('money.month', 'Month {n}', { n: 0 })}</text><text x="${w - 8}" y="${h - 7}"${isRTL() ? ' direction="rtl" text-anchor="start"' : ' text-anchor="end"'} font-size="11" fill="#5b6b72">${tr('money.month', 'Month {n}', { n: r.durationMonths })}</text></svg>`;
+}
+
+/** GFA, built-up area and sellable area of one option, with what separates them and the clause each follows. */
+function areasTable(o, p) {
+  const A = o.D.areas || areaLedger(o.D), sq = p.display?.area_unit === 'sqft', show = (v) => (v === null ? tr('money.not_known', 'not known') : `${N(sq ? v / 0.09290304 : v)} ${sq ? tr('qs.sqft', 'sq ft') : 'm²'}`);
+  const row = (name, v, note, head = false) => `<tr${head ? '' : ' class="part"'}><td>${head ? `<b>${name}</b>` : name}</td><td>${head ? `<b>${show(v)}</b>` : show(v)}</td><td>${note}</td></tr>`;
+  const code = (c) => tr('areas.clause', 'Dubai Building Code 2021, {clause}', { clause: ltr(c) });
+  let h = `<h3 class="t">${tr('areas.head', 'Areas of {name}', { name: H(designName(o.name)) })}</h3><div class="ap-scroll"><table id="apAreas">`;
+  h += row(tr('areas.gfa', 'Gross floor area (GFA)'), A.gfa, `${tr('areas.gfa_note', 'All floors above ground, without parking and balconies. The plot limit is on this area.')} ${code('A.5.2.1')}.`, true);
+  if (A.parking > 0) h += row(tr('areas.parking', '+ parking floors above ground'), A.parking, Math.abs(A.counted - A.gfa) > 1 ? tr('areas.parking_counted', 'The code leaves parking out of GFA. The brief counts it, so the checks use {area}.', { area: show(A.counted) }) : '');
+  h += row(tr('areas.basement', '+ basements'), A.basement, A.basementLevels ? tr('areas.levels', 'Levels: {n}', { n: A.basementLevels }) : '');
+  h += row(tr('areas.balconies', '+ balconies'), A.balconies, A.balconies ? '' : tr('areas.no_balconies', 'None are part of this design yet. Any in the 3D view are only indicative.'));
+  h += row(tr('areas.bua', 'Total built-up area'), A.bua, `${tr('areas.bua_note', 'Everything built, with covered parking, basements and balconies. Open parking is not counted.')} ${code('A.5.2.2')}.`, true);
+  h += row(tr('areas.sellable', 'Sellable area'), A.sellable, tr('areas.sellable_note', 'Net area inside homes and other lettable space, plus private balconies. The code does not define it: this is a concept assumption. Prices apply to the {area} inside.', { area: show(A.inside) }), true);
+  return `${h}</table></div><p class="small muted">${tr('areas.shafts', 'Lift shafts, ducts and plant rooms are not drawn separately, so they are still inside the GFA and built-up area.')}</p>`;
 }
 
 /**
@@ -54,13 +75,16 @@ export function renderAppraisal(host, deps) {
     const all = work(), o = all.options.find((k) => k.id === picked) || all.best || all.options[0], r = o.r;
     const renting = appraisalMode(p) === 'rent', term = renting ? 'rent' : 'price';
     const start = renting ? [...startingRates(p).filter((n) => n !== 'sale price'), ...rentAssumptions(p).starting.map((n) => n.toLowerCase())] : startingRates(p);
-    let h = `<p class="ap-answer" id="apAnswer">${H(verdictText(r, o.name, tr))}</p>${deps.note?.() || ''}`;
+    let h = `<p class="ap-answer" id="apAnswer">${H(verdictText(r, designName(o.name), tr))}</p>${deps.note?.() || ''}`;
     if (start.length) {
       const names = start.map((q) => tx('rate', q)), and = tr('verdict.and', ' and ');
       const what = names.length < 3 ? names.join(and) : `${names.slice(0, -1).join(tr('common.comma', ', '))}${and}${names.at(-1)}`;
       h += `<div class="ap-warn" id="apStart">${H(start.length > 1 ? tr('money.start_many', 'The {what} are starting values, not market data. Enter your own on the left before you rely on this.', { what }) : tr('money.start_one', 'The {what} is a starting value, not market data. Enter your own on the left before you rely on this.', { what }))}</div>`;
     }
-    if (!all.bestMeetsLimits && all.best) h += `<div class="ap-warn">${tr('money.no_design', 'No design meets all planning, site and parking limits yet. See Checks.')}</div>`;
+    const words = new Map(all.options.map((k) => [k.id, failedInWords(k.D, tr, (q) => tx('checks.rule', q))]));
+    if (!all.options.some((k) => !k.blocking.length)) h += `<div class="ap-warn" id="apNoBest">${tr('money.no_best', 'No design can be recommended yet: each one breaks a planning, parking or fire escape limit, marked red below. The land values hold only if that is put right.')}</div>`;
+    else if (o.blocking.length) h += `<div class="ap-warn" id="apNoBest">${tr('money.this_blocked', '{name} breaks a planning, parking or fire escape limit, marked red below. Its land value holds only if that is put right.', { name: H(designName(o.name)) })}</div>`;
+    if (soldWrong(o.D)) h += `<div class="ap-warn" id="apBeds">${tr('money.beds_short', '{n} of {m} homes in {name} have fewer bedrooms than they are sold with. The income counts them as sold, so it is too high.', { n: N(o.D.homeRooms?.short), m: N(o.D.homeRooms?.homes), name: H(designName(o.name)) })}</div>`;
     const pc = (v) => `${N(v, 1)}%`, unset = () => tr('common.not_set_money', 'not set');
     const cols = renting ? [
       [tr('money.net_income', 'Net income a year'), (q, ok) => (q.rent.net === null ? tr('money.rent_not_set', 'rent not set') : M(q.rent.net))],
@@ -71,10 +95,12 @@ export function renderAppraisal(host, deps) {
       [tr('money.sales', 'Sales income'), (q, ok) => (ok ? M(q.revenue) : unset())], [tr('money.total_cost', 'Total cost'), (q, ok) => (ok ? M(q.totalCost) : unset())],
       [tr('money.profit', 'Profit'), (q, ok) => (ok ? pc(q.marginPct) : unset())], [tr('money.return', 'Return a year'), (q, ok) => (ok && q.irrPct !== null ? tx('irr', irrText(q).replace(' a year', '')) : '–')],
     ];
-    h += `<div class="ap-scroll"><table id="apOptions"><thead><tr><th>${tr('money.design', 'Design')}</th><th>${tr('money.homes', 'Homes')}</th><th>${tr('money.gfa', 'GFA m²')}</th>${cols.map(([t]) => `<th>${t}</th>`).join('')}<th>${tr('money.land_worth', 'Land worth up to')}</th><th>${tr('money.limits', 'Limits')}</th></tr></thead><tbody>${all.options.map((k) => {
-      const q = k.r, ok = q.status === 'ready';
-      return `<tr data-ap-opt="${H(k.id)}" tabindex="0" class="${k.id === o.id ? 'on' : ''}"><td><b>${H(k.name)}</b>${all.best?.id === k.id ? ` <span class="pill ok">${tr('money.best', 'best')}</span>` : ''}</td><td>${N(k.D.units)}</td><td>${N(k.D.gfa)}</td>${cols.map(([, get]) => `<td>${get(q, ok)}</td>`).join('')}<td><b>${ok ? (q.reachable ? M(q.residualLand) : tr('money.below_zero', 'below zero')) : unset()}</b></td><td>${k.fails.length ? `<span class="pill fail" title="${H(k.fails.map((c) => tx('checks.rule', c.rule)).join(tr('common.comma', ', ')))}">${tr('money.n_not_met', '{n} not met', { n: k.fails.length })}</span>` : tr('money.met', 'met')}</td></tr>`;
+    h += `<div class="ap-scroll"><table id="apOptions"><thead><tr><th>${tr('money.design', 'Design')}</th><th>${tr('money.homes', 'Homes')}</th><th>${tr('money.gfa', 'GFA m²')}</th>${cols.map(([t]) => `<th>${t}</th>`).join('')}<th>${tr('money.land_worth', 'Land worth up to')}</th><th>${tr('money.checks', 'Checks')}</th></tr></thead><tbody>${all.options.map((k) => {
+      const q = k.r, ok = q.status === 'ready', bad = words.get(k.id).length;
+      return `<tr data-ap-opt="${H(k.id)}" tabindex="0" class="${k.id === o.id ? 'on' : ''}"><td><b>${H(designName(k.name))}</b>${all.bestSound && all.best?.id === k.id ? ` <span class="pill ok">${tr('money.best', 'best')}</span>` : ''}</td><td data-l="${H(tr('money.homes', 'Homes'))}">${N(k.D.units)}</td><td data-l="${H(tr('money.gfa', 'GFA m²'))}">${N(k.D.gfa)}</td>${cols.map(([t, get]) => `<td data-l="${H(t)}">${get(q, ok)}</td>`).join('')}<td class="ap-land" data-l="${H(tr('money.land_worth', 'Land worth up to'))}"><b>${ok ? (q.reachable ? M(q.residualLand) : tr('money.below_zero', 'below zero')) : unset()}</b></td><td data-l="${H(tr('money.checks', 'Checks'))}">${bad ? `<span class="pill ${k.blocking.length ? 'bad' : 'stale'}">${tr('money.n_not_met', '{n} not met', { n: bad })}</span>` : `<span class="pill ok">${tr('money.none_failed', 'none failed')}</span>`}</td></tr>`;
     }).join('')}</tbody></table></div>`;
+    if ([...words.values()].some((q) => q.length)) h += `<h3 class="t">${tr('money.not_met_head', 'What is not met')}</h3><div class="small muted">${tr('money.not_met_note', 'Red must be put right before the design can be approved. Amber is design work still to do.')}</div><div class="ap-why" id="apWhy">${all.options.map((k) => `<section data-ap-why="${H(k.id)}"><h4>${H(designName(k.name))}</h4><ul>${words.get(k.id).map((c) => `<li class="${c.blocking ? 'stop' : ''}">${H(c.text)}</li>`).join('') || `<li class="none">${tr('money.none_failed', 'none failed')}</li>`}</ul></section>`).join('')}</div>`;
+    h += areasTable(o, p);
     if (r.status === 'ready') {
       const c = r.cost, line = (a, b, s = '') => `<tr><td>${s ? `<b>${a}</b>` : a}</td><td>${s ? `<b>${M(b)}</b>` : M(b)}</td></tr>`;
       h += `<div class="ap-two"><div><h3 class="t">${tr('money.where', 'Where the money goes, AED')}</h3><table>${line(renting ? tr('money.completion_value', 'Value at completion') : tr('money.sales', 'Sales income'), r.revenue, 1)}${line(r.landKnown ? tr('money.land_asked', 'Land, price asked') : tr('money.land_highest', 'Land, at the highest price'), c.land)}${line(tr('money.land_fee', 'Land transfer fee'), c.landFee)}${line(tr('money.construction', 'Construction'), c.construction)}${line(tr('money.soft', 'Soft costs'), c.soft)}${line(tr('money.contingency', 'Contingency'), c.contingency)}${renting ? '' : line(tr('money.selling', 'Sales and marketing'), c.selling)}${line(tr('money.interest', 'Interest'), c.interest)}${line(tr('money.profit', 'Profit'), r.profit, 1)}</table>
@@ -100,6 +126,9 @@ export function renderAppraisal(host, deps) {
   const sellOnly = ['selling_pct', 'during_pct'];
   host.innerHTML = `<div class="ap"><form class="ap-in" onsubmit="return false"><label class="field">${tr('money.after', 'After construction')}<select id="apMode"><option value="sell" ${mode === 'sell' ? 'selected' : ''}>${tr('money.sell', 'Sell')}</option><option value="rent" ${mode === 'rent' ? 'selected' : ''}>${tr('money.keep_rent', 'Keep and rent')}</option></select></label>
     <h3>${tr('money.prices', 'Prices')}</h3>${RATE_FIELDS.map(([k, l, u, st]) => {
+      const el = elementRates(p);
+      if (k === 'build_cost' && el.used) return `<div class="note" id="apElements" style="margin-bottom:9px">${tr('money.elements', 'Construction is priced with the element rates in the brief, here and in every report.')}</div>`;
+      if (k === 'build_cost' && el.set) return field('data-ap-rate', k, l, u, st, f[k]) + `<div class="note" style="margin-bottom:9px">${tr('money.elements_part', '{n} of {of} element rates are entered in the brief. This single rate is used until all are.', { n: el.set, of: el.of })}</div>`;
       const html = k === 'sale_price' && byType ? `<div class="note" style="margin-bottom:9px">${tr('money.by_type', 'Sale prices are set by home type in the brief.')}</div>` : field('data-ap-rate', k, l, u, st, k === 'land_cost' ? f[k] || '' : f[k]);
       return k === 'sale_price' ? only('sell', html) : html;
     }).join('')}
@@ -142,6 +171,7 @@ export function renderAppraisal(host, deps) {
     const k = el.dataset.apRate, v = parseFloat(el.value);
     if (el.value.trim() === '') f[k] = k === 'land_cost' ? 0 : null;
     else if (Number.isFinite(v) && v >= 0) f[k] = v; else return;
+    f.entered = { ...f.entered, [k]: el.value.trim() !== '' };
     deps.changed(); paint();
   }));
   $$('[data-ap-in]', host).forEach((el) => (el.oninput = () => {
@@ -153,7 +183,7 @@ export function renderAppraisal(host, deps) {
     deps.changed(); paint();
   }));
   mountShare($('#apShare', host), { state: deps.state, build: async () => (await makeReport(deps, host.dataset.apChosen, false)).report });
-  $('#apSqft', host).onchange = (e) => { p.display = { ...(p.display || {}), area_unit: e.target.checked ? 'sqft' : 'm2' }; deps.changed(); };
+  $('#apSqft', host).onchange = (e) => { p.display = { ...(p.display || {}), area_unit: e.target.checked ? 'sqft' : 'm2' }; deps.changed(); paint(); };
   $('#apHide', host).onchange = (e) => { S.reportHideFinance = e.target.checked; };
   $('#apReport', host).onclick = async (e) => {
     const b = e.currentTarget; if (b.disabled) return;

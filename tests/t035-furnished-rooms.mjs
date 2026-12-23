@@ -67,6 +67,15 @@ const kitChk = checkRoom(kitchenRoom);
 ok(kitChk.status === 'pass' && kitChk.furniture.items.some((i) => i.kind === 'kitchen_run'), 'kitchen places kitchen run + work clearance');
 ok(kitChk.checks.find((c) => c.id === 'clearance').status === 'not checked', 'unverified kitchen clearance stays "not checked"');
 
+// 4b. An open kitchen is not failed on the enclosed-kitchen minimum; furniture keeps clear of a door swing
+const openK = checkRoom({ kind: 'kitchen', label: 'Open kitchen', enclosed: false, area: 3.96, shape: rectShape(2.2, 1.8) });
+ok(openK.status === 'pass' && openK.checks.find((c) => c.id === 'minArea').status === 'not checked', 'open kitchen: the enclosed-kitchen minimum does not apply');
+ok(checkRoom({ kind: 'kitchen', label: 'Kitchen', area: 3.96, shape: rectShape(2.2, 1.8) }).status === 'fail', 'an enclosed kitchen that small still fails');
+const swing = [[0, 0], [0.9, 0], [0.9, 0.9], [0, 0.9]];
+const withDoor = furnishRoom({ ...generousBed, keep: [swing], windows: [{ a: [1, 4], b: [2.6, 4] }] });
+ok(withDoor.fitOk && withDoor.items.length === 2, 'bed and wardrobe fit beside the door');
+ok(withDoor.items.every((i) => Math.min(...i.rect.map((p) => p[0])) > 0.88 || Math.min(...i.rect.map((p) => p[1])) > 0.88), 'nothing stands in the door swing');
+
 // 5. Full synthetic residential design: Room checks + Area Schedule counts + A-400 furnished plans + DXF layer A-FURN
 const project = newProject('T035 Synthetic Furnished Residential');
 project.site.plot = [[0, 0], [80, 0], [80, 60], [0, 60]];

@@ -4,9 +4,11 @@
 import { generateAll, selectThreeConcepts } from './generate.js';
 import { computeDesign, settleBases } from './metrics.js';
 import { makeOptions, whatStops } from './quick-options.js';
+import { optimizeMassing } from './massing-optimizer.js';
 
 export async function doJob(job, progress = () => {}) {
   if (job.type === 'quick') return makeOptions(job.project, job.build, progress);
+  if (job.type === 'optimize') return optimizeMassing(job.project, job.ctx, job.weights);
   if (job.type === 'quick-why') return whatStops(job.project, job.build, job.options);
   if (job.type === 'figures') return job.alts.map((alt, i) => { progress(i + 1, job.alts.length); return computeDesign(job.project, alt, {}); });
   const { kinds, ctx, project, analysis } = job;

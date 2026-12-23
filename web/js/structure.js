@@ -45,14 +45,21 @@ export function plateGrid(F, maxSpan = DEFAULT_SPAN, own = null) {
     xs = [...given.xs].sort((a, b) => a - b); ys = [...given.ys].sort((a, b) => a - b);
     nx = xs.length - 1; ny = ys.length - 1; sx = widest(xs, k.w / 2); sy = widest(ys, k.d / 2);
   }
+  // under a smaller tower its own lines hold only below it; the floor round it has an even set (column-grid.js)
+  const out = given?.outer?.box?.length === 4 && [given.outer.xs, given.outer.ys].every((l) => Array.isArray(l) && l.length > 1 && l.every(Number.isFinite)) ? given.outer : null;
+  const within = (x, y) => x > out.box[0] - 0.05 && x < out.box[2] + 0.05 && y > out.box[1] - 0.05 && y < out.box[3] + 0.05, at = [];
+  for (const x of xs) for (const y of ys) if (!out || within(x, y)) at.push([x, y]);
+  if (out) for (const x of out.xs) for (const y of out.ys) if (!within(x, y)) at.push((out.moved || []).find((q) => Math.abs(q[0] - x) < 0.01 && Math.abs(q[1] - y) < 0.01)?.slice(2) || [x, y]);
   const columns = [], dropped = [];
-  for (const x of xs) for (const y of ys) {
+  for (const [x, y] of at) {
     const p = toWorld(x, y);
     (P.inRegion(p, F) || P.ringDist(p, s.outer) < 0.3 ? columns : dropped).push(p);
   }
-  const lines = [...xs.map((x) => [toWorld(x, -k.d / 2), toWorld(x, k.d / 2)]), ...ys.map((y) => [toWorld(-k.w / 2, y), toWorld(k.w / 2, y)])];
+  const all = (X, Y, x0 = -k.w / 2, x1 = k.w / 2, y0 = -k.d / 2, y1 = k.d / 2) => [...X.map((x) => [toWorld(x, y0), toWorld(x, y1)]), ...Y.map((y) => [toWorld(x0, y), toWorld(x1, y)])];
+  const extra = (l, o) => l.filter((v) => !o.some((q) => Math.abs(q - v) < 0.01));
+  const lines = out ? [...all(out.xs, out.ys), ...all(extra(xs, out.xs), extra(ys, out.ys), ...[out.box[0], out.box[2], out.box[1], out.box[3]])] : all(xs, ys);
   const fill = P.regionArea(F) / (k.w * k.d || 1);
-  return { frame: k, nx, ny, spans: [sx, sy], xs, ys, columns, dropped: dropped.length, lines, irregular: fill < 0.85 || dropped.length > 0, maxSpan, fitted: !!given };
+  return { frame: k, nx, ny, spans: [sx, sy], xs: out ? out.xs : xs, ys: out ? out.ys : ys, ...(out ? { inner: { xs, ys } } : {}), columns, dropped: dropped.length, lines, irregular: fill < 0.85 || dropped.length > 0, maxSpan, fitted: !!given };
 }
 
 function local(g, p) {
@@ -64,7 +71,7 @@ function coreOnGrid(g, core) {
   const pts = core.outer.map((p) => local(g, p));
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
   const near = (vals, lines) => [Math.min(...vals), Math.max(...vals)].some((v) => lines.some((l) => Math.abs(l - v) <= ON_LINE));
-  return near(xs, g.xs) && near(ys, g.ys);
+  return near(xs, [...g.xs, ...(g.inner?.xs || [])]) && near(ys, [...g.ys, ...(g.inner?.ys || [])]);
 }
 
 export function buildingGrid(x, project) {
@@ -75,6 +82,9 @@ export function buildingGrid(x, project) {
   const F = x.m?.shapes || [];
   const g = plateGrid(F, maxSpan, x.m?.columnGrid);
   if (!g) return null;
+  // stairs, lift shafts and lobbies keep clear of columns: the core walls carry the floor there
+  const solid = L.corePlans?.length ? L.cores || [] : [];
+  if (solid.length) g.columns = g.columns.filter((c) => !solid.some((s) => P.inShape(c, s) && P.ringDist(c, s.outer) > 0.05));
   const homes = (L.units || []).flatMap((u) => (Array.isArray(u.shape) ? u.shape : [u.shape])).filter((h) => h && h.outer);
   const homeCount = (L.units || []).length;
   let inHomes = 0;
@@ -82,7 +92,7 @@ export function buildingGrid(x, project) {
     const h = homes.find((s) => P.inShape(c, s));
     if (h && P.ringDist(c, h.outer) > IN_HOME) inHomes++;
   }
-  const cores = (L.stairs?.shapes?.length ? [] : (L.cores || [])).filter((c) => P.shapeArea(c) > 4);
+  const cores = (L.stairs?.shapes?.length && !L.corePlans ? [] : (L.cores || [])).filter((c) => P.shapeArea(c) > 4);
   const offGrid = cores.filter((c) => !coreOnGrid(g, c)).length;
   return { name: x.m?.name || 'Building', base: x.m?.base || 0, top: x.top, shapes: F, grid: g, maxSpan,
     largestSpan: Math.max(...g.spans), columnsInHomes: inHomes, homes: homeCount, cores: cores.length, coresOffGrid: offGrid };

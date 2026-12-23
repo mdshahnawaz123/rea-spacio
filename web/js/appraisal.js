@@ -6,7 +6,9 @@
  * timing, finance and fee inputs below are the user's assumptions. Nothing here is market data.
  * Conventions: AED, months from land purchase (month 0), money moves at the end of each month.
  */
-import { FEASIBILITY_DEFAULTS, resolveFallbackSaleRate } from './feasibility.js';
+import { FEASIBILITY_DEFAULTS, elementRates, resolveFallbackSaleRate } from './feasibility.js';
+import { planningFails, blockingFails, safetyFails, failedInWords, soldWrong } from './check-words.js';
+export { planningFails, blockingFails, safetyFails, failedInWords };
 
 export const APPRAISAL_DISCLAIMER =
   'Concept estimate from the assumptions shown. Not a valuation, an offer of finance or investment advice. VAT, tax and service charges are not included.';
@@ -104,14 +106,11 @@ export function appraisalAssumptions(project) {
 /** Money rates still at the program's starting value: not the user's figure and not market data. */
 export function startingRates(project) {
   const pf = project?.feasibility || {}, out = [];
-  const same = (k) => pf[k] === undefined || Number(pf[k]) === FEASIBILITY_DEFAULTS[k];
+  const same = (k) => !pf.entered?.[k] && (pf[k] === undefined || Number(pf[k]) === FEASIBILITY_DEFAULTS[k]);
   if (!Object.keys(pf.sale_rates || {}).length && resolveFallbackSaleRate(project) !== null && same('sale_price')) out.push('sale price');
-  if (same('build_cost')) out.push('construction cost');
+  if (same('build_cost') && !elementRates(project).used) out.push('construction cost');
   return out;
 }
-
-/** Limits a design must meet; the target GFA is a wish, not a limit. */
-export const planningFails = (D) => (D?.checks || []).filter((c) => c.status === 'fail' && ['Planning', 'Site', 'Parking'].includes(c.group) && c.rule !== 'Target GFA');
 
 /** Share of construction spend in month i of n: slow start, busy middle, slow finish. Sums to 1. */
 export function spendShare(i, n) {
@@ -211,7 +210,7 @@ export function appraise(project, D, f = D?.feasibility) {
   const pf = project?.feasibility || {};
   const mode = appraisalMode(project), renting = mode === 'rent';
   const rq = renting ? rentAssumptions(project) : null;
-  const nia = Number(D?.nia) || 0;
+  const nia = Number(D?.areas?.inside ?? D?.nia) || 0;   // rent is for homes, shops and offices, not for parking floors
   const income = renting && rq.v.rent_aed_m2 !== null && nia > 0 ? rentalIncome(nia, rq.v) : null;
   const rent = renting ? { ...rq.v, nia, gross: income?.gross ?? null, net: income?.net ?? null, value: income?.value ?? null } : null;
   const revenue = renting ? rent.value : f?.revenue;
@@ -260,7 +259,7 @@ export function appraise(project, D, f = D?.feasibility) {
   else verdict = land <= rlv.land ? 'meets_target' : 'below_target';
 
   return {
-    status: 'ready', mode, rent, verdict, a, untouched, disclaimer: APPRAISAL_DISCLAIMER,
+    status: 'ready', mode, rent, verdict, a, untouched, constructionBasis: constructionBasis(project), disclaimer: APPRAISAL_DISCLAIMER,
     residualLand: rlv.land, reachable: rlv.reachable, shortfall: rlv.shortfall,
     residualPerPlotM2: plotArea ? rlv.land / plotArea : null,
     residualPerGfaSqft: gfa ? rlv.land / (gfa * SQFT_PER_M2) : null,
@@ -301,13 +300,26 @@ function sentence(r, name, say) {
   return say('verdict.below_target', '{name} makes {margin}% profit at the land price you entered, under the {target}% target. The land should cost no more than AED {land}.', { name, target, land, margin });
 }
 
+/** What the construction cost rests on, for the screen and the report: 'elements' or 'single', with a sentence in English. */
+export function constructionBasis(project) {
+  const e = elementRates(project), f = { ...FEASIBILITY_DEFAULTS, ...project?.feasibility };
+  if (e.used) return { method: 'elements', text: `Construction is priced with the ${e.of} element rates entered in the brief (foundations, frame, roof, walls, windows, partitions, finishes, services)` };
+  const part = e.set ? `. ${e.set} of ${e.of} element rates are entered; they are used once all are` : '';
+  return { method: 'single', text: `Construction AED ${Math.round(Number(f.build_cost) || 0).toLocaleString('en-US')} per m² gross above ground and AED ${Math.round(Number(f.basement_cost) || 0).toLocaleString('en-US')} per m² in basements${part}` };
+}
+
 /**
- * Appraise every option. `best` supports the highest land price among the options that meet the planning
- * limits; if none does, among all of them, with bestMeetsLimits false.
+ * Appraise every option. Each carries `fails` (planning limits), `blocking` (those plus escape failures) and `notMet` (every
+ * failed check in plain English). `best` supports the highest land price among the options with nothing blocking; homes
+ * sold with bedrooms they do not have inflate the income, so an option without that fault goes first. If every option has
+ * something blocking, `best` is only the closest one (fewest such failures) and bestMeetsLimits is false: never call it best.
+ * bestSound is false too when the income of `best` counts bedrooms it does not have.
  */
 export function appraiseOptions(project, rows) {
-  const options = (rows || []).map(({ alt, D }) => ({ id: alt.id, name: alt.name || 'Design', D, alt, r: appraise(project, D), fails: planningFails(D) }));
-  const ready = options.filter((o) => o.r.status === 'ready' && o.r.reachable).sort((p, q) => q.r.residualLand - p.r.residualLand);
-  const legal = ready.filter((o) => !o.fails.length);
-  return { options, best: legal[0] || ready[0] || null, bestMeetsLimits: legal.length > 0 };
+  const options = (rows || []).map(({ alt, D }) => ({ id: alt.id, name: alt.name || 'Design', D, alt, r: appraise(project, D), fails: planningFails(D), blocking: blockingFails(D), notMet: failedInWords(D) }));
+  const worth = (p, q) => q.r.residualLand - p.r.residualLand;
+  const ready = options.filter((o) => o.r.status === 'ready' && o.r.reachable);
+  const legal = ready.filter((o) => !o.blocking.length).sort((p, q) => soldWrong(p.D) - soldWrong(q.D) || worth(p, q));
+  const near = [...ready].sort((p, q) => p.blocking.length - q.blocking.length || worth(p, q));
+  return { options, best: legal[0] || near[0] || null, bestMeetsLimits: legal.length > 0, bestSound: legal.length > 0 && !soldWrong(legal[0].D) };
 }

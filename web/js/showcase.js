@@ -44,7 +44,8 @@ body.showcase-on .vp-label{display:none}
 #showcase .sc-ctl{pointer-events:auto;display:flex;gap:8px}
 #showcase .sc-ctl button{font:inherit;letter-spacing:.14em;text-transform:uppercase;color:#fff;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:7px 14px;cursor:pointer}
 #showcase .sc-ctl button:hover,#showcase .sc-ctl button:focus-visible{background:rgba(255,255,255,.24);outline:none}
-#showcase .sc-note{position:absolute;right:clamp(20px,5vw,72px);top:24px;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:rgba(255,255,255,.7)}
+#showcase .sc-note{position:absolute;right:clamp(20px,5vw,72px);top:24px;font-size:12px;letter-spacing:.06em;color:#fff;background:rgba(8,12,20,.62);padding:5px 10px;border-radius:6px}
+@media (max-width:760px){#showcase .sc-shade{background:linear-gradient(0deg,rgba(8,12,20,.94) 0,rgba(8,12,20,.8) 48%,rgba(8,12,20,0) 66%)}#showcase .sc-card{left:20px;right:20px;width:auto;top:auto;bottom:118px;transform:none}#showcase .sc-card.out{transform:none}#showcase .sc-title{font-size:26px;margin:4px 0}#showcase .sc-rule{margin:8px 0 0}#showcase .sc-row{padding:5px 0}#showcase .sc-row b{font-size:19px}#showcase .sc-foot{left:12px;right:12px;bottom:14px;flex-direction:column;align-items:stretch;gap:10px;letter-spacing:.04em}#showcase .sc-ctl{justify-content:space-between}#showcase .sc-ctl button{min-height:42px;letter-spacing:.04em}#showcase .sc-track{flex:1;width:auto}#showcase .sc-note{left:20px;right:auto;top:16px;font-size:11px}#showcase .sc-row:nth-child(2),#showcase .sc-row:nth-child(4),#showcase .sc-row:nth-child(n+6){display:none}#showcase .sc-kicker{letter-spacing:.1em}}
 @media (prefers-reduced-motion: reduce){#showcase .sc-card{transition:none}}
 `;
 
@@ -65,7 +66,7 @@ export function setupShowcase(api) {
       <div class="sc-card out"><div class="sc-kicker" id="sc-kicker"></div><h1 class="sc-title" id="sc-title"></h1><div class="sc-sub" id="sc-sub"></div>
         <div class="sc-rule"></div><div id="sc-rows"></div><div class="sc-checks" id="sc-checks"></div></div>
       <div class="sc-foot"><div class="sc-sun"><span id="sc-time"></span><div class="sc-track"><div class="sc-dot" id="sc-dot"></div></div><span id="sc-date"></span></div>
-        <div class="sc-ctl"><button type="button" id="sc-prev" aria-label="Previous option">←</button><button type="button" id="sc-pause">Pause</button><button type="button" id="sc-next" aria-label="Next option">→</button><button type="button" id="sc-exit">Exit · Esc</button></div></div>`;
+        <div class="sc-ctl"><button type="button" id="sc-prev" aria-label="Previous option">←</button><button type="button" id="sc-pause">Pause</button><button type="button" id="sc-next" aria-label="Next option">→</button><button type="button" id="sc-exit">Exit</button></div></div>`;
     document.body.appendChild(el);
     el.querySelector('#sc-prev').onclick = () => go(-1);
     el.querySelector('#sc-next').onclick = () => go(1);

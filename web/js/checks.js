@@ -4,6 +4,8 @@ import { landscapeChecks } from './landscape.js';
 import { structureScreen } from './structure.js';
 import { accessibleRoutes } from './accessibility.js';
 import { modulePlanUnits } from './module-fit.js';
+import { BEDROOM_RULE, LEFTOVER_RULE } from './check-words.js';
+import { UNIT_TYPES } from './model.js';
 
 const fmt = (v, d = 1) => (v == null || !isFinite(v) ? '–' : Number(v).toLocaleString(undefined, { maximumFractionDigits: d }));
 
@@ -29,6 +31,7 @@ export function runChecks(project, D) {
   add('Planning', 'Building height', `≤ ${fmt(b.max_height, 0)} m`, `${fmt(D.height)} m`, has ? D.height <= b.max_height + 1e-6 : null);
   add('Planning', 'Storeys', `≤ ${b.max_floors}`, String(D.storeys), has ? D.storeys <= b.max_floors : null);
   const pct = b.target_gfa ? (100 * D.gfa) / b.target_gfa : 0;
+  if (b.max_bua > 0) add('Planning', 'Total built-up area', `≤ ${fmt(b.max_bua, 0)} m²`, D.areas?.bua == null ? 'not known: the parking does not fit' : `${fmt(D.areas.bua, 0)} m²`, has ? D.areas?.bua != null && D.areas.bua <= b.max_bua * 1.005 : null, 'GFA with covered parking, basements and balconies (Dubai Building Code 2021, A.5.2.2).');
   add('Planning', 'Target GFA', `${fmt(b.target_gfa, 0)} m² ± 3%`, `${fmt(pct, 1)}%`, has ? Math.abs(pct - 100) <= 3 : null);
 
   // setbacks
@@ -86,6 +89,9 @@ export function runChecks(project, D) {
   add('Parking', 'Parking provided', `${fmt(pk.required, 0)} bays required`,
     isFinite(pk.basements) ? `${fmt(pk.provided, 0)} bays (${pk.basements} basement level${pk.basements === 1 ? '' : 's'})` : 'no room for parking',
     has ? isFinite(pk.basements) && pk.basements <= r.max_basements && pk.provided >= pk.required : null, `${pk.perLevel} bays per basement level`);
+  if (D.parking.basements > 0 && Number.isFinite(D.parking.basements) && (D.parking.layout?.style || 'legacy') === 'legacy' && D.parking.layout?.components > 1)
+    add('Parking', 'Every basement aisle joined to the ramp', 'one connected layout', `${D.parking.layout.components} separate aisles`, false, 'This project keeps the older row layout, so some counted bays cannot be reached. Choose "Rows joined by cross aisles" in the Parking panel; the bay count will fall.');
+  out[out.length - 1].facts = { levels: isFinite(pk.basements) ? pk.basements : null, max: r.max_basements, provided: pk.provided, required: pk.required };
   // a saved surface layout (residential workflow): only bays reachable through full-width aisles from an entry count
   const acc = pk.surfaceAccess;
   if (acc) {
@@ -141,8 +147,33 @@ export function runChecks(project, D) {
   add('Fire & escape', 'Dead-end corridor', `≤ ${fmt(deadLimit, 1)} m`, withCorr.length ? `${fmt(deadWorst)} m` : '–', withCorr.length ? deadWorst <= deadLimit + 0.5 : null, 'Longest corridor stretch walked along the corridor graph with only one way to a stair (to a two-way branch point or stair core)');
   const seps = occ.filter((x) => x.layout.exitSep).map((x) => x.layout.exitSep), sepWorst = seps.reduce((t, e) => (!t || e.dist / e.need < t.dist / t.need ? e : t), null);
   add('Fire & escape', 'Distance between stairs', '≥ 1/3 of the floor diagonal', sepWorst ? `${fmt(sepWorst.dist)} m (needs ${fmt(sepWorst.need)} m)` : '–', sepWorst ? sepWorst.dist >= sepWorst.need - 0.5 : null, 'Exits of a sprinklered floor at least a third of its diagonal apart (IBC 1007.1.1; UAE fire code Table 3.15.a). With one core, its stairs are taken at the two ends of the core zone; point towers whose core is too short get their stairs at opposite corners of the core-and-corridor zone. Concept screening.');
-  const highNoCore = new Set(occ.filter(x=>x.m.floors>1&&(!x.layout.cores.length||(x.m.corePlan&&!(x.layout.core?.stairs>0)))).map(x=>x.m.id)).size;
+  const highNoCore = new Set(occ.filter(x=>x.m.floors>1&&!x.m.wholeHome&&!x.m.homeOf&&(!x.layout.cores.length||(x.m.corePlan&&!(x.layout.core?.stairs>0)))).map(x=>x.m.id)).size;
   add('Fire & escape', 'Every building has a stair core', 'yes', highNoCore ? `${highNoCore} without` : 'yes', occ.length ? !highNoCore : null);
+
+  // measured on the stair and lift shapes themselves (shafts.js); buildings without them set out are left out, not passed
+  const SH = D.shafts, planned = (x) => x.floorData.filter((f) => f.layout.corePlans?.length && f.layout.units.length).map((f) => f.layout);
+  if (SH) add('Fire & escape', 'Stairs and lifts run straight through all floors', 'same place from top to lowest level', SH.broken.length ? SH.broken.slice(0, 4).join('; ') : `${SH.buildings} building${SH.buildings === 1 ? '' : 's'} followed down`, SH.buildings ? !SH.broken.length : null, 'Every stair and lift is followed down from the top floor to the lowest basement: on each level the same one must stand in the same place, clear of the car ramp.');
+  const setOut = M.filter((x) => x.m.setOut && !x.m.wholeHome), floors = setOut.flatMap((x) => x.floorData.filter((f) => f.layout.units.length).map((f) => ({ x, L: f.layout }))), seen = [...new Map(floors.map((f) => [f.L, f])).values()];
+  const without = seen.filter(({ L }) => (L.corePlans || []).reduce((t, c) => t + c.stairs, 0) < (L.core?.stairs || 1));
+  if (seen.length) add('Fire & escape', 'Every floor has all its stairs', 'as many as the floor needs', without.length ? `${new Set(without.map((f) => f.x.m.id)).size} building(s) short of a stair` : 'yes', !without.length, 'Stairs that are set out with their size and door on the floor plan.');
+  const reach = [...new Set(M.flatMap(planned))].map((L) => L.reach).filter(Boolean), one = reach.reduce((t, q) => t + q.oneStair, 0), none = reach.reduce((t, q) => t + q.noLift, 0);
+  if (reach.length) add('Fire & escape', 'Every home reaches its stairs and a lift', 'two ways out and a lift from every front door', one || none ? `${one} home(s) with one way out, ${none} without a lift, on the typical floors` : 'all homes', !one && !none, 'Walked from each front door over the corridors and lobbies that are really joined. Buildings that need only one stair are asked for one.');
+
+  // what a home is sold as against the rooms that fit in it (home-rooms.js)
+  // counted only for designs made since such space stopped being sold as homes (home-rooms.js)
+  const sold = M.filter((x) => x.m.soldAsDrawn).flatMap((x) => x.floorData).filter((f) => f.layout.leftover);
+  if (sold.length) {
+    const lost = sold.reduce((t, f) => t + f.layout.leftover.reduce((q, u) => q + u.area, 0), 0), all = lost + sold.reduce((t, f) => t + f.layout.nia, 0);
+    add('Homes', LEFTOVER_RULE, 'at most 3% of the space for homes', lost > 0.5 ? `${Math.round(lost)} m² (${(100 * lost / all).toFixed(1)}%)` : 'none', lost <= 0.03 * all, 'Too narrow or too odd a shape for rooms. It is not counted as a home and earns nothing.');
+  }
+  const HR = D.homeRooms;
+  if (HR?.homes) {
+    const label = (k) => UNIT_TYPES.find((t) => t.key === k)?.label || k;
+    const short = Object.entries(HR.types).filter(([, t]) => t.short).map(([k, t]) => `${label(k)}: ${t.short} of ${t.homes}${t.unplanned ? `, ${t.unplanned} with a shape no room plan fits` : ''}`);
+    add('Homes', BEDROOM_RULE, 'every home', HR.short ? `${HR.short} of ${HR.homes} homes short of a bedroom` : `${HR.homes} homes checked`, HR.short === 0,
+      `${short.length ? `${short.join('; ')}. ` : ''}Bedrooms counted in the room plan of each home; a bedroom is at least 10.5 m² and 3.0 m wide (Dubai Building Code 2021, Table B.3).${HR.villas ? ' Villas have no room plan here and are not counted.' : ''}`);
+    add('Homes', 'Room sizes and furniture', 'every home', HR.review ? `${HR.review} of ${HR.homes} homes to review` : `${HR.homes} homes checked`, HR.review === 0, 'Room areas and widths, and room for the usual furniture, in the room plan of each home.');
+  }
 
   // homes of fixed sizes (module-fit.js): the plan holds while the outline is unchanged
   for (const x of M.filter((y) => y.m.modulePlan)) {

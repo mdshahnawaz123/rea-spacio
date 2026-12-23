@@ -102,6 +102,18 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     await page.evaluate(() => window.__spacioMoney.open());
     await page.screenshot({ path: path.join(out, 'money_phone.png') });
     check(!(await read()).wide, 'phone width scrolls sideways');
+    check(!(await clipped()).includes('#apOptions'), 'phone Money table is cut off');
+    const land = page.locator('#apOptions tbody tr').first().locator('td[data-l="Land worth up to"]');
+    await land.scrollIntoViewIfNeeded(); const lb = await land.boundingBox();
+    check(lb && lb.x >= 0 && lb.x + lb.width <= 390 && /\d/.test(await land.textContent()), 'the land value is on the phone screen');
+
+    // the project list on a phone: New Project on the screen, search finds and says when nothing matches
+    await page.goto(`${base}/`, { waitUntil: 'domcontentloaded' }); await page.waitForSelector('.card-title');
+    for (const q of ['#btnOpenNewModal', '#searchProjects']) { const b = await page.locator(q).boundingBox(); check(b && b.x >= 0 && b.x + b.width <= 390 && b.height >= 40, `${q} is on the phone screen at finger size`); }
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'phone project list scrolls sideways');
+    await page.fill('#searchProjects', 'sample'); check(await page.locator('.card-title').count() === 1, 'search finds the sample');
+    await page.fill('#searchProjects', 'zzzz'); check(await page.locator('.card-title').count() === 0 && await page.locator('.no-match').isVisible(), 'search says when nothing matches');
+    await page.fill('#searchProjects', ''); check(await page.locator('.card-title').count() === 1, 'an empty search shows all');
     check(!errors.length, `page errors: ${errors.join('; ')}`);
     console.log('browser_money_report: ALL PASSED');
   } catch (e) { console.error(e); process.exitCode = 1; } finally { await browser?.close(); server.kill(); }

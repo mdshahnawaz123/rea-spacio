@@ -65,22 +65,41 @@ export const slug = (english) => String(english).replaceAll('%', ' pct ').replac
 
 /**
  * Translate a label that arrives as English data (field tables, check names). The key is `ns.slug(english)`;
+ * the text decides, so two names with the same slug may have different keys;
  * an en.json value with {placeholders} in the same namespace also matches ("{name} entry connection").
  * Anything unknown is returned as it came, so the data itself stays English.
  */
 export function tx(ns, english) {
   if (state.lang !== 'ar' || english === null || english === undefined) return english;
-  const { en, ar } = state.dicts, key = `${ns}.${slug(english)}`;
-  if (en[key] === english && own(ar, key)) return ar[key];
-  for (const [k, pattern] of Object.entries(en)) {
-    if (!k.startsWith(`${ns}.`) || !pattern.includes('{') || !own(ar, k)) continue;
-    const names = [];
-    const re = pattern.split(/\{(\w+)\}/).map((part, i) => (i % 2 ? (names.push(part), '(.+?)') : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('');
-    const m = new RegExp(`^${re}$`).exec(english);
+  const { ar } = state.dicts, { exact, patterns } = indexOf(ns), key = exact.get(String(english));
+  if (key && own(ar, key)) return ar[key];
+  for (const { k, names, re } of patterns) {
+    const m = own(ar, k) && re.exec(english);
     if (m) return fill(ar[k], Object.fromEntries(names.map((n, i) => [n, tx('part', m[i + 1])])));
   }
   return english;
 }
+let index = { of: null, ns: new Map() };
+/** English text → key of one namespace, and its texts with {placeholders} as expressions. Made once per dictionary. */
+function indexOf(ns) {
+  const { en } = state.dicts;
+  if (index.of !== en) index = { of: en, ns: new Map() };
+  if (!index.ns.has(ns)) {
+    const exact = new Map(), patterns = [];
+    for (const [k, text] of Object.entries(en)) {
+      if (!k.startsWith(`${ns}.`)) continue;
+      if (!text.includes('{')) { exact.set(text, k); continue; }
+      const names = [], re = text.split(/\{(\w+)\}/).map((part, i) => (i % 2 ? (names.push(part), '(.+?)') : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('');
+      patterns.push({ k, names, re: new RegExp(`^${re}$`) });
+    }
+    patterns.sort((a, b) => b.re.source.length - a.re.source.length);      // the most particular wording first: "{n} stairs above {m} storeys" before "{n} storeys"
+    index.ns.set(ns, { exact, patterns });
+  }
+  return index.ns.get(ns);
+}
+
+/** Name of a design as shown: the generator's own names have Arabic, a name someone typed stays as typed. Never stored. */
+export const designName = (name) => tx('design', name);
 
 /** Keeps a signed or mixed left-to-right run in order inside Arabic text; does nothing in English. */
 export const ltr = (s) => (state.lang === 'ar' ? `\u2066${s}\u2069` : String(s));
@@ -165,6 +184,7 @@ export function mountLangToggle(hostEl, { onAfterChange = null } = {}) {
   if (!hostEl || document.getElementById('spacio-lang-toggle')) return null;
   const btn = document.createElement('button');
   btn.id = 'spacio-lang-toggle';
+  btn.dataset.noI18n = '';
   btn.type = 'button';
   btn.className = 'btn sm';
   btn.style.cssText = 'padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;';

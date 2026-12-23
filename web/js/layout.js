@@ -7,7 +7,10 @@ import { detailsOf, bodyHeight } from './parametric.js';
 import * as P from './poly.js';
 import { UNIT_TYPES } from './model.js';
 import { unitBounds, hasUnitBounds } from './unit-program.js';
-import { coreGeometry } from './core-plan.js';
+import { coreGeometry, centralCore, centralCoreWidth, sideCore, sideCoreWidth, stairDepth, stairsOf } from './core-plan.js';
+import { setOutPlan } from './set-out.js';
+import { addSideCores, openFloor, homeLobby, homesReach, walkOf } from './shafts.js';
+import { roomsForLayout } from './apartment-rooms.js';
 
 const LIFT = 2.6 * 2.7, STAIR = 3.0 * 6.4, LOBBY = 2.6 * 2.6;
 
@@ -22,6 +25,13 @@ export function coreNeed(kind, floors, unitsPerFloor, grossPerFloor, heightTop, 
   const stairs = floors > 3 ? Math.max(1, rules.min_stairs_high) : 1;
   const area = (lifts + service) * (LIFT + LOBBY) + stairs * STAIR + 6;
   return { lifts, service, fire, stairs, area };
+}
+
+/** Stairs and lifts of a building: like coreNeed, counting the floors below it, and two stairs where one would leave a long dead end. */
+function needOf(kind, m, units, gross, top, rules) {
+  const need = coreNeed(kind, m.floors, units, gross, top, rules), high = coreNeed(kind, m.floors + Math.round(Math.max(0, m.base) / Math.max(2.4, m.ftf)), 0, 0, top, rules);
+  const long = P.mrr(P.regionPts(m.shapes)).w > 2 * (rules.max_dead_end ?? 15) + 10, stairs = Math.max(need.stairs, high.stairs, long && (kind === 'residential' || kind === 'hotel') ? 2 : 1), lifts = Math.max(need.lifts, high.lifts);
+  return { ...need, stairs, lifts, area: need.area + (stairs - need.stairs) * STAIR + (lifts - need.lifts) * (LIFT + LOBBY) };
 }
 
 /** Points on a regular grid inside a region (used to find corridor centre lines). */
@@ -971,6 +981,9 @@ export function layoutMass(m, project, floor=0, above=null) {
   const rules = project.rules, U = m.planFit ? { ...project.units, ...m.planFit } : project.units;
   const base = { kind, gross, units: [], cores: [], corridor: [], nia: 0, eff: 0, mix: {}, maxTravel: 0, core: null, depth: 0 };
   if (!gross) {if(m.corePlan){const access=coreGeometry(m.corePlan,floor,F);return {...base,access,core:access.core};}return base;}
+  // an open floor under homes: their stairs and lifts come straight down through it, with a way out on the ground
+  const kept = setOutKept(m) && !m.corePlan && (!m.details || (detailsOf(m).cores && !detailsOf(m).custom_cores && detailsOf(m).core_access === 'legacy')), ground = kept && floor === 0 && m.base < 0.1;
+  if (kept && above?.corePlans?.length && ['retail', 'office', 'parking'].includes(kind)) return openFloor(m, kind, F, { above, rules, ground, streets: streetsOf(project.site), core: atLeast(coreNeed(kind, m.floors, 0, gross, m.base + bodyHeight(m), rules), above.core) });
   if (kind === 'parking') {
     if(m.corePlan){const access=coreGeometry(m.corePlan,floor,F),usable=Math.max(0,gross-P.regionArea([...access.cores,...access.corridor]));return {...base,cores:access.cores,corridor:access.corridor,core:access.core,access,bays:Math.floor(usable*.85/30),nia:usable*.85,eff:usable*.85/gross};}
     const through = above ? P.intersect(above.cores, F) : [], usable = Math.max(0, gross - P.regionArea(through));
@@ -999,6 +1012,14 @@ export function layoutMass(m, project, floor=0, above=null) {
   const top = m.base + bodyHeight(m);
   const out = { ...base };
 
+  // The plan set out from a clean core (set-out.js); the freer method below serves outlines it cannot. See
+  // setOutKept for which buildings it plans.
+  const clear = setOutKept(m);
+  if (kept) {
+    const done = setOutFloor(m, kind, F, Fs, { mix, c, rules, top, gross, above });
+    if (done) return ground && m.floors > 1 && kind !== 'office' ? homeLobby(done, streetsOf(project.site), rules.quick_plans ? null : misfits) : done;
+  }
+
   // depth of the facade zone: as deep as the brief asks, but leave room for a corridor
   let d = Math.min(wantDepth, hw - c / 2 - 0.05);
   // the widest point decides hw; make sure the depth also leaves a corridor in the TYPICAL wings
@@ -1020,7 +1041,8 @@ export function layoutMass(m, project, floor=0, above=null) {
   const perim = F.reduce((t, s) => t + [s.outer, ...(s.holes || [])].reduce((u, r) => u + r.reduce((v, p, i) => v + Math.hypot(r[(i + 1) % r.length][0] - p[0], r[(i + 1) % r.length][1] - p[1]), 0), 0), 0);
   const avgArea = Object.values(mix).reduce((t, v) => t + (v.share || 0) * (v.area || 0), 0) / (Object.values(mix).reduce((t, v) => t + (v.share || 0), 0) || 1);
   let estUnits = (kind === 'residential' || kind === 'hotel') ? Math.max(1, Math.floor((perim * d * 0.85) / avgArea)) : 0;
-  let need = coreNeed(kind, m.floors, estUnits, gross, top, rules);
+  let need = kept ? needOf(kind, m, estUnits, gross, top, rules) : coreNeed(kind, m.floors, estUnits, gross, top, rules);
+  if (kept && above?.core) need = atLeast(need, above.core);
 
   // deep plates: deepen the homes (up to 12 m) so the leftover centre is close to the core size
   if ((kind === 'residential' || kind === 'hotel') && R.length && P.regionArea(R) > 2.2 * need.area) {
@@ -1068,12 +1090,30 @@ export function layoutMass(m, project, floor=0, above=null) {
     R = R.length ? P.offset(P.offset(P.difference(R, zone), -0.9), 0.9) : [];   // what the middle of a deep floor still has to spare
   }
   const central = R.length && P.regionArea(R) >= 0.45 * need.area;
-  if (singleAspect) {
+  let made = null;
+  const sideCoresHere = () => { const pts = gridIn(I, 1.2); return I.length ? addSideCores(I, F, { need, d, ftf: m.ftf, limit: esc.dead, dead: (cs, shapes) => (esc.twoWays ? deadEndLength(pts, cs, { step: 1.2, stairShapes: shapes }) : 0) }) : null; };
+  // nothing fits beside a corridor: one core with both stairs in the middle, and a corridor all round it
+  const lastCore = () => { const one = cleanCore(P.offset(Fs, -(3.6 + c)), need, esc.twoWays ? Math.hypot(P.mrr(P.regionPts(F)).w, P.mrr(P.regionPts(F)).d) / 3 : 0, m.ftf, esc.axis); if (!one) return null; I = P.intersect(P.offset([one.shape], c), F); singleAspect = false; return [one]; };
+  if (!kept && singleAspect || carries && singleAspect) {
     // thin wing: homes span the full depth, cores cut across it
     const pts = placeCores(P.offset(F, -Math.max(0.2, hw - 0.6)), rules.max_travel, 1, esc);
     for (const q of pts) cores.push(...P.intersect(F, [P.orientedRect(q.c, Math.max(7, need.area / Math.max(1, pts.length) / (2 * hw)), 2 * hw + 2, q.a)]));
+  } else if (carries && clear && kept && above.corePlans?.length && I.length) {
+    // the cores from above, with their stairs and lifts, and more stairs only where those are out of reach
+    const inPlan = above.corePlans.map((q) => q.shape), loose = P.difference(through, inPlan).filter((s) => P.shapeArea(s) > 0.5), pts = gridIn(I, 1.2);
+    const more = kind === 'residential' || kind === 'hotel' ? addSideCores(I, F, { need, d, ftf: m.ftf, limit: esc.dead, have: above.corePlans, keep: through, dead: (cs, shapes) => (esc.twoWays ? deadEndLength(pts, cs, { step: 1.2, stairShapes: shapes }) : 0) }) || [] : [];
+    const spare = P.offset(P.offset(P.difference(R, P.unionAll([through, more.map((q) => q.shape)])), -0.9), 0.9).filter((s) => P.shapeArea(s) > 6).map((s) => ({ shape: s, rect: null, kind: 'side', stairs: 0, lifts: 0, parts: [{ kind: 'store', label: 'Stores and plant', shape: s, rect: null, door: null }] }));
+    out.corePlans = [...above.corePlans, ...more, ...spare]; out.stairs = stairsOf(out.corePlans);
+    cores = [...out.corePlans.map((q) => q.shape), ...loose]; corridor = P.difference(I, cores);
+  } else if (!carries && clear && kept && (made = (central && I.length && cleanCore(R, need, esc.twoWays ? Math.hypot(P.mrr(P.regionPts(F)).w, P.mrr(P.regionPts(F)).d) / 3 : 0, m.ftf, esc.axis)) || null, made = made && [made] || sideCoresHere() || lastCore())) {
+    out.corePlans = made; out.stairs = stairsOf(made); cores = made.map((q) => q.shape); corridor = P.difference(I, cores);
+  } else if (singleAspect) {
+    const pts = placeCores(P.offset(F, -Math.max(0.2, hw - 0.6)), rules.max_travel, 1, esc);
+    for (const q of pts) cores.push(...P.intersect(F, [P.orientedRect(q.c, Math.max(7, need.area / Math.max(1, pts.length) / (2 * hw)), 2 * hw + 2, q.a)]));
   } else if (central) {
-    cores = R; corridor = P.difference(I, R);
+    const one = !clear || carries ? null : cleanCore(R, need, esc.twoWays ? Math.hypot(P.mrr(P.regionPts(F)).w, P.mrr(P.regionPts(F)).d) / 3 : 0, m.ftf, esc.axis);
+    if (one) { cores = [one.shape]; out.corePlans = [one]; out.stairs = stairsOf([one]); } else cores = R;
+    corridor = P.difference(I, cores);
   } else {
     const corr = I;
     // Compact cores: as few as the travel distance allows (one is normal for a block of this size),
@@ -1081,8 +1121,16 @@ export function layoutMass(m, project, floor=0, above=null) {
     const pts = placeCores(corr, Math.max(8, rules.max_travel - d / 2), 1, esc);
     const per = need.area / Math.max(1, pts.length);
     const frameA = plateAxis(Fs);
-    for (const q of pts) {
+    let liftsLeft = need.lifts + need.service; const clean = clear ? [] : null;
+    for (const [qi, q] of pts.entries()) {
       const a = snapAngle(q.a, frameA);
+      if (clean) {
+        // one rectangle on one side of the corridor, with a stair and its share of the lifts
+        const k = Math.min(4, Math.ceil(liftsLeft / (pts.length - qi))), w = sideCoreWidth(k), stairs = Math.ceil((need.stairs - clean.length) / (pts.length - qi)), ux = Math.cos(a), uy = Math.sin(a);
+        const one = d >= stairDepth(m.ftf) && stairs <= 1 ? [1, -1].map((sg) => sideCore({ w, d, lifts: k, fire: need.fire, no: qi + 1 }, ([x, y]) => [q.c[0] + (x - w / 2) * ux - sg * uy * (c / 2 + y), q.c[1] + (x - w / 2) * uy + sg * ux * (c / 2 + y)]))
+          .find((o) => P.regionArea(P.difference([o.shape], F)) < 0.3 && !clean.some((p) => P.regionDistance([p.shape], [o.shape]) < 0.1)) : null;
+        if (one) { clean.push(one); liftsLeft -= k; cores.push(one.shape); continue; }
+      }
       // with several cores each holds one stair, which can stand across the home depth: the core need not be a full stair length long
       const len = Math.max(pts.length > 1 && d >= STAIR_LEN ? 3.4 : STAIR_LEN, per / d);
       const nx = -Math.sin(a), ny = Math.cos(a), off = c / 2 + d / 2;
@@ -1094,16 +1142,16 @@ export function layoutMass(m, project, floor=0, above=null) {
       if (P.regionArea(sides[pick]) >= 0.8 * len * d) cores.push(...sides[pick], ...bay);
       else cores.push(...P.intersect(F, [P.orientedRect(q.c, Math.max(6.5, per / (2 * d + c)), 2 * d + c + 1, a)]));
     }
-    cores = P.union(cores);
+    if (clean?.length === pts.length && clean.length) { out.corePlans = clean; out.stairs = stairsOf(clean); } else cores = P.union(cores);
     corridor = P.difference(corr, cores);
   }
-  if (carries) {
+  if (carries && !out.corePlans) {
     // the cores from above serve this building too; its own are kept only where theirs are out of reach
     const pts = gridIn(I.length ? I : F, I.length ? 0.9 : 4), mid = through.map((s) => P.centroid(s.outer));
     const reach = Math.max(8, rules.max_travel - (I.length ? d / 2 : 0)), near = (q) => Math.min(...through.map((s) => (P.inShape(q, s) ? 0 : P.ringDist(q, s.outer))));
     const short = pts.some((q) => near(q) > reach) || (kind !== 'retail' && kind !== 'office' && esc.twoWays && I.length && mid.length > 1 && deadEndLength(pts, mid, { step: 0.9, stairShapes: through }) > esc.dead + 0.5);
     const own = central ? R : short ? cores.filter((s) => P.regionDistance([s], through) > 2 * CORE_HALF) : [];
-    cores = P.union(through, own);
+    cores = P.union(through, own); delete out.corePlans; delete out.stairs;
     corridor = I.length ? P.difference(I, cores) : [];
   }
   if(m.details) {
@@ -1130,8 +1178,10 @@ export function layoutMass(m, project, floor=0, above=null) {
     const access=automaticAccess(F,detailsOf(m),U.corridor_w,need,floor,m.requestedEntry);cores=access.cores;corridor=access.corridor;out.access=access;
   }
   const explicitAccess=!!m.corePlan||!!out.access?.automatic;
+  if (out.corePlans && (explicitAccess || !cores.length || !kept)) { delete out.corePlans; delete out.stairs; }
   out.cores = cores;
   out.corridor = corridor;
+  if (out.corePlans) out.walk = walkOf(corridor, out.corePlans);
 
   const unitZone = explicitAccess?P.difference(P.difference(F,cores),corridor):P.difference(P.difference(F,I),cores);
   if (kind === 'office' || kind === 'retail') {
@@ -1146,7 +1196,7 @@ export function layoutMass(m, project, floor=0, above=null) {
   // stairs into opposite corners of I BEFORE laying out homes so the floor generator tiles from the actual walkable
   // corridor and every corner home gets a door onto the corridor.
   let earlySplit = null;
-  if (central && esc.twoWays && !explicitAccess && cores === R) {
+  if (central && esc.twoWays && !explicitAccess && cores === R && !clear) {
     earlySplit = splitTowerStairs(I, R, F, [], corridor);
     if (earlySplit) {
       cores = [...P.difference(R, earlySplit.shapes), ...earlySplit.shapes];
@@ -1315,11 +1365,107 @@ export function layoutMass(m, project, floor=0, above=null) {
   out.mix = units.reduce((t, u) => ((t[u.type] = (t[u.type] || 0) + 1), t), {});
   out.nia = units.reduce((t, u) => t + u.area, 0);
   out.eff = out.nia / gross;
-  out.core = out.access?.core||atLeast(coreNeed(kind, m.floors, units.length, gross, top, rules), carries && above.core);
+  out.core = out.access?.core||atLeast((kept ? needOf(kind, m, units.length, gross, top, rules) : coreNeed(kind, m.floors, units.length, gross, top, rules)), carries && above.core);
   if (carries && !explicitAccess && above.stairs && !out.stairs && above.stairs.shapes.every((q) => P.regionArea(P.difference([q], cores)) < 0.5)) out.stairs = above.stairs;
+  if (out.corePlans) { const n = out.corePlans.reduce((t, q) => t + q.stairs, 0); if (n > out.core.stairs) out.core = { ...out.core, stairs: n }; }
   Object.assign(out, walkTravel(out, F));
   Object.assign(out, escape(out, F));
-  return out;
+  return ground && m.floors > 1 ? homeLobby(out, streetsOf(project.site), rules.quick_plans ? null : misfits) : out;
+}
+const misfits = (L) => roomsForLayout(L).units.filter((u) => !u.ok).length;
+/** Directions from the plot towards its roads (unit vectors). */
+function streetsOf(site) {
+  const r = site?.plot || [], sg = r.length > 2 && P.area2(r) < 0 ? -1 : 1;
+  return (site?.frontEdges || []).filter((i) => r[i]).map((i) => { const a = r[i], b = r[(i + 1) % r.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [sg * (b[1] - a[1]) / l, -sg * (b[0] - a[0]) / l]; });
+}
+
+/**
+ * One rectangular core in the middle zone R of a deep floor: the shortest whose two stairs stand `sep` metres apart, else the
+ * one with the stairs furthest apart (the check then reports the distance). null when no core with its stairs and lifts fits.
+ */
+function cleanCore(R, need, sep, ftf, axis) {
+  const key = JSON.stringify([R, need, sep, ftf, axis]);
+  if (!cleanCores.has(key)) { if (cleanCores.size > 200) cleanCores.clear(); cleanCores.set(key, cleanCoreOnce(R, need, sep, ftf, axis)); }
+  const made = cleanCores.get(key);
+  return made && structuredClone(made);
+}
+const cleanCores = new Map();
+function cleanCoreOnce(R, need, sep, ftf, axis) {
+  const lifts = need.lifts + need.service, o = P.regionCentroid(R); let best = null;
+  for (const turn of [0, Math.PI / 2]) {
+    const L = P.mapRegion(R, (p) => P.rot(p, o, -axis - turn)), b = P.bbox(P.regionPts(L));
+    for (const d of [stairDepth(ftf), 6.4, 7.8]) {
+      const least = centralCoreWidth(lifts, d);
+      // the shortest core with the stairs far enough apart; where it does not fit no longer one does, so then the next shorter ones
+      const enough = Math.ceil(Math.max(least, need.stairs > 1 ? sep + 3 : 0) * 2 - 1e-9) / 2;
+      let done = false;
+      for (let w = Math.min(enough, Math.floor((b.w - 0.01) * 2) / 2); w >= least && !done; w -= 0.5) {
+        const apart = need.stairs > 1 ? w - 3 : 0, good = apart >= sep, value = good ? 1e4 - w * d : apart;
+        if (best && value <= best.value) break;
+        let at = null, near = Infinity;
+        for (let x = b.x0; x + w <= b.x1 + 1e-6; x += 0.5) for (let y = b.y0; y + d <= b.y1 + 1e-6; y += 0.5) {
+          const q = Math.hypot(x + w / 2 - o[0], y + d / 2 - o[1]);
+          if (q < near && [[x, y], [x + w, y], [x, y + d], [x + w, y + d], [x + w / 2, y], [x + w / 2, y + d]].every((p) => P.inRegion([p[0] * 0.999 + (x + w / 2) * 0.001, p[1] * 0.999 + (y + d / 2) * 0.001], L)) && P.regionArea(P.difference(P.rect(x, y, x + w, y + d), L)) < 0.05) { near = q; at = [x, y]; }
+        }
+        if (at) { best = { value, w, d, at, turn }; done = true; }
+      }
+    }
+  }
+  if (!best) return null;
+  const { w, d, at, turn } = best;
+  return centralCore({ w, d, lifts: need.lifts, service: need.service, fire: need.fire, stairs: Math.min(2, need.stairs) }, (p) => P.rot([at[0] + p[0], at[1] + p[1]], o, axis + turn));
+}
+
+/**
+ * True for buildings planned by set-out.js: generated ones (marked in column-grid.js, so an edit keeps the plan) and plain
+ * outlines. A building drawn by hand (details) or saved earlier with its own column lines keeps the plan and figures it had.
+ */
+const setOutKept = (m) => !!m.setOut || (!m.details && !m.columnGrid);
+
+/** A floor set out by set-out.js, measured like any other; null when that method does not fit the outline. */
+function setOutFloor(m, kind, F, Fs, opt) {
+  // the ground floor and the floors above ask for the same plan
+  const key = JSON.stringify([kind, m.floors, m.ftf, F, opt.mix, opt.c, opt.top, opt.rules, opt.above]);
+  if (!setOutCache.has(key)) { if (setOutCache.size > 60) setOutCache.clear(); setOutCache.set(key, setOutOnce(m, kind, F, Fs, opt)); }
+  const L = setOutCache.get(key);
+  return L && { ...L, units: L.units.map((u) => ({ ...u })), mix: { ...L.mix }, core: { ...L.core } };
+}
+const setOutCache = new Map();
+function setOutOnce(m, kind, F, Fs, { mix, c, rules, top, gross, above }) {
+  if (kind === 'retail' || (kind === 'office' && above)) return null;            // open floors keep the cores that come down through them
+  const lost = P.difference(F, Fs), jogs = P.regionArea(P.difference(Fs, F)) + P.regionArea(lost);
+  if (jogs > 0.03 * gross) return null;
+  const homesOf = (o) => (kind === 'residential' || kind === 'hotel' ? Math.max(1, Math.round((0.8 * gross) / o)) : 0);
+  const active = Object.values(mix).filter((v) => v.share > 0 && v.area > 0), avg = active.reduce((t, v) => t + v.share * v.area, 0) / (active.reduce((t, v) => t + v.share, 0) || 1);
+  const need = atLeast(needOf(kind, m, homesOf(avg), gross, top, rules), above?.core);
+  const through = above ? P.clean(P.intersect(above.cores, F)) : [], carries = P.regionArea(through) > 0.5;
+  if (above && !carries) return null;
+  const floor = (plan) => {
+    const L = { kind, gross, units: plan.units, cores: plan.cores, corridor: plan.corridor, walk: plan.walk, corePlans: plan.corePlans, stairs: plan.stairs, nia: 0, eff: 0, mix: {}, core: need, depth: plan.depth, setOut: plan.kind };
+    if (kind === 'office') { L.nia = Math.max(0, gross - P.regionArea(plan.cores)); L.eff = L.nia / gross; L.maxTravel = travel(L, F, rules); return L; }
+    if (jogs > 0.01) {
+      for (const u of L.units) { u.shape = P.intersect(u.shape, F); u.area = P.regionArea(u.shape); }
+      for (const q of lost) { let b = null, bd = 0.3; for (const u of L.units) { const d = P.regionDistance([q], u.shape); if (d < bd) { bd = d; b = u; } } if (b) { b.shape = P.union(b.shape, [q]); b.area = P.regionArea(b.shape); } }
+      L.cores = P.intersect(L.cores, F); L.corridor = P.intersect(L.corridor, F);
+    }
+    L.units.forEach((u, i) => { u.id = i + 1; L.mix[u.type] = (L.mix[u.type] || 0) + 1; });
+    L.nia = L.units.reduce((t, u) => t + u.area, 0); L.eff = L.nia / gross;
+    Object.assign(L, walkTravel(L, F)); Object.assign(L, escape(L, F));
+    return L;
+  };
+  const rate = (plan) => {
+    const L = plan.L = floor(plan), r = rules.quick_plans ? [] : roomsForLayout(L).units, n = L.units.length || 1;
+    return (L.exitSep && L.exitSep.dist < L.exitSep.need - 0.05 ? 60 : 0) + 8 * Math.max(0, L.deadEnd - (rules.max_dead_end ?? 15)) + 5 * Math.max(0, L.maxTravel - rules.max_travel) + 30 * (L.homesOffCorridor || 0) + 90 * ((L.reach?.oneStair || 0) + (L.reach?.noLift || 0) > 0) + 40 * r.filter((x) => !x.ok).length / n;
+  };
+  const plan = setOutPlan(Fs, { kind, mix, c, need, rules, ftf: m.ftf, axis: plateAxis(Fs), carried: carries ? { cores: through, zone: above.zone, plans: above.corePlans || above.stairs?.plans } : null }, rate);
+  if (!plan) return null;
+  const L = plan.L || floor(plan);
+  if (!globalThis.KEEP && L.reach && L.reach.oneStair + L.reach.noLift > 0) return null;             // homes cut off from a stair or the lift: not a plan
+  // the lifts follow the homes really built; the core was sized for the estimate and is never smaller
+  L.core = kind === 'office' ? need : atLeast(needOf(kind, m, L.units.length, gross, top, rules), above?.core);
+  const drawn = L.corePlans.reduce((t, q) => t + q.stairs, 0); if (drawn > L.core.stairs) L.core = { ...L.core, stairs: drawn };
+  Object.assign(L, kind === 'office' ? {} : escape(L, F));
+  return L;
 }
 
 /**
@@ -1331,11 +1477,12 @@ function escape(L, F) {
   if (!L.cores.length) return { deadEnd: Infinity, deadEndMethod: 'no core', exitSep: null };
   const stairShapes = L.stairs ? L.stairs.shapes : L.cores;
   const centres = L.stairs ? L.stairs.centres : L.cores.map((s) => P.centroid(s.outer));
-  const pts = L.corridor.length ? gridIn(L.corridor, 0.9) : [];
+  const pts = L.corridor.length ? gridIn(L.walk || L.corridor, 0.9) : [];
   const fr = P.mrr(P.regionPts(F)), need = Math.hypot(fr.w, fr.d) / 3;
   let dist = 0;
   if (centres.length > 1) { for (let i = 0; i < centres.length; i++) for (let j = i + 1; j < centres.length; j++) dist = Math.max(dist, Math.hypot(centres[i][0] - centres[j][0], centres[i][1] - centres[j][1])); }
   else { const cr = P.mrr(L.cores[0].outer); dist = Math.max(0, Math.max(cr.w, cr.d) - 2); }
+  if (L.stairs && centres.length === 1) dist = 0;                               // two stairs asked, one drawn
   if (L.stairs && L.stairs.split) dist = Math.hypot(centres[0][0] - centres[1][0], centres[0][1] - centres[1][1]);
   const deadEnd = pts.length ? deadEndLength(pts, centres, { step: 0.9, stairShapes }) : 0;
   return {
@@ -1401,12 +1548,13 @@ function walkTravel(L, F) {
   const shapeDist = (p, R) => Math.min(...R.map((s) => (P.inShape(p, s) ? 0 : Math.min(P.ringDist(p, s.outer), ...(s.holes || []).map((h) => P.ringDist(p, h))))));
   const straight = (p) => Math.min(...stairC.map((c) => Math.hypot(c[0] - p[0], c[1] - p[1])));
   if (!L.units.length) return { maxTravel: travel(L, F), travelMethod: 'straight line' };
-  const STEP = 0.9, pts = L.corridor.length ? gridIn(L.corridor, STEP) : [];
+  const STEP = 0.9, pts = L.corridor.length ? gridIn(L.walk || L.corridor, STEP) : [];
   let dist = null;
   if (pts.length) {
     const { adj } = buildCorridorGraph(pts, STEP);
     const init = pts.map((p) => { const d = shapeDist(p, stairShapes); return d <= 1.2 ? d : Infinity; });
     dist = dijkstraMulti(adj, init);
+    if (L.corePlans) L.reach = homesReach(L, Math.min(2, L.core?.stairs ?? 1), (L.core?.lifts ?? 0) > 0);
   }
   let worst = 0, walked = 0, fallback = 0, noDoor = 0;
   const per = [];

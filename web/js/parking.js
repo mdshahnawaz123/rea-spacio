@@ -23,8 +23,17 @@ function layoutRows(project, plotRegion, coreRegion, frontMid, options={}) {
   if (frontMid&&!options.surface) {
     const f = toL(frontMid);
     const dimensions=pk.ramp_design?rampDimensions(pk):{width:7,length:32};
-    const rx = Math.max(b.x0 + 1, Math.min(b.x1 - dimensions.width - 1, f[0] - dimensions.width/2));
+    let rx = Math.max(b.x0 + 1, Math.min(b.x1 - dimensions.width - 1, f[0] - dimensions.width/2));
     const ry = f[1] < (b.y0 + b.y1) / 2 ? b.y0 : b.y1 - dimensions.length;
+    if(options.style==='joined'&&!pk.ramp_design){
+      // slide the ramp along the road until neither it nor the turning room at its foot meets a core
+      const keep=P.offset(coresL,.5),up=ry===b.y0,clear=(x)=>{const r=up?P.rect(x,ry,x+dimensions.width,ry+dimensions.length+aw):P.rect(x,ry-aw,x+dimensions.width,ry+dimensions.length);return P.regionArea(P.intersect(r,keep))<.02&&P.regionArea(P.difference(r,L))<1;};
+      if(!clear(rx)){
+        let best=null;
+        for(let x=b.x0;x+dimensions.width<=b.x1+1e-6;x+=1)if((best===null||Math.abs(x-rx)<Math.abs(best-rx))&&clear(x))best=x;
+        if(best!==null)rx=best;
+      }
+    }
     const candidate=P.rect(rx,ry,rx+dimensions.width,ry+dimensions.length);
     if(pk.ramp_design){
       const fits=P.regionArea(P.difference(candidate,L))<.02,clear=P.regionArea(P.intersect(candidate,P.offset(coresL,.5)))<.02;
@@ -49,8 +58,20 @@ function layoutRows(project, plotRegion, coreRegion, frontMid, options={}) {
     entry.valid=!entry.issue;
     if(entry.valid){entryRegion=route;aisles.push(...route);}
   }
-  const style=options.style||'legacy',spines=[],islands=[];
-  if(style!=='legacy') {
+  const style=options.style||'legacy',spines=[],islands=[],joined=style==='joined';
+  // 'joined': every aisle opens onto a cross aisle at both ends of the rows, and the foot of the ramp onto an aisle, so a
+  // car can reach every bay that is counted
+  let foot=[];
+  if(joined) {
+    if(Math.floor((b.h+.01)/(2*bl+aw))>1)for(const x of [b.x0,b.x1-aw])spines.push(...P.intersect(P.rect(x,b.y0,x+aw,b.y1),free));
+    if(P.regionArea(ramp)>.01){
+      const r=P.bbox(P.regionPts(ramp)),up=r.y0-b.y0<b.y1-r.y1;
+      // straight on to the first cross aisle in the way; with none, the room to turn off
+      foot=P.intersect(up?P.rect(r.x0,r.y1,r.x1,Math.min(b.y1,r.y1+2*bl+aw)):P.rect(r.x0,Math.max(b.y0,r.y0-2*bl-aw),r.x1,r.y0),free);
+      spines.push(...foot);
+    }
+    aisles.push(...spines);
+  } else if(style!=='legacy') {
     const spacing=8*bw+aw;
     for(let x=b.x0;x+aw<=b.x1+.001;x+=style==='grid'?spacing:b.w+1){
       spines.push(...P.intersect(P.rect(x,b.y0,x+aw,b.y1),free));
@@ -69,7 +90,7 @@ function layoutRows(project, plotRegion, coreRegion, frontMid, options={}) {
     const yA = y0 + k * module, yAisle = yA + bl, yB = yAisle + aw;
     aisles.push(...P.intersect(P.rect(b.x0, yAisle, b.x1, yB), free));
     for (const yy of [yA, yB]) {
-      for (let x = b.x0+(options.phase||0)*bw; x + bw <= b.x1 + 1e-6; x += bw) {
+      for (let x = b.x0+(joined&&nMod>1?aw:0)+(options.phase||0)*bw; x + bw <= b.x1 + 1e-6; x += bw) {
         const r = P.rect(x, yy, x + bw, yy + bl);
         const frontage=yy===yA?P.rect(x,yAisle,x+bw,yAisle+.2):P.rect(x,yB-.2,x+bw,yB);
         if (P.regionArea(P.difference(r,bayFree))<.02&&(!options.checkFrontage||fits(frontage))) bays.push({shape:r[0],frontage});
@@ -86,7 +107,7 @@ function layoutRows(project, plotRegion, coreRegion, frontMid, options={}) {
     if(rampConnection)aisles.push(...rampConnection.region,...lowerLanding);
   }
   const network=P.union(aisles),components=network.length;
-  let served=entry?(entry.valid?network.filter(s=>P.regionArea(P.intersect([s],entryRegion))>.01):[]):style==='legacy'?network:network.slice().sort((a,b)=>P.regionArea([b])-P.regionArea([a])).slice(0,1);
+  let served=entry?(entry.valid?network.filter(s=>P.regionArea(P.intersect([s],entryRegion))>.01):[]):style==='legacy'?network:joined&&foot.length?network.filter(s=>P.regionArea(P.intersect([s],foot))>.01):network.slice().sort((a,b)=>P.regionArea([b])-P.regionArea([a])).slice(0,1);
   if(rampInfo)served=rampInfo.valid&&rampInfo.connected?network.filter(s=>P.regionArea(P.intersect([s],lowerLanding))>.01&&(!entry||entry.valid&&P.regionArea(P.intersect([s],entryRegion))>.01)):[];
   let kept=style==='legacy'&&!entry&&!rampInfo?bays:bays.filter(b=>P.regionArea(P.difference(b.frontage,served))<.02&&(!rampConnection||P.regionArea(P.intersect([b.shape],rampConnection.region))<.02));
   if(rampInfo&&!rampInfo.valid)kept=[];
@@ -96,7 +117,7 @@ function layoutRows(project, plotRegion, coreRegion, frontMid, options={}) {
   // leftover strip at the top / bottom: one single-loaded row along a cross aisle is not modelled
   const back = (R) => P.mapRegion(R, toW);
   return {
-    bays: allocation.bays.map(s=>P.mapShape(s,toW)),bayTags:allocation.tags,accessAisles:back(allocation.accessAisles),allocation:allocation.summary,aisles: back(style==='legacy'&&!entry&&!rampInfo?aisles:served), ramp: back(ramp), cores: coreRegion || [],islands:back(P.difference(islands,network)),entry,
+    bays: allocation.bays.map(s=>P.mapShape(s,toW)),bayTags:allocation.tags,accessAisles:back(allocation.accessAisles),allocation:allocation.summary,aisles: back(style==='legacy'&&!entry&&!rampInfo?aisles:served), aisleRuns: back(aisles.filter(s=>P.regionArea(P.difference([s],served))<.1)), ramp: back(ramp), cores: coreRegion || [],islands:back(P.difference(islands,network)),entry,
     lowerLanding:back(lowerLanding),rampConnection:rampConnection?{points:rampConnection.points.map(toW),region:back(rampConnection.region),length:rampConnection.length,vehicleDesigned:rampConnection.vehicleDesigned}:null,
     perLevel: allocation.bays.length, region: area,components,unservedBays:bays.length-kept.length,style,angle:a*180/Math.PI,rampInfo,
   };
@@ -123,7 +144,7 @@ export function basementLayout(project,plotRegion,coreRegion,frontMid,options={}
 }
 function computeLayout(project,plotRegion,coreRegion,frontMid,options) {
   parkingEntry(options.entry||[]);
-  if(!['legacy','grid','island','optimized'].includes(options.style||'legacy'))throw new Error('Choose an available parking layout style.');
+  if(!['legacy','joined','grid','island','optimized'].includes(options.style||'legacy'))throw new Error('Choose an available parking layout style.');
   if(options.angle!=null&&!Number.isFinite(options.angle)||options.setback!=null&&(!Number.isFinite(options.setback)||options.setback<0))throw new Error('Use a finite row angle and nonnegative boundary inset.');
   if(options.style!=='optimized')return layoutRows(project,plotRegion,coreRegion,frontMid,options);
   const first=layoutRows(project,plotRegion,coreRegion,frontMid,{...options,style:'island'});

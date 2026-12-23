@@ -76,7 +76,7 @@ function resolveRoomsForHandoff(u, L) {
   }
   if (!u.shape?.length) return [];
   try {
-    const access = [...(L.corridor || []), ...(L.cores || [])];
+    const access = { corridor: L.corridor || [], cores: L.cores || [] };
     const others = (L.units || []).filter((v) => v !== u).flatMap((v) => v.shape || []);
     const res = roomsForUnit(u, access, others);
     if (res?.rooms?.length) {

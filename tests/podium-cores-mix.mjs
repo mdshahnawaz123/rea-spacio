@@ -52,7 +52,7 @@ assert.equal(check(computeDesign(project(), { masses: [mass('tower', 'residentia
 // the best-fit test measures the podium with the tower's core in it
 {
   const p = project(), masses = [mass('podium', 'residential', 2, 0, podium), mass('tower', 'residential', 10, 7, tower)];
-  const row = fitDesign(masses, p).buildings[0], D = computeDesign(p, { masses: [{ ...masses[0], planFit: { unit_depth: 9 }, details: { ...DETAIL_DEFAULTS, ground_height: 3.5, spaces: true } }, masses[1]] }, {});
+  const row = fitDesign(masses, p).buildings[0], D = computeDesign(p, { masses: [{ ...masses[0], planFit: { unit_depth: 9 } }, masses[1]] }, {});
   assert.ok(Math.abs(row.rows[row.currentRow].nia - D.masses[0].floorData[1].nia) < 0.5, 'same plan in the test and in the design');
 }
 
@@ -64,11 +64,11 @@ const concepts = (plot, brief, rules = {}) => {
 };
 const LIMITS = (D) => D.checks.filter((c) => c.status === 'fail' && ((c.group === 'Planning' && c.rule !== 'Target GFA') || c.group === 'Site' || c.rule === 'Parking provided'));
 {
-  const { p, picks, all } = concepts(R(0, 0, 55, 55), { target_gfa: 36000, max_far: 12, max_floors: 35, max_height: 140, res_share: 100, retail_share: 0 });
+  const { p, picks } = concepts(R(0, 0, 55, 55), { target_gfa: 36000, max_far: 12, max_floors: 35, max_height: 140, res_share: 100, retail_share: 0 });
   const broken = picks.map((o) => LIMITS(computeDesign(p, { masses: o.masses }, {})).length);
   assert.deepEqual(broken, [...broken].sort((a, b) => a - b), `options inside the limits come first (${broken})`);
-  const compliant = all.filter((o) => o.masses.length && !LIMITS(computeDesign(p, { masses: o.masses }, {})).length);
-  assert.ok(compliant.length && !broken[0], 'the first concept meets the limits when one can');
+  // the drawn forms may all need too many basements here; the choice then lowers one until the cars fit
+  assert.equal(broken[0], 0, 'the first concept meets the limits');
   picks.forEach((o, i) => assert.equal(/breaks/.test(o.reason), broken[i] > 0, `the reason names a broken limit: ${o.reason}`));
 }
 {

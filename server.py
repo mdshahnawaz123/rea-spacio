@@ -384,7 +384,7 @@ SHARE_LIMITS = {"pages": 12, "bytes": 4 * 1024 * 1024, "active": 20, "days": 90,
 _share_lock = threading.Lock()
 _SVG_TAGS = {
     "svg": {"xmlns", "xmlns:xlink", "viewBox", "width", "height", "role", "aria-label"},
-    "rect": {"x", "y", "width", "height", "fill", "stroke", "stroke-width"},
+    "rect": {"x", "y", "width", "height", "fill", "fill-opacity", "stroke", "stroke-width"},
     "line": {"x1", "y1", "x2", "y2", "stroke", "stroke-width"},
     "path": {"d", "fill", "fill-rule", "fill-opacity", "stroke", "stroke-width", "stroke-dasharray"},
     "circle": {"cx", "cy", "r", "fill"},
@@ -952,8 +952,8 @@ def _validate_project_document(doc):
             elif isinstance(pv, str):
                 if len(pv) > 100 or re.search(r"[<>]", pv):
                     return f"parking.{pk} contains invalid characters"
-                if pk == "layout_style" and pv not in ("legacy", "grid", "island", "optimized"):
-                    return "parking.layout_style must be legacy, grid, island or optimized"
+                if pk == "layout_style" and pv not in ("legacy", "joined", "grid", "island", "optimized"):
+                    return "parking.layout_style must be legacy, joined, grid, island or optimized"
             elif type(pv) is bool or isinstance(pv, (list, dict)) or pv is None:
                 continue
             else:

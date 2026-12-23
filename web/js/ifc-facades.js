@@ -1,11 +1,26 @@
 import { doorPlanState } from './doors.js';
 import * as P from './poly.js';
 import { facadePaths } from './curves.js';
-import { buildingParts,detailsOf,floorBase,storeyHeight } from './parametric.js';
+import { buildingParts,detailsOf,floorBase,storeyHeight,floorUse } from './parametric.js';
+import { rhythmWindows } from './facade-rhythm.js';
 
 // Profiles use the host facade's chord frame; Z is relative to the wall above its floor slab.
-export function ifcFacades(m) {
-  const rows=[],parts=buildingParts(m),windows=[...parts.windows,...parts.doors],groups=new Map(),finGroups=new Map(),d=detailsOf(m),thickness=m.details?d.wall:.3,slab=m.details?d.slab:.3;
+// A building with no facade of its own gets the windows its elevations show (facade-rhythm.js).
+function rhythmApertures(m,wwr) {
+  if(m.details)return [];
+  const out=[];
+  for(const [index,path] of facadePaths(m).entries())for(let k=0;k<m.floors;k++) {
+    if(floorUse(m,k)==='parking')continue;
+    for(const r of rhythmWindows(path.length,storeyHeight(m,k),wwr)) {
+      const at=path.at(r.distance),inset=.15;
+      out.push({floor:k,facade:index,distance:r.distance,w:r.width,h:r.height,d:.05,z:floorBase(m,k)+r.sill+r.height/2,angle:at.angle,x:at.p[0]-at.n[0]*inset,y:at.p[1]-at.n[1]*inset});
+    }
+  }
+  return out;
+}
+
+export function ifcFacades(m,{wwr=.4}={}) {
+  const rows=[],parts=buildingParts(m),windows=[...parts.windows,...parts.doors,...rhythmApertures(m,wwr)],groups=new Map(),finGroups=new Map(),d=detailsOf(m),thickness=m.details?d.wall:.3,slab=m.details?d.slab:.3;
   const state=doorPlanState(m,facadePaths(m),Array.from({length:m.floors},(_,k)=>storeyHeight(m,k)),slab);
   if(state.issues.length)throw new Error(state.issues.join(' '));
   for(const w of windows){const key=`${w.floor}:${w.facade}`;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(w);}
@@ -40,7 +55,7 @@ export function ifcFacades(m) {
   }
   return rows;
 }
-export function ifcFacadeSummary(D) {
-  const facades=D.masses.flatMap(x=>ifcFacades(x.m));
+export function ifcFacadeSummary(D,project) {
+  const wwr=project?.units?.wwr!=null?project.units.wwr/100:.4,facades=D.masses.flatMap(x=>ifcFacades(x.m,{wwr}));
   return {roofWindows:D.masses.reduce((n,x)=>n+buildingParts(x.m).roofLights.filter(l=>l.kind==='flush').length,0),walls:facades.length,windows:facades.reduce((t,f)=>t+f.windows.length,0),doors:facades.reduce((t,f)=>t+f.doors.length,0),openings:facades.reduce((t,f)=>t+f.windows.length+f.doors.length,0),curvedWalls:facades.filter(f=>f.curved).length};
 }

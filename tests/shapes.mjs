@@ -26,7 +26,8 @@ for(const [kind] of SHAPE_PRESETS) {
   const D=computeDesign(project,{masses:[m]});close(D.gfa,expected[kind]*4);assert.ok(D.gia<D.gfa);assert.ok(D.nia<=D.gia);
   assert.ok(detailedBuilding(m,D.masses[0].layout).children.length>0);
   assert.ok(buildSheets(project,D).every(s=>sheetSVG(s).includes('<svg')));
-  for(const output of [toOBJ(project,D),toDXF3D(project,D),toIFC(project,D)])assert.ok(!/\b(?:NaN|Infinity|undefined)\b/.test(output),kind+': '+output.slice(Math.max(0,output.search(/\b(?:NaN|Infinity|undefined)\b/)-80),output.search(/\b(?:NaN|Infinity|undefined)\b/)+80));
+  // random IFC ids may spell anything, so they are left out of the search for bad numbers
+  for(const output of [toOBJ(project,D),toDXF3D(project,D),toIFC(project,D).replace(/'[0-9A-Za-z_$]{22}'/g,"''")])assert.ok(!/\b(?:NaN|Infinity|undefined)\b/.test(output),kind+': '+output.slice(Math.max(0,output.search(/\b(?:NaN|Infinity|undefined)\b/)-80),output.search(/\b(?:NaN|Infinity|undefined)\b/)+80));
   if(kind==='courtyard')assert.ok(toIFC(project,D).includes('IFCARBITRARYPROFILEDEFWITHVOIDS'));
   assert.ok(shapeIcon(kind).includes('fill-rule="evenodd"'));
   const restored=JSON.parse(JSON.stringify(m));applyShapePreset(restored,restored.footprintPreset);close(P.regionArea(restored.shapes),expected[kind]);

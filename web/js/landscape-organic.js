@@ -5,6 +5,8 @@
 // figures, cost, 3D view, undo and saving work as for hand-drawn landscape. The plant data comes in as arguments
 // (web/js/plants-uae.js); nothing here invents plant facts.
 import * as P from './poly.js';
+import { approach, edgeLayout, plotEdges } from './landscape-edges.js';
+import { mainDoors } from './scene-doors.js';
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 const fin = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -156,16 +158,23 @@ export const THEMES = {
  * A pattern arranges the space; the theme above decides the planting and surfaces.
  */
 export const PATTERNS = {
-  garden: { label: 'Garden (organic beds and winding paths)',
-    about: 'Curved beds and winding paths across the open ground.' },
+  garden: { label: 'Garden (beds along the edges, paths to the doors)',
+    about: 'Beds follow the plot edges, a walk runs round the building, and a straight path leads from the street to each main door.' },
   courtyard: { label: 'Courtyard commons (shared green with play)',
     about: 'A shared court at the heart of the site with a play area, a small plaza and a ring of shade trees; every building has a path to it. After the courts of Vauban (Freiburg), Bo01 (Malmö) and Culdesac (Tempe), where homes face a shared, semi-private green.' },
   paseo: { label: 'Paseo spine (shaded pedestrian avenue)',
     about: 'A tree-lined pedestrian avenue runs from the street through the site, with small plazas and a play area along it; side paths reach each building. After the narrow shaded paseos and central plaza of Culdesac (Tempe, Arizona).' },
 };
 
+/** The part of the design's own car ramp that is open to the sky between the plot edge and the building: a road, not a bed. */
+function driveway(D, plot, fp) {
+  const ramp = [...(D.parking?.layout?.ramp || []), ...(D.parking?.surface?.ramp || [])], line = plot.map((s) => s.outer);
+  if (!ramp.length) return [];
+  const seen = P.difference(P.intersect(P.offset(ramp, 0.3), plot), fp);
+  return seen.filter((s) => line.some((r) => s.outer.some((p) => P.ringDist(p, r) < 1))).slice(0, 1);
+}
+
 const zone = (kind, ring, extra = {}) => ({ id: uid(), kind, ring, level: 'ground', organic: true, ...extra });
-const longAxis = (region) => { const m = P.mrr(P.regionPts(region)); return m; };
 
 /**
  * One-click organic concept for the open ground of a design option.
@@ -187,7 +196,8 @@ export function generateConcept(D, { theme = 'desert_garden', pattern = 'garden'
   if (openA < 150) throw new Error('There is too little open ground for a landscape concept (under 150 m²).');
   const rand = rng(seed);
   const inner = P.offset(open, -1.2, 'round');
-  const treeGround = P.offset(open, -2.5, 'round');
+  // trunks: 1.3 m inside the boundary, 2.4 m from a building
+  const treeGround = fp.length ? P.difference(P.offset(plot, -1.3), P.offset(fp, 2.4)) : P.offset(plot, -1.3);
   const scale = Math.sqrt(openA);
   const zones = [], notes = [];
   const inside = (p) => P.inRegion(p, inner);
@@ -206,59 +216,27 @@ export function generateConcept(D, { theme = 'desert_garden', pattern = 'garden'
     if (best) centre = best;
   }
 
-  // 1. candidate bed centres: darts over the open ground, at least `gap` apart
-  const gap = clamp(scale / 5.5, 7, 22);
-  const bb = P.bbox(P.regionPts(open));
-  const sites = [];
-  for (let tries = 0; tries < 900 && sites.length < 60; tries++) {
-    const p = [bb.x0 + rand() * bb.w, bb.y0 + rand() * bb.h];
-    if (inside(p) && !sites.some((s) => dist(s, p) < gap)) sites.push(p);
-  }
-  if (!sites.length) sites.push(centre);
-  // nearest to the centre first: lawn (if any) goes to the middle, planting and gravel alternate outward
-  sites.sort((a, b) => dist(a, centre) - dist(b, centre));
-  const nLawn = Math.round(sites.length * T.lawn), nPlant = Math.round(sites.length * T.planting);
-  const bedR = gap * 0.62;
-  const kinds = sites.map((_, i) => (i < nLawn ? 'lawn' : 'gravel'));
-  // spread the planting evenly through the remaining sites
-  const rest = sites.map((_, i) => i).filter((i) => i >= nLawn);
-  for (let k = 0; k < Math.min(nPlant, rest.length); k++) kinds[rest[Math.floor((k * rest.length) / Math.max(1, Math.min(nPlant, rest.length)))]] = 'planting';
-  // gravel first (base), then lawn, then planting on top
-  for (const want of ['gravel', 'lawn', 'planting']) {
-    sites.forEach((s, i) => {
-      if (kinds[i] !== want) return;
-      const ring = blob(s[0], s[1], bedR * (want === 'lawn' ? 1.15 : 0.85 + 0.4 * rand()), rand, { stretch: 1 + 0.5 * rand(), angle: rand() * Math.PI });
-      zones.push(zone(want, ring, want === 'planting' ? { mix: theme } : {}));
-    });
-  }
+  // 1. the base: beds along the edges, garden rooms where there is space, the way in to every door and the drive to the ramp
+  const doors = mainDoors(D, streetPoint || [(plot[0].outer[0][0] + plot[0].outer[1][0]) / 2, (plot[0].outer[0][1] + plot[0].outer[1][1]) / 2]);
+  const drive = driveway(D, plot, fp);
+  const base = edgeLayout({ plot, footprint: fp, open, doors, drive, streetPoint, rand, walkWidth: T.pathWidth, lawn: T.lawn, planting: T.planting, wadi: T.wadi && scale > 25, wadiWidth: clamp(scale / 16, 2.2, 5) });
+  for (const ring of base.gravel) zones.push(zone('gravel', ring));
+  for (const ring of base.lawn) zones.push(zone('lawn', ring));
+  for (const ring of base.planting) zones.push(zone('planting', ring, { mix: theme }));
+  if (T.lawn > 0 && !base.lawn.length) notes.push('No room for a lawn at least 4 m across.');
 
   // 1b. courtyard commons: the shared court at the heart of the site (lawn, or a gravel court where the theme has no lawn)
   const courtR = pattern === 'courtyard' ? clamp(scale / 6.5, 6, 18) : 0;
   if (courtR) zones.push(zone(T.lawn > 0 ? 'lawn' : 'gravel', blob(centre[0], centre[1], courtR, rand, { wobble: 0.12, points: 11 }), { court: true }));
 
-  // 2. wadi (dry stream bed / bioswale) along the long direction of the open ground
-  let wadiLine = null;
-  if (T.wadi && scale > 25) {
-    const m = longAxis(open), half = m.w / 2, along = [Math.cos(m.angle), Math.sin(m.angle)]; // mrr: angle and w are the long side
-    const across = [-along[1], along[0]];
-    // run the wadi where the open ground is longest: try parallel lines across the short side, keep the clearest one
-    const lineAt = (shift) => [-1, -0.33, 0.33, 1].map((f) => [m.c[0] + along[0] * half * f * 0.92 + across[0] * shift, m.c[1] + along[1] * half * f * 0.92 + across[1] * shift]);
-    const clear = (pts) => { let n = 0; for (let i = 0; i <= 40; i++) { const f = i / 40, a = pts[0], b = pts[3]; if (inside([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f])) n++; } return n; };
-    let ends = lineAt(0), bestClear = clear(ends);
-    for (const f of [0.25, -0.25, 0.5, -0.5, 0.72, -0.72]) {
-      const cand = lineAt((m.d / 2) * f), c = clear(cand);
-      if (c > bestClear) { bestClear = c; ends = cand; }
-    }
-    try {
-      wadiLine = meanderLine(ends, rand, { drift: 0.3, step: clamp(scale / 5, 8, 20) });
-      const w = clamp(scale / 16, 2.5, 7);
-      zones.push(zone('wadi', pathRing(ends, w, rng(seed + 7), { drift: 0.3 }), { mix: theme }));
-    } catch { notes.push('No room for a wadi on this plot.'); }
-  }
+  // 2. wadi (dry stream bed / bioswale) along the longest side away from the street
+  if (base.wadi) zones.push(zone('wadi', base.wadi, { mix: theme }));
+  else if (T.wadi) notes.push('No room for a wadi on this plot.');
+  for (const s of drive) if (!(s.holes || []).length && P.shapeArea(s) > 4) zones.push(zone('road', P.ccw(s.outer.map(([x, y]) => [r2(x), r2(y)])), { drive: true }));
 
-  // 4. paths: from a point on the plot edge to the centre, then on to an arrival apron at each building
-  const aprons = [];
-  for (const x of D.masses || []) {
+  // 4. paths. garden: the walk round the building and straight ways in; other patterns: from the edge to the centre and on to each building
+  const aprons = [], garden = pattern === 'garden';
+  for (const x of garden ? [] : D.masses || []) {
     const shapes = x.m?.shapes || [];
     if (!shapes.length) continue;
     const c = P.regionCentroid(shapes), half = P.halfWidth(shapes) || 6;
@@ -279,8 +257,8 @@ export function generateConcept(D, { theme = 'desert_garden', pattern = 'garden'
   const pathLines = [];
   const addPath = (pts) => {
     try {
-      const line = meanderLine(pts, rng(seed + 31 + pathLines.length), { drift: 0.16 });
-      zones.push(zone('paving', pathRing(pts, T.pathWidth, rng(seed + 31 + pathLines.length), { drift: 0.16 }), { path: true }));
+      const line = meanderLine(pts, rng(seed + 31 + pathLines.length), { drift: 0.07 });
+      zones.push(zone('paving', pathRing(pts, T.pathWidth, rng(seed + 31 + pathLines.length), { drift: 0.07 }), { path: true }));
       pathLines.push(line);
     } catch { /* too short: skip */ }
   };
@@ -302,7 +280,12 @@ export function generateConcept(D, { theme = 'desert_garden', pattern = 'garden'
     }
     if (!paseo) notes.push('No room for a paseo on this plot: a garden layout was used.');
   }
-  if (paseo) {
+  if (garden) {
+    for (const ring of base.round) zones.push(zone('paving', ring, { path: true, round: true }));
+    for (const ring of base.walks) zones.push(zone('paving', ring, { path: true }));
+    for (const ring of base.aprons) zones.push(zone('paving', ring, { apron: true }));
+    for (const w of doors) { const e = approach(w, plotEdges(plot, streetPoint)); pathLines.push(e); }
+  } else if (paseo) {
     const nearestOnLine = (p) => paseo.line.reduce((b, q) => (dist(p, q) < dist(p, b) ? q : b), paseo.line[0]);
     for (const a of aprons) { const n = nearestOnLine(a); if (dist(a, n) > paseo.w) addPath([n, a]); }
   } else {
@@ -310,7 +293,7 @@ export function generateConcept(D, { theme = 'desert_garden', pattern = 'garden'
     for (const a of aprons) if (dist(a, centre) > 5) addPath([centre, a]);
   }
   for (const a of aprons) zones.push(zone('paving', blob(a[0], a[1], clamp(scale / 18, 3, 7), rand, { wobble: 0.15 }), { apron: true }));
-  if (!aprons.length && !pathLines.length) notes.push('No building entrance to connect: paths were not added.');
+  if (!aprons.length && !pathLines.length && !base.round.length) notes.push('No building entrance to connect: paths were not added.');
 
   // 4b. water feature beside the meeting point of the paths (oasis), drawn last so the paths do not cover it
   if (T.water && scale > 30) {
@@ -323,6 +306,11 @@ export function generateConcept(D, { theme = 'desert_garden', pattern = 'garden'
     }
     if (spot) zones.push(zone('water', blob(spot[0], spot[1], r, rand, { wobble: 0.18 })));
     else notes.push('No clear spot for the water feature.');
+  }
+
+  if (T.water && !zones.some((z) => z.kind === 'water') && base.rooms.length) {      // else in the largest garden room
+    const c = P.centroid(base.rooms[0]), rr = clamp(scale / 24, 2, 4.5), ring = blob(c[0], c[1], rr, rand, { wobble: 0.08, stretch: 1.4 });
+    if (P.inRing(c, base.rooms[0]) && P.regionArea(P.difference([{ outer: ring, holes: [] }], [{ outer: base.rooms[0], holes: [] }])) < 2) { zones.push(zone('water', ring)); notes.splice(notes.indexOf('No clear spot for the water feature.'), 1); }
   }
 
   // 4c. places to stay: a play area and a small plaza (courtyard), or plazas and a play area along the avenue (paseo)
@@ -344,13 +332,24 @@ export function generateConcept(D, { theme = 'desert_garden', pattern = 'garden'
 
   // 5. trees: groves in the planting beds and along the wadi, an avenue along the paths (oasis); never on paving or water
   const ringRegion = (z) => [{ outer: z.ring, holes: [] }];
-  const hardRegions = zones.filter((z) => ['paving', 'water', 'play'].includes(z.kind)).map(ringRegion);
+  const hardRegions = zones.filter((z) => ['paving', 'water', 'play', 'road'].includes(z.kind)).map(ringRegion);
   const keepOut = hardRegions.length ? [P.unionAll(hardRegions)] : [];
   let trees = [];
   const plantingRegion = zones.filter((z) => z.kind === 'planting' || z.kind === 'wadi').map(ringRegion);
   if (plantingRegion.length) {
     const grove = P.intersect(P.unionAll(plantingRegion), treeGround);
     trees = scatterTrees(grove, mix.trees, byId, rand, { areaPerTree: T.areaPerTree, keepOut });
+  }
+  // an even rhythm of trees in the beds along the edges, whichever surface they stand in
+  const inBeds = [...base.planting, ...base.gravel];
+  for (const e of plotEdges(plot, streetPoint)) {
+    const step = clamp(e.len / Math.max(1, Math.round(e.len / 8.5)), 6, 11);
+    for (let x = step * (0.4 + 0.2 * rand()); x < e.len - 1.5; x += step) {
+      const o = Math.max(1.4, 0.35 + base.bed / 2), p = [e.a[0] + e.d[0] * x + e.n[0] * o, e.a[1] + e.d[1] * x + e.n[1] * o], species = pickFromMix(mix.trees, rand()), full = byId[species]?.canopy_m;
+      if (!fin(full) || !P.inRegion(p, treeGround) || keepOut.some((k) => P.inRegion(p, k)) || !inBeds.some((r) => P.inRing(p, r))) continue;
+      const canopy = r2(clamp(full * (0.8 + 0.3 * rand()), 1, 30));
+      if (!trees.some((t) => Math.hypot(t.x - p[0], t.y - p[1]) < 0.6 * (t.canopy + canopy) / 2)) trees.push({ id: uid(), x: r2(p[0]), y: r2(p[1]), canopy, species });
+    }
   }
   if (T.avenue) {
     const palms = mix.trees.filter(([id]) => byId[id]?.form === 'palm');
@@ -395,6 +394,6 @@ export function generateConcept(D, { theme = 'desert_garden', pattern = 'garden'
       if (fin(base)) tryTree({ id: uid(), x: r2(centre[0] + Math.cos(a) * (courtR + 1.5)), y: r2(centre[1] + Math.sin(a) * (courtR + 1.5)), canopy: r2(clamp(base, 1, 30)), species });
     }
   }
-  if (!trees.length) notes.push('No room for trees at least 2.5 m from the buildings and the boundary.');
+  if (!trees.length) notes.push('No room for trees clear of the buildings and the boundary.');
   return { zones, trees, theme, pattern: paseo || pattern !== 'paseo' ? pattern : 'garden', seed, notes };
 }

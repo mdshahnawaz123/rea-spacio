@@ -19,16 +19,20 @@ export async function makeOptions(p, build, step = null) {
   if (!regionArea(B)) return [];
   const brief = p.brief, road = roadFrameAngle(p.site.plot, p.site.frontEdges), villas = build === 'villas';
   const ctx = { B, plotArea: plotArea(p.site), brief, roadAngle: road == null ? undefined : road };
-  let options = villas ? villaOptions(p, B) : generateAll(ctx).filter((o) => o.masses.length);
-  for (let i = 0; i < options.length; i++) {
-    const o = options[i];
-    if (step) { step(i, options.length, o.name); await tick(); }
-    settleBases(o.masses);
-    o.D = computeDesign(p, { masses: o.masses });
+  let options = villas ? villaOptions(p, B) : generateAll({ ...ctx, plot: plotRegion(p.site) }).filter((o) => o.masses.length);
+  if (!villas) {
+    // the choice measures each form itself, after setting its column lines out on the plan
+    options = selectThreeConcepts(options, { ...ctx, plot: plotRegion(p.site), project: p }, step).filter((o) => o.D.units > 0);
+  } else {
+    for (let i = 0; i < options.length; i++) {
+      const o = options[i];
+      if (step) { step(i, options.length, o.name); await tick(); }
+      settleBases(o.masses);
+      o.D = computeDesign(p, { masses: o.masses });
+    }
+    options = options.filter((o) => o.D.units > 0);
+    options.sort((a, b) => planningFails(a.D).length - planningFails(b.D).length || b.D.units - a.D.units);
   }
-  options = options.filter((o) => o.D.units > 0);
-  if (villas) options.sort((a, b) => planningFails(a.D).length - planningFails(b.D).length || b.D.units - a.D.units);
-  else options = selectThreeConcepts(options, { ...ctx, project: p });
   return options.map((o) => ({ ...o, fails: planningFails(o.D) }));
 }
 
@@ -59,7 +63,7 @@ export async function whatStops(p, build, options = [], ms = 15000) {
     ['coverage', hit('Site coverage') && b.max_coverage < 100 ? [1.5, 2, 3, 5].map((k) => brief({ max_coverage: Math.min(100, b.max_coverage * k) })) : []],
     ['floors', hit('Building height', 'Storeys') ? [2, 4, 8].map((n) => brief({ max_floors: b.max_floors + n, max_height: b.max_height + n * b.typical_ftf + 1.5 })) : []],
     ['far', any ? [1.5, 2, 3, 5].map(far) : [0.85, 0.7, 0.5, 0.35].map(far)],
-    ['basements', !any && hit('Parking provided') ? [1, 2, 3].map((n) => ({ rules: { ...p.rules, max_basements: p.rules.max_basements + n } })) : []],
+    ['basements', !any && hit('Parking provided') ? [1, 2, 3, 4].map((n) => ({ rules: { ...p.rules, max_basements: p.rules.max_basements + n } })) : []],
   ];
   const found = [];
   for (const [limit, steps] of tries) for (const change of steps) {

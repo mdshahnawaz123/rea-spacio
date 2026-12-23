@@ -1,7 +1,7 @@
 {
   "_meta": {
     "note": "Every Arabic string starts with reviewed=false for native UAE AEC reviewer sign-off before production launch.",
-    "total_strings": 782
+    "total_strings": 1261
   },
   "strings": {
     "app.title": {
@@ -2441,7 +2441,7 @@
     },
     "money.download": {
       "en": "Download client report (PDF)",
-      "ar": "تنزيل تقرير العميل (PDF)",
+      "ar": "تنزيل تقرير العميل (PDF، باللغة الإنجليزية)",
       "reviewed": false
     },
     "money.hide": {
@@ -3912,6 +3912,2401 @@
     "qs.change": {
       "en": "Change the plot or limits",
       "ar": "تغيير القطعة أو الحدود",
+      "reviewed": false
+    },
+    "tool.measure_result": {
+      "en": "Around: {length} m. Area: {area} m².",
+      "ar": "المحيط: {length} م. المساحة: {area} م².",
+      "reviewed": false
+    },
+    "view.inside_on": {
+      "en": "One floor from inside: homes, corridor and cores. The design is not changed.",
+      "ar": "طابق واحد من الداخل: الوحدات والممر ونوى الحركة. التصميم لم يتغير.",
+      "reviewed": false
+    },
+    "view.inside_off": {
+      "en": "Whole building shown again.",
+      "ar": "عاد المبنى كاملاً.",
+      "reviewed": false
+    },
+    "metrics.parking_title": {
+      "en": "Parking spaces provided / required",
+      "ar": "المواقف المتوفرة / المطلوبة",
+      "reviewed": false
+    },
+    "view.inside_none": {
+      "en": "Draw or create a building first, then look inside it.",
+      "ar": "ارسم مبنى أو أنشئه أولاً ثم انظر داخله.",
+      "reviewed": false
+    },
+    "tool.slope_on": {
+      "en": "Made-up sample slope added. It is not a survey.",
+      "ar": "أضيف منحدر تجريبي مفترض. ليس مسحاً للموقع.",
+      "reviewed": false
+    },
+    "tool.measure_hint": {
+      "en": "Click points to measure. Enter shows the total and area. Esc ends. Nothing is added to the design.",
+      "ar": "انقر النقاط للقياس. Enter يعرض المحيط والمساحة. Esc للإنهاء. لا يضاف شيء إلى التصميم.",
+      "reviewed": false
+    },
+    "view.white_on": {
+      "en": "White model. The design is not changed.",
+      "ar": "نموذج أبيض. التصميم لم يتغير.",
+      "reviewed": false
+    },
+    "view.white_off": {
+      "en": "Windows and balconies shown.",
+      "ar": "النوافذ والشرفات ظاهرة.",
+      "reviewed": false
+    },
+    "options.no_prices": {
+      "en": "Enter prices",
+      "ar": "أدخل الأسعار",
+      "reviewed": false
+    },
+    "options.empty": {
+      "en": "No buildings yet",
+      "ar": "لا مبانٍ بعد",
+      "reviewed": false
+    },
+    "options.shown": {
+      "en": "shown",
+      "ar": "المعروض",
+      "reviewed": false
+    },
+    "options.failed": {
+      "en": "Failed checks",
+      "ar": "الفحوص غير المستوفاة",
+      "reviewed": false
+    },
+    "options.all_met": {
+      "en": "All checks met",
+      "ar": "كل الفحوص مستوفاة",
+      "reviewed": false
+    },
+    "options.starting": {
+      "en": "Land value uses starting prices, not market data. Enter your own in Money and report.",
+      "ar": "قيمة الأرض محسوبة بأسعار مبدئية وليست بيانات سوق. أدخل أسعارك في المالية والتقرير.",
+      "reviewed": false
+    },
+    "options.heading": {
+      "en": "Compare designs",
+      "ar": "مقارنة التصاميم",
+      "reviewed": false
+    },
+    "options.none": {
+      "en": "There are no designs yet.",
+      "ar": "لا توجد تصاميم بعد.",
+      "reviewed": false
+    },
+    "options.limit": {
+      "en": "Up to three designs, including the one shown.",
+      "ar": "ثلاثة تصاميم على الأكثر، منها المعروض.",
+      "reviewed": false
+    },
+    "options.working": {
+      "en": "Working out the figures…",
+      "ar": "يجري حساب الأرقام…",
+      "reviewed": false
+    },
+    "view.zoom_out": {
+      "en": "Zoom out",
+      "ar": "تصغير",
+      "reviewed": false
+    },
+    "view.fit": {
+      "en": "Fit",
+      "ar": "ملاءمة",
+      "reviewed": false
+    },
+    "view.zoom_in": {
+      "en": "Zoom in",
+      "ar": "تكبير",
+      "reviewed": false
+    },
+    "edit.storey": {
+      "en": "Storey",
+      "ar": "طابق",
+      "reviewed": false
+    },
+    "edit.see_through": {
+      "en": "See through",
+      "ar": "شفافية",
+      "reviewed": false
+    },
+    "edit.move": {
+      "en": "Move",
+      "ar": "تحريك",
+      "reviewed": false
+    },
+    "edit.scale": {
+      "en": "Enlarge",
+      "ar": "تكبير",
+      "reviewed": false
+    },
+    "edit.rotate": {
+      "en": "Turn",
+      "ar": "تدوير",
+      "reviewed": false
+    },
+    "edit.mirror": {
+      "en": "Mirror",
+      "ar": "عكس",
+      "reviewed": false
+    },
+    "edit.delete": {
+      "en": "Delete",
+      "ar": "حذف",
+      "reviewed": false
+    },
+    "options.button": {
+      "en": "Compare",
+      "ar": "مقارنة",
+      "reviewed": false
+    },
+    "top.menu": {
+      "en": "Menu",
+      "ar": "القائمة",
+      "reviewed": false
+    },
+    "top.render_menu": {
+      "en": "Photo render",
+      "ar": "صورة واقعية",
+      "reviewed": false
+    },
+    "top.cutaway_menu": {
+      "en": "Cutaway",
+      "ar": "مقطع داخلي",
+      "reviewed": false
+    },
+    "top.export_menu": {
+      "en": "Export design",
+      "ar": "تصدير التصميم",
+      "reviewed": false
+    },
+    "top.import_menu": {
+      "en": "Import a file",
+      "ar": "استيراد ملف",
+      "reviewed": false
+    },
+    "top.share_menu": {
+      "en": "Copy project link",
+      "ar": "نسخ رابط المشروع",
+      "reviewed": false
+    },
+    "inspect.empty_title": {
+      "en": "No building selected",
+      "ar": "لم يتم اختيار مبنى",
+      "reviewed": false
+    },
+    "inspect.empty_text": {
+      "en": "Click a building in the model to see and change its name, use, storeys and floor height.",
+      "ar": "انقر مبنى في النموذج لعرض اسمه واستخدامه وطوابقه وارتفاع الطابق وتعديلها.",
+      "reviewed": false
+    },
+    "ribbon.neighbour": {
+      "en": "Make it a neighbour",
+      "ar": "اجعله مبنى مجاوراً",
+      "reviewed": false
+    },
+    "ribbon.details": {
+      "en": "Edit details",
+      "ar": "تعديل التفاصيل",
+      "reviewed": false
+    },
+    "ribbon.neighbour_tag": {
+      "en": "Neighbour",
+      "ar": "مجاور",
+      "reviewed": false
+    },
+    "tool.building": {
+      "en": "Building",
+      "ar": "مبنى",
+      "reviewed": false
+    },
+    "tool.inside": {
+      "en": "Inside",
+      "ar": "الداخل",
+      "reviewed": false
+    },
+    "tool.describe": {
+      "en": "Describe",
+      "ar": "وصف",
+      "reviewed": false
+    },
+    "tool.floorplans": {
+      "en": "Floor plans",
+      "ar": "مخططات الطوابق",
+      "reviewed": false
+    },
+    "tool.measure": {
+      "en": "Measure",
+      "ar": "قياس",
+      "reviewed": false
+    },
+    "tool.line": {
+      "en": "Line building",
+      "ar": "مبنى خطي",
+      "reviewed": false
+    },
+    "tool.block": {
+      "en": "Add block",
+      "ar": "إضافة كتلة",
+      "reviewed": false
+    },
+    "tool.outline": {
+      "en": "Draw outline",
+      "ar": "رسم المحيط",
+      "reviewed": false
+    },
+    "tool.green": {
+      "en": "Green area",
+      "ar": "مساحة خضراء",
+      "reviewed": false
+    },
+    "tool.road": {
+      "en": "Road",
+      "ar": "طريق",
+      "reviewed": false
+    },
+    "tool.slope": {
+      "en": "Sample slope",
+      "ar": "منحدر تجريبي",
+      "reviewed": false
+    },
+    "tool.map": {
+      "en": "Map layer",
+      "ar": "خريطة الخلفية",
+      "reviewed": false
+    },
+    "view.three": {
+      "en": "3D",
+      "ar": "ثلاثي",
+      "reviewed": false
+    },
+    "view.plan": {
+      "en": "Plan",
+      "ar": "مسقط",
+      "reviewed": false
+    },
+    "view.sun": {
+      "en": "Sun",
+      "ar": "الشمس",
+      "reviewed": false
+    },
+    "view.context": {
+      "en": "Context",
+      "ar": "المحيط",
+      "reviewed": false
+    },
+    "view.white": {
+      "en": "White",
+      "ar": "أبيض",
+      "reviewed": false
+    },
+    "view.picture": {
+      "en": "Picture",
+      "ar": "صورة",
+      "reviewed": false
+    },
+    "money.not_known": {
+      "en": "not known",
+      "ar": "غير معروف",
+      "reviewed": false
+    },
+    "areas.clause": {
+      "en": "Dubai Building Code 2021, {clause}",
+      "ar": "كود دبي للبناء 2021، {clause}",
+      "reviewed": false
+    },
+    "areas.head": {
+      "en": "Areas of {name}",
+      "ar": "مساحات {name}",
+      "reviewed": false
+    },
+    "areas.gfa": {
+      "en": "Gross floor area (GFA)",
+      "ar": "إجمالي المساحة الطابقية (GFA)",
+      "reviewed": false
+    },
+    "areas.gfa_note": {
+      "en": "All floors above ground, without parking and balconies. The plot limit is on this area.",
+      "ar": "كل الطوابق فوق الأرض، دون المواقف والشرفات. حدّ الأرض يُطبَّق على هذه المساحة.",
+      "reviewed": false
+    },
+    "areas.parking": {
+      "en": "+ parking floors above ground",
+      "ar": "+ طوابق المواقف فوق الأرض",
+      "reviewed": false
+    },
+    "areas.parking_counted": {
+      "en": "The code leaves parking out of GFA. The brief counts it, so the checks use {area}.",
+      "ar": "الكود لا يحسب المواقف ضمن GFA، لكن بيانات المشروع تحسبها، لذلك تستخدم الفحوصات {area}.",
+      "reviewed": false
+    },
+    "areas.basement": {
+      "en": "+ basements",
+      "ar": "+ الأقبية",
+      "reviewed": false
+    },
+    "areas.levels": {
+      "en": "Levels: {n}",
+      "ar": "المستويات: {n}",
+      "reviewed": false
+    },
+    "areas.balconies": {
+      "en": "+ balconies",
+      "ar": "+ الشرفات",
+      "reviewed": false
+    },
+    "areas.no_balconies": {
+      "en": "None are part of this design yet. Any in the 3D view are only indicative.",
+      "ar": "لا توجد شرفات في هذا التصميم بعد. ما يظهر منها في المنظر ثلاثي الأبعاد إرشادي فقط.",
+      "reviewed": false
+    },
+    "areas.bua": {
+      "en": "Total built-up area",
+      "ar": "إجمالي المساحة المبنية",
+      "reviewed": false
+    },
+    "areas.bua_note": {
+      "en": "Everything built, with covered parking, basements and balconies. Open parking is not counted.",
+      "ar": "كل ما يُبنى، مع المواقف المسقوفة والأقبية والشرفات. المواقف المكشوفة غير محسوبة.",
+      "reviewed": false
+    },
+    "areas.sellable": {
+      "en": "Sellable area",
+      "ar": "المساحة القابلة للبيع",
+      "reviewed": false
+    },
+    "areas.sellable_note": {
+      "en": "Net area inside homes and other lettable space, plus private balconies. The code does not define it: this is a concept assumption. Prices apply to the {area} inside.",
+      "ar": "المساحة الصافية داخل الوحدات والمساحات المؤجرة الأخرى مع الشرفات الخاصة. الكود لا يعرّفها، فهي افتراض أولي. تُطبَّق الأسعار على {area} الداخلية.",
+      "reviewed": false
+    },
+    "areas.shafts": {
+      "en": "Lift shafts, ducts and plant rooms are not drawn separately, so they are still inside the GFA and built-up area.",
+      "ar": "آبار المصاعد والمجاري وغرف الخدمات غير مرسومة منفصلة، لذلك ما زالت ضمن GFA والمساحة المبنية.",
+      "reviewed": false
+    },
+    "money.no_best": {
+      "en": "No design can be recommended yet: each one breaks a planning, parking or fire escape limit, marked red below. The land values hold only if that is put right.",
+      "ar": "لا يمكن التوصية بأي تصميم بعد: كل تصميم يخالف حدًّا في التخطيط أو المواقف أو مسارات الهروب، وهو موضح بالأحمر أدناه. قيم الأرض صحيحة فقط بعد تصحيح ذلك.",
+      "reviewed": false
+    },
+    "money.this_blocked": {
+      "en": "{name} breaks a planning, parking or fire escape limit, marked red below. Its land value holds only if that is put right.",
+      "ar": "{name} يخالف حدًّا في التخطيط أو المواقف أو مسارات الهروب، وهو موضح بالأحمر أدناه. قيمة الأرض صحيحة فقط بعد تصحيح ذلك.",
+      "reviewed": false
+    },
+    "money.beds_short": {
+      "en": "{n} of {m} homes in {name} have fewer bedrooms than they are sold with. The income counts them as sold, so it is too high.",
+      "ar": "{n} من {m} وحدة في {name} فيها غرف نوم أقل مما تُباع به. الدخل يحسبها كما تُباع، لذلك فهو أعلى من الواقع.",
+      "reviewed": false
+    },
+    "money.checks": {
+      "en": "Checks",
+      "ar": "الفحوصات",
+      "reviewed": false
+    },
+    "money.none_failed": {
+      "en": "none failed",
+      "ar": "لا مخالفات",
+      "reviewed": false
+    },
+    "money.not_met_head": {
+      "en": "What is not met",
+      "ar": "ما لم يتحقق",
+      "reviewed": false
+    },
+    "money.not_met_note": {
+      "en": "Red must be put right before the design can be approved. Amber is design work still to do.",
+      "ar": "الأحمر يجب تصحيحه قبل اعتماد التصميم. البرتقالي عمل تصميمي متبقٍّ.",
+      "reviewed": false
+    },
+    "money.elements": {
+      "en": "Construction is priced with the element rates in the brief, here and in every report.",
+      "ar": "تكلفة الإنشاء محسوبة بأسعار العناصر المدخلة في بيانات المشروع، هنا وفي كل تقرير.",
+      "reviewed": false
+    },
+    "money.elements_part": {
+      "en": "{n} of {of} element rates are entered in the brief. This single rate is used until all are.",
+      "ar": "أُدخل {n} من {of} من أسعار العناصر. يُستخدم هذا السعر الواحد حتى تكتمل.",
+      "reviewed": false
+    },
+    "fail.far": {
+      "en": "Too much floor area for the plot: FAR {n}, {m} at most",
+      "ar": "مساحة طابقية أكبر من المسموح للأرض: معامل البناء {n} والحد الأقصى {m}",
+      "reviewed": false
+    },
+    "fail.coverage": {
+      "en": "Covers too much of the plot: {n}%, {m}% at most",
+      "ar": "يغطي من الأرض أكثر من المسموح: {n}% والحد الأقصى {m}%",
+      "reviewed": false
+    },
+    "fail.height": {
+      "en": "Too high: {n} m, {m} m at most",
+      "ar": "أعلى من المسموح: {n} م والحد الأقصى {m} م",
+      "reviewed": false
+    },
+    "fail.storeys": {
+      "en": "Too many floors: {n}, {m} at most",
+      "ar": "طوابق أكثر من المسموح: {n} والحد الأقصى {m}",
+      "reviewed": false
+    },
+    "fail.target": {
+      "en": "Floor area is {n}% of the target",
+      "ar": "المساحة الطابقية {n}% من المستهدف",
+      "reviewed": false
+    },
+    "fail.setbacks": {
+      "en": "Crosses the setback line by {n} m²",
+      "ar": "يتجاوز خط الارتداد بمساحة {n} م²",
+      "reviewed": false
+    },
+    "fail.overlap": {
+      "en": "Buildings overlap by {n} m²",
+      "ar": "المباني متداخلة بمساحة {n} م²",
+      "reviewed": false
+    },
+    "fail.distance": {
+      "en": "Buildings are {n} m apart, at least {m} m is needed",
+      "ar": "المسافة بين المباني {n} م والمطلوب {m} م على الأقل",
+      "reviewed": false
+    },
+    "fail.parking_none": {
+      "en": "No room for the parking it needs",
+      "ar": "لا مكان للمواقف المطلوبة",
+      "reviewed": false
+    },
+    "fail.parking_short": {
+      "en": "Not enough parking: {n} of {m} bays",
+      "ar": "المواقف غير كافية: {n} من {m}",
+      "reviewed": false
+    },
+    "fail.parking_deep": {
+      "en": "Parking needs {n} basement levels, {m} at most",
+      "ar": "المواقف تحتاج {n} مستويات قبو والحد الأقصى {m}",
+      "reviewed": false
+    },
+    "fail.corridor": {
+      "en": "Corridor is {n} m wide, at least {m} m is needed",
+      "ar": "عرض الممر {n} م والمطلوب {m} م على الأقل",
+      "reviewed": false
+    },
+    "fail.travel": {
+      "en": "Too far to a stair: {n} m, {m} m at most",
+      "ar": "المسافة إلى الدرج طويلة: {n} م والحد الأقصى {m} م",
+      "reviewed": false
+    },
+    "fail.no_corridor": {
+      "en": "Homes on a floor without a door to the corridor: {n}",
+      "ar": "وحدات في الطابق دون باب على الممر: {n}",
+      "reviewed": false
+    },
+    "fail.dead_end": {
+      "en": "Dead-end corridor too long: {n} m, {m} m at most",
+      "ar": "الممر المسدود طويل: {n} م والحد الأقصى {m} م",
+      "reviewed": false
+    },
+    "fail.stairs": {
+      "en": "Stairs too close together: {n} m apart, {m} m needed",
+      "ar": "الدرجان متقاربان: المسافة {n} م والمطلوب {m} م",
+      "reviewed": false
+    },
+    "fail.no_stair": {
+      "en": "Buildings without a stair: {n}",
+      "ar": "مبانٍ دون درج: {n}",
+      "reviewed": false
+    },
+    "fail.bedrooms": {
+      "en": "Homes with fewer bedrooms than they are sold with: {n} of {m}",
+      "ar": "وحدات فيها غرف نوم أقل مما تُباع به: {n} من {m}",
+      "reviewed": false
+    },
+    "fail.mix_share": {
+      "en": "Home types outside the share asked for: {n}",
+      "ar": "أنواع وحدات خارج النسبة المطلوبة: {n}",
+      "reviewed": false
+    },
+    "fail.mix_size": {
+      "en": "Homes outside the size asked for: {n}",
+      "ar": "وحدات خارج المساحة المطلوبة: {n}",
+      "reviewed": false
+    },
+    "fail.span": {
+      "en": "Columns too far apart: {n} m, {m} m at most",
+      "ar": "الأعمدة متباعدة: {n} م والحد الأقصى {m} م",
+      "reviewed": false
+    },
+    "fail.columns": {
+      "en": "Columns standing inside homes: {n}",
+      "ar": "أعمدة داخل الوحدات: {n}",
+      "reviewed": false
+    },
+    "fail.core_grid": {
+      "en": "Stair and lift cores off the column grid: {n} of {m}",
+      "ar": "نوى الأدراج والمصاعد خارج شبكة الأعمدة: {n} من {m}",
+      "reviewed": false
+    },
+    "fail.transfer": {
+      "en": "Columns of an upper building do not stand on columns below",
+      "ar": "أعمدة مبنى علوي لا ترتكز على أعمدة تحتها",
+      "reviewed": false
+    },
+    "fail.core_ground": {
+      "en": "Stairs and lifts of an upper building do not run down to the ground",
+      "ar": "أدراج ومصاعد مبنى علوي لا تصل إلى الأرض",
+      "reviewed": false
+    },
+    "fail.access_route": {
+      "en": "Accessible parking has no clear route to an entrance",
+      "ar": "لا مسار واضح من مواقف أصحاب الهمم إلى مدخل",
+      "reviewed": false
+    },
+    "fail.lift": {
+      "en": "Homes on upper floors without a lift",
+      "ar": "وحدات في طوابق علوية دون مصعد",
+      "reviewed": false
+    },
+    "fail.other": {
+      "en": "{rule}: {value}. Needed: {limit}",
+      "ar": "{rule}: {value}. المطلوب: {limit}",
+      "reviewed": false
+    },
+    "qs.area_kind": {
+      "en": "Kind of floor area",
+      "ar": "نوع المساحة",
+      "reviewed": false
+    },
+    "qs.kind_gfa": {
+      "en": "or total GFA",
+      "ar": "أو إجمالي GFA",
+      "reviewed": false
+    },
+    "qs.kind_bua": {
+      "en": "or total built-up area",
+      "ar": "أو إجمالي المساحة المبنية",
+      "reviewed": false
+    },
+    "qs.bua": {
+      "en": "Total built-up area",
+      "ar": "إجمالي المساحة المبنية",
+      "reviewed": false
+    },
+    "qs.gfa_full": {
+      "en": "Total GFA",
+      "ar": "إجمالي GFA",
+      "reviewed": false
+    },
+    "qs.bua_share": {
+      "en": "Part that is GFA",
+      "ar": "الجزء المحسوب GFA",
+      "reviewed": false
+    },
+    "qs.bua_assumed": {
+      "en": "worked out",
+      "ar": "محسوب",
+      "reviewed": false
+    },
+    "qs.bua_is": {
+      "en": "{bua} built-up is taken as {gfa} of GFA.",
+      "ar": "{bua} من المساحة المبنية تعادل {gfa} من GFA.",
+      "reviewed": false
+    },
+    "qs.bua_why": {
+      "en": "Built-up area also counts covered parking, basements and balconies (Dubai Building Code 2021, A.5.2.2).",
+      "ar": "المساحة المبنية تشمل أيضًا المواقف المسقوفة والأقبية والشرفات (كود دبي للبناء 2021، A.5.2.2).",
+      "reviewed": false
+    },
+    "qs.bua_how_villas": {
+      "en": "Concept assumption: balconies and terraces are {balcony}% of GFA, cars stand in the open.",
+      "ar": "افتراض أولي: الشرفات والتراسات {balcony}% من GFA، والسيارات في مواقف مكشوفة.",
+      "reviewed": false
+    },
+    "qs.bua_how": {
+      "en": "Concept assumptions: {net}% of GFA is inside homes, a parking bay takes {bay} m² under cover, balconies are {balcony}% of GFA.",
+      "ar": "افتراضات أولية: {net}% من GFA داخل الوحدات، والموقف المسقوف يحتاج {bay} م²، والشرفات {balcony}% من GFA.",
+      "reviewed": false
+    },
+    "qs.some_pass": {
+      "en": "Options that meet the plot limits and the escape rules: {n} of {of}. The list below says what fails in each.",
+      "ar": "خيارات تحقق حدود الأرض وقواعد الهروب: {n} من {of}. القائمة أدناه توضح ما لم يتحقق في كل خيار.",
+      "reviewed": false
+    },
+    "qs.bua_used_typed": {
+      "en": "Your {bua} of built-up area is taken as {gfa} of GFA ({n}%, your figure).",
+      "ar": "حُسبت مساحتك المبنية {bua} على أنها {gfa} من GFA ({n}%، حسب رقمك).",
+      "reviewed": false
+    },
+    "qs.bua_used": {
+      "en": "Your {bua} of built-up area is taken as {gfa} of GFA ({n}%). That is a concept assumption about parking and balconies.",
+      "ar": "حُسبت مساحتك المبنية {bua} على أنها {gfa} من GFA ({n}%). هذا افتراض أولي عن المواقف والشرفات.",
+      "reviewed": false
+    },
+    "fail.bua": {
+      "en": "Too much built-up area: {n} m², {m} m² at most",
+      "ar": "المساحة المبنية أكبر من المسموح: {n} م² والحد الأقصى {m} م²",
+      "reviewed": false
+    },
+    "cut.floor": {
+      "en": "Floor",
+      "ar": "الطابق",
+      "reviewed": false
+    },
+    "cut.level": {
+      "en": "Level {i} · +{h} m",
+      "ar": "المستوى {i} · الارتفاع {h} م",
+      "reviewed": false
+    },
+    "cut.core": {
+      "en": "Core",
+      "ar": "نواة الحركة",
+      "reviewed": false
+    },
+    "save.colleague": {
+      "en": "Updated with {name}'s changes. Undo starts again from here.",
+      "ar": "حُدّث المشروع بتعديلات {name}. يبدأ التراجع من جديد من هنا.",
+      "reviewed": false
+    },
+    "save.a_colleague": {
+      "en": "a colleague",
+      "ar": "أحد الزملاء",
+      "reviewed": false
+    },
+    "options.aed_m": {
+      "en": "AED {n} M",
+      "ar": "{n} مليون درهم",
+      "reviewed": false
+    },
+    "options.aed": {
+      "en": "AED {n}",
+      "ar": "{n} درهم",
+      "reviewed": false
+    },
+    "fail.leftover": {
+      "en": "Floor space where no home fits: {n} m²",
+      "ar": "مساحة طابقية لا تتسع لوحدة سكنية: {n} م²",
+      "reviewed": false
+    },
+    "checks.rule.floor_space_where_no_home_fits": {
+      "en": "Floor space where no home fits",
+      "ar": "مساحة طابقية لا تتسع لوحدة سكنية",
+      "reviewed": false
+    },
+    "design.podium_towers": {
+      "en": "Podium + towers",
+      "ar": "بوديوم وأبراج",
+      "reviewed": false
+    },
+    "design.podium_tower": {
+      "en": "Podium + tower",
+      "ar": "بوديوم وبرج",
+      "reviewed": false
+    },
+    "design.podium_block": {
+      "en": "Podium + block",
+      "ar": "بوديوم ومبنى",
+      "reviewed": false
+    },
+    "design.podium_block_b": {
+      "en": "Podium block",
+      "ar": "مبنى على شكل بوديوم",
+      "reviewed": false
+    },
+    "design.point_tower_plaza": {
+      "en": "Point tower + plaza",
+      "ar": "برج وساحة",
+      "reviewed": false
+    },
+    "design.point_tower": {
+      "en": "Point tower",
+      "ar": "برج منفرد",
+      "reviewed": false
+    },
+    "design.point_block_plaza": {
+      "en": "Point block + plaza",
+      "ar": "مبنى وساحة",
+      "reviewed": false
+    },
+    "design.point_block": {
+      "en": "Point block",
+      "ar": "مبنى منفرد",
+      "reviewed": false
+    },
+    "design.courtyard_block": {
+      "en": "Courtyard block",
+      "ar": "مبنى حول فناء",
+      "reviewed": false
+    },
+    "design.garden_block": {
+      "en": "Garden block",
+      "ar": "مبنى حول حديقة",
+      "reviewed": false
+    },
+    "design.corner_block": {
+      "en": "Corner block",
+      "ar": "مبنى ركني",
+      "reviewed": false
+    },
+    "design.u_block": {
+      "en": "U-block",
+      "ar": "مبنى على شكل U",
+      "reviewed": false
+    },
+    "design.l_block": {
+      "en": "L-block",
+      "ar": "مبنى على شكل L",
+      "reviewed": false
+    },
+    "design.u_block_stepped": {
+      "en": "U-block, stepped",
+      "ar": "مبنى متدرج على شكل U",
+      "reviewed": false
+    },
+    "design.l_block_stepped": {
+      "en": "L-block, stepped",
+      "ar": "مبنى متدرج على شكل L",
+      "reviewed": false
+    },
+    "design.u_block_on_a_podium_garden": {
+      "en": "U-block on a podium garden",
+      "ar": "مبنى على شكل U فوق حديقة بوديوم",
+      "reviewed": false
+    },
+    "design.l_block_on_a_podium_garden": {
+      "en": "L-block on a podium garden",
+      "ar": "مبنى على شكل L فوق حديقة بوديوم",
+      "reviewed": false
+    },
+    "design.courtyard_block_stepped": {
+      "en": "Courtyard block, stepped",
+      "ar": "مبنى متدرج حول فناء",
+      "reviewed": false
+    },
+    "design.parallel_slabs": {
+      "en": "Parallel slabs",
+      "ar": "مبانٍ شريطية متوازية",
+      "reviewed": false
+    },
+    "design.parallel_slabs_stepped": {
+      "en": "Parallel slabs, stepped",
+      "ar": "مبانٍ شريطية متوازية متدرجة",
+      "reviewed": false
+    },
+    "design.single_slab": {
+      "en": "Single slab",
+      "ar": "مبنى شريطي واحد",
+      "reviewed": false
+    },
+    "design.single_slab_stepped": {
+      "en": "Single slab, stepped",
+      "ar": "مبنى شريطي متدرج",
+      "reviewed": false
+    },
+    "design.stepped_tower": {
+      "en": "Stepped tower",
+      "ar": "برج متدرج",
+      "reviewed": false
+    },
+    "design.stepped_block": {
+      "en": "Stepped block",
+      "ar": "مبنى متدرج",
+      "reviewed": false
+    },
+    "design.twin_towers": {
+      "en": "Twin towers",
+      "ar": "برجان توأمان",
+      "reviewed": false
+    },
+    "design.twin_towers_on_a_podium": {
+      "en": "Twin towers on a podium",
+      "ar": "برجان توأمان على بوديوم",
+      "reviewed": false
+    },
+    "design.twin_blocks_on_a_podium": {
+      "en": "Twin blocks on a podium",
+      "ar": "مبنيان توأمان على بوديوم",
+      "reviewed": false
+    },
+    "design.two_blocks_on_a_podium": {
+      "en": "Two blocks on a podium",
+      "ar": "مبنيان على بوديوم",
+      "reviewed": false
+    },
+    "design.block_on_a_podium": {
+      "en": "Block on a podium",
+      "ar": "مبنى على بوديوم",
+      "reviewed": false
+    },
+    "design.compact_block": {
+      "en": "Compact block",
+      "ar": "مبنى مدمج",
+      "reviewed": false
+    },
+    "design.compact_block_on_a_base": {
+      "en": "Compact block on a base",
+      "ar": "مبنى مدمج على قاعدة",
+      "reviewed": false
+    },
+    "design.blocks_round_a_garden": {
+      "en": "Blocks round a garden",
+      "ar": "مبانٍ حول حديقة",
+      "reviewed": false
+    },
+    "design.tower_garden_building": {
+      "en": "Tower + garden building",
+      "ar": "برج ومبنى حديقة",
+      "reviewed": false
+    },
+    "design.twin_towers_garden_building": {
+      "en": "Twin towers + garden building",
+      "ar": "برجان توأمان ومبنى حديقة",
+      "reviewed": false
+    },
+    "design.block_garden_building": {
+      "en": "Block + garden building",
+      "ar": "مبنى ومبنى حديقة",
+      "reviewed": false
+    },
+    "design.tower_to_the_ground": {
+      "en": "Tower to the ground",
+      "ar": "برج يصل إلى الأرض",
+      "reviewed": false
+    },
+    "design.block_to_the_ground": {
+      "en": "Block to the ground",
+      "ar": "مبنى يصل إلى الأرض",
+      "reviewed": false
+    },
+    "design.tower_along_the_road": {
+      "en": "Tower along the road",
+      "ar": "برج على امتداد الطريق",
+      "reviewed": false
+    },
+    "design.block_along_the_road": {
+      "en": "Block along the road",
+      "ar": "مبنى على امتداد الطريق",
+      "reviewed": false
+    },
+    "ui.my_projects": {
+      "en": "My projects",
+      "ar": "مشاريعي",
+      "reviewed": false
+    },
+    "ui.name_s_projects": {
+      "en": "{name}'s projects",
+      "ar": "مشاريع {name}",
+      "reviewed": false
+    },
+    "ui.local_profile": {
+      "en": "Local Profile",
+      "ar": "الملف المحلي",
+      "reviewed": false
+    },
+    "ui.local_workspace_profile": {
+      "en": "Local Workspace Profile",
+      "ar": "ملف مساحة العمل المحلية",
+      "reviewed": false
+    },
+    "ui.your_rea_account": {
+      "en": "Your REA account",
+      "ar": "حسابك في REA",
+      "reviewed": false
+    },
+    "ui.account_subscribed": {
+      "en": "Account · subscribed",
+      "ar": "الحساب · مشترك",
+      "reviewed": false
+    },
+    "ui.account_n_credits": {
+      "en": "Account · {n} credits",
+      "ar": "الحساب · الرصيد {n}",
+      "reviewed": false
+    },
+    "ui.all_projects": {
+      "en": "All Projects",
+      "ar": "كل المشاريع",
+      "reviewed": false
+    },
+    "ui.favorites": {
+      "en": "⭐ Favorites",
+      "ar": "⭐ المفضلة",
+      "reviewed": false
+    },
+    "ui.trash": {
+      "en": "🗑 Trash",
+      "ar": "🗑 المحذوفات",
+      "reviewed": false
+    },
+    "ui.import_json": {
+      "en": "Import JSON",
+      "ar": "استيراد JSON",
+      "reviewed": false
+    },
+    "ui.new_project": {
+      "en": "New Project",
+      "ar": "مشروع جديد",
+      "reviewed": false
+    },
+    "ui.projects_portfolio": {
+      "en": "Projects Portfolio",
+      "ar": "المشاريع",
+      "reviewed": false
+    },
+    "ui.architectural_feasibility_site_boundary_analysis_3d_massing_and_bim_export": {
+      "en": "Architectural feasibility, site boundary analysis, 3D massing, and BIM export.",
+      "ar": "دراسة الجدوى المعمارية وتحليل حدود الأرض والكتل ثلاثية الأبعاد وتصدير نماذج BIM.",
+      "reviewed": false
+    },
+    "ui.create_new_project": {
+      "en": "Create New Project",
+      "ar": "إنشاء مشروع جديد",
+      "reviewed": false
+    },
+    "ui.start_feasibility_or_draw_plot": {
+      "en": "Start feasibility or draw plot",
+      "ar": "ابدأ دراسة الجدوى أو ارسم الأرض",
+      "reviewed": false
+    },
+    "ui.1_sketch": {
+      "en": "1 Sketch",
+      "ar": "تصميم واحد",
+      "reviewed": false
+    },
+    "ui.n_sketches": {
+      "en": "{n} Sketches",
+      "ar": "عدد التصاميم: {n}",
+      "reviewed": false
+    },
+    "ui.toggle_favorite": {
+      "en": "Toggle Favorite",
+      "ar": "إضافة إلى المفضلة أو إزالة",
+      "reviewed": false
+    },
+    "ui.duplicate": {
+      "en": "Duplicate",
+      "ar": "نسخ",
+      "reviewed": false
+    },
+    "ui.delete": {
+      "en": "Delete",
+      "ar": "حذف",
+      "reviewed": false
+    },
+    "ui.options": {
+      "en": "Options",
+      "ar": "خيارات",
+      "reviewed": false
+    },
+    "ui.close": {
+      "en": "Close",
+      "ar": "إغلاق",
+      "reviewed": false
+    },
+    "ui.cancel": {
+      "en": "Cancel",
+      "ar": "إلغاء",
+      "reviewed": false
+    },
+    "ui.remove": {
+      "en": "Remove",
+      "ar": "إزالة",
+      "reviewed": false
+    },
+    "ui.sample_project_sample_figures": {
+      "en": "Sample project, sample figures",
+      "ar": "مشروع تجريبي، أرقام تجريبية",
+      "reviewed": false
+    },
+    "ui.edited_when": {
+      "en": "Edited {when} ·",
+      "ar": "آخر تعديل {when} ·",
+      "reviewed": false
+    },
+    "ui.this_pc_rea_server": {
+      "en": "This PC (REA server)",
+      "ar": "هذا الكمبيوتر (خادم REA)",
+      "reviewed": false
+    },
+    "ui.cloud": {
+      "en": "Cloud",
+      "ar": "السحابة",
+      "reviewed": false
+    },
+    "ui.cloud_your_account": {
+      "en": "Cloud (your account)",
+      "ar": "السحابة (حسابك)",
+      "reviewed": false
+    },
+    "ui.this_browser": {
+      "en": "This browser",
+      "ar": "هذا المتصفح",
+      "reviewed": false
+    },
+    "ui.folder_on_this_computer": {
+      "en": "Folder on this computer",
+      "ar": "مجلد على هذا الكمبيوتر",
+      "reviewed": false
+    },
+    "ui.this_browser_stays_on_this_computer": {
+      "en": "This browser (stays on this computer)",
+      "ar": "هذا المتصفح (يبقى على هذا الكمبيوتر)",
+      "reviewed": false
+    },
+    "ui.a_folder_on_this_computer": {
+      "en": "A folder on this computer",
+      "ar": "مجلد على هذا الكمبيوتر",
+      "reviewed": false
+    },
+    "ui.a_folder_on_this_computer_chrome_or_edge": {
+      "en": "A folder on this computer (Chrome or Edge)",
+      "ar": "مجلد على هذا الكمبيوتر (Chrome أو Edge)",
+      "reviewed": false
+    },
+    "ui.stored_by_the_rea_server_on_this_pc": {
+      "en": "Stored by the REA server on this PC.",
+      "ar": "يُحفظ بواسطة خادم REA على هذا الكمبيوتر.",
+      "reviewed": false
+    },
+    "ui.stored_in_your_rea_account_open_it_from_any_computer": {
+      "en": "Stored in your REA account; open it from any computer.",
+      "ar": "يُحفظ في حسابك في REA ويمكن فتحه من أي كمبيوتر.",
+      "reviewed": false
+    },
+    "ui.kept_in_this_browser_only_not_on_our_servers_and_lost_if_the_browser_data_is_cleared_export_a_copy_now_and_then": {
+      "en": "Kept in this browser only: not on our servers, and lost if the browser data is cleared. Export a copy now and then.",
+      "ar": "يُحفظ في هذا المتصفح فقط وليس على خوادمنا، ويُفقد إذا مُسحت بيانات المتصفح. صدّر نسخة من حين إلى آخر.",
+      "reviewed": false
+    },
+    "ui.you_will_choose_a_folder_projects_are_saved_there_as_files_and_never_sent_to_our_servers": {
+      "en": "You will choose a folder; projects are saved there as files and never sent to our servers.",
+      "ar": "ستختار مجلداً تُحفظ فيه المشاريع كملفات ولا تُرسل إلى خوادمنا أبداً.",
+      "reviewed": false
+    },
+    "ui.saved_as_files_in_the_folder_name_not_on_our_servers": {
+      "en": "Saved as files in the folder “{name}”. Not on our servers.",
+      "ar": "تُحفظ كملفات في المجلد «{name}» وليس على خوادمنا.",
+      "reviewed": false
+    },
+    "ui.no_project_matches_this_search": {
+      "en": "No project matches this search.",
+      "ar": "لا يوجد مشروع يطابق هذا البحث.",
+      "reviewed": false
+    },
+    "ui.trash_is_empty": {
+      "en": "Trash is empty",
+      "ar": "سلة المحذوفات فارغة",
+      "reviewed": false
+    },
+    "ui.deleted_projects_are_safely_stored_in_data_trash_on_disk_and_can_be_restored_here_anytime": {
+      "en": "Deleted projects are safely stored in data/trash on disk and can be restored here anytime.",
+      "ar": "تُحفظ المشاريع المحذوفة ويمكن استعادتها من هنا في أي وقت.",
+      "reviewed": false
+    },
+    "ui.deleted_when": {
+      "en": "Deleted {when}",
+      "ar": "حُذف {when}",
+      "reviewed": false
+    },
+    "ui.restore_project": {
+      "en": "↺ Restore Project",
+      "ar": "↺ استعادة المشروع",
+      "reviewed": false
+    },
+    "ui.move_project_to_trash": {
+      "en": "Move project to trash?",
+      "ar": "نقل المشروع إلى المحذوفات؟",
+      "reviewed": false
+    },
+    "ui.name_will_be_moved_to_the_trash_folder_and_can_be_restored_anytime": {
+      "en": "“{name}” will be moved to the trash folder and can be restored anytime.",
+      "ar": "سيُنقل «{name}» إلى المحذوفات ويمكن استعادته في أي وقت.",
+      "reviewed": false
+    },
+    "ui.move_to_trash": {
+      "en": "Move to Trash",
+      "ar": "نقل إلى المحذوفات",
+      "reviewed": false
+    },
+    "ui.project_moved_to_trash": {
+      "en": "Project moved to trash",
+      "ar": "نُقل المشروع إلى المحذوفات",
+      "reviewed": false
+    },
+    "ui.project_duplicated": {
+      "en": "Project duplicated",
+      "ar": "نُسخ المشروع",
+      "reviewed": false
+    },
+    "ui.updated_project_favorite_status": {
+      "en": "Updated project favorite status",
+      "ar": "حُدّثت المفضلة",
+      "reviewed": false
+    },
+    "ui.creating_project": {
+      "en": "Creating project...",
+      "ar": "جارٍ إنشاء المشروع…",
+      "reviewed": false
+    },
+    "ui.tip_use_the_menu_on_any_project_card_to_star_favorite_it": {
+      "en": "Tip: Use the ••• menu on any project card to star/favorite it.",
+      "ar": "نصيحة: استخدم قائمة ••• على بطاقة أي مشروع لإضافته إلى المفضلة.",
+      "reviewed": false
+    },
+    "ui.your_name": {
+      "en": "Your Name",
+      "ar": "اسمك",
+      "reviewed": false
+    },
+    "ui.your_name_b": {
+      "en": "Your name",
+      "ar": "اسمك",
+      "reviewed": false
+    },
+    "ui.local_profile_name_for_drawings_and_export_title_blocks": {
+      "en": "Local profile name for drawings and export title blocks.",
+      "ar": "الاسم الذي يظهر على اللوحات وإطارات الملفات المصدّرة.",
+      "reviewed": false
+    },
+    "ui.generative_design_pipeline": {
+      "en": "Generative Design Pipeline",
+      "ar": "خطوات العمل",
+      "reviewed": false
+    },
+    "ui.site_cadastre": {
+      "en": "Site & Cadastre",
+      "ar": "الموقع والأرض",
+      "reviewed": false
+    },
+    "ui.1_site_cadastre": {
+      "en": "1 · Site & Cadastre",
+      "ar": "1 · الموقع والأرض",
+      "reviewed": false
+    },
+    "ui.2_brief_zoning": {
+      "en": "2 · Brief & Zoning",
+      "ar": "2 · الموجز والاشتراطات",
+      "reviewed": false
+    },
+    "ui.3_3d_massing_cad": {
+      "en": "3 · 3D Massing & CAD",
+      "ar": "3 · الكتل ثلاثية الأبعاد والرسم",
+      "reviewed": false
+    },
+    "ui.4_simulation_analysis": {
+      "en": "4 · Simulation & Analysis",
+      "ar": "4 · المحاكاة والتحليل",
+      "reviewed": false
+    },
+    "ui.5_bim_drawing_deliverables": {
+      "en": "5 · BIM & Drawing Deliverables",
+      "ar": "5 · نماذج BIM واللوحات",
+      "reviewed": false
+    },
+    "ui.search_geocoded_addresses_sketch_plot_boundaries_and_import_cadastral_context_buildings_roads_terrain_and_satellite_basemaps": {
+      "en": "Search geocoded addresses, sketch plot boundaries, and import cadastral context buildings, roads, terrain, and satellite basemaps.",
+      "ar": "ابحث عن العنوان وارسم حدود الأرض واستورد المباني المحيطة والطرق والتضاريس وصور الأقمار الصناعية.",
+      "reviewed": false
+    },
+    "ui.set_target_gfa_gia_limits_setbacks_far_unit_mix_schedules_parking_clearances_and_urban_regulation_rulesets": {
+      "en": "Set target GFA/GIA limits, setbacks, FAR, unit mix schedules, parking clearances, and urban regulation rulesets.",
+      "ar": "حدد المساحات المستهدفة والارتدادات ومعامل البناء ومزيج الوحدات والمواقف ومجموعة الاشتراطات.",
+      "reviewed": false
+    },
+    "ui.interactive_push_pull_faces_vertex_angle_snapping_parametric_floor_to_floor_heights_and_multi_alternative_comparisons": {
+      "en": "Interactive push/pull faces, vertex angle snapping, parametric floor-to-floor heights, and multi-alternative comparisons.",
+      "ar": "اسحب الأوجه وادفعها وعدّل الزوايا وارتفاعات الطوابق وقارن بين عدة بدائل.",
+      "reviewed": false
+    },
+    "ui.diurnal_sun_path_shadows_daylight_factor_wind_microclimate_terrain_cut_fill_earthworks_and_live_code_compliance": {
+      "en": "Diurnal sun path shadows, daylight factor, wind microclimate, terrain cut/fill earthworks, and live code compliance.",
+      "ar": "حركة الشمس والظلال وضوء النهار والرياح وأعمال الحفر والردم والتحقق المباشر من الاشتراطات.",
+      "reviewed": false
+    },
+    "ui.one_click_export_to_openbim_ifc_4_0_autocad_dxf_obj_dotbim_excel_schedules_and_formatted_drawing_sheets": {
+      "en": "One-click export to openBIM IFC 4.0, AutoCAD DXF, OBJ, dotBIM, Excel schedules, and formatted drawing sheets.",
+      "ar": "تصدير بنقرة واحدة إلى IFC 4 وDXF وOBJ وdotBIM وجداول Excel ولوحات الرسم.",
+      "reviewed": false
+    },
+    "ui.create_new_feasibility_project": {
+      "en": "Create New Feasibility Project",
+      "ar": "إنشاء مشروع جدوى جديد",
+      "reviewed": false
+    },
+    "ui.project_name": {
+      "en": "Project Name",
+      "ar": "اسم المشروع",
+      "reviewed": false
+    },
+    "ui.location_address_optional": {
+      "en": "Location / Address (Optional)",
+      "ar": "الموقع أو العنوان (اختياري)",
+      "reviewed": false
+    },
+    "ui.save_in": {
+      "en": "Save in",
+      "ar": "مكان الحفظ",
+      "reviewed": false
+    },
+    "ui.starter_template": {
+      "en": "Starter Template",
+      "ar": "قالب البداية",
+      "reviewed": false
+    },
+    "ui.blank_site_custom_plot_boundary": {
+      "en": "Blank Site (Custom Plot Boundary)",
+      "ar": "أرض فارغة (حدود من رسمك)",
+      "reviewed": false
+    },
+    "ui.residential_block_6_8_storeys": {
+      "en": "Residential Block (6-8 Storeys)",
+      "ar": "مبنى سكني (6 إلى 8 طوابق)",
+      "reviewed": false
+    },
+    "ui.commercial_mixed_use_tower": {
+      "en": "Commercial Mixed-Use Tower",
+      "ar": "برج تجاري متعدد الاستخدامات",
+      "reviewed": false
+    },
+    "ui.create_open_3d": {
+      "en": "Create & Open 3D",
+      "ar": "إنشاء وفتح العرض ثلاثي الأبعاد",
+      "reviewed": false
+    },
+    "ui.search_projects_locations_or_sketches": {
+      "en": "Search projects, locations, or sketches...",
+      "ar": "ابحث عن مشروع أو موقع…",
+      "reviewed": false
+    },
+    "ui.search_projects": {
+      "en": "Search projects",
+      "ar": "البحث في المشاريع",
+      "reviewed": false
+    },
+    "ui.e_g_dubai_marina_parcel_a": {
+      "en": "e.g. Dubai Marina Parcel A",
+      "ar": "مثال: قطعة أ في دبي مارينا",
+      "reviewed": false
+    },
+    "ui.area_or_address_for_example_dubai_marina": {
+      "en": "Area or address, for example Dubai Marina",
+      "ar": "المنطقة أو العنوان، مثل دبي مارينا",
+      "reviewed": false
+    },
+    "ui.design": {
+      "en": "Design",
+      "ar": "التصميم",
+      "reviewed": false
+    },
+    "ui.generate_massing_options_for_the_plot_then_shape_them_in_3d": {
+      "en": "Generate massing options for the plot, then shape them in 3D.",
+      "ar": "ولّد خيارات الكتل للأرض ثم شكّلها في العرض ثلاثي الأبعاد.",
+      "reviewed": false
+    },
+    "ui.generate_three_concepts": {
+      "en": "Generate three concepts",
+      "ar": "توليد ثلاثة تصاميم",
+      "reviewed": false
+    },
+    "ui.explore_all_six_typologies": {
+      "en": "Explore all six typologies",
+      "ar": "استعراض الأنماط الستة",
+      "reviewed": false
+    },
+    "ui.multi_objective_optimizer_pareto": {
+      "en": "Multi-Objective Optimizer (Pareto)",
+      "ar": "المفاضلة بين عدة أهداف (باريتو)",
+      "reviewed": false
+    },
+    "ui.auto_sweep": {
+      "en": "Auto-sweep",
+      "ar": "تجربة تلقائية",
+      "reviewed": false
+    },
+    "ui.balances_surplus_roi_open_space_and_target_gfa_fit_across_typologies": {
+      "en": "Balances surplus/ROI, open space, and target GFA fit across typologies.",
+      "ar": "يوازن بين الفائض والمساحة المفتوحة والقرب من المساحة المستهدفة في كل الأنماط.",
+      "reviewed": false
+    },
+    "ui.surplus_roi": {
+      "en": "Surplus / ROI",
+      "ar": "الفائض / العائد",
+      "reviewed": false
+    },
+    "ui.open_space": {
+      "en": "Open Space",
+      "ar": "المساحة المفتوحة",
+      "reviewed": false
+    },
+    "ui.open_space_b": {
+      "en": "Open space",
+      "ar": "المساحة المفتوحة",
+      "reviewed": false
+    },
+    "ui.optimize_massing_pareto": {
+      "en": "Optimize Massing (Pareto)",
+      "ar": "تحسين الكتل (باريتو)",
+      "reviewed": false
+    },
+    "ui.evaluated_n": {
+      "en": "Evaluated {n}",
+      "ar": "جُرّب {n}",
+      "reviewed": false
+    },
+    "ui.n_compliant": {
+      "en": "{n} compliant",
+      "ar": "مستوفٍ: {n}",
+      "reviewed": false
+    },
+    "ui.n_pareto_optimal": {
+      "en": "{n} Pareto-optimal",
+      "ar": "الأفضل في المفاضلة: {n}",
+      "reviewed": false
+    },
+    "ui.save_these_n_alternatives": {
+      "en": "Save these {n} alternatives",
+      "ar": "حفظ هذه البدائل ({n})",
+      "reviewed": false
+    },
+    "ui.concept_checks_only": {
+      "en": "Concept checks only",
+      "ar": "فحوص أولية فقط",
+      "reviewed": false
+    },
+    "ui.1_issue": {
+      "en": "1 issue",
+      "ar": "مخالفة واحدة",
+      "reviewed": false
+    },
+    "ui.n_issues": {
+      "en": "{n} issues",
+      "ar": "عدد المخالفات: {n}",
+      "reviewed": false
+    },
+    "ui.add_as_design": {
+      "en": "Add as design",
+      "ar": "إضافة كتصميم",
+      "reviewed": false
+    },
+    "ui.build_and_edit": {
+      "en": "Build and edit",
+      "ar": "البناء والتعديل",
+      "reviewed": false
+    },
+    "ui.tower": {
+      "en": "Tower",
+      "ar": "برج",
+      "reviewed": false
+    },
+    "ui.podium": {
+      "en": "Podium",
+      "ar": "بوديوم",
+      "reviewed": false
+    },
+    "ui.bar": {
+      "en": "Bar",
+      "ar": "مبنى شريطي",
+      "reviewed": false
+    },
+    "ui.draw": {
+      "en": "Draw",
+      "ar": "رسم",
+      "reviewed": false
+    },
+    "ui.rectangle": {
+      "en": "Rectangle",
+      "ar": "مستطيل",
+      "reviewed": false
+    },
+    "ui.click_a_building_to_select_it_drag_the": {
+      "en": "Click a building to select it. Drag the",
+      "ar": "انقر على مبنى لتحديده. اسحب",
+      "reviewed": false
+    },
+    "ui.yellow_arrow": {
+      "en": "yellow arrow",
+      "ar": "السهم الأصفر",
+      "reviewed": false
+    },
+    "ui.for_storeys_the": {
+      "en": "for storeys, the",
+      "ar": "لعدد الطوابق، و",
+      "reviewed": false
+    },
+    "ui.blue_arrows": {
+      "en": "blue arrows",
+      "ar": "الأسهم الزرقاء",
+      "reviewed": false
+    },
+    "ui.to_push_or_pull_a_face_white_dots_to_move_a_corner_or_the_building_itself_to_move_it": {
+      "en": "to push or pull a face, white dots to move a corner, or the building itself to move it.",
+      "ar": "لدفع وجه أو سحبه، والنقاط البيضاء لتحريك زاوية، أو المبنى نفسه لنقله.",
+      "reviewed": false
+    },
+    "ui.keys_r_rotate": {
+      "en": "Keys: R rotate",
+      "ar": "المفاتيح: R للتدوير",
+      "reviewed": false
+    },
+    "ui.del_delete": {
+      "en": "Del delete",
+      "ar": "Del للحذف",
+      "reviewed": false
+    },
+    "ui.ctrl_d_duplicate": {
+      "en": "Ctrl+D duplicate",
+      "ar": "Ctrl+D للنسخ",
+      "reviewed": false
+    },
+    "ui.storeys": {
+      "en": "+/− storeys",
+      "ar": "+/− للطوابق",
+      "reviewed": false
+    },
+    "ui.ctrl_z_undo": {
+      "en": "Ctrl+Z undo.",
+      "ar": "Ctrl+Z للتراجع.",
+      "reviewed": false
+    },
+    "ui.n_building_volumes": {
+      "en": "{n} building volumes",
+      "ar": "عدد كتل المبنى: {n}",
+      "reviewed": false
+    },
+    "ui.1_building_volume": {
+      "en": "1 building volume",
+      "ar": "كتلة مبنى واحدة",
+      "reviewed": false
+    },
+    "ui.residential_n": {
+      "en": "Residential {n}",
+      "ar": "سكني {n}",
+      "reviewed": false
+    },
+    "ui.retail_n": {
+      "en": "Retail {n}",
+      "ar": "تجزئة {n}",
+      "reviewed": false
+    },
+    "ui.office_n": {
+      "en": "Office {n}",
+      "ar": "مكاتب {n}",
+      "reviewed": false
+    },
+    "ui.hotel_n": {
+      "en": "Hotel {n}",
+      "ar": "فندق {n}",
+      "reviewed": false
+    },
+    "ui.parking_n": {
+      "en": "Parking {n}",
+      "ar": "مواقف {n}",
+      "reviewed": false
+    },
+    "ui.design_totals": {
+      "en": "Design totals",
+      "ar": "إجماليات التصميم",
+      "reviewed": false
+    },
+    "ui.selection_properties_appear_separately_below": {
+      "en": "selection properties appear separately below",
+      "ar": "خصائص العنصر المحدد تظهر أدناه",
+      "reviewed": false
+    },
+    "ui.gfa": {
+      "en": "GFA",
+      "ar": "المساحة الطابقية الإجمالية",
+      "reviewed": false
+    },
+    "ui.n_pct_of_target": {
+      "en": "{n}% of target",
+      "ar": "{n}% من المستهدف",
+      "reviewed": false
+    },
+    "ui.gia_estimate": {
+      "en": "GIA estimate",
+      "ar": "تقدير المساحة الداخلية الإجمالية",
+      "reviewed": false
+    },
+    "ui.gross_built_n_m2": {
+      "en": "gross built {n} m²",
+      "ar": "المبني الإجمالي {n} م²",
+      "reviewed": false
+    },
+    "ui.wall_allowance_n_pct": {
+      "en": "wall allowance {n}%",
+      "ar": "خصم الجدران {n}%",
+      "reviewed": false
+    },
+    "ui.nia": {
+      "en": "NIA",
+      "ar": "المساحة الداخلية الصافية",
+      "reviewed": false
+    },
+    "ui.efficiency_n_pct": {
+      "en": "efficiency {n}%",
+      "ar": "الكفاءة {n}%",
+      "reviewed": false
+    },
+    "ui.far": {
+      "en": "FAR",
+      "ar": "معامل البناء",
+      "reviewed": false
+    },
+    "ui.max_n": {
+      "en": "max {n}",
+      "ar": "الحد الأقصى {n}",
+      "reviewed": false
+    },
+    "ui.coverage": {
+      "en": "Coverage",
+      "ar": "نسبة البناء",
+      "reviewed": false
+    },
+    "ui.n_m2_footprint": {
+      "en": "{n} m² footprint",
+      "ar": "مسقط المبنى {n} م²",
+      "reviewed": false
+    },
+    "ui.height": {
+      "en": "Height",
+      "ar": "الارتفاع",
+      "reviewed": false
+    },
+    "ui.storeys_b": {
+      "en": "Storeys",
+      "ar": "الطوابق",
+      "reviewed": false
+    },
+    "ui.n_storeys": {
+      "en": "{n} storeys",
+      "ar": "عدد الطوابق {n}",
+      "reviewed": false
+    },
+    "ui.homes": {
+      "en": "Homes",
+      "ar": "الوحدات السكنية",
+      "reviewed": false
+    },
+    "ui.avg_n_m2": {
+      "en": "avg {n} m²",
+      "ar": "المتوسط {n} م²",
+      "reviewed": false
+    },
+    "ui.parking": {
+      "en": "Parking",
+      "ar": "مواقف السيارات",
+      "reviewed": false
+    },
+    "ui.n_basement_level_s": {
+      "en": "{n} basement level(s)",
+      "ar": "طوابق السرداب: {n}",
+      "reviewed": false
+    },
+    "ui.no_room": {
+      "en": "no room",
+      "ar": "لا توجد مساحة كافية",
+      "reviewed": false
+    },
+    "ui.feasibility": {
+      "en": "Feasibility",
+      "ar": "الجدوى",
+      "reviewed": false
+    },
+    "ui.aed": {
+      "en": "AED",
+      "ar": "درهم",
+      "reviewed": false
+    },
+    "ui.development_cost": {
+      "en": "Development cost",
+      "ar": "تكلفة التطوير",
+      "reviewed": false
+    },
+    "ui.single_construction_rate": {
+      "en": "single construction rate",
+      "ar": "سعر إنشاء واحد",
+      "reviewed": false
+    },
+    "ui.sales_estimate": {
+      "en": "Sales estimate",
+      "ar": "تقدير المبيعات",
+      "reviewed": false
+    },
+    "ui.single_fallback_rate_aed_m2_nia": {
+      "en": "single fallback rate (AED/m² NIA)",
+      "ar": "سعر عام واحد (درهم/م² صافي)",
+      "reviewed": false
+    },
+    "ui.estimate_from_your_assumptions": {
+      "en": "estimate from your assumptions",
+      "ar": "تقدير من افتراضاتك",
+      "reviewed": false
+    },
+    "ui.rate_not_set": {
+      "en": "rate not set",
+      "ar": "السعر غير محدد",
+      "reviewed": false
+    },
+    "ui.before_land_and_finance": {
+      "en": "Before land and finance",
+      "ar": "قبل الأرض والتمويل",
+      "reviewed": false
+    },
+    "ui.n_pct_of_sales_income": {
+      "en": "{n}% of sales income",
+      "ar": "{n}% من الإيرادات",
+      "reviewed": false
+    },
+    "ui.break_even": {
+      "en": "Break-even",
+      "ar": "نقطة التعادل",
+      "reviewed": false
+    },
+    "ui.aed_m2_nia": {
+      "en": "AED/m² NIA",
+      "ar": "درهم/م² صافي",
+      "reviewed": false
+    },
+    "ui.estimate_from_your_assumptions_excludes_finance_tax_phasing_and_transaction_costs": {
+      "en": "Estimate from your assumptions. Excludes finance, tax, phasing and transaction costs.",
+      "ar": "تقدير من افتراضاتك. لا يشمل التمويل والضرائب والمراحل وتكاليف نقل الملكية.",
+      "reviewed": false
+    },
+    "ui.unit_mix": {
+      "en": "Unit mix",
+      "ar": "مزيج الوحدات",
+      "reviewed": false
+    },
+    "ui.n_homes": {
+      "en": "{n} homes",
+      "ar": "{n} وحدة",
+      "reviewed": false
+    },
+    "ui.studio_n": {
+      "en": "Studio {n}",
+      "ar": "استوديو: {n}",
+      "reviewed": false
+    },
+    "ui.1_bed_n": {
+      "en": "1 Bed {n}",
+      "ar": "غرفة نوم: {n}",
+      "reviewed": false
+    },
+    "ui.2_bed_n": {
+      "en": "2 Bed {n}",
+      "ar": "غرفتا نوم: {n}",
+      "reviewed": false
+    },
+    "ui.3_bed_n": {
+      "en": "3 Bed {n}",
+      "ar": "3 غرف نوم: {n}",
+      "reviewed": false
+    },
+    "ui.4_bed_n": {
+      "en": "4 Bed {n}",
+      "ar": "4 غرف نوم: {n}",
+      "reviewed": false
+    },
+    "ui.n_type_s_outside_share_bounds": {
+      "en": "{n} type(s) outside share bounds",
+      "ar": "أنواع خارج النسب المطلوبة: {n}",
+      "reviewed": false
+    },
+    "ui.n_homes_outside_size_bounds": {
+      "en": "{n} homes outside size bounds",
+      "ar": "وحدات خارج المساحات المطلوبة: {n}",
+      "reviewed": false
+    },
+    "ui.edit_unit_types_and_targets": {
+      "en": "Edit unit types and targets",
+      "ar": "تعديل أنواع الوحدات والأهداف",
+      "reviewed": false
+    },
+    "ui.checks": {
+      "en": "Checks",
+      "ar": "التحقق",
+      "reviewed": false
+    },
+    "ui.n_pending_checks": {
+      "en": "{n} pending checks",
+      "ar": "فحوص لم تُجرَ: {n}",
+      "reviewed": false
+    },
+    "ui.all_checks": {
+      "en": "All checks",
+      "ar": "كل الفحوص",
+      "reviewed": false
+    },
+    "ui.all_buildings_inside_the_setback_line": {
+      "en": "all buildings inside the setback line",
+      "ar": "كل المباني داخل خط الارتداد",
+      "reviewed": false
+    },
+    "ui.inside": {
+      "en": "inside",
+      "ar": "داخل الخط",
+      "reviewed": false
+    },
+    "ui.none": {
+      "en": "none",
+      "ar": "لا يوجد",
+      "reviewed": false
+    },
+    "ui.towers_and_floor_plans": {
+      "en": "Towers and floor plans",
+      "ar": "الأبراج ومخططات الطوابق",
+      "reviewed": false
+    },
+    "ui.code_basis": {
+      "en": "Code basis",
+      "ar": "مرجع الاشتراطات",
+      "reviewed": false
+    },
+    "ui.in_use_escape_distance_n_m": {
+      "en": "In use: escape distance ≤ {n} m",
+      "ar": "المستخدم: مسافة الهروب ≤ {n} م",
+      "reviewed": false
+    },
+    "ui.corridor_n_m": {
+      "en": "corridor ≥ {n} m",
+      "ar": "الممر ≥ {n} م",
+      "reviewed": false
+    },
+    "ui.n_stairs_above_m_storeys": {
+      "en": "{n} stairs above {m} storeys",
+      "ar": "{n} درج فوق {m} طوابق",
+      "reviewed": false
+    },
+    "ui.fire_fighting_lift_above_n_m": {
+      "en": "fire-fighting lift above {n} m",
+      "ar": "مصعد مكافحة الحريق فوق {n} م",
+      "reviewed": false
+    },
+    "ui.buildings_n_m_apart": {
+      "en": "buildings ≥ {n} m apart.",
+      "ar": "المسافة بين المباني ≥ {n} م.",
+      "reviewed": false
+    },
+    "ui.these_are_concept_values_not_code_values_choose_the_dubai_building_code_or_ibc_set_for_a_code_basis": {
+      "en": "These are concept values, not code values. Choose the Dubai Building Code or IBC set for a code basis.",
+      "ar": "هذه قيم أولية وليست قيم كود. اختر كود دبي للبناء أو الكود الدولي كمرجع.",
+      "reviewed": false
+    },
+    "ui.1_how_many_towers_fit_on_this_plot": {
+      "en": "1. How many towers fit on this plot",
+      "ar": "1. كم برجاً تتسع له هذه الأرض",
+      "reviewed": false
+    },
+    "ui.towers_stay_inside_the_setback_line_and_keep_the_distance_below_between_them_each_option_is_sized_to_the_target_gfa_of_the_brief": {
+      "en": "Towers stay inside the setback line and keep the distance below between them. Each option is sized to the target GFA of the brief.",
+      "ar": "تبقى الأبراج داخل خط الارتداد وتحافظ على المسافة أدناه بينها. كل خيار محسوب على المساحة الطابقية المستهدفة في الموجز.",
+      "reviewed": false
+    },
+    "ui.distance_between_towers": {
+      "en": "Distance between towers",
+      "ar": "المسافة بين الأبراج",
+      "reviewed": false
+    },
+    "ui.tower_floor_plate": {
+      "en": "Tower floor plate",
+      "ar": "مساحة طابق البرج",
+      "reviewed": false
+    },
+    "ui.m": {
+      "en": "m",
+      "ar": "م",
+      "reviewed": false
+    },
+    "ui.m2": {
+      "en": "m²",
+      "ar": "م²",
+      "reviewed": false
+    },
+    "ui.propose_towers": {
+      "en": "Propose towers",
+      "ar": "اقتراح أبراج",
+      "reviewed": false
+    },
+    "ui.distance_taken_from_your_rule_set_set_n_m_this_is_a_concept_value_not_a_code_value_choose_the_dbc_or_ibc_rule_set_in_bri": {
+      "en": "Distance taken from your rule set (“{set}”): {n} m. This is a concept value, not a code value: choose the DBC or IBC rule set in Brief → Rule set for a code basis.",
+      "ar": "المسافة مأخوذة من مجموعة الاشتراطات («{set}»): {n} م. هذه قيمة أولية وليست قيمة كود: اختر كود دبي للبناء أو الكود الدولي في الموجز.",
+      "reviewed": false
+    },
+    "ui.option": {
+      "en": "Option",
+      "ar": "الخيار",
+      "reviewed": false
+    },
+    "ui.gfa_m2": {
+      "en": "GFA m²",
+      "ar": "المساحة الطابقية م²",
+      "reviewed": false
+    },
+    "ui.smallest_gap": {
+      "en": "Smallest gap",
+      "ar": "أصغر مسافة",
+      "reviewed": false
+    },
+    "ui.target_gfa_met": {
+      "en": "Target GFA met",
+      "ar": "تحقق المساحة المستهدفة",
+      "reviewed": false
+    },
+    "ui.1_tower": {
+      "en": "1 tower",
+      "ar": "برج واحد",
+      "reviewed": false
+    },
+    "ui.n_towers": {
+      "en": "{n} towers",
+      "ar": "عدد الأبراج {n}",
+      "reviewed": false
+    },
+    "ui.proposed": {
+      "en": "PROPOSED",
+      "ar": "المقترح",
+      "reviewed": false
+    },
+    "ui.yes": {
+      "en": "yes",
+      "ar": "نعم",
+      "reviewed": false
+    },
+    "ui.no": {
+      "en": "no",
+      "ar": "لا",
+      "reviewed": false
+    },
+    "ui.create": {
+      "en": "Create",
+      "ar": "إنشاء",
+      "reviewed": false
+    },
+    "ui.proposed_the_fewest_towers_that_reach_the_target_gfa_within_the_height_limit_up_to_n_towers_fit": {
+      "en": "Proposed: the fewest towers that reach the target GFA within the height limit. Up to {n} towers fit.",
+      "ar": "المقترح: أقل عدد من الأبراج يحقق المساحة المستهدفة ضمن حد الارتفاع. تتسع الأرض حتى {n} أبراج.",
+      "reviewed": false
+    },
+    "ui.proposed_the_fewest_towers_that_reach_the_target_gfa_within_the_height_limit_up_to_1_tower_fit": {
+      "en": "Proposed: the fewest towers that reach the target GFA within the height limit. Up to 1 tower fit.",
+      "ar": "المقترح: أقل عدد من الأبراج يحقق المساحة المستهدفة ضمن حد الارتفاع. تتسع الأرض لبرج واحد.",
+      "reviewed": false
+    },
+    "ui.no_option_reaches_the_target_gfa_within_the_height_limit_proposed_the_one_with_the_most_floor_area_up_to_n_towers_fit": {
+      "en": "No option reaches the target GFA within the height limit; proposed: the one with the most floor area. Up to {n} towers fit.",
+      "ar": "لا يحقق أي خيار المساحة المستهدفة ضمن حد الارتفاع؛ المقترح هو الأكبر مساحة. تتسع الأرض حتى {n} أبراج.",
+      "reviewed": false
+    },
+    "ui.no_tower_fits": {
+      "en": "No tower fits.",
+      "ar": "لا تتسع الأرض لأي برج.",
+      "reviewed": false
+    },
+    "ui.enter_a_distance_above_0_m_and_a_floor_plate_of_at_least_150_m2": {
+      "en": "Enter a distance above 0 m and a floor plate of at least 150 m².",
+      "ar": "أدخل مسافة أكبر من 0 م ومساحة طابق لا تقل عن 150 م².",
+      "reviewed": false
+    },
+    "ui.create_adds_the_option_as_a_new_design_your_current_design_stays_as_it_is": {
+      "en": "Create adds the option as a new design; your current design stays as it is.",
+      "ar": "«إنشاء» يضيف الخيار كتصميم جديد، ويبقى تصميمك الحالي كما هو.",
+      "reviewed": false
+    },
+    "ui.2_floor_plans_best_fit_test": {
+      "en": "2. Floor plans: best-fit test",
+      "ar": "2. مخططات الطوابق: اختبار الأنسب",
+      "reviewed": false
+    },
+    "ui.every_building_s_typical_floor_is_laid_out_at_several_home_depths_and_measured_ranking_plans_that_meet_the_escape_distan": {
+      "en": "Every building's typical floor is laid out at several home depths and measured. Ranking: plans that meet the escape distance and the dead-end limit first, then efficiency − {a} × mix deviation − {b} × share of homes outside their size range.",
+      "ar": "يُخطط الطابق المتكرر لكل مبنى بعدة أعماق للوحدات ثم يُقاس. الترتيب: المخططات المستوفية لمسافة الهروب وحد النهاية المسدودة أولاً، ثم الكفاءة − {a} × انحراف المزيج − {b} × نسبة الوحدات خارج نطاق مساحتها.",
+      "reviewed": false
+    },
+    "ui.test_floor_plans_of_this_design": {
+      "en": "Test floor plans of this design",
+      "ar": "اختبار مخططات هذا التصميم",
+      "reviewed": false
+    },
+    "ui.building": {
+      "en": "Building",
+      "ar": "مبنى",
+      "reviewed": false
+    },
+    "ui.residential": {
+      "en": "residential",
+      "ar": "سكني",
+      "reviewed": false
+    },
+    "ui.office": {
+      "en": "office",
+      "ar": "مكاتب",
+      "reviewed": false
+    },
+    "ui.n_floors": {
+      "en": "{n} floors",
+      "ar": "عدد الطوابق {n}",
+      "reviewed": false
+    },
+    "ui.typical_floor": {
+      "en": "typical floor",
+      "ar": "الطابق المتكرر",
+      "reviewed": false
+    },
+    "ui.home_depth": {
+      "en": "Home depth",
+      "ar": "عمق الوحدة",
+      "reviewed": false
+    },
+    "ui.office_depth": {
+      "en": "Office depth",
+      "ar": "عمق المكتب",
+      "reviewed": false
+    },
+    "ui.homes_floor": {
+      "en": "Homes / floor",
+      "ar": "وحدات / طابق",
+      "reviewed": false
+    },
+    "ui.efficiency": {
+      "en": "Efficiency",
+      "ar": "الكفاءة",
+      "reviewed": false
+    },
+    "ui.mix_deviation": {
+      "en": "Mix deviation",
+      "ar": "انحراف المزيج",
+      "reviewed": false
+    },
+    "ui.outside_size": {
+      "en": "Outside size",
+      "ar": "خارج نطاق المساحة",
+      "reviewed": false
+    },
+    "ui.escape_distance": {
+      "en": "Escape distance",
+      "ar": "مسافة الهروب",
+      "reviewed": false
+    },
+    "ui.dead_end": {
+      "en": "Dead end",
+      "ar": "نهاية مسدودة",
+      "reviewed": false
+    },
+    "ui.stairs_lifts": {
+      "en": "Stairs / lifts",
+      "ar": "أدراج / مصاعد",
+      "reviewed": false
+    },
+    "ui.score": {
+      "en": "Score",
+      "ar": "النتيجة",
+      "reviewed": false
+    },
+    "ui.best_fit": {
+      "en": "BEST FIT",
+      "ar": "الأنسب",
+      "reviewed": false
+    },
+    "ui.now": {
+      "en": "now",
+      "ar": "الحالي",
+      "reviewed": false
+    },
+    "ui.no_core": {
+      "en": "no core",
+      "ar": "بلا نواة",
+      "reviewed": false
+    },
+    "ui.best_fit_scores_lower_than_the_current_plan_but_is_safer_why": {
+      "en": "Best fit scores lower than the current plan but is safer: {why}.",
+      "ar": "الأنسب أقل نتيجة من المخطط الحالي لكنه أكثر أماناً: {why}.",
+      "reviewed": false
+    },
+    "ui.whole_design_all_floors_now": {
+      "en": "Whole design, all floors: now",
+      "ar": "التصميم كاملاً، كل الطوابق: الآن",
+      "reviewed": false
+    },
+    "ui.homes_at_a_pct_efficiency_best_fit": {
+      "en": "homes at {a}% efficiency → best fit",
+      "ar": "وحدة بكفاءة {a}% ← الأنسب",
+      "reviewed": false
+    },
+    "ui.homes_at_a_pct": {
+      "en": "homes at {a}%.",
+      "ar": "وحدة بكفاءة {a}%.",
+      "reviewed": false
+    },
+    "ui.not_tested_what": {
+      "en": "Not tested: {what}.",
+      "ar": "لم يُختبر: {what}.",
+      "reviewed": false
+    },
+    "ui.apply_and_show_floor_plans": {
+      "en": "Apply and show floor plans",
+      "ar": "تطبيق وعرض مخططات الطوابق",
+      "reviewed": false
+    },
+    "ui.each_building_keeps_its_own_depth_ctrl_z_undoes_it_concept_plans_not_for_approval_or_construction": {
+      "en": "Each building keeps its own depth. Ctrl+Z undoes it. Concept plans: not for approval or construction.",
+      "ar": "يحتفظ كل مبنى بعمقه. Ctrl+Z للتراجع. مخططات أولية: ليست للاعتماد أو التنفيذ.",
+      "reviewed": false
+    },
+    "ui.3_homes_of_fixed_sizes_fitted_to_the_plot_outline": {
+      "en": "3. Homes of fixed sizes, fitted to the plot outline",
+      "ar": "3. وحدات بمقاسات ثابتة ملائمة لحدود الأرض",
+      "reviewed": false
+    },
+    "ui.give_each_home_type_your_own_size_for_example_1_bedroom_8_0_9_0_m": {
+      "en": "Give each home type your own size (for example 1 bedroom 8.0 × 9.0 m):",
+      "ar": "أدخل مقاسك لكل نوع من الوحدات (مثال: غرفة نوم واحدة 8.0 × 9.0 م):",
+      "reviewed": false
+    },
+    "ui.length": {
+      "en": "length",
+      "ar": "الطول",
+      "reviewed": false
+    },
+    "ui.along_the_corridor_and_facade": {
+      "en": "along the corridor and facade,",
+      "ar": "على امتداد الممر والواجهة،",
+      "reviewed": false
+    },
+    "ui.width": {
+      "en": "width",
+      "ar": "العرض",
+      "reviewed": false
+    },
+    "ui.from_the_corridor_to_the_facade_first_the_whole_boundary_is_analysed_then_the_plot_outline_inside_the_setbacks_is_laid_out_as_a_perimeter_block_bars_in_several_directions_and_a_slab_with_a_double_loaded_corridor_and_each_straight_stretch_is_filled_with_whole_homes_homes_keep_their_exact_size_what_is_left_over_is_shown_never_stretched": {
+      "en": "from the corridor to the facade. First the whole boundary is analysed, then the plot outline inside the setbacks is laid out as a perimeter block, bars in several directions and a slab with a double-loaded corridor, and each straight stretch is filled with whole homes. Homes keep their exact size; what is left over is shown, never stretched.",
+      "ar": "من الممر إلى الواجهة. تُحلل الحدود كاملة أولاً، ثم تُخطط المساحة داخل الارتدادات كمبنى محيطي وكمبانٍ شريطية في عدة اتجاهات وكمبنى بممر وسطي، ويُملأ كل ضلع مستقيم بوحدات كاملة. تحتفظ الوحدات بمقاسها، وما يتبقى يظهر ولا تُمدد الوحدات لملئه.",
+      "reviewed": false
+    },
+    "ui.home_type": {
+      "en": "Home type",
+      "ar": "نوع الوحدة",
+      "reviewed": false
+    },
+    "ui.length_m": {
+      "en": "Length m",
+      "ar": "الطول م",
+      "reviewed": false
+    },
+    "ui.width_m": {
+      "en": "Width m",
+      "ar": "العرض م",
+      "reviewed": false
+    },
+    "ui.counts_as": {
+      "en": "Counts as",
+      "ar": "تُحسب كـ",
+      "reviewed": false
+    },
+    "ui.target_share_pct": {
+      "en": "Target share %",
+      "ar": "النسبة المستهدفة %",
+      "reviewed": false
+    },
+    "ui.add_type": {
+      "en": "+ Add type",
+      "ar": "+ إضافة نوع",
+      "reviewed": false
+    },
+    "ui.default_sizes": {
+      "en": "Default sizes",
+      "ar": "المقاسات الأولية",
+      "reviewed": false
+    },
+    "ui.fit_for": {
+      "en": "Fit for",
+      "ar": "الهدف",
+      "reviewed": false
+    },
+    "ui.most_homes": {
+      "en": "Most homes",
+      "ar": "أكبر عدد من الوحدات",
+      "reviewed": false
+    },
+    "ui.most_floor_area": {
+      "en": "Most floor area",
+      "ar": "أكبر مساحة طابقية",
+      "reviewed": false
+    },
+    "ui.closest_to_the_target_shares": {
+      "en": "Closest to the target shares",
+      "ar": "الأقرب إلى النسب المستهدفة",
+      "reviewed": false
+    },
+    "ui.rank_by": {
+      "en": "Rank by",
+      "ar": "الترتيب حسب",
+      "reviewed": false
+    },
+    "ui.one_floor_use_of_the_boundary": {
+      "en": "one floor (use of the boundary)",
+      "ar": "طابق واحد (استغلال الحدود)",
+      "reviewed": false
+    },
+    "ui.all_floors_within_height_and_far": {
+      "en": "all floors (within height and FAR)",
+      "ar": "كل الطوابق (ضمن الارتفاع ومعامل البناء)",
+      "reviewed": false
+    },
+    "ui.corridor": {
+      "en": "Corridor",
+      "ar": "الممر",
+      "reviewed": false
+    },
+    "ui.between_bars": {
+      "en": "Between bars",
+      "ar": "بين المباني الشريطية",
+      "reviewed": false
+    },
+    "ui.1_analyse_boundary_and_fit": {
+      "en": "1. Analyse boundary and fit",
+      "ar": "1. تحليل الحدود والملاءمة",
+      "reviewed": false
+    },
+    "ui.create_the_best_fit": {
+      "en": "Create the best fit",
+      "ar": "إنشاء الأنسب",
+      "reviewed": false
+    },
+    "ui.step_1": {
+      "en": "Step 1",
+      "ar": "الخطوة 1",
+      "reviewed": false
+    },
+    "ui.step_2": {
+      "en": "Step 2",
+      "ar": "الخطوة 2",
+      "reviewed": false
+    },
+    "ui.boundary_analysis": {
+      "en": "Boundary analysis",
+      "ar": "تحليل الحدود",
+      "reviewed": false
+    },
+    "ui.plot_area": {
+      "en": "Plot area",
+      "ar": "مساحة الأرض",
+      "reviewed": false
+    },
+    "ui.buildable_inside_setbacks": {
+      "en": "Buildable inside setbacks",
+      "ar": "القابل للبناء داخل الارتدادات",
+      "reviewed": false
+    },
+    "ui.buildable_extent": {
+      "en": "Buildable extent",
+      "ar": "أبعاد المساحة القابلة للبناء",
+      "reviewed": false
+    },
+    "ui.rectangular": {
+      "en": "(rectangular)",
+      "ar": "(مستطيلة)",
+      "reviewed": false
+    },
+    "ui.outline": {
+      "en": "Outline",
+      "ar": "الشكل",
+      "reviewed": false
+    },
+    "ui.n_corners": {
+      "en": "{n} corners",
+      "ar": "عدد الزوايا {n}",
+      "reviewed": false
+    },
+    "ui.longest_edge_n_m": {
+      "en": ", longest edge {n} m",
+      "ar": "، أطول ضلع {n} م",
+      "reviewed": false
+    },
+    "ui.facade_length_available": {
+      "en": "Facade length available",
+      "ar": "طول الواجهة المتاح",
+      "reviewed": false
+    },
+    "ui.plate_depth_needed": {
+      "en": "Plate depth needed",
+      "ar": "عمق الطابق المطلوب",
+      "reviewed": false
+    },
+    "ui.2_a_m_homes_b_m_corridor": {
+      "en": "(2 × {a} m homes + {b} m corridor)",
+      "ar": "(وحدتان بعمق {a} م + ممر {b} م)",
+      "reviewed": false
+    },
+    "ui.double_loaded_plate_fits": {
+      "en": "Double-loaded plate fits",
+      "ar": "يتسع لطابق بممر وسطي",
+      "reviewed": false
+    },
+    "ui.courtyard_of_a_perimeter_block": {
+      "en": "Courtyard of a perimeter block",
+      "ar": "فناء المبنى المحيطي",
+      "reviewed": false
+    },
+    "ui.does_not_fit": {
+      "en": "does not fit",
+      "ar": "لا يتسع",
+      "reviewed": false
+    },
+    "ui.bars_that_fit_side_by_side": {
+      "en": "Bars that fit side by side",
+      "ar": "المباني الشريطية المتجاورة الممكنة",
+      "reviewed": false
+    },
+    "ui.most_gfa_far": {
+      "en": "Most GFA (FAR)",
+      "ar": "أقصى مساحة طابقية (معامل البناء)",
+      "reviewed": false
+    },
+    "ui.no_far_limit": {
+      "en": "no FAR limit",
+      "ar": "لا حد لمعامل البناء",
+      "reviewed": false
+    },
+    "ui.storeys_n": {
+      "en": "storeys ≤ {n}",
+      "ar": "الطوابق ≤ {n}",
+      "reviewed": false
+    },
+    "ui.storeys_n_b": {
+      "en": "· storeys ≤ {n}",
+      "ar": "· الطوابق ≤ {n}",
+      "reviewed": false
+    },
+    "ui.bar_directions_tried_what": {
+      "en": "Bar directions tried: {what}.",
+      "ar": "الاتجاهات المجربة: {what}.",
+      "reviewed": false
+    },
+    "ui.layouts_best_fit_first": {
+      "en": "Layouts, best fit first",
+      "ar": "المخططات، الأنسب أولاً",
+      "reviewed": false
+    },
+    "ui.floor_plate": {
+      "en": "Floor plate",
+      "ar": "الطابق",
+      "reviewed": false
+    },
+    "ui.1_bedroom": {
+      "en": "1 Bedroom",
+      "ar": "غرفة نوم",
+      "reviewed": false
+    },
+    "ui.2_bedroom": {
+      "en": "2 Bedroom",
+      "ar": "غرفتا نوم",
+      "reviewed": false
+    },
+    "ui.3_bedroom": {
+      "en": "3 Bedroom",
+      "ar": "3 غرف نوم",
+      "reviewed": false
+    },
+    "ui.4_bedroom": {
+      "en": "4 Bedroom",
+      "ar": "4 غرف نوم",
+      "reviewed": false
+    },
+    "ui.left": {
+      "en": "Left",
+      "ar": "المتبقي",
+      "reviewed": false
+    },
+    "ui.homes_all_floors": {
+      "en": "Homes, all floors",
+      "ar": "الوحدات في كل الطوابق",
+      "reviewed": false
+    },
+    "ui.perimeter_block_following_the_plot_outline": {
+      "en": "Perimeter block following the plot outline",
+      "ar": "مبنى محيطي يتبع حدود الأرض",
+      "reviewed": false
+    },
+    "ui.n_bars_along_the_long_side_m_m_apart": {
+      "en": "{n} bars along the long side, {m} m apart",
+      "ar": "{n} مبانٍ شريطية بمحاذاة الضلع الطويل، بينها {m} م",
+      "reviewed": false
+    },
+    "ui.n_bars_along_the_short_side_m_m_apart": {
+      "en": "{n} bars along the short side, {m} m apart",
+      "ar": "{n} مبانٍ شريطية بمحاذاة الضلع القصير، بينها {m} م",
+      "reviewed": false
+    },
+    "ui.one_slab_along_the_long_side": {
+      "en": "One slab along the long side",
+      "ar": "مبنى شريطي واحد بمحاذاة الضلع الطويل",
+      "reviewed": false
+    },
+    "ui.one_slab_along_the_short_side": {
+      "en": "One slab along the short side",
+      "ar": "مبنى شريطي واحد بمحاذاة الضلع القصير",
+      "reviewed": false
+    },
+    "ui.your_current_buildings": {
+      "en": "Your current buildings",
+      "ar": "مبانيك الحالية",
+      "reviewed": false
+    },
+    "ui.daylight_across_the_courtyard_w_m_a_at_f_storeys_over_the_25_guide_g_storeys_or_a_wider_gap_keep_it": {
+      "en": "Daylight across the courtyard ({w} m): {a}° at {f} storeys, over the 25° guide; {g} storeys or a wider gap keep it",
+      "ar": "الضوء عبر الفناء ({w} م): {a}° عند {f} طوابق، فوق الحد الإرشادي 25°؛ {g} طوابق أو مسافة أكبر تحققه",
+      "reviewed": false
+    },
+    "ui.daylight_across_the_gap_between_bars_w_m_a_at_f_storeys_over_the_25_guide_g_storeys_or_a_wider_gap_keep_it": {
+      "en": "Daylight across the gap between bars ({w} m): {a}° at {f} storeys, over the 25° guide; {g} storeys or a wider gap keep it",
+      "ar": "الضوء عبر المسافة بين المباني ({w} م): {a}° عند {f} طوابق، فوق الحد الإرشادي 25°؛ {g} طوابق أو مسافة أكبر تحققه",
+      "reviewed": false
+    },
+    "ui.ranked_by_what_on_one_floor_left_over_corridor_frontage_no_whole_home_fits_into_split_between_the_two_ends_of_each_stret": {
+      "en": "Ranked by {what} on one floor. Left over = corridor frontage no whole home fits into (split between the two ends of each stretch). Corners and bar ends are kept for stairs and lifts. Storeys: the brief's height and storey limits and its FAR. Daylight: BRE 209's 25° guide from the lowest windows across the courtyard or the gap between bars (a screen, not a daylight study; run Analyse → Daylight on the created design).",
+      "ar": "الترتيب حسب: {what} في الطابق الواحد. المتبقي = واجهة ممر لا تتسع لوحدة كاملة (موزعة على طرفي كل ضلع). تُترك الزوايا وأطراف المباني للأدراج والمصاعد. الطوابق: حدود الارتفاع وعدد الطوابق ومعامل البناء في الموجز. الضوء: الحد الإرشادي 25° في BRE 209 من أدنى النوافذ (فحص أولي وليس دراسة إضاءة).",
+      "reviewed": false
+    },
+    "ui.ranked_by_what_on_all_floors_left_over_corridor_frontage_no_whole_home_fits_into_split_between_the_two_ends_of_each_stre": {
+      "en": "Ranked by {what} on all floors. Left over = corridor frontage no whole home fits into (split between the two ends of each stretch). Corners and bar ends are kept for stairs and lifts. Storeys: the brief's height and storey limits and its FAR. Daylight: BRE 209's 25° guide from the lowest windows across the courtyard or the gap between bars (a screen, not a daylight study; run Analyse → Daylight on the created design).",
+      "ar": "الترتيب حسب: {what} في كل الطوابق. المتبقي = واجهة ممر لا تتسع لوحدة كاملة (موزعة على طرفي كل ضلع). تُترك الزوايا وأطراف المباني للأدراج والمصاعد. الطوابق: حدود الارتفاع وعدد الطوابق ومعامل البناء في الموجز. الضوء: الحد الإرشادي 25° في BRE 209 من أدنى النوافذ (فحص أولي وليس دراسة إضاءة).",
+      "reviewed": false
+    },
+    "ui.create_adds_the_option_as_a_new_design_with_these_exact_homes_on_every_floor_your_current_design_stays_as_it_is_checks_then_test_the_escape_distances_and_stairs_like_any_plan": {
+      "en": "Create adds the option as a new design with these exact homes on every floor; your current design stays as it is. Checks then test the escape distances and stairs like any plan.",
+      "ar": "«إنشاء» يضيف الخيار كتصميم جديد بهذه الوحدات نفسها في كل طابق، ويبقى تصميمك الحالي كما هو. ثم تُفحص مسافات الهروب والأدراج كأي مخطط.",
+      "reviewed": false
+    },
+    "ui.residential_lobby": {
+      "en": "Residential lobby",
+      "ar": "ردهة سكنية",
+      "reviewed": false
+    },
+    "ui.exit": {
+      "en": "Exit",
+      "ar": "مخرج",
+      "reviewed": false
+    },
+    "ui.each_top_core_has_a_common_footprint_through_all_floors": {
+      "en": "each top core has a common footprint through all floors",
+      "ar": "لكل نواة في الأعلى مسقط مشترك عبر كل الطوابق",
+      "reviewed": false
+    },
+    "ui.a_b_top_cores": {
+      "en": "{a}/{b} top cores",
+      "ar": "{a}/{b} من النوى العلوية",
+      "reviewed": false
+    },
+    "ui.n_m2_common": {
+      "en": "{n} m² common",
+      "ar": "المشترك {n} م²",
+      "reviewed": false
+    },
+    "ui.retail_no_home_layout_to_fit": {
+      "en": "retail: no home layout to fit",
+      "ar": "تجزئة: لا وحدات لتخطيطها",
       "reviewed": false
     }
   }

@@ -92,7 +92,7 @@ export function newProject(name = 'Untitled project') {
       unit_depth: 9, office_depth: 12, corridor_w: 1.8, wwr: 40,
     },
     parking: { ...HOME_BAYS, visitor_pct: 10, office_m2_per_bay: 50, retail_m2_per_bay: 70, hotel_keys_per_bay: 4,
-      bay_w: 2.5, bay_l: 5.5, aisle_w: 6, basement_h: 3.4, surface_enabled:false, surface_primary_enabled:true, surface_lots:[], surface_boundary:[], basement_boundary:[], layout_angle:null, layout_style:'legacy', boundary_setback:.6, surface_entry:[], basement_entry:[], ramp_design:false, ramp_vehicle_route:false, ramp_width:7, ramp_ratio:7, ramp_landing:3, ramp_transition:0, ramp_clearance_check:false, ramp_headroom:2.4, vehicle_height:1.8, vehicle_wheelbase:2.8, vehicle_ground:.15, vehicle_bottom_margin:.03, vehicle_roof_margin:.2, vehicle_check:false, vehicle_length:4.8, vehicle_width:1.9, vehicle_margin:.25, vehicle_radius:5, accessible_bays:0, ev_bays:0, accessible_width:3.6, accessible_aisle:1.2 },
+      bay_w: 2.5, bay_l: 5.5, aisle_w: 6, basement_h: 3.4, surface_enabled:false, surface_primary_enabled:true, surface_lots:[], surface_boundary:[], basement_boundary:[], layout_angle:null, layout_style:'joined', boundary_setback:.6, surface_entry:[], basement_entry:[], ramp_design:false, ramp_vehicle_route:false, ramp_width:7, ramp_ratio:7, ramp_landing:3, ramp_transition:0, ramp_clearance_check:false, ramp_headroom:2.4, vehicle_height:1.8, vehicle_wheelbase:2.8, vehicle_ground:.15, vehicle_bottom_margin:.03, vehicle_roof_margin:.2, vehicle_check:false, vehicle_length:4.8, vehicle_width:1.9, vehicle_margin:.25, vehicle_radius:5, accessible_bays:0, ev_bays:0, accessible_width:3.6, accessible_aisle:1.2 },
     rules: { min_open_space: 0, min_bay_w: 2.5, min_bay_l: 5.5, min_aisle_w: 6, preset: 'dubai', ...RULE_PRESETS.dubai },
     feasibility: { ...FEASIBILITY_DEFAULTS },
     compliance: { authority: 'Dubai Municipality', reference: '', reviewed: false },
@@ -124,9 +124,9 @@ export function upgrade(p) {
     }
   }
   if (p.parking.layout_angle != null && !Number.isFinite(+p.parking.layout_angle)) p.parking.layout_angle = null;
-  if (!['legacy', 'grid', 'island', 'optimized'].includes(p.parking.layout_style)) p.parking.layout_style = 'legacy';
-  if (Array.isArray(p.parking.surface_lots)) for (const lot of p.parking.surface_lots) if (lot && lot.layout_style != null && !['legacy', 'grid', 'island', 'optimized'].includes(lot.layout_style)) lot.layout_style = 'legacy';
-  const okStyle = (o) => { if (o && typeof o === 'object' && o.layout_style != null && !['legacy', 'grid', 'island', 'optimized'].includes(o.layout_style)) o.layout_style = 'legacy'; };
+  if (!['legacy', 'joined', 'grid', 'island', 'optimized'].includes(p.parking.layout_style)) p.parking.layout_style = 'legacy';
+  if (Array.isArray(p.parking.surface_lots)) for (const lot of p.parking.surface_lots) if (lot && lot.layout_style != null && !['legacy', 'joined', 'grid', 'island', 'optimized'].includes(lot.layout_style)) lot.layout_style = 'legacy';
+  const okStyle = (o) => { if (o && typeof o === 'object' && o.layout_style != null && !['legacy', 'joined', 'grid', 'island', 'optimized'].includes(o.layout_style)) o.layout_style = 'legacy'; };
   okStyle(p.parking.surface_settings);
   if (Array.isArray(p.parking.surface_lots)) for (const lot of p.parking.surface_lots) okStyle(lot?.settings);
   if (typeof p.rules.preset !== 'string' || !Object.prototype.hasOwnProperty.call(RULE_PRESETS, p.rules.preset)) p.rules.preset = 'custom';
