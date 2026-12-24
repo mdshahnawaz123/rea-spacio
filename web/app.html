@@ -45,6 +45,7 @@
   <symbol id="li-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/></symbol>
   <symbol id="li-move" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></symbol>
   <symbol id="li-pushpull" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7l7-3v13l-7 3zM14 11h7M18 8l3 3-3 3"/></symbol>
+  <symbol id="li-terrace" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18V11h-9V4H3zM12 11H3M15 14.5h3M15 11V8.5M18 11V8.5M21 11V8.5M13.5 8.5H21"/></symbol>
   <symbol id="li-roof" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12L12 5l9 7M6 11v8h12v-8"/></symbol>
   <symbol id="li-scale" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v10h10zM10 4h10v10M20 4l-9 9"/></symbol>
   <symbol id="li-rotate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 11-3-6.2M20 4v5h-5"/></symbol>
@@ -100,6 +101,7 @@
   <!-- Top Floating 3D CAD Transform Toolbar (Black Pill Dock from Figures 2-5) -->
   <div class="top-transform-toolbar" id="top-transform-toolbar" style="display: none;">
     <button class="trans-btn" id="tool-pushpull" data-shape-tool="push" aria-pressed="false" title="Push or pull any wall or roof (P)"><svg class="li" aria-hidden="true"><use href="#li-pushpull"/></svg><span data-i18n="shape.tool">Push / pull</span></button>
+    <button class="trans-btn" id="tool-terrace" data-shape-tool="terrace" aria-pressed="false" title="Set back or reach out the upper floors by dragging a wall (T)"><svg class="li" aria-hidden="true"><use href="#li-terrace"/></svg><span data-i18n="terrace.title">Terrace</span></button>
     <button class="trans-btn" id="tool-roof" data-shape-tool="roof" title="Change the roof: flat, gable, hip, cut hip or one slope"><svg class="li" aria-hidden="true"><use href="#li-roof"/></svg><span data-i18n="shape.roof">Roof</span></button>
     <button class="trans-btn" id="tool-facade" data-shape-tool="facade" aria-pressed="false" title="Facade: systems, glass, shading, balconies and single windows"><svg class="li" aria-hidden="true"><use href="#li-facade"/></svg><span data-i18n="fe.title">Facade</span></button>
     <button class="trans-btn" id="tool-extrude" title="Add a storey"><svg class="li" aria-hidden="true"><use href="#li-height"/></svg><span data-i18n="edit.storey">Storey</span></button>
@@ -359,10 +361,10 @@
     </div>
   </div>
 
-  <!-- Drawer 2: Assets & Municipal Street Sections (Figure 5) -->
+  <!-- Drawer 2: Assets -->
   <div class="floating-drawer assets-drawer" id="drawer-assets" style="display: none; width: 340px;">
     <div class="drawer-header">
-      <span class="drawer-title">Assets & Street Sections</span>
+      <span class="drawer-title">Assets</span>
       <button class="close-btn" data-close-drawer aria-label="Close"><svg class="li" aria-hidden="true"><use href="#li-close"/></svg></button>
     </div>
     <div class="drawer-body">
@@ -384,86 +386,6 @@
         <button class="btn-asset-primary" id="btn-import-image" style="width: 100%;">+ Import an image</button>
       </div>
 
-      <!-- Street Sections Catalog (Exact Match to Figure 5) -->
-      <div class="street-sections-header">
-        <div class="street-title-group">
-          <span class="street-sections-title">STREET SECTIONS</span>
-          <span class="street-info-icon" title="Standard Municipal Cross-Section Profiles"><svg class="li" aria-hidden="true"><use href="#li-info"/></svg></span>
-        </div>
-        <button class="street-add-btn" id="btn-add-street" title="Create Custom Street Section">+</button>
-      </div>
-
-      <div class="street-sections-list">
-        <!-- Boulevard 33.4 m -->
-        <div class="street-item-card" data-street="boulevard">
-          <div class="street-canvas-preview">
-            <svg viewBox="0 0 100 24" class="street-svg-profile">
-              <path d="M2,18 L98,18" stroke="#cbd5e1" stroke-width="2"/>
-              <rect x="2" y="15" width="12" height="3" fill="#e2e8f0"/>
-              <circle cx="18" cy="14" r="3" fill="#10b981"/>
-              <rect x="23" y="16" width="8" height="2" fill="#3b82f6"/>
-              <rect x="47" y="15" width="6" height="3" fill="#10b981"/>
-              <rect x="69" y="16" width="8" height="2" fill="#3b82f6"/>
-              <circle cx="82" cy="14" r="3" fill="#10b981"/>
-              <rect x="86" y="15" width="12" height="3" fill="#e2e8f0"/>
-            </svg>
-          </div>
-          <div class="street-item-info">
-            <div class="street-name">Boulevard 33.4 m</div>
-            <div class="street-sub">11 fields • 33.4 m</div>
-          </div>
-        </div>
-
-        <!-- Avenue 25.9 m -->
-        <div class="street-item-card" data-street="avenue">
-          <div class="street-canvas-preview">
-            <svg viewBox="0 0 100 24" class="street-svg-profile">
-              <path d="M4,18 L96,18" stroke="#cbd5e1" stroke-width="2"/>
-              <rect x="4" y="15" width="14" height="3" fill="#e2e8f0"/>
-              <circle cx="22" cy="14" r="3" fill="#10b981"/>
-              <rect x="28" y="16" width="44" height="2" fill="#64748b"/>
-              <circle cx="78" cy="14" r="3" fill="#10b981"/>
-              <rect x="82" y="15" width="14" height="3" fill="#e2e8f0"/>
-            </svg>
-          </div>
-          <div class="street-item-info">
-            <div class="street-name">Avenue 25.9 m</div>
-            <div class="street-sub">9 fields • 25.9 m</div>
-          </div>
-        </div>
-
-        <!-- Main street 20.3 m -->
-        <div class="street-item-card" data-street="main">
-          <div class="street-canvas-preview">
-            <svg viewBox="0 0 100 24" class="street-svg-profile">
-              <path d="M5,18 L95,18" stroke="#cbd5e1" stroke-width="2"/>
-              <rect x="5" y="15" width="16" height="3" fill="#e2e8f0"/>
-              <rect x="23" y="16" width="54" height="2" fill="#64748b"/>
-              <rect x="79" y="15" width="16" height="3" fill="#e2e8f0"/>
-            </svg>
-          </div>
-          <div class="street-item-info">
-            <div class="street-name">Main street 20.3 m</div>
-            <div class="street-sub">7 fields • 20.3 m</div>
-          </div>
-        </div>
-
-        <!-- Local street 17 m -->
-        <div class="street-item-card" data-street="local">
-          <div class="street-canvas-preview">
-            <svg viewBox="0 0 100 24" class="street-svg-profile">
-              <path d="M8,18 L92,18" stroke="#cbd5e1" stroke-width="2"/>
-              <rect x="8" y="15" width="14" height="3" fill="#e2e8f0"/>
-              <rect x="24" y="16" width="52" height="2" fill="#64748b"/>
-              <rect x="78" y="15" width="14" height="3" fill="#e2e8f0"/>
-            </svg>
-          </div>
-          <div class="street-item-info">
-            <div class="street-name">Local street 17 m</div>
-            <div class="street-sub">5 fields • 17 m</div>
-          </div>
-        </div>
-      </div>
     </div>
   </div>
 
@@ -878,6 +800,7 @@
       <button class="bottom-tool-btn" id="btool-plot" title="Draw the plot boundary as a rectangle or any shape"><svg class="li" aria-hidden="true"><use href="#li-plot"/></svg><span data-i18n="nav.plot">Plot</span></button>
       <button class="bottom-tool-btn" id="btool-building" title="Draw a building as a rectangle, any shape or a line"><svg class="li" aria-hidden="true"><use href="#li-building"/></svg><span data-i18n="tool.building">Building</span></button>
       <button class="bottom-tool-btn" id="btool-pushpull" data-shape-tool="push" aria-pressed="false" title="Push or pull any wall or roof (P)"><svg class="li" aria-hidden="true"><use href="#li-pushpull"/></svg><span data-i18n="shape.tool">Push / pull</span></button>
+      <button class="bottom-tool-btn" id="btool-terrace" data-shape-tool="terrace" aria-pressed="false" title="Set back or reach out the upper floors by dragging a wall (T)"><svg class="li" aria-hidden="true"><use href="#li-terrace"/></svg><span data-i18n="terrace.title">Terrace</span></button>
       <button class="bottom-tool-btn" id="btool-rooms" aria-pressed="false" title="Look inside one floor: homes, corridor and cores. The design does not change."><svg class="li" aria-hidden="true"><use href="#li-inside"/></svg><span data-i18n="tool.inside">Inside</span></button>
       <button class="bottom-tool-btn" id="btool-describe" data-open-requirements title="Write what you need and the massing is created"><svg class="li" aria-hidden="true"><use href="#li-describe"/></svg><span data-i18n="tool.describe">Describe</span></button>
       <button class="bottom-tool-btn" id="btool-planfit" data-open-planfit title="How many towers fit, and the best-fit floor plan of every building"><svg class="li" aria-hidden="true"><use href="#li-floors"/></svg><span data-i18n="tool.floorplans">Floor plans</span></button>
@@ -891,7 +814,7 @@
         <button class="bottom-tool-btn" id="btool-cloud" title="Add a simple building block"><svg class="li" aria-hidden="true"><use href="#li-block"/></svg><span data-i18n="tool.block">Add block</span></button>
         <button class="bottom-tool-btn" id="btool-draw" title="Draw a building outline corner by corner"><svg class="li" aria-hidden="true"><use href="#li-pencil"/></svg><span data-i18n="tool.outline">Draw outline</span></button>
         <button class="bottom-tool-btn" id="btool-trees" title="Add a green area to the site"><svg class="li" aria-hidden="true"><use href="#li-tree"/></svg><span data-i18n="tool.green">Green area</span></button>
-        <button class="bottom-tool-btn" id="btool-roads" title="Add an access road"><svg class="li" aria-hidden="true"><use href="#li-road"/></svg><span data-i18n="tool.road">Road</span></button>
+        <button class="bottom-tool-btn" id="btool-roads" aria-pressed="false" title="Draw streets with lanes, walkways, trees and parking"><svg class="li" aria-hidden="true"><use href="#li-road"/></svg><span data-i18n="street.title">Streets</span></button>
         <button class="bottom-tool-btn" id="btool-terrain" title="Try a made-up sloping ground, or return to flat ground"><svg class="li" aria-hidden="true"><use href="#li-hill"/></svg><span data-i18n="tool.slope">Sample slope</span></button>
         <button class="bottom-tool-btn" id="btool-globe" title="Choose the map behind the site"><svg class="li" aria-hidden="true"><use href="#li-map"/></svg><span data-i18n="tool.map">Map layer</span></button>
       </div>

@@ -15,6 +15,7 @@ import { H, N } from './util.js';
 import { hasRoofShape, roofShape, roofSurfaceAt } from './roof-shapes.js';
 import { hasFacadeSystem } from './facade-system.js';
 import { ZONE_KINDS } from './landscape.js';
+import { BANDS } from './streets.js';
 
 export const PAPER_SIZES = Object.freeze({
   A3: Object.freeze({ name: 'A3', w: 420, h: 297, margin: 6, titleW: 74 }),
@@ -210,7 +211,7 @@ function siteSurroundings(project, D, mm) {
     o.push(shapeFill({ outer: P.ccw([q(a, 3), q(b, 3), q(b, 10), q(a, 10)]), holes: [] }, 'road'), linePrim([q(a, 3), q(b, 3)], 'dimExt'), linePrim([q(a, 10), q(b, 10)], 'dimExt'));
     o.push({ t: 'text', p: [c[0] + (b[0] - a[0]) * 0.3, c[1] + (b[1] - a[1]) * 0.3], s: 'ROAD (width not surveyed)', size: 2.2, rot, dimKind: 'use', optional: true });
   }
-  for (const z of D.landscape?.zones || []) if (z.level === 'ground') for (const s of z.region) o.push(shapeFill(s, 'green', `${ZONE_KINDS[z.kind].css}66`));
+  for (const z of D.landscape?.zones || []) if (z.level === 'ground') for (const s of z.region) o.push(shapeFill(s, 'green', z.band ? `${BANDS[z.band].css}aa` : `${ZONE_KINDS[z.kind].css}66`));
   for (const t of D.landscape?.treeList || []) o.push({ t: 'poly', pts: circlePts([t.x, t.y], (t.canopy || 6) / 2, 20), closed: true, cls: 'tree' });
   return o;
 }

@@ -1,7 +1,7 @@
 {
   "_meta": {
     "note": "Every Arabic string starts with reviewed=false for native UAE AEC reviewer sign-off before production launch.",
-    "total_strings": 1970
+    "total_strings": 2048
   },
   "strings": {
     "app.title": {
@@ -4157,11 +4157,6 @@
     "tool.green": {
       "en": "Green area",
       "ar": "مساحة خضراء",
-      "reviewed": false
-    },
-    "tool.road": {
-      "en": "Road",
-      "ar": "طريق",
       "reviewed": false
     },
     "tool.slope": {
@@ -9852,6 +9847,401 @@
     "checks.rule.balconies_stay_inside_the_plot": {
       "en": "Balconies stay inside the plot",
       "ar": "الشرفات تبقى داخل حدود الأرض",
+      "reviewed": false
+    },
+    "terrace.title": {
+      "en": "Terrace",
+      "ar": "تراس",
+      "reviewed": false
+    },
+    "terrace.in": {
+      "en": "Set back",
+      "ar": "تراجع",
+      "reviewed": false
+    },
+    "terrace.out": {
+      "en": "Reach out",
+      "ar": "بروز",
+      "reviewed": false
+    },
+    "terrace.floors": {
+      "en": "Top floors",
+      "ar": "الطوابق العليا",
+      "reviewed": false
+    },
+    "terrace.area": {
+      "en": "Terrace",
+      "ar": "مساحة التراس",
+      "reviewed": false
+    },
+    "terrace.overhang": {
+      "en": "Overhang",
+      "ar": "مساحة البروز",
+      "reviewed": false
+    },
+    "terrace.gfa": {
+      "en": "Floor area",
+      "ar": "مساحة الطوابق",
+      "reviewed": false
+    },
+    "terrace.keys": {
+      "en": "↑ ↓ floors · Tab to type",
+      "ar": "↑ ↓ للطوابق · Tab للكتابة",
+      "reviewed": false
+    },
+    "terrace.way": {
+      "en": "Direction",
+      "ar": "الاتجاه",
+      "reviewed": false
+    },
+    "terrace.depth": {
+      "en": "Depth",
+      "ar": "العمق",
+      "reviewed": false
+    },
+    "terrace.of": {
+      "en": "of",
+      "ar": "من",
+      "reviewed": false
+    },
+    "terrace.apply": {
+      "en": "Apply",
+      "ar": "تطبيق",
+      "reviewed": false
+    },
+    "terrace.hint": {
+      "en": "Floors {a}–{b}: drag in for a terrace, out for an overhang",
+      "ar": "الطوابق {a}–{b}: اسحب إلى الداخل للتراس أو إلى الخارج للبروز",
+      "reviewed": false
+    },
+    "terrace.how": {
+      "en": "Point at the floor where the terrace starts",
+      "ar": "أشر إلى الطابق الذي يبدأ عنده التراس",
+      "reviewed": false
+    },
+    "terrace.how_more": {
+      "en": "and drag the wall in. Drag it out for an overhang, or click to type.",
+      "ar": "ثم اسحب الجدار إلى الداخل. اسحبه إلى الخارج للبروز، أو انقر لكتابة القيمة.",
+      "reviewed": false
+    },
+    "shape.err.retain_more_than_half_the_footprint_over": {
+      "en": "More than half of the upper floors must stand on the floor below. Use a smaller depth.",
+      "ar": "يجب أن يرتكز أكثر من نصف الطوابق العليا على الطابق الذي تحتها. اختر عمقًا أقل.",
+      "reviewed": false
+    },
+    "shape.err.choose_an_edge_on_one_outline_without_co": {
+      "en": "This works on buildings without a courtyard.",
+      "ar": "تعمل هذه الأداة على المباني التي ليس لها فناء داخلي.",
+      "reviewed": false
+    },
+    "shape.err.choose_a_flat_roof_before_editing_the_to": {
+      "en": "Choose a flat roof first.",
+      "ar": "اختر سطحًا مستويًا أولًا.",
+      "reviewed": false
+    },
+    "shape.err.the_edit_would_cut_a_manual_core_or_corr": {
+      "en": "That would cut the core or a corridor. Use a smaller depth.",
+      "ar": "سيقطع ذلك النواة أو ممرًا. اختر عمقًا أقل.",
+      "reviewed": false
+    },
+    "shape.err.the_edited_floors_need_usable_interior_a": {
+      "en": "Too little floor would be left. Use a smaller depth.",
+      "ar": "ستبقى مساحة قليلة جدًا. اختر عمقًا أقل.",
+      "reviewed": false
+    },
+    "street.t_sikka": {
+      "en": "Sikka, walking lane",
+      "ar": "سكة، ممر للمشاة",
+      "reviewed": false
+    },
+    "street.t_shared": {
+      "en": "Shared lane",
+      "ar": "شارع مشترك",
+      "reviewed": false
+    },
+    "street.t_villa": {
+      "en": "Villa street",
+      "ar": "شارع فلل",
+      "reviewed": false
+    },
+    "street.t_homes": {
+      "en": "Apartment street",
+      "ar": "شارع شقق",
+      "reviewed": false
+    },
+    "street.t_shops": {
+      "en": "Shop street",
+      "ar": "شارع محلات",
+      "reviewed": false
+    },
+    "street.t_collector": {
+      "en": "Two-way road with palms",
+      "ar": "طريق باتجاهين مع نخيل",
+      "reviewed": false
+    },
+    "street.t_promenade": {
+      "en": "Promenade",
+      "ar": "ممشى",
+      "reviewed": false
+    },
+    "street.b_walk": {
+      "en": "Walkway",
+      "ar": "رصيف مشاة",
+      "reviewed": false
+    },
+    "street.b_plant": {
+      "en": "Planting",
+      "ar": "زراعة",
+      "reviewed": false
+    },
+    "street.b_parking": {
+      "en": "Parking",
+      "ar": "مواقف",
+      "reviewed": false
+    },
+    "street.b_bike": {
+      "en": "Cycle track",
+      "ar": "مسار دراجات",
+      "reviewed": false
+    },
+    "street.b_shared": {
+      "en": "Shared surface",
+      "ar": "سطح مشترك",
+      "reviewed": false
+    },
+    "street.b_lane": {
+      "en": "Traffic lane",
+      "ar": "حارة مرور",
+      "reviewed": false
+    },
+    "street.no_trees": {
+      "en": "No trees",
+      "ar": "بدون أشجار",
+      "reviewed": false
+    },
+    "street.ghaf": {
+      "en": "Ghaf",
+      "ar": "غاف",
+      "reviewed": false
+    },
+    "street.sidr": {
+      "en": "Sidr",
+      "ar": "سدر",
+      "reviewed": false
+    },
+    "street.neem": {
+      "en": "Neem",
+      "ar": "نيم",
+      "reviewed": false
+    },
+    "street.date_palm": {
+      "en": "Date palm",
+      "ar": "نخيل التمر",
+      "reviewed": false
+    },
+    "street.street": {
+      "en": "Street",
+      "ar": "شارع",
+      "reviewed": false
+    },
+    "street.title": {
+      "en": "Streets",
+      "ar": "الشوارع",
+      "reviewed": false
+    },
+    "street.draw_how": {
+      "en": "Click along the line of the street, 2 points or more. Press Enter to finish.",
+      "ar": "انقر على امتداد خط الشارع، نقطتين أو أكثر، ثم اضغط Enter للإنهاء.",
+      "reviewed": false
+    },
+    "street.finish": {
+      "en": "Finish",
+      "ar": "إنهاء",
+      "reviewed": false
+    },
+    "street.choose": {
+      "en": "Choose a street, then click its line on the ground.",
+      "ar": "اختر شارعًا ثم انقر على خطه على الأرض.",
+      "reviewed": false
+    },
+    "street.in_design": {
+      "en": "In this design",
+      "ar": "في هذا التصميم",
+      "reviewed": false
+    },
+    "street.note": {
+      "en": "Widths are starting points to change, not a road authority standard. Check them with RTA or the master developer.",
+      "ar": "العروض نقاط بداية قابلة للتغيير وليست معيارًا من هيئة الطرق. تحقق منها مع هيئة الطرق والمواصلات أو المطوّر الرئيسي.",
+      "reviewed": false
+    },
+    "street.all": {
+      "en": "All streets",
+      "ar": "كل الشوارع",
+      "reviewed": false
+    },
+    "street.name": {
+      "en": "Name of the street",
+      "ar": "اسم الشارع",
+      "reviewed": false
+    },
+    "street.width": {
+      "en": "Width",
+      "ar": "العرض",
+      "reviewed": false
+    },
+    "street.length": {
+      "en": "Length",
+      "ar": "الطول",
+      "reviewed": false
+    },
+    "street.trees": {
+      "en": "Trees",
+      "ar": "الأشجار",
+      "reviewed": false
+    },
+    "street.bays": {
+      "en": "Parking",
+      "ar": "المواقف",
+      "reviewed": false
+    },
+    "street.building": {
+      "en": "It runs through a building ({a} m²). Move a point or the building.",
+      "ar": "يمر الشارع عبر مبنى ({a} م²). حرّك نقطة أو المبنى.",
+      "reviewed": false
+    },
+    "street.outside": {
+      "en": "{a} m² lie outside the plot or under another street. They are not drawn or counted.",
+      "ar": "{a} م² تقع خارج الأرض أو تحت شارع آخر، فلا تُرسم ولا تُحسب.",
+      "reviewed": false
+    },
+    "street.split_how": {
+      "en": "Click the street where it should be cut in two.",
+      "ar": "انقر على الشارع حيث تريد تقسيمه إلى اثنين.",
+      "reviewed": false
+    },
+    "street.points": {
+      "en": "Drag the white dots to move the street, a green dot to add a point. Alt and click removes one.",
+      "ar": "اسحب النقاط البيضاء لتحريك الشارع، ونقطة خضراء لإضافة نقطة. Alt مع النقر يزيل نقطة.",
+      "reviewed": false
+    },
+    "street.split": {
+      "en": "Split",
+      "ar": "تقسيم",
+      "reviewed": false
+    },
+    "street.flip": {
+      "en": "Swap sides",
+      "ar": "تبديل الجانبين",
+      "reviewed": false
+    },
+    "street.curved": {
+      "en": "Curved",
+      "ar": "منحنٍ",
+      "reviewed": false
+    },
+    "street.delete": {
+      "en": "Delete",
+      "ar": "حذف",
+      "reviewed": false
+    },
+    "street.strips": {
+      "en": "From left to right",
+      "ar": "من اليسار إلى اليمين",
+      "reviewed": false
+    },
+    "street.strip": {
+      "en": "Strip",
+      "ar": "شريط",
+      "reviewed": false
+    },
+    "street.strip_width": {
+      "en": "Width in metres",
+      "ar": "العرض بالمتر",
+      "reviewed": false
+    },
+    "street.left": {
+      "en": "Move to the left",
+      "ar": "نقل إلى اليسار",
+      "reviewed": false
+    },
+    "street.remove": {
+      "en": "Remove this strip",
+      "ar": "إزالة هذا الشريط",
+      "reviewed": false
+    },
+    "street.add": {
+      "en": "Add a strip",
+      "ar": "إضافة شريط",
+      "reviewed": false
+    },
+    "street.every": {
+      "en": "every",
+      "ar": "كل",
+      "reviewed": false
+    },
+    "street.change": {
+      "en": "Change to another type",
+      "ar": "تغيير إلى نوع آخر",
+      "reviewed": false
+    },
+    "street.bays_note": {
+      "en": "Street parking is an indication. It is not counted in the parking of the design.",
+      "ar": "مواقف الشارع مؤشر فقط ولا تُحسب ضمن مواقف التصميم.",
+      "reviewed": false
+    },
+    "street.deleted": {
+      "en": "Street deleted. Undo brings it back.",
+      "ar": "حُذف الشارع. التراجع يعيده.",
+      "reviewed": false
+    },
+    "street.miss": {
+      "en": "Click on the street itself.",
+      "ar": "انقر على الشارع نفسه.",
+      "reviewed": false
+    },
+    "street.split_done": {
+      "en": "Two streets now. Each can have its own type.",
+      "ar": "أصبح لديك شارعان، ويمكن أن يكون لكل منهما نوعه.",
+      "reviewed": false
+    },
+    "street.t_own": {
+      "en": "Own street",
+      "ar": "شارع خاص",
+      "reviewed": false
+    },
+    "street.err.click_at_least_2_points_for_the_street_": {
+      "en": "Click at least 2 points for the street.",
+      "ar": "انقر نقطتين على الأقل للشارع.",
+      "reviewed": false
+    },
+    "street.err.the_street_is_too_short_": {
+      "en": "The street is too short.",
+      "ar": "الشارع قصير جدًا.",
+      "reviewed": false
+    },
+    "street.err.a_street_needs_1_to_20_strips_": {
+      "en": "A street needs 1 to 20 strips.",
+      "ar": "يحتاج الشارع من 1 إلى 20 شريطًا.",
+      "reviewed": false
+    },
+    "street.err.a_strip_is_0_5_to_30_m_wide_": {
+      "en": "A strip is 0.5 to 30 m wide.",
+      "ar": "عرض الشريط من 0.5 إلى 30 مترًا.",
+      "reviewed": false
+    },
+    "street.err.trees_stand_3_to_50_m_apart_": {
+      "en": "Trees stand 3 to 50 m apart.",
+      "ar": "المسافة بين الأشجار من 3 إلى 50 مترًا.",
+      "reviewed": false
+    },
+    "street.err.a_design_can_have_up_to_40_streets_": {
+      "en": "A design can have up to 40 streets.",
+      "ar": "يمكن أن يضم التصميم 40 شارعًا كحد أقصى.",
+      "reviewed": false
+    },
+    "street.err.split_at_least_3_m_from_the_ends_of_the_": {
+      "en": "Split at least 3 m from the ends of the street.",
+      "ar": "قسّم الشارع على بعد 3 أمتار على الأقل من طرفيه.",
       "reviewed": false
     }
   }

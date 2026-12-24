@@ -7,6 +7,7 @@ import { massTop } from './model.js';
 import { editableOutline, setOutline, edgePath } from './curves.js';
 import { pushWall, pushWallOnFloors, stepBackTop } from './floor-range-footprint.js';
 import { mountFacadeEdit } from './facade-edit.js';
+import { mountTerrace } from './terrace-tool.js';
 import { keepWalls } from './facade-rules.js';
 import { ROOF_KINDS, ROOF_LIMITS, ROOF_DEFAULTS, hasRoofShape, roofShape, roofIssue } from './roof-shapes.js';
 
@@ -20,7 +21,9 @@ export function mountShapeEdit({ S, scene, selected, ridersOf, requireAlt, pushU
   el.id = 'face-range'; el.className = 'shape-bar'; el.style.display = 'none'; el.setAttribute('role', 'group');
   document.body.append(el);
   const facade = mountFacadeEdit({ S, scene, selected, requireAlt, pushUndo, commit, toast, onState: () => mark() });
-  const openFacade = () => { const w = part?.kind === 'wall' ? part.edge : null, r = range; if (scene.facesMode) toggle(false); clear(); facade.open(w == null ? null : { edge: w, from: r ? r.from - 1 : null, through: r ? r.through - 1 : null }); draw(true); };
+  const terraceOn = (on = !terrace.isOn()) => { if (on) { facade.close(); if (scene.facesMode) toggle(false); clear(); } terrace.set(on); draw(true); };
+  const openFacade = () => { if (terrace.isOn()) terrace.set(false); const w = part?.kind === 'wall' ? part.edge : null, r = range; if (scene.facesMode) toggle(false); clear(); facade.open(w == null ? null : { edge: w, from: r ? r.from - 1 : null, through: r ? r.through - 1 : null }); draw(true); };
+  const terrace = mountTerrace({ S, scene, ridersOf, requireAlt, say, toast, push: (...a) => { clear(); return push(...a); }, onState: () => draw(true) });
   const usable = () => { const m = S.tool === 'select' && S.preview == null && !S.scope ? selected() : null; return m && !m.pathDefinition ? m : null; };
   const wall = (m) => { const r = m.outline?.points || (m.shapes.length === 1 ? m.shapes[0].outer : null); if (part?.kind !== 'wall' || !r?.[part.edge]) return null; const bow = m.outline?.bows?.[part.edge] || 0, p = edgePath(r[part.edge], r[(part.edge + 1) % r.length], bow); return { length: p.length, bow }; };
   const sync = () => { scene.setFaceRange?.(range ? { from: range.from - 1, through: range.through - 1 } : null); scene.setFacePart?.(stretch && part?.kind === 'wall' ? { edge: part.edge, ...stretch } : null); scene.setPart?.(part); scene.buildHandles(); };
@@ -93,6 +96,10 @@ export function mountShapeEdit({ S, scene, selected, ridersOf, requireAlt, pushU
       ${num('face-through', through, `min="1" max="${m.floors}" step="1" aria-label="${tr('shape.last_floor', 'Last floor')}" ${range ? '' : 'disabled'}`)}</span>`;
   }
   function draw(force = false) {
+    if (terrace.isOn()) {
+      sig = ''; mark(); if (S.tool !== 'select' || S.preview != null || S.scope) { el.style.display = 'none'; return; }
+      el.style.display = 'flex'; el.setAttribute('aria-label', tr('terrace.title', 'Terrace')); el.innerHTML = `<span><b>${tr('terrace.how', 'Point at the floor where the terrace starts')}</b> ${tr('terrace.how_more', 'and drag the wall in. Drag it out for an overhang, or click to type.')}</span><button type="button" class="sb-x" data-sb="terrace-off" aria-label="${tr('common.close', 'Close')}">✕</button>`; return;
+    }
     const m = usable();
     if (!m) { if (el.style.display !== 'none') { el.style.display = 'none'; sig = ''; if (range || part) clear(); } mark(); return; }
     if (el.dataset.mass !== m.id) { if (el.dataset.mass && (range || part) && part?.mass !== m.id) clear(); el.dataset.mass = m.id; }
@@ -129,7 +136,7 @@ export function mountShapeEdit({ S, scene, selected, ridersOf, requireAlt, pushU
   }
   const val = (id) => Number(el.querySelector('#' + id)?.value);
   el.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-sb],[data-roof]'), m = selected(); if (!b || !m) return;
+    const b = e.target.closest('[data-sb],[data-roof]'), m = selected(); if (b?.dataset.sb === 'terrace-off') { terraceOn(false); return; } if (!b || !m) return;
     if (b.dataset.roof) { roof({ kind: b.dataset.roof }); return; }
     const d = Math.abs(val('sb-depth'));
     switch (b.dataset.sb) {
@@ -158,19 +165,20 @@ export function mountShapeEdit({ S, scene, selected, ridersOf, requireAlt, pushU
       range = some ? { from: a, through: b } : null; sync(); draw(true);
     }
   });
-  el.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') { clear(); draw(true); } else if (e.key === 'Enter' && e.target.id === 'sb-depth') { e.preventDefault(); last = Math.abs(val('sb-depth')) || last; move(last); } });
+  el.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') { if (terrace.isOn()) terrace.set(false); clear(); draw(true); } else if (e.key === 'Enter' && e.target.id === 'sb-depth') { e.preventDefault(); last = Math.abs(val('sb-depth')) || last; move(last); } });
 
   // ---- the tool
   const buttons = () => document.querySelectorAll('[data-shape-tool="push"]');
-  function mark() { const on = !!scene.facesMode; buttons().forEach((b) => { b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); }); document.querySelectorAll('[data-shape-tool="roof"]').forEach((b) => b.classList.toggle('active', part?.kind === 'roof')); document.querySelectorAll('[data-shape-tool="facade"]').forEach((b) => { b.classList.toggle('active', facade.isOpen()); b.setAttribute('aria-pressed', String(facade.isOpen())); }); }
-  function toggle(on = !scene.facesMode) { if (on) facade.close(); scene.setFacesMode(on); if (on) toast(tr('shape.tool_on', 'Push / pull: drag any wall in or out, or a roof up and down. Click one to type a distance.')); mark(); draw(true); }
+  function mark() { document.querySelectorAll('[data-shape-tool="terrace"]').forEach((b) => { b.classList.toggle('active', terrace.isOn()); b.setAttribute('aria-pressed', String(terrace.isOn())); }); const on = !!scene.facesMode; buttons().forEach((b) => { b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); }); document.querySelectorAll('[data-shape-tool="roof"]').forEach((b) => b.classList.toggle('active', part?.kind === 'roof')); document.querySelectorAll('[data-shape-tool="facade"]').forEach((b) => { b.classList.toggle('active', facade.isOpen()); b.setAttribute('aria-pressed', String(facade.isOpen())); }); }
+  function toggle(on = !scene.facesMode) { if (on) { facade.close(); terrace.set(false); } scene.setFacesMode(on); if (on) toast(tr('shape.tool_on', 'Push / pull: drag any wall in or out, or a roof up and down. Click one to type a distance.')); mark(); draw(true); }
   document.addEventListener('click', (e) => {
     const b = e.target.closest?.('[data-shape-tool]'); if (!b) return;
     if (S.tool !== 'select') window.setTool('select');
-    if (b.dataset.shapeTool === 'push') toggle(); else if (b.dataset.shapeTool === 'facade') { if (facade.isOpen()) facade.close(); else if (!selected()) toast(tr('shape.pick_first', 'Click a building first.')); else openFacade(); } else { facade.close(); if (!selected()) { toast(tr('shape.pick_first', 'Click a building first.')); return; } setPart(part?.kind === 'roof' ? null : { kind: 'roof', mass: selected().id }); }
+    if (b.dataset.shapeTool !== 'terrace' && terrace.isOn()) terrace.set(false);
+    if (b.dataset.shapeTool === 'terrace') terraceOn(); else if (b.dataset.shapeTool === 'push') toggle(); else if (b.dataset.shapeTool === 'facade') { if (facade.isOpen()) facade.close(); else if (!selected()) toast(tr('shape.pick_first', 'Click a building first.')); else openFacade(); } else { facade.close(); if (!selected()) { toast(tr('shape.pick_first', 'Click a building first.')); return; } setPart(part?.kind === 'roof' ? null : { kind: 'roof', mass: selected().id }); }
   });
   return {
-    facade, openFacade, refresh: () => { draw(); facade.refresh(); }, push, toggle, roof, pick: (p) => setPart({ ...p, mass: selected()?.id }), part: () => part,
-    escape() { if (facade.isOpen()) { facade.close(); return true; } if (part || range) { clear(); draw(true); return true; } if (scene.facesMode) { toggle(false); return true; } return false; },
+    terrace, terraceOn, facade, openFacade, refresh: () => { draw(); facade.refresh(); }, push, toggle, roof, pick: (p) => setPart({ ...p, mass: selected()?.id }), part: () => part,
+    escape() { if (terrace.isOn()) { if (!terrace.escape()) terraceOn(false); return true; } if (facade.isOpen()) { facade.close(); return true; } if (part || range) { clear(); draw(true); return true; } if (scene.facesMode) { toggle(false); return true; } return false; },
   };
 }

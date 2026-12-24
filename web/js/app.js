@@ -1,6 +1,7 @@
 import { STAIR_DEFAULTS } from './stair-settings.js';
 import { roofSpaceCSV,roofRoomCSV } from './roof-space.js';
 import { mountShapeEdit } from './shape-edit.js';
+import { mountStreets } from './streets-panel.js';
 import { keepWalls } from './facade-rules.js';
 import { editFloorRangeFootprint, pushFloorRangeFace } from './floor-range-footprint.js';
 import { buildingGroup,saveBuildingGroup,pruneBuildingGroups,replaceGroupMember,groupTransformIds,groupCentre,transformBuildingGroup } from './building-groups.js';
@@ -589,6 +590,7 @@ const scene = new Scene3D(vp, {
   moveCompanions: (m) => groupCompanions(m),
   faceRange: (edge,from,through,depth) => shapeEdit?.push(edge,from,through,depth),
   pickPart: (part) => shapeEdit?.pick(part),
+  streets: () => alt()?.streets || [], streetEdited: (points) => streets?.edited(points), groundClick: (p, free) => streets?.ground(p, free),
   facadeClick: (ray) => shapeEdit?.facade.click(ray), facadeHover: (ray) => shapeEdit?.facade.hover(ray),
   addShape: (ring) => measuring ? showMeasure(ring) : window.__landscapeShape ? window.__landscapeShape(ring) : plotDrawing ? savePlotBoundary(ring) : (parkingDrawing ? saveParkingBoundary(ring) : addMass(ring)),
   pathSettings: ()=>window.__landscapePath?{width:1,alignment:'center',offset:0,elevation:0,free:true}:parkingEntryDrawing?{width:S.project.parking.aisle_w,alignment:'center',offset:0,elevation:0}:{width:buildingSettings.path_width,alignment:buildingSettings.path_side,offset:buildingSettings.path_offset||0,elevation:buildingSettings.path_elevation},
@@ -3959,10 +3961,11 @@ function presetInspector(m) {
   return `<div class="sec"><h3>Shape dimensions</h3><div class="fields"><label class="field full">Shape<select id="editShapeKind">${SHAPE_PRESETS.map(([k,l])=>`<option value="${k}" ${k===f.kind?'selected':''}>${l}</option>`).join('')}</select></label><label class="field">Overall width (m)<input id="shapeWidth" type="number" min="4" max="1000" value="${f.width}"></label><label class="field">Overall depth (m)<input id="shapeDepth" type="number" min="4" max="1000" value="${f.depth}"></label><label class="field">Wing thickness (m)<input id="shapeWing" type="number" min="2" step="0.5" value="${f.wing}"></label><label class="field">Rotation (degrees)<input id="shapeAngle" type="number" step="15" value="${Math.round((f.angle||0)*180/Math.PI*100)/100}"></label></div><button class="btn sm primary" id="applyShape" style="margin-top:8px">Apply shape dimensions</button><div class="note" style="margin-top:8px">Keeps this preset's centre. Custom face, corner or curve edits detach the preset dimensions. Shared building parameters remain linked; each footprint is independent.</div></div>`;
 }
 /** The edit bar for walls and roofs (shape-edit.js). */
-let shapeEdit = null;
+let shapeEdit = null, streets = null;
 function updateFaceBar() {
+  streets ||= window.__streets = mountStreets({ S, scene, alt, requireAlt, pushUndo, commit, setTool, toast });
   shapeEdit ||= window.__shapeEdit = mountShapeEdit({ S, scene, selected, ridersOf, requireAlt, pushUndo, commit, live: liveRefresh, applyParts: applyFloorRangeResult, setFloors, toast, uid, buildingGroup });
-  shapeEdit.refresh();
+  shapeEdit.refresh(); streets.refresh();
 }
 /** Replace a building by the stacked volumes of a floor-range edit (shared by the inspector form and the face drag). */
 function applyFloorRangeResult(m,result) {
@@ -4306,6 +4309,7 @@ vp.addEventListener('keydown', (ev) => {
   else if (k === 'f') scene.fit(scene.orbit.ph < 0.05);
   else if (k === 'enter' && ['draw','path','villaline'].includes(S.tool)) scene.finishDraft();
   else if (k === 'p' && !c) { if (S.tool !== 'select') setTool('select'); updateFaceBar(); shapeEdit.toggle(); }
+  else if (k === 't' && !c) { if (S.tool !== 'select') setTool('select'); updateFaceBar(); shapeEdit.terraceOn(); }
   else if (k === 'escape') { if (scene.cancelDraft()) return; if (S.tool === 'select' && shapeEdit?.escape()) return; if (S.tool !== 'select') setTool('select'); else { S.sel = null; refresh({ keepLeft: true }); } }
   else if ((k === '+' || k === '=' || k === 'pageup') && selected()) setFloors(1);
   else if ((k === '-' || k === 'pagedown') && selected()) setFloors(-1);
@@ -7748,54 +7752,6 @@ function setupSpacioControls() {
     updateBriefAndRegen(b => { b.max_coverage = v; }, `Max site coverage updated to ${v}%`);
   });
 
-  // Street Section Cards & Custom Add Street
-  function bindStreetCard(card) {
-    card.onclick = () => {
-      document.querySelectorAll('.street-item-card').forEach(c => c.classList.remove('active'));
-      card.classList.add('active');
-      const name = card.querySelector('.street-name')?.textContent || 'Street Section';
-      const wMatch = name.match(/([0-9.]+)\s*m/);
-      const width = wMatch ? Number(wMatch[1]) : 20;
-      if (S.project?.site) {
-        S.project.site.context = S.project.site.context || {};
-        S.project.site.context.roads = S.project.site.context.roads || [];
-        S.project.site.context.roads.push({ pts: [[-20, -12], [120, -12]], width: Math.min(28, width * 0.6) });
-        siteDirty = true;
-        commit();
-      }
-      toast(`Applied street cross-section: ${name}`);
-    };
-  }
-  document.querySelectorAll('.street-item-card').forEach(bindStreetCard);
-
-  document.getElementById('btn-add-street')?.addEventListener('click', async () => {
-    const label = await promptText('New Street Cross-Section', 'Collector Street 22.0 m', 'Enter name and total width in meters (m).');
-    if (!label) return;
-    const list = document.querySelector('.street-sections-list');
-    if (!list) return;
-    const card = document.createElement('div');
-    card.className = 'street-item-card';
-    card.innerHTML = `
-      <div class="street-canvas-preview">
-        <svg viewBox="0 0 100 24" class="street-svg-profile">
-          <path d="M4,18 L96,18" stroke="#cbd5e1" stroke-width="2"/>
-          <rect x="4" y="15" width="14" height="3" fill="#e2e8f0"/>
-          <circle cx="22" cy="14" r="3" fill="#10b981"/>
-          <rect x="28" y="16" width="44" height="2" fill="#3b82f6"/>
-          <circle cx="78" cy="14" r="3" fill="#10b981"/>
-          <rect x="82" y="15" width="14" height="3" fill="#e2e8f0"/>
-        </svg>
-      </div>
-      <div class="street-item-info">
-        <div class="street-name">${H(label)}</div>
-        <div class="street-sub">Custom profile • Active</div>
-      </div>`;
-    bindStreetCard(card);
-    list.prepend(card);
-    card.click();
-  });
-
-
   const resWorkflow = new ResidentialWorkflow({
     get project() { return S.project; },
     get activeAltId() { return S.altId; },
@@ -8256,15 +8212,7 @@ function setupSpacioControls() {
     commit();
     toast('Added landscape green zone to site');
   });
-  document.getElementById('btool-roads')?.addEventListener('click', () => {
-    activateDockBtn('btool-roads');
-    S.project.site.context = S.project.site.context || {};
-    S.project.site.context.roads = S.project.site.context.roads || [];
-    S.project.site.context.roads.push({ pts: [[-20, -8], [120, -8]], width: 8 });
-    siteDirty = true;
-    commit();
-    toast('Added site access road');
-  });
+  document.getElementById('btool-roads')?.addEventListener('click', () => { updateFaceBar(); streets.toggle(); });
   document.getElementById('btool-terrain')?.addEventListener('click', () => {
     activateDockBtn('btool-terrain');
     if (S.project.site.terrain) {

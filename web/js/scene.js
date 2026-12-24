@@ -13,6 +13,7 @@ import { USES, massTop } from './model.js';
 import { tr } from './i18n.js';
 import { heightAt, baseOf, contours } from './terrain.js';
 import { ZONE_KINDS } from './landscape.js';
+import { BANDS, streetMarks, streetLine } from './streets.js';
 import { makeSky, makeHaze, skyLook, fadingGround, glassMaterial } from './scene-sky.js';
 import { buildFacade, buildRoof, garageDoor } from './scene-facade.js';
 import { hasFacadeSystem, facadeCells } from './facade-system.js';
@@ -352,18 +353,30 @@ export class Scene3D {
       if (!kind) continue;
       for (const s of z.region || []) {
         const geo = new THREE.ShapeGeometry(shapeOf(s)); geo.rotateX(-Math.PI / 2);
-        const [tone, grain] = LOOK[z.kind] || [kind.color, null], offset = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 };
+        const [tone, grain] = z.band ? [BANDS[z.band].tone, { walk: 'paving', shared: 'paving', plant: 'bed' }[z.band] || null] : LOOK[z.kind] || [kind.color, null], offset = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 };
         const mat = z.kind === 'water' ? glassMaterial(tone, 0.35, { ...offset, name: '' }) : new THREE.MeshLambertMaterial({ color: tone, map: grain ? groundTexture(grain) : null, ...offset });
         const m = new THREE.Mesh(geo, mat);
         m.position.y = z.level === 'roof' ? (z.top || 0) + 0.06 : 0.07;
         m.receiveShadow = true; m.userData.landscape = z.id;
         g.add(m);
+        if (z.band === 'walk' || z.band === 'shared') { const edge = P.difference([s], P.offset([s], -0.18)); if (edge.length) { const e = new Solids().slab(edge, m.position.y, m.position.y + 0.1, 0xa89f90).mesh(); e.userData.landscape = z.id; g.add(e); } }
         if (kind.soft || z.kind === 'water') { const edge = P.difference([s], P.offset([s], -0.14)); if (edge.length) { const e = new Solids().slab(edge, m.position.y, m.position.y + 0.12, 0xe9e3d8).mesh(); e.userData.landscape = z.id; g.add(e); } }
       }
     }
     for (const m of shrubMeshes((LF.zones || []).filter((z) => z.kind === 'planting' || z.kind === 'wadi').map((z) => ({ region: z.region || [], h: z.level === 'roof' ? (z.top || 0) + 0.06 : 0.07, dry: z.kind === 'wadi' })), { most: this.software ? 500 : 900 })) g.add(m);
+    this.drawStreetMarks(g, LF);
     this.gTrees = new THREE.Group(); g.add(this.gTrees); this.trees = LF.treeList || []; this.placeTrees();
     this.updateDecor(); this.shadows();
+  }
+  /** Lane lines, bay lines and some parked cars of the streets of the design (streets.js). */
+  drawStreetMarks(g, LF) {
+    if (!LF.streets?.length) return; const lines = new Solids(), cars = [];
+    for (const s of this.cb.streets?.() || []) {
+      if (!LF.streets.some((f) => f.id === s.id)) continue; const on = LF.zones.filter((z) => z.street === s.id && (z.band === 'lane' || z.band === 'parking')).flatMap((z) => z.region), M = streetMarks(s, (m) => P.inRegion([m.x, m.y], on));
+      for (const d of M.dashes) lines.box(d.x, d.y, 0.075, 0.09, d.l, 0.12, d.angle, 0xf4f4f0); for (const d of M.ticks) lines.box(d.x, d.y, 0.075, 0.09, 0.1, d.l, d.angle, 0xf4f4f0);
+      M.bays.forEach((c, i) => { if (steady(`${s.id}${i}`) % 5 < 3 && cars.length < 160) cars.push({ ...c, h: 0.08 }); });
+    }
+    if (!lines.empty) g.add(lines.mesh()); if (cars.length) g.add(...carMeshes(cars));
   }
   /** Trees of the design; one that would stand inside a building being shown (another option, a drag) is left out of the picture. */
   placeTrees() {
@@ -403,7 +416,9 @@ export class Scene3D {
       const covered = this.masses.filter((o) => o !== m && Math.abs((o.base || 0) - top) < 1.2 || (o !== m && (o.base || 0) < top - 0.1 && massTop(o) > top + 0.1)).flatMap((o) => o.shapes);
       return buildRoof(m, { cores: covered.length ? [] : L?.cores || [], covered, garden: gardens.has(m.id), plain, ...more });
     };
+    const starts = [];
     for (const m of this.masses) {
+      starts.push([m.id, g.children.length]);
       const isSel = m.id === this.sel, bad = this.bad.has(m.id);
       const col = new THREE.Color(USES[m.use]?.color ?? 0xcccccc);
       const mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.85, metalness: 0, emissive: isSel ? new THREE.Color(0x203060) : 0x000000, emissiveIntensity: isSel ? 0.6 : 0 });
@@ -475,6 +490,8 @@ export class Scene3D {
         }
       }
     }
+    starts.push([null, g.children.length]);
+    this.massParts = new Map(starts.slice(0, -1).map(([id, k], i) => [id, g.children.slice(k, starts[i + 1][1])]));
     const parking=this.design?.parking?.surface;
     for(const route of parking?.pedestrianRoutes||[])for(const s of route.region){const geo=new THREE.ShapeGeometry(shapeOf(s));geo.rotateX(-Math.PI/2);const mesh=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({color:route.passed?0x91c9a4:0xe9b091}));mesh.position.y=.12;g.add(mesh);}
     for(const entry of parking?.entries||(parking?.entry?[parking.entry]:[])){const points=entry.points.map(p=>W(p[0],p[1],.14));g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color:entry.valid?0x188655:0xc0392b})));}
@@ -482,6 +499,7 @@ export class Scene3D {
     this.buildHandles();
     this.updateDecor();
     this.updateSunBox();
+    this.terrace?.redrawn();
   }
   /** A building with a facade system: its real windows, balconies and shading, and a plain unseen body that takes the clicks. */
   addFacade(g, m, { clip, isSel, bad, plain, roofOf, x, garage }) {
@@ -566,12 +584,13 @@ export class Scene3D {
     const g = this.gHandles; g.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); g.clear();
     if(this.scopeSelection)return;
     if (this.facadeMode) { this.setPart(null); return; }
+    if (this.streetEdit && this.tool === 'select' && !this.preview) { this.setPart(null); this.buildStreetHandles(); return; }
     const m = this.masses.find((x) => x.id === this.sel);
     if (!m && this.selPlot && this.tool === 'select' && !this.preview && this.plotRing?.length >= 3) { this.buildPlotHandles(); return; }
     if (!m || this.tool !== 'select' || this.preview) return;
     const sz = Math.max(1.3, Math.min(4.5, this.span * 0.02));
     this.hs = sz; this.setPart(this.part);
-    if (this.facesMode || this.part) return;                 // the chosen wall or roof itself is dragged
+    if (this.facesMode || this.part || this.terrace) return;                 // the chosen wall or roof itself is dragged
     const c = P.regionCentroid(m.shapes);
     const up = new THREE.Mesh(new THREE.ConeGeometry(sz * 1.1, sz * 3, 24), new THREE.MeshBasicMaterial({ color: 0xffb020, depthTest: false }));
     up.position.copy(W(c[0], c[1], massTop(m) + sz * 2)); up.renderOrder = 20; up.userData.h = { kind: 'height', base: 0xffb020 };
@@ -832,9 +851,14 @@ export class Scene3D {
         drag = { ...st, kind: 'drawclick' }; return;
       }
       if (this.facadeMode && this.tool === 'select' && ev.button === 0 && !ev.shiftKey) { drag = { ...st, kind: 'orbit', facade: true, o: { ...this.orbit, t: this.orbit.t.clone() } }; return; }
+      if (this.terrace?.active() && ev.button === 0 && !ev.shiftKey) { drag = this.terrace.down(ev) ? { ...st, kind: 'terrace' } : { ...st, kind: 'orbit', o: { ...this.orbit, t: this.orbit.t.clone() } }; return; }
       if (ev.button === 0 && !ev.shiftKey && !this.preview) {
         const ray = this.rayAt(ev);
         const hh = this.pickHandle(ray);
+        if (hh && hh.object.userData.h.kind.startsWith('street')) {
+          const h = hh.object.userData.h; if (h.kind === 'streetpoint' && (ev.altKey || ev.ctrlKey || ev.metaKey)) { if (this.streetEdit.points.length > 2) this.cb.streetEdited?.(this.streetEdit.points.filter((_, i) => i !== h.i)); return; }
+          if (h.kind === 'streetmid') this.streetEdit.points.splice(h.i + 1, 0, toPlan(hh.object.position)); drag = { ...st, kind: 'streetpoint', i: h.kind === 'streetmid' ? h.i + 1 : h.i, fresh: h.kind === 'streetmid' }; return;
+        }
         if (hh && hh.object.userData.h.kind.startsWith('plot')) {
           drag = { ...st, kind: hh.object.userData.h.kind === 'plotmid' ? 'plotmid' : 'plotcorner', h: hh.object.userData.h };
           if (!this.beginPlotEdit(drag, ev)) drag = null;
@@ -898,6 +922,8 @@ export class Scene3D {
       } else if (drag.kind === 'height') this.dragHeight(ev, drag);
       else if (drag.kind === 'face') this.dragFace(ev, drag);
       else if (drag.kind === 'facerange') this.dragFaceRange(ev, drag);
+      else if (drag.kind === 'streetpoint') { const p = this.planeHit(ev, 0); if (p) { this.streetEdit.points[drag.i] = this.snapPoint(toPlan(p)).slice(0, 2); this.buildHandles(); } }
+      else if (drag.kind === 'terrace') { if (drag.moved) this.terrace?.drag(ev); }
       else if (drag.kind === 'pathpoint') this.dragPathPoint(ev,drag);
       else if (drag.kind === 'pathwidth') this.dragPathWidth(ev,drag);
       else if (drag.kind === 'curve') this.dragCurve(ev, drag);
@@ -908,6 +934,9 @@ export class Scene3D {
     el.addEventListener('pointerup', (ev) => {
       const d = drag; drag = null;
       if (!d) return;
+      if (d.kind === 'streetpoint') { if (d.moved || d.fresh) this.cb.streetEdited?.(this.streetEdit.points); return; }
+      if (!d.moved && ['plotpick', 'orbit', 'pick', 'move', 'still', 'face'].includes(d.kind) && this.tool === 'select' && ev.button === 0) { const p = this.planeHit(ev, 0); if (p && this.cb.groundClick?.(toPlan(p), d.kind === 'plotpick' || d.kind === 'orbit')) { if (!['plotpick', 'orbit', 'pick'].includes(d.kind)) this.cb.cancel?.(); return; } }
+      if (d.kind === 'terrace') { this.terrace?.up(d.moved); return; }
       if (d.facade) { if (!d.moved) this.cb.facadeClick?.(this.facadeRay(ev)); return; }
       if (d.kind === 'drawclick' && !d.moved) this.drawClick(ev);
       else if (d.kind === 'rect') {
@@ -939,6 +968,16 @@ export class Scene3D {
     el.addEventListener('dblclick', () => { if (['draw','path','villaline'].includes(this.tool)) this.finishDraft(); });
   }
 
+  // ---- the street being edited: { points, curved } or null; its points are dragged, a small dot adds a point, Alt+click removes one
+  setStreet(street) { this.streetEdit = street ? structuredClone(street) : null; this.buildHandles(); this.need = true; }
+  buildStreetHandles() {
+    const g = this.gHandles, r = this.streetEdit.points, sz = Math.max(0.9, Math.min(3.2, this.span * 0.013)); this.hs = sz;
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(streetLine(this.streetEdit).map((q) => W(q.p[0], q.p[1], 0.35))), new THREE.LineBasicMaterial({ color: 0x0f766e, depthTest: false })); line.renderOrder = 20; line.userData.h = { base: 0x0f766e }; line.raycast = () => {}; g.add(line);
+    const dot = (p, size, color, h) => { const s = new THREE.Mesh(new THREE.SphereGeometry(size, 14, 10), new THREE.MeshBasicMaterial({ color, depthTest: false })); s.position.copy(W(p[0], p[1], 0.35)); s.renderOrder = h.kind === 'streetpoint' ? 22 : 21; s.userData.h = { ...h, base: color }; g.add(s); };
+    r.forEach((p, i) => dot(p, sz * 0.62, 0xffffff, { kind: 'streetpoint', i }));
+    for (let i = 0; i + 1 < r.length; i++) if (Math.hypot(r[i + 1][0] - r[i][0], r[i + 1][1] - r[i][1]) > 6) dot(nearLine(this.streetEdit, i), sz * 0.42, 0x0f766e, { kind: 'streetmid', i });
+    this.need = true;
+  }
   /** Plot corners (drag to move, Alt+click to delete) and edge middles (drag or click to add a corner). */
   buildPlotHandles() {
     const g = this.gHandles, r = this.plotRing;
@@ -994,6 +1033,8 @@ export class Scene3D {
   }
 
   // ---- the facade panel is open: a click chooses a wall or a window, a drag turns the view, nothing is pushed or pulled
+  /** The Terrace tool (terrace-tool.js) takes the pointer while it is on; null gives it back. */
+  setTerrace(control) { this.terrace = control || null; this.showFaceHover(null); this.showRoofHover(null); this.hint = ''; this.cb.hint?.(); this.canvas.style.cursor = 'default'; this.buildHandles(); this.need = true; }
   setFacadeMode(on) { if (!!on === !!this.facadeMode) return; this.facadeMode = !!on; this.showFaceHover(null); this.canvas.style.cursor = on ? 'pointer' : 'default'; this.buildHandles(); this.need = true; }
   /** The ray under the pointer in plan coordinates (z up), and the other building it meets first, if any. */
   facadeRay(ev) {
@@ -1018,6 +1059,7 @@ export class Scene3D {
 
   hover(ev) {
     if (this.facadeMode && this.tool === 'select') { this.cb.facadeHover?.(this.facadeRay(ev)); this.canvas.style.cursor = 'pointer'; return; }
+    if (this.terrace?.active()) { this.terrace.hover(ev); return; }
     const ray = this.rayAt(ev);
     const hh = this.pickHandle(ray);
     this.gHandles.children.forEach((o) => { const want = o === hh?.object ? 0xff4fd8 : o.userData.h.base; if (o.material.color.getHex() !== want) { o.material.color.setHex(want); this.need = true; } });
@@ -1338,6 +1380,8 @@ export class Scene3D {
 
 }
 
+/** Half way between two points of a street, on its line. */
+function nearLine(s, i) { const l = streetLine(s), at = (p) => l.reduce((a, q) => { const v = Math.hypot(q.p[0] - p[0], q.p[1] - p[1]); return v < a.v ? { v, d: q.d } : a; }, { v: Infinity, d: 0 }).d, m = (at(s.points[i]) + at(s.points[i + 1])) / 2; return l.reduce((a, q) => (Math.abs(q.d - m) < Math.abs(a.d - m) ? q : a)).p; }
 export function shapeOf(s) {
   const sh = new THREE.Shape(s.outer.map((p) => new THREE.Vector2(p[0], p[1])));
   (s.holes || []).forEach((h) => sh.holes.push(new THREE.Path(h.map((p) => new THREE.Vector2(p[0], p[1])))));

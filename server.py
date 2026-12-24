@@ -1026,6 +1026,29 @@ def _validate_plan_wishes(mass):
     return None
 
 
+def _validate_streets(streets):
+    """Streets of a design (web/js/streets.js holds the same limits)."""
+    if streets is None:
+        return None
+    if not isinstance(streets, list) or len(streets) > 40:
+        return "streets must be a list of at most 40"
+    num = lambda v, lo, hi: type(v) is not bool and isinstance(v, (int, float)) and lo <= v <= hi
+    for s in streets:
+        if not isinstance(s, dict) or not isinstance(s.get("id"), str) or not 1 <= len(s["id"]) <= 40 or any(not isinstance(s.get(k, ""), str) or len(s.get(k, "")) > 80 for k in ("name", "type")):
+            return "a street needs an id"
+        points, bands = s.get("points"), s.get("bands")
+        if not isinstance(points, list) or not 2 <= len(points) <= 60 or any(not isinstance(p, list) or len(p) != 2 or not all(num(v, -1e6, 1e6) for v in p) for p in points):
+            return "street points are not valid"
+        if type(s.get("curved", True)) is not bool or not isinstance(bands, list) or not 1 <= len(bands) <= 20:
+            return "street strips are not valid"
+        for b in bands:
+            if not isinstance(b, dict) or b.get("kind") not in ("walk", "plant", "parking", "bike", "shared", "lane") or not num(b.get("w"), 0.5, 30):
+                return "street strip is not valid"
+            if (b.get("every") is not None and not num(b["every"], 3, 50)) or (b.get("species") is not None and (not isinstance(b["species"], str) or re.fullmatch(r"[a-z_]{1,40}", b["species"]) is None)):
+                return "street trees are not valid"
+    return None
+
+
 def _validate_roof(roof):
     """The roof shape of a building (web/js/roof-shapes.js)."""
     if roof is None:
@@ -1305,6 +1328,9 @@ def _validate_project_document(doc):
                 if not isinstance(homes, dict) or not isinstance(views.get("key"), str) or len(homes) > 50000 or \
                    any(not isinstance(v, list) or len(v) != 4 or not all(_finite(n) for n in v) for v in homes.values()):
                     return f"alternative[{alt_idx}].viewLevels must hold four numbers for each home"
+            street_error = _validate_streets(alt.get("streets"))
+            if street_error:
+                return f"alternative[{alt_idx}]: {street_error}"
             masses = alt.get("masses")
             if masses is not None:
                 if not isinstance(masses, list):

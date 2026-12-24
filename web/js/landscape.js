@@ -2,6 +2,7 @@
 // Deterministic: areas come from the zone outlines clipped to the plot and the building footprints; cost uses the
 // user's own rates (no defaults pretend to be market prices); checks use the user's own targets (not authority rules).
 import * as P from './poly.js';
+import { streetZones, streetTrees, streetFigures } from './streets.js';
 import * as PLANT_DATA from './plants-uae.js';
 import { plantingFigures, plantingChecks, waterSettings } from './landscape-planting.js';
 import { pedestrianFigures } from './landscape-pedestrian.js';
@@ -97,7 +98,9 @@ const circle = (x, y, r, n = 20) => [{ outer: Array.from({ length: n }, (_, i) =
  * Overlaps: a zone drawn later sits on top of earlier ones (the earlier one loses the overlapped part).
  */
 export function landscapeFigures(project, alt, D) {
-  const L = alt?.landscape || emptyLandscape();
+  const own = alt?.landscape || emptyLandscape(), roads = streetZones(alt);
+  // streets lie on top of the drawn landscape; without streets nothing here changes
+  const L = roads.length ? { ...own, zones: [...(own.zones || []), ...roads], trees: [...(own.trees || []).filter((t) => !roads.some((z) => z.kind !== 'planting' && P.inShape([t.x, t.y], z.shape))), ...streetTrees(alt, (id) => PLANT_DATA.PLANTS.find((p) => p.id === id)?.canopy_m)] } : own;
   const { rates, targets, water: waterOwn, gsf: gsfOwn } = settings(project);
   const plot = D.plot || [], plotA = D.plotArea || P.regionArea(plot);
   const fp = D.footprintRegion || [];
@@ -111,16 +114,16 @@ export function landscapeFigures(project, alt, D) {
   let taken = [];
   for (let i = ground.length - 1; i >= 0; i--) {
     const z = ground[i];
-    if (!ZONE_KINDS[z.kind] || !Array.isArray(z.ring) || z.ring.length < 3) { issues.push(`A landscape zone has no usable outline and was skipped.`); continue; }
-    const drawn = [{ outer: z.ring, holes: [] }];
+    if (!ZONE_KINDS[z.kind] || (!z.shape && (!Array.isArray(z.ring) || z.ring.length < 3))) { issues.push(`A landscape zone has no usable outline and was skipped.`); continue; }
+    const drawn = [z.shape || { outer: z.ring, holes: [] }];
     let region = P.intersect(drawn, open);
     const clippedOut = P.regionArea(drawn) - P.regionArea(region);
     if (taken.length) region = P.difference(region, taken);
     const area = P.regionArea(region);
-    if (clippedOut > 0.5) issues.push(`${ZONE_KINDS[z.kind].label}: ${Math.round(clippedOut)} m² outside the open plot (under a building or beyond the boundary) is not counted.`);
+    if (clippedOut > 0.5 && !z.street) issues.push(`${ZONE_KINDS[z.kind].label}: ${Math.round(clippedOut)} m² outside the open plot (under a building or beyond the boundary) is not counted.`);
     taken = taken.length ? P.union(taken, region) : region;
     byKind[z.kind] += area;
-    zones.unshift({ id: z.id, kind: z.kind, level: 'ground', area, region, mix: z.mix, ped: !!z.ped, role: z.role });
+    zones.unshift({ id: z.id, kind: z.kind, level: 'ground', area, region, mix: z.mix, ped: !!z.ped, role: z.role, ...(z.street ? { street: z.street, band: z.band } : {}) });
   }
   // roof gardens
   let roofSoft = 0;
@@ -135,7 +138,7 @@ export function landscapeFigures(project, alt, D) {
   }
   // trees: count only those on open ground; canopy clipped to the open plot
   const trees = [], circles = [];
-  let blocked = 0;
+  let blocked = 0, streetList = null;
   for (const t of L.trees || []) {
     if (!fin(t.x) || !fin(t.y)) continue;
     if (!P.inRegion([t.x, t.y], open)) { blocked++; continue; }
@@ -161,8 +164,9 @@ export function landscapeFigures(project, alt, D) {
   // pedestrian pavement designed from the model (landscape-pedestrian.js): walks, shade, stale check
   const pedestrian = pedestrianFigures(L, D, canopyRegion);
   if (pedestrian) issues.push(...pedestrian.issues);
+  if (roads.length) for (const f of (streetList = streetFigures(alt, { zones, treeList: trees }, fp))) if (f.whole - f.area > 0.03 * f.whole) issues.push(`Street${alt.streets.length > 1 ? ` ${alt.streets.findIndex((s) => s.id === f.id) + 1}` : ''}: ${Math.round(f.whole - f.area)} m² lie outside the open plot, under a building or under another street, and are not counted here.`);
   const LF = {
-    zones, byKind, groundSoft, roofSoft, green, hard, water, dry, assigned, unassigned, openArea: openA, plotArea: plotA,
+    ...(streetList ? { streets: streetList } : {}), zones, byKind, groundSoft, roofSoft, green, hard, water, dry, assigned, unassigned, openArea: openA, plotArea: plotA,
     greenPct: plotA ? (100 * green) / plotA : 0, softPctOfOpen: openA ? (100 * groundSoft) / openA : 0,
     trees: trees.length, treeList: trees, treesBlocked: blocked, canopyArea, canopyPct: openA ? (100 * canopyArea) / openA : 0, canopyRegion,
     surfaceBays, cost, issues, targets, planting, pedestrian, concept: L.concept || null, ratesEntered: Object.values(rates).some((v) => v > 0),
