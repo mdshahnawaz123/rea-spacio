@@ -1,7 +1,7 @@
 {
   "_meta": {
     "note": "Every Arabic string starts with reviewed=false for native UAE AEC reviewer sign-off before production launch.",
-    "total_strings": 2169
+    "total_strings": 2231
   },
   "strings": {
     "app.title": {
@@ -10847,6 +10847,316 @@
     "climate.working": {
       "en": "Checking {n}: {p}%",
       "ar": "جارٍ فحص {n}: {p}%",
+      "reviewed": false
+    },
+    "comments.button": {
+      "en": "Comment",
+      "ar": "تعليق",
+      "reviewed": false
+    },
+    "comments.title": {
+      "en": "Comments",
+      "ar": "التعليقات",
+      "reviewed": false
+    },
+    "comments.add": {
+      "en": "Add comment",
+      "ar": "إضافة تعليق",
+      "reviewed": false
+    },
+    "comments.cancel_place": {
+      "en": "Cancel placement",
+      "ar": "إلغاء التثبيت",
+      "reviewed": false
+    },
+    "comments.click_hint": {
+      "en": "Click a wall, roof or the ground to pin a comment.",
+      "ar": "انقر على جدار أو سقف أو الأرض لتثبيت تعليق.",
+      "reviewed": false
+    },
+    "comments.new_pin": {
+      "en": "New comment",
+      "ar": "تعليق جديد",
+      "reviewed": false
+    },
+    "comments.building": {
+      "en": "Building",
+      "ar": "مبنى",
+      "reviewed": false
+    },
+    "comments.ground": {
+      "en": "Ground",
+      "ar": "الأرض",
+      "reviewed": false
+    },
+    "comments.your_name": {
+      "en": "Your name",
+      "ar": "اسمك",
+      "reviewed": false
+    },
+    "comments.placeholder": {
+      "en": "Write a note and press Enter…",
+      "ar": "اكتب ملاحظة واضغط إدخال…",
+      "reviewed": false
+    },
+    "comments.save": {
+      "en": "Save",
+      "ar": "حفظ",
+      "reviewed": false
+    },
+    "comments.cancel": {
+      "en": "Cancel",
+      "ar": "إلغاء",
+      "reviewed": false
+    },
+    "comments.close": {
+      "en": "Close",
+      "ar": "إغلاق",
+      "reviewed": false
+    },
+    "comments.added": {
+      "en": "Comment pinned.",
+      "ar": "تم تثبيت التعليق.",
+      "reviewed": false
+    },
+    "comments.pin_label": {
+      "en": "Comment pin",
+      "ar": "دبوس تعليق",
+      "reviewed": false
+    },
+    "comments.filter_status": {
+      "en": "Filter by status",
+      "ar": "تصفية حسب الحالة",
+      "reviewed": false
+    },
+    "comments.filter_design": {
+      "en": "Filter by design",
+      "ar": "تصفية حسب التصميم",
+      "reviewed": false
+    },
+    "comments.all": {
+      "en": "All",
+      "ar": "الكل",
+      "reviewed": false
+    },
+    "comments.open": {
+      "en": "Open",
+      "ar": "مفتوح",
+      "reviewed": false
+    },
+    "comments.done": {
+      "en": "Done",
+      "ar": "مكتمل",
+      "reviewed": false
+    },
+    "comments.this_design": {
+      "en": "This design",
+      "ar": "هذا التصميم",
+      "reviewed": false
+    },
+    "comments.all_designs": {
+      "en": "All designs",
+      "ar": "جميع التصاميم",
+      "reviewed": false
+    },
+    "comments.building_removed": {
+      "en": "Building removed",
+      "ar": "تمت إزالة المبنى",
+      "reviewed": false
+    },
+    "comments.guest": {
+      "en": "Guest",
+      "ar": "ضيف",
+      "reviewed": false
+    },
+    "comments.reply_placeholder": {
+      "en": "Write a reply…",
+      "ar": "اكتب رداً…",
+      "reviewed": false
+    },
+    "comments.reply": {
+      "en": "Reply",
+      "ar": "رد",
+      "reviewed": false
+    },
+    "comments.mark_done": {
+      "en": "Mark done",
+      "ar": "تحديد كمكتمل",
+      "reviewed": false
+    },
+    "comments.reopen": {
+      "en": "Reopen",
+      "ar": "إعادة فتح",
+      "reviewed": false
+    },
+    "comments.delete": {
+      "en": "Delete",
+      "ar": "حذف",
+      "reviewed": false
+    },
+    "comments.empty": {
+      "en": "No comments yet. Click Add comment, then click the model.",
+      "ar": "لا توجد تعليقات بعد. انقر إضافة تعليق ثم انقر على النموذج.",
+      "reviewed": false
+    },
+    "rain.button": {
+      "en": "Rain water",
+      "ar": "مياه الأمطار",
+      "reviewed": false
+    },
+    "rain.title": {
+      "en": "Rain water on the plot",
+      "ar": "تجمع مياه الأمطار على الأرض",
+      "reviewed": false
+    },
+    "rain.close": {
+      "en": "Close",
+      "ar": "إغلاق",
+      "reviewed": false
+    },
+    "rain.honest_limit": {
+      "en": "First look only. It has no drains, pipes or infiltration over time, does not count water that comes from outside the plot, and is not a drainage design.",
+      "ar": "نظرة أولى فقط. لا تشمل المصارف أو الأنابيب أو التسرب مع الوقت، ولا تحسب المياه القادمة من خارج الأرض، وليست تصميم تصريف.",
+      "reviewed": false
+    },
+    "rain.flat_ground": {
+      "en": "The ground is flat in this project, so this view cannot show where water collects.",
+      "ar": "الأرض مستوية في هذا المشروع، لذا لا يمكن لهذا العرض إظهار أماكن تجمع المياه.",
+      "reviewed": false
+    },
+    "rain.depth_mm": {
+      "en": "Rain depth (mm)",
+      "ar": "عمق المطر (مم)",
+      "reviewed": false
+    },
+    "rain.depth_placeholder": {
+      "en": "Type mm…",
+      "ar": "أدخل مم…",
+      "reviewed": false
+    },
+    "rain.label": {
+      "en": "Label (optional)",
+      "ar": "التسمية (اختياري)",
+      "reviewed": false
+    },
+    "rain.label_placeholder": {
+      "en": "e.g. 10-yr event",
+      "ar": "مثال: عاصفة 10 سنوات",
+      "reviewed": false
+    },
+    "rain.runoff_title": {
+      "en": "Runoff share by surface (editable assumptions)",
+      "ar": "نسبة الجريان حسب السطح (افتراضات قابلة للتعديل)",
+      "reviewed": false
+    },
+    "rain.assumption": {
+      "en": "assumption",
+      "ar": "افتراض",
+      "reviewed": false
+    },
+    "rain.surf_paving": {
+      "en": "Paving",
+      "ar": "أرصفة",
+      "reviewed": false
+    },
+    "rain.surf_road": {
+      "en": "Road",
+      "ar": "طرق",
+      "reviewed": false
+    },
+    "rain.surf_roof": {
+      "en": "Roof",
+      "ar": "أسطح المباني",
+      "reviewed": false
+    },
+    "rain.surf_gravel": {
+      "en": "Gravel",
+      "ar": "حصى",
+      "reviewed": false
+    },
+    "rain.surf_lawn": {
+      "en": "Lawn",
+      "ar": "مسطحات خضراء",
+      "reviewed": false
+    },
+    "rain.surf_planting": {
+      "en": "Planting",
+      "ar": "مزروعات",
+      "reviewed": false
+    },
+    "rain.run": {
+      "en": "Show where water collects",
+      "ar": "إظهار أماكن تجمع المياه",
+      "reviewed": false
+    },
+    "rain.running": {
+      "en": "Calculating…",
+      "ar": "جارٍ الحساب…",
+      "reviewed": false
+    },
+    "rain.clear": {
+      "en": "Clear",
+      "ar": "مسح",
+      "reviewed": false
+    },
+    "rain.enter_mm": {
+      "en": "Enter a rain depth in mm first.",
+      "ar": "أدخل عمق المطر بالمليمتر أولاً.",
+      "reviewed": false
+    },
+    "rain.total_in": {
+      "en": "Total rain on plot",
+      "ar": "إجمالي المطر على الأرض",
+      "reviewed": false
+    },
+    "rain.pooled": {
+      "en": "Water that pools",
+      "ar": "المياه المتجمعة",
+      "reviewed": false
+    },
+    "rain.leaving": {
+      "en": "Water leaving plot",
+      "ar": "المياه المغادرة للأرض",
+      "reviewed": false
+    },
+    "rain.kept": {
+      "en": "Kept by surfaces",
+      "ar": "المياه المحتجزة بالأسطح",
+      "reviewed": false
+    },
+    "rain.max_depth": {
+      "en": "Deepest pool",
+      "ar": "أعمق تجمع",
+      "reviewed": false
+    },
+    "rain.wet_access": {
+      "en": "Entrances & ramps in water",
+      "ar": "المداخل والمنحدرات في المياه",
+      "reviewed": false
+    },
+    "rain.no_wet_access": {
+      "en": "No building entrances or basement ramps stand in pooled water.",
+      "ar": "لا توجد مداخل مبانٍ أو منحدرات قبو في المياه المتجمعة.",
+      "reviewed": false
+    },
+    "rain.ramp": {
+      "en": "Basement ramp",
+      "ar": "منحدر الطابق السفلي",
+      "reviewed": false
+    },
+    "rain.entrance": {
+      "en": "Entrance of {name}",
+      "ar": "مدخل {name}",
+      "reviewed": false
+    },
+    "rain.changed": {
+      "en": "The design changed. Calculate the rain water again.",
+      "ar": "تغيّر التصميم. احسب مياه المطر مرة أخرى.",
+      "reviewed": false
+    },
+    "comments.me": {
+      "en": "Me",
+      "ar": "أنا",
       "reviewed": false
     }
   }

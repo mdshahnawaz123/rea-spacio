@@ -22,17 +22,17 @@ export function inspectIFC(text) {
   if(!schema)errors.push('Expected IFC4 schema.');if(!records.size)errors.push('No IFC records.');
   const all=type=>[...records.values()].filter(r=>r.type===type),ref=(token,type)=>{const id=refs(token||'')[0],r=records.get(id);if(!r||(type&&r.type!==type)){errors.push(`Expected ${type||'record'} at ${token}.`);return null;}return r;};
   const counts={};for(const r of records.values()){counts[r.type]=(counts[r.type]||0)+1;for(const id of refs(r.body))if(!records.has(id))errors.push(`Missing reference #${id} from #${r.id}.`);}
-  const arity={IFCWALL:9,IFCDOOR:13,IFCWINDOW:13,IFCOPENINGELEMENT:9,IFCRELVOIDSELEMENT:6,IFCRELFILLSELEMENT:6,IFCLOCALPLACEMENT:2,IFCAXIS2PLACEMENT3D:3,IFCEXTRUDEDAREASOLID:4,IFCRELCONTAINEDINSPATIALSTRUCTURE:6};
+  const arity={IFCWALL:9,IFCDOOR:13,IFCWINDOW:13,IFCOPENINGELEMENT:9,IFCCIVILELEMENT:8,IFCGEOGRAPHICELEMENT:9,IFCRELVOIDSELEMENT:6,IFCRELFILLSELEMENT:6,IFCLOCALPLACEMENT:2,IFCAXIS2PLACEMENT3D:3,IFCEXTRUDEDAREASOLID:4,IFCRELCONTAINEDINSPATIALSTRUCTURE:6};
   for(const r of records.values())if(arity[r.type]&&r.args.length!==arity[r.type])errors.push(`Wrong attribute count for ${r.type} #${r.id}.`);
   for(const r of all('IFCEXTRUDEDAREASOLID'))if(!(Number(r.args[3])>0&&Number.isFinite(Number(r.args[3]))))errors.push(`Invalid extrusion depth #${r.id}.`);
   for(const type of ['IFCCARTESIANPOINT','IFCDIRECTION'])for(const r of all(type)) {
     const values=r.args[0]?.match(/^\((.*)\)$/)?.[1].split(',').map(Number)||[];
     if(![2,3].includes(values.length)||!values.every(Number.isFinite)||(type==='IFCDIRECTION'&&!values.some(v=>v!==0)))errors.push(`Invalid coordinates/direction #${r.id}.`);
   }
-  const roots=new Set(['IFCPROJECT','IFCSITE','IFCBUILDING','IFCBUILDINGSTOREY','IFCWALL','IFCSLAB','IFCSPACE','IFCROOF','IFCDOOR','IFCWINDOW','IFCOPENINGELEMENT','IFCPROPERTYSET','IFCRELAGGREGATES','IFCRELDEFINESBYPROPERTIES','IFCRELCONTAINEDINSPATIALSTRUCTURE','IFCRELVOIDSELEMENT','IFCRELFILLSELEMENT','IFCCOLUMN','IFCSTAIR','IFCTRANSPORTELEMENT']),guids=new Set();
+  const roots=new Set(['IFCPROJECT','IFCSITE','IFCBUILDING','IFCBUILDINGSTOREY','IFCWALL','IFCSLAB','IFCSPACE','IFCROOF','IFCDOOR','IFCWINDOW','IFCOPENINGELEMENT','IFCCIVILELEMENT','IFCGEOGRAPHICELEMENT','IFCPROPERTYSET','IFCRELAGGREGATES','IFCRELDEFINESBYPROPERTIES','IFCRELCONTAINEDINSPATIALSTRUCTURE','IFCRELVOIDSELEMENT','IFCRELFILLSELEMENT','IFCCOLUMN','IFCSTAIR','IFCTRANSPORTELEMENT']),guids=new Set();
   for(const r of records.values())if(roots.has(r.type)){const guid=r.args[0];if(!/^'[0-3][0-9A-Za-z_$]{21}'$/.test(guid)||guids.has(guid))errors.push(`Invalid/duplicate GlobalId #${r.id}.`);guids.add(guid);}
   const contained=new Map();
-  for(const r of all('IFCRELCONTAINEDINSPATIALSTRUCTURE')){const st=ref(r.args[5],'IFCBUILDINGSTOREY');for(const id of refs(r.args[4]||'')){if(!contained.has(id))contained.set(id,[]);contained.get(id).push(st?.id);}}
+  for(const r of all('IFCRELCONTAINEDINSPATIALSTRUCTURE')){const st=ref(r.args[5]);if(st&&!['IFCBUILDINGSTOREY','IFCSITE'].includes(st.type))errors.push(`Expected IFCBUILDINGSTOREY or IFCSITE at ${r.args[5]}.`);for(const id of refs(r.args[4]||'')){if(!contained.has(id))contained.set(id,[]);contained.get(id).push(st?.id);}}
   const voids=all('IFCRELVOIDSELEMENT'),fills=all('IFCRELFILLSELEMENT');
   const group=(rows,index)=>{const map=new Map();for(const r of rows){const key=r.args[index];if(!map.has(key))map.set(key,[]);map.get(key).push(r);}return map;};
   const voidByOpening=group(voids,5),fillByOpening=group(fills,4),fillByWindow=group(fills,5);

@@ -2,6 +2,8 @@ import { STAIR_DEFAULTS } from './stair-settings.js';
 import { roofSpaceCSV,roofRoomCSV } from './roof-space.js';
 import { mountShapeEdit } from './shape-edit.js';
 import { mountStreets } from './streets-panel.js';
+import { mountComments } from './comments-panel.js';
+import { mountRainWater } from './rain-water-panel.js';
 import { mergeProjects, tidyMerged, same } from './merge.js';
 import { mountTeam, mountTags } from './team-panel.js';
 import { keepWalls } from './facade-rules.js';
@@ -197,7 +199,8 @@ const snap = () => JSON.stringify({
   rules: S.project?.rules,
   feasibility: S.project?.feasibility,
   landscape: S.project?.landscape ?? null,
-  targets: S.project?.targets ?? null
+  targets: S.project?.targets ?? null,
+  comments: S.project?.comments ?? null
 });
 function pushUndo(s) { S.undo.push(s ?? snap()); if (S.undo.length > 150) S.undo.shift(); S.redo = []; }
 function restore(s) {
@@ -215,6 +218,7 @@ function restore(s) {
   if (o.feasibility) S.project.feasibility = o.feasibility;
   if ('landscape' in o) { if (o.landscape) S.project.landscape = o.landscape; else delete S.project.landscape; }
   if ('targets' in o) { if (o.targets) S.project.targets = o.targets; else delete S.project.targets; }
+  if ('comments' in o) { if (o.comments) S.project.comments = o.comments; else delete S.project.comments; }
   if (o.altId) {
     S.altId = o.altId;
     S.project.activeAlt = o.altId;
@@ -3983,11 +3987,13 @@ function presetInspector(m) {
   return `<div class="sec"><h3>Shape dimensions</h3><div class="fields"><label class="field full">Shape<select id="editShapeKind">${SHAPE_PRESETS.map(([k,l])=>`<option value="${k}" ${k===f.kind?'selected':''}>${l}</option>`).join('')}</select></label><label class="field">Overall width (m)<input id="shapeWidth" type="number" min="4" max="1000" value="${f.width}"></label><label class="field">Overall depth (m)<input id="shapeDepth" type="number" min="4" max="1000" value="${f.depth}"></label><label class="field">Wing thickness (m)<input id="shapeWing" type="number" min="2" step="0.5" value="${f.wing}"></label><label class="field">Rotation (degrees)<input id="shapeAngle" type="number" step="15" value="${Math.round((f.angle||0)*180/Math.PI*100)/100}"></label></div><button class="btn sm primary" id="applyShape" style="margin-top:8px">Apply shape dimensions</button><div class="note" style="margin-top:8px">Keeps this preset's centre. Custom face, corner or curve edits detach the preset dimensions. Shared building parameters remain linked; each footprint is independent.</div></div>`;
 }
 /** The edit bar for walls and roofs (shape-edit.js). */
-let shapeEdit = null, streets = null;
+let shapeEdit = null, streets = null, commentsUi = null, rainUi = null;
 function updateFaceBar() {
   streets ||= window.__streets = mountStreets({ S, scene, alt, requireAlt, pushUndo, commit, setTool, toast });
+  commentsUi ||= window.__comments = mountComments({ S, scene, alt, pushUndo, markDirty, toast });
+  rainUi ||= window.__rainWater = mountRainWater({ S, scene, toast });
   shapeEdit ||= window.__shapeEdit = mountShapeEdit({ S, scene, selected, ridersOf, requireAlt, pushUndo, commit, live: liveRefresh, applyParts: applyFloorRangeResult, setFloors, toast, uid, buildingGroup });
-  shapeEdit.refresh(); streets.refresh();
+  shapeEdit.refresh(); streets.refresh(); commentsUi.refresh(); rainUi.refresh();
 }
 /** Replace a building by the stacked volumes of a floor-range edit (shared by the inspector form and the face drag). */
 function applyFloorRangeResult(m,result) {
@@ -8211,6 +8217,8 @@ function setupSpacioControls() {
     toast('Added landscape green zone to site');
   });
   document.getElementById('btool-roads')?.addEventListener('click', () => { updateFaceBar(); streets.toggle(); });
+  document.getElementById('btool-comment')?.addEventListener('click', () => { updateFaceBar(); commentsUi.toggle(); });
+  document.getElementById('btool-rain')?.addEventListener('click', () => { updateFaceBar(); rainUi.toggle(); });
   document.getElementById('btool-terrain')?.addEventListener('click', () => {
     activateDockBtn('btool-terrain');
     if (S.project.site.terrain) {

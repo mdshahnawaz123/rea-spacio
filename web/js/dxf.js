@@ -8,7 +8,8 @@ export const dxfText = (s) => String(s ?? '').replace(/[\r\n\t]+/g, ' ').replace
 export class DXF {
   constructor() { this.layers = new Map(); this.ents = []; }
   layer(name, color = 7) { if (!this.layers.has(name)) this.layers.set(name, color); return name; }
-  line(a, b, layer = '0') { this.layer(layer); this.ents.push(['LINE', layer, `10\n${a[0]}\n20\n${a[1]}\n30\n${a[2] || 0}\n11\n${b[0]}\n21\n${b[1]}\n31\n${b[2] || 0}`]); }
+  line(a, b, layer = '0') { this.layer(layer); this.ents.push(['LINE', layer, `10\n${r(a[0])}\n20\n${r(a[1])}\n30\n${r(a[2] || 0)}\n11\n${r(b[0])}\n21\n${r(b[1])}\n31\n${r(b[2] || 0)}`]); }
+  circle(x, y, rad, layer = '0', z = 0) { this.layer(layer); this.ents.push(['CIRCLE', layer, `10\n${r(x)}\n20\n${r(y)}\n30\n${r(z)}\n40\n${r(rad)}`]); }
   poly(pts, closed, layer = '0', z = 0) {
     if (pts.length < 2) return;
     this.layer(layer);

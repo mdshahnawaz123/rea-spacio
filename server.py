@@ -1068,6 +1068,92 @@ def _validate_phases(phases):
     return None
 
 
+def _validate_comments(comments):
+    """Model-pinned comments (web/js/comments.js holds the same limits)."""
+    if comments is None:
+        return None
+    if not isinstance(comments, list) or len(comments) > 300:
+        return "comments must be a list of at most 300"
+    num = lambda v: type(v) is not bool and isinstance(v, (int, float)) and math.isfinite(v) and -1e6 <= v <= 1e6
+    for c in comments:
+        if not isinstance(c, dict):
+            return "each comment must be an object"
+        if not isinstance(c.get("id"), str) or not 1 <= len(c["id"]) <= 40:
+            return "each comment needs an id"
+        if not isinstance(c.get("alt"), str) or len(c["alt"]) > 40:
+            return "comment alt id is invalid"
+        mass = c.get("mass")
+        if mass is not None and (not isinstance(mass, str) or not 1 <= len(mass) <= 40):
+            return "comment mass id is invalid"
+        at = c.get("at")
+        if not isinstance(at, list) or len(at) != 3 or not all(num(v) for v in at):
+            return "comment position must be three numbers"
+        text = c.get("text")
+        if not isinstance(text, str) or not 1 <= len(text.strip()) <= 1000 or len(text) > 1000:
+            return "comment text must be 1 to 1,000 characters"
+        by = c.get("by", "")
+        if not isinstance(by, str) or len(by) > 80:
+            return "comment author is invalid"
+        if not isinstance(c.get("when", ""), str) or len(c.get("when", "")) > 40:
+            return "comment date is invalid"
+        if not isinstance(c.get("done", False), bool):
+            return "comment done must be boolean"
+        replies = c.get("replies", [])
+        if not isinstance(replies, list) or len(replies) > 30:
+            return "comment replies must be a list of at most 30"
+        for r in replies:
+            if not isinstance(r, dict):
+                return "each reply must be an object"
+            rt = r.get("text")
+            if not isinstance(rt, str) or not 1 <= len(rt.strip()) <= 1000 or len(rt) > 1000:
+                return "reply text must be 1 to 1,000 characters"
+            if not isinstance(r.get("id", ""), str) or len(r.get("id", "")) > 40 or not isinstance(r.get("when", ""), str) or len(r.get("when", "")) > 40:
+                return "reply id or date is invalid"
+            rb = r.get("by", "")
+            if not isinstance(rb, str) or len(rb) > 80:
+                return "reply author is invalid"
+    return None
+
+
+def _safe_display_name(raw):
+    s = str(raw or "").strip()[:80]
+    if not s:
+        return "Member"
+    if re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", s):
+        return s.split("@", 1)[0][:80] or "Member"
+    return s
+
+
+def _stamp_comment_authors(new_proj, old_proj=None):
+    """In hosted mode, stamp session display name on new comments/replies (never trust client `by` or expose email)."""
+    if not HOSTED or not isinstance(new_proj, dict) or not isinstance(new_proj.get("comments"), list):
+        return
+    user = ((getattr(_ctx, "status", None) or {}).get("user") or {})
+    me_name = _safe_display_name(user.get("name"))
+    old_map = {}
+    if isinstance(old_proj, dict) and isinstance(old_proj.get("comments"), list):
+        for oc in old_proj["comments"]:
+            if isinstance(oc, dict) and isinstance(oc.get("id"), str):
+                old_map[oc["id"]] = oc
+    for c in new_proj["comments"]:
+        if not isinstance(c, dict):
+            continue
+        prev = old_map.get(c.get("id"))
+        if prev is None:
+            c["by"] = me_name
+            for r in c.get("replies") or []:
+                if isinstance(r, dict):
+                    r["by"] = me_name
+        else:
+            # words that somebody else changed are not left under the first writer's name
+            c["by"] = _safe_display_name(prev.get("by")) if prev.get("by") and prev.get("text") == c.get("text") else me_name
+            old_reps = {o["id"]: o for o in prev.get("replies") or [] if isinstance(o, dict) and isinstance(o.get("id"), str)}
+            for r in c.get("replies") or []:
+                if isinstance(r, dict):
+                    was = old_reps.get(r.get("id")) or {}
+                    r["by"] = _safe_display_name(was["by"]) if was.get("by") and was.get("text") == r.get("text") else me_name
+
+
 def _validate_streets(streets):
     """Streets of a design (web/js/streets.js holds the same limits)."""
     if streets is None:
@@ -1217,6 +1303,9 @@ def _validate_project_document(doc):
     name = doc.get("name")
     if name is not None and (not isinstance(name, str) or len(name) > 300):
         return "project name must be a string up to 300 characters"
+    comment_err = _validate_comments(doc.get("comments"))
+    if comment_err:
+        return comment_err
     if "confidential" in doc and type(doc.get("confidential")) is not bool:
         return "project.confidential must be true or false"
     site = doc.get("site")
@@ -2420,6 +2509,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._err(400, f"Malformed project document: {e}")
             if val_err:
                 return self._err(400, f"Invalid project document: {val_err}")
+            _stamp_comment_authors(proj, None)
             doc = {"id": pid, "version": 1, "created": now, "updated": now, "by": body.get("client_name") or "", "project": proj}
             with _lock:
                 rec_warn = _write(pid, doc)
@@ -3123,7 +3213,9 @@ class Handler(SimpleHTTPRequestHandler):
                     return self._err(400, f"Invalid project document: {val_err}")
             if base is not None and base != int(cur.get("version", 0)) and not body.get("force"):
                 return self._json(409, {"detail": "Someone else saved this project first.", "current": _read(pid)})
+            old_proj = _read(pid).get("project") if (HOSTED and isinstance(body.get("project"), dict) and body["project"].get("comments")) else None
             cur["project"] = body.get("project") or _read(pid).get("project")
+            _stamp_comment_authors(cur["project"], old_proj)
             cur["version"] = int(cur.get("version", 0)) + 1
             cur["updated"] = time.time()
             cur["by"] = str(((getattr(_ctx, "status", None) or {}).get("user") or {}).get("name") or body.get("client_name") or "")[:40] if HOSTED else str(body.get("client_name") or "")[:40]

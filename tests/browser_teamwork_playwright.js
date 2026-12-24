@@ -31,6 +31,11 @@ const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'spacio_team_')), shots = 
     for (let i = 0; i < 3; i++) { await Promise.all([act(ana, 'far'), act(ben, 'ben2')]); } await both(JSON.stringify([9, 'office', 7, 4.4]));
     // undo takes back only one's own step
     await ana.evaluate(() => { S.sel = null; for (let i = 0; i < 3; i++) document.getElementById('vp').dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true })); }); await both(JSON.stringify([9, 'office', 7, far0]));
+    // a comment with replies from two people at the same moment: both stay, each under its own name, written by the server
+    await ana.evaluate(async () => { const { addComment } = await import('/js/comments.js'); addComment(S.project, { altId: S.altId, mass: alt().masses[0], worldAt: [20, 20, 5], text: 'Roof too high?', by: 'Somebody else' }); window.commit(); }); await ben.waitForFunction(() => S.project.comments?.length === 1, null, { timeout: 20000 });
+    const reply = (p, text) => p.evaluate(async (t) => { const { addReply } = await import('/js/comments.js'); addReply(S.project, S.project.comments[0].id, { text: t, by: 'x' }); window.commit(); }, text); await Promise.all([reply(ana, 'from Ana'), reply(ben, 'from Ben')]);
+    for (const p of [ana, ben]) await p.waitForFunction(() => S.project.comments[0].replies.length === 2 && !S.dirty && !S.saving, null, { timeout: 25000 });
+    const said = await ana.evaluate(async () => { const c = (await (await fetch(`/api/projects/${S.id}`)).json()).project.comments[0]; return JSON.stringify([c.by, ...c.replies.map((r) => `${r.text} by ${r.by}`).sort()]); }); check(said === JSON.stringify(['Ana', 'from Ana by Ana', 'from Ben by Ben']), `names on comments: ${said}`);
     // phases set by one person reach the other; no AI button in the web version; Share leads to the client link
     await ana.evaluate(() => { window.__phases.open(); document.querySelector('[data-ph-new]').click(); window.__phases.close(); }); await ben.waitForFunction(() => alt().phases?.list?.length === 2, null, { timeout: 20000 });
     for (const p of [ana, ben]) check(await p.evaluate(() => ['dock-btn-chatbot', 'btn-top-ai'].every((k) => getComputedStyle(document.getElementById(k)).display === 'none')), 'no AI buttons in the web version');

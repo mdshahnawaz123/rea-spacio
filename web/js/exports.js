@@ -18,7 +18,7 @@ import { internalWalls, WALL_KINDS } from './ifc-walls.js';
 import { buildingGrid } from './structure.js';
 import { assertIFC } from './ifc-validate.js';
 import { roofLightOpening } from './ifc-roof-lights.js';
-import { parkingModel, BASEMENT } from './export-site.js';
+import { parkingModel, BASEMENT, streetsModel, STREET_SURFACE_THICKNESS } from './export-site.js';
 import { coreItems, stairSolids, itemFootprint, itemKey } from './export-cores.js';
 import { homeDoors, HOME_DOOR } from './export-doors.js';
 import { modelParts, prismTriangles } from './export-solids.js';
@@ -422,6 +422,48 @@ export function toIFC(project, D, altName, opts = {}) {
   }
   const surface = bayShapes(parking.surface, 0, BASEMENT.mark).map((shape, i) => paintBay(shape, localPl({ pl: sitePl }), `Surface bay ${i + 1}`, 'Ground'));
   if (surface.length) e(`IFCRELAGGREGATES('${guid()}',${oh},$,$,${site},(${surface.join(',')}))`);
+  // T-057: Streets and street trees under IfcSite (only when streets exist, leaving street-free exports unchanged)
+  const streets = streetsModel(project, D);
+  if (!streets.empty) {
+    const siteElements = [];
+    const groundZ = 0;            // the model's zero is the building platform; its height above sea level is on the site
+    for (const [si, strip] of streets.strips.entries()) {
+      const profs = strip.region.filter((s) => s?.outer?.length >= 3).map(profile);
+      if (!profs.length) continue;
+      const rep = extrudeMany(profs, groundZ, STREET_SURFACE_THICKNESS);
+      const name = `${strip.streetName} - ${strip.stripKind}${streets.strips.length > 1 ? ` (${si + 1})` : ''}`;
+      const el = e(`IFCCIVILELEMENT('${guid()}',${oh},${q(name)},$,${q(strip.stripKind)},${localPl({ pl: sitePl })},${rep},$)`);
+      siteElements.push(el);
+      pset(el, 'REA_Street', {
+        StreetName: strip.streetName,
+        StreetType: strip.streetType,
+        StripKind: strip.stripKind,
+        Width: strip.width,
+        Length: strip.length,
+        Area: Math.round(strip.area * 100) / 100,
+        ConceptOnly: true,
+      });
+    }
+    const octRing = (cx, cy, rad) => Array.from({ length: 8 }, (_, k) => {
+      const ang = (k * Math.PI) / 4;
+      return [cx + Math.cos(ang) * rad, cy + Math.sin(ang) * rad];
+    });
+    for (const [ti, tr] of streets.trees.entries()) {
+      const rad = Math.max(0.5, tr.crownWidth / 2);
+      const rep = extrude(profile({ outer: octRing(tr.x, tr.y, rad), holes: [] }), groundZ + 2.0, 2.5);
+      const el = e(`IFCGEOGRAPHICELEMENT('${guid()}',${oh},${q(`Street tree ${ti + 1} (${tr.species})`)},$,'Tree',${localPl({ pl: sitePl })},${rep},$,.NOTDEFINED.)`);
+      siteElements.push(el);
+      pset(el, 'REA_StreetTree', {
+        Species: tr.species,
+        CrownWidth: tr.crownWidth,
+        StreetName: tr.streetName,
+        ConceptOnly: true,
+      });
+    }
+    if (siteElements.length) {
+      e(`IFCRELCONTAINEDINSPATIALSTRUCTURE('${guid()}',${oh},$,$,(${siteElements.join(',')}),${site})`);
+    }
+  }
   if (blds.length) e(`IFCRELAGGREGATES('${guid()}',${oh},$,$,${site},(${blds.join(',')}))`);
   for (const { name, props, targets } of sharedSets.values()) pset(targets.join(','), name, props);
   for (const { m, items } of materials.values()) e(`IFCRELASSOCIATESMATERIAL('${guid()}',${oh},$,$,(${items.join(',')}),${m})`);
@@ -505,6 +547,23 @@ export function toDXF3D(project, D) {
     for (let k = 0; k < pos.length; k += 9) dx.face(...[0, 3, 6].map((o) => [pos[k + o], pos[k + o + 1], pos[k + o + 2] + part.z0]), null, ly);
   }
   for(const x of D.masses) for(let k=1;k<x.m.floors;k++) for(const s of x.m.shapes) dx.poly(s.outer,true,dx.layer('FLOOR-LINES',9),floorBase(x.m,k));
+  const streets = streetsModel(project, D);
+  if (!streets.empty) {
+    const z0 = 0;                 // same zero as the buildings
+    for (const strip of streets.strips) {
+      const ly = dx.layer(strip.dxfLayer.layer, strip.dxfLayer.color);
+      for (const s of strip.region) {
+        if (s.outer?.length >= 3) dx.poly(P.ccw(s.outer), true, ly, z0);
+        for (const h of s.holes || []) if (h?.length >= 3) dx.poly(P.cw(h), true, ly, z0);
+      }
+    }
+    const markLy = dx.layer('STREET-MARKING', 7);
+    for (const [a, b] of streets.markings) dx.line([a[0], a[1], z0], [b[0], b[1], z0], markLy);
+    const centreLy = dx.layer('STREET-CENTRE', 1);
+    for (const c of streets.centres) dx.poly(c.points, false, centreLy, z0);
+    const treeLy = dx.layer('STREET-TREE', 3);
+    for (const tr of streets.trees) dx.circle(tr.x, tr.y, Math.max(0.5, tr.crownWidth / 2), treeLy, z0);
+  }
   return dx.toString();
 }
 
