@@ -9,6 +9,7 @@ export function splitBuildingAtFloor(source,floor,id) {
   lower.floors=floor;lower.name=name+' · lower';upper.id=id;upper.floors=source.floors-floor;upper.name=name+' · upper';upper.base=floorBase(source,floor);upper.autoBase=false;
   if(lower.details){lower.details.roof='flat';lower.details.roof_lights=false;lower.details.core_roof_access=false;upper.details.ground_height=storeyHeight(source,floor);}
   for(const [m,start,end]of [[lower,0,floor],[upper,floor,source.floors]]){
+    if(m===lower)delete m.roof;      // the roof stays on top
     delete m.typeId;delete m.templateId;delete m.templatePlacement;
     setPlanEdits(m,sliceEdits(source,start,end));
     if(source.roomPlans){const kept=sliceRoomPlans(source,start,end);if(kept.length)m.roomPlans=kept;else delete m.roomPlans;}

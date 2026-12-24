@@ -15,7 +15,7 @@ export function detailedBuilding(m,layout,clip=null,selected=false) {
   const group=new THREE.Group(),d=detailsOf(m),parts=buildingParts(m);
   const material=(color)=>new THREE.MeshStandardMaterial({color,roughness:.8,side:THREE.DoubleSide,clippingPlanes:clip,
     emissive:selected ? 0x142032 : 0,emissiveIntensity:.25});
-  const wallMat=material(d.color),slabMat=material('#dadbd7'),glassMat=material('#526e83'),railMat=material('#aeb8bd'),roofMat=material(d.roof_color);
+  const wallMat=material(d.color),slabMat=material('#dadbd7'),glassMat=material('#526e83'),railMat=material('#aeb8bd'),roofMat=material(m.roof?.color||d.roof_color);
   glassMat.opacity=d.window_opacity;glassMat.transparent=d.window_opacity<1;glassMat.depthWrite=d.window_opacity===1;
   const solid=(s,z,h,mat)=>{
     const geometry=new THREE.ExtrudeGeometry(shapeOf(s),{depth:h,bevelEnabled:false});geometry.rotateX(-Math.PI/2);geometry.translate(0,z,0);

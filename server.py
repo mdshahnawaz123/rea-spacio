@@ -925,6 +925,26 @@ def _validate_room_layout(plan, where, limits=False):
     return None
 
 
+def _validate_roof(roof):
+    """The roof shape of a building (web/js/roof-shapes.js)."""
+    if roof is None:
+        return None
+    if not isinstance(roof, dict) or roof.get("kind") not in ("flat", "gable", "hip", "mansard", "shed"):
+        return "roof must have a kind: flat, gable, hip, mansard or shed"
+    for key, lo, hi in (("angle", 5, 60), ("cap", 0.5, 12)):
+        v = roof.get(key)
+        if v is not None and (type(v) is bool or not isinstance(v, (int, float)) or not math.isfinite(v) or not lo <= v <= hi):
+            return f"roof {key} must be a number from {lo} to {hi}"
+    low = roof.get("low")
+    if low is not None and (type(low) is not int or not 0 <= low < 5000):
+        return "roof low side must be a whole number"
+    if roof.get("turn") is not None and type(roof["turn"]) is not bool:
+        return "roof turn must be true or false"
+    if roof.get("color") is not None and not re.fullmatch(r"#[0-9a-fA-F]{6}", str(roof["color"])):
+        return "roof color must be a six-digit color"
+    return None
+
+
 def _validate_room_plans(mass):
     """Chosen room layouts of one building (web/js/room-choice.js)."""
     plans = mass.get("roomPlans")
@@ -1203,6 +1223,9 @@ def _validate_project_document(doc):
                     door_error = _validate_door_access_fields(m)
                     if door_error:
                         return door_error
+                    roof_error = _validate_roof(m.get("roof"))
+                    if roof_error:
+                        return roof_error
                     room_error = _validate_room_plans(m)
                     if room_error:
                         return room_error

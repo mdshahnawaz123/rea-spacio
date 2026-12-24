@@ -11,6 +11,7 @@ import { unitLabel } from './layout.js';
 import { DXF } from './dxf.js';
 import { contours, heightAt, baseOf } from './terrain.js';
 import { H, N } from './util.js';
+import { hasRoofShape, roofShape } from './roof-shapes.js';
 import { ZONE_KINDS } from './landscape.js';
 
 export const PAPER_SIZES = Object.freeze({
@@ -250,7 +251,8 @@ function sitePlan(project, D, scale, cutLines = []) {
   ms.forEach((x) => {
     for (const s of x.m.shapes) o.push(shapeFill(s, 'outline', USES[x.m.use]?.css + '55'));
     // the roof edge as a second, thin line
-    if (detailsOf(x.m).roof === 'flat' || !x.m.details) o.push(...ringPrims(P.offset(x.m.shapes, -mm(0.9)), 'thin'));
+    if (hasRoofShape(x.m)) for (const f of roofShape(x.m)?.faces || []) { if (!f.wall) o.push({ t: 'poly', pts: f.pts.map((p) => [p[0], p[1]]), closed: true, cls: 'thin' }); }
+    else if (detailsOf(x.m).roof === 'flat' || !x.m.details) o.push(...ringPrims(P.offset(x.m.shapes, -mm(0.9)), 'thin'));
   });
   // a point well inside each building that no higher building covers, so names do not print on top of each other
   ms.forEach((x, i) => {
@@ -590,7 +592,7 @@ function itemPrims(items, { zones = false, map = (r) => r } = {}) {
 }
 
 const hasOwnFacade = (m) => !!m.details || !!(m.facadeStudy && Object.keys(m.facadeStudy).length);
-const flatRoof = (m) => !roofFrame(m);
+const flatRoof = (m) => !roofFrame(m) && !hasRoofShape(m);
 /** Parts of a building's roof that no other building stands on: only there is a parapet drawn. */
 function openRoof(D, x) {
   const on = D.masses.filter((y) => y !== x && Math.abs(y.m.base - (x.m.base + bodyHeight(x.m))) < 0.6).flatMap((y) => y.m.shapes);
@@ -662,8 +664,8 @@ function projectView(project, D, v, opts = {}) {
     o.push(...f.parts);
   }
   o.push(...loose);
-  for (const x of D.masses) if (hasOwnFacade(x.m)) {
-    const parts = facadeOf(x, project);
+  for (const x of D.masses) if (hasOwnFacade(x.m) || hasRoofShape(x.m)) {
+    const parts = facadeOf(x, project) || buildingParts(x.m, project);
     for (const face of parts.roof) { if (opts.minDepth != null && Math.min(...face.map(dp)) < opts.minDepth) continue; o.push({ t: 'poly', pts: face.map((p) => [pr(p), p[2]]), closed: true, cls: 'face' }); cloud.push([{ outer: P.ccw(face.map((p) => [pr(p), p[2]])), holes: [] }]); }
     for (const light of parts.roofLights) for (const [faces2, cls] of [[light.walls, 'face'], [light.cap, 'face'], [[light.glass], 'win'], [light.frames, 'elevLine']]) for (const face of faces2) if (opts.minDepth == null || Math.min(...face.map(dp)) >= opts.minDepth) o.push({ t: 'poly', pts: face.map((p) => [pr(p), p[2]]), closed: true, cls });
   }
@@ -815,7 +817,7 @@ function section(project, D, c, u, scale = 500, extra = {}) {
     const F = x.m.shapes, slab = slabOf(x), roofed = openRoof(D, x), carries = D.masses.some((y) => y !== x && Math.abs(y.m.base - (x.m.base + bodyHeight(x.m))) < 0.6 && P.regionArea(P.intersect(y.m.shapes, F)) > 1);
     const cut = spans(F);
     if (!cut.length) continue;
-    const top = x.m.base + bodyHeight(x.m), frame = roofFrame(x.m);
+    const top = x.m.base + bodyHeight(x.m), frame = roofFrame(x.m), shaped = hasRoofShape(x.m) && roofShape(x.m);
     for (const s of cut) o.push(boxPrim(s[0], x.m.base, s[1], top, 'sectRoom'));
     for (let k = 0; k < x.m.floors; k++) {
       const kit = floorKit(x, k, project), z = floorBase(x.m, k), h = storeyHeight(x.m, k), last = k === x.m.floors - 1;
@@ -828,7 +830,13 @@ function section(project, D, c, u, scale = 500, extra = {}) {
     }
     // roof: slab, and a parapet round the part nothing stands on; a pitched roof follows its own planes
     for (const s of cut) {
-      if (frame) {
+      if (shaped) {
+        // the cut line of the roof surface, with a point wherever it changes slope
+        const w = s[1] - s[0], n = Math.max(8, Math.min(400, Math.ceil(w / 0.1))), line = Array.from({ length: n + 1 }, (_, i) => { const sx = s[0] + 0.001 + (w - 0.002) * i / n; return [sx, roofElevation(x.m, at(sx))]; });
+        const bend = line.filter((p, i) => !i || i === n || Math.abs((line[i + 1][1] - p[1]) - (p[1] - line[i - 1][1])) > 1e-4);
+        rect(s, top - slab, top);
+        o.push({ t: 'poly', pts: [...bend, ...bend.slice().reverse().map(([p, q]) => [p, Math.max(top, q - 0.3)])], closed: true, cls: 'cut' });
+      } else if (frame) {
         const topPts = [s[1], s[0]];
         if (detailsOf(x.m).roof === 'gable') { const local = (sx) => P.rot(at(sx), frame.c, -frame.angle)[1] - frame.c[1], y0 = local(s[0]), y1 = local(s[1]); if (y0 * y1 < 0) topPts.splice(1, 0, s[0] + (s[1] - s[0]) * (-y0) / (y1 - y0)); }
         const outer = topPts.map((sx) => [sx, roofElevation(x.m, at(sx))]);
@@ -836,7 +844,7 @@ function section(project, D, c, u, scale = 500, extra = {}) {
         o.push({ t: 'poly', pts: [...outer, ...outer.slice().reverse().map(([p, q]) => [p, Math.max(top, q - 0.3)])], closed: true, cls: 'cut' });
       } else rect(s, top - slab, top);
     }
-    if (!frame) for (const s of spans(roofed)) for (const [p, q] of [[s[0], s[0] + 0.2], [s[1] - 0.2, s[1]]]) if (cut.some((g) => Math.abs(g[0] - p) < 0.05 || Math.abs(g[1] - q) < 0.05)) rect([p, q], top, top + DRAWN.parapet);
+    if (!frame && !shaped) for (const s of spans(roofed)) for (const [p, q] of [[s[0], s[0] + 0.2], [s[1] - 0.2, s[1]]]) if (cut.some((g) => Math.abs(g[0] - p) < 0.05 || Math.abs(g[1] - q) < 0.05)) rect([p, q], top, top + DRAWN.parapet);
   }
 
   // --- basement

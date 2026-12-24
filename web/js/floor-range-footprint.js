@@ -16,6 +16,40 @@ export function pushFloorRangeFace(source,from,through,edge,depth,id) {
     return next;
   });
 }
+/** One wall, or a stretch of it (from, to in metres along the wall), moved out (+) or in (-): the new outline. */
+export function pushWall(outline,edge,depth,stretch=null) {
+  const n=outline.points.length,j=(edge+1)%n,a=outline.points[edge],b=outline.points[j],path=edgePath(a,b,outline.bows[edge]);
+  if(!Number.isFinite(depth)||Math.abs(depth)<.1)throw new Error('Move the wall at least 0.1 m.');
+  if(!stretch){
+    const next=structuredClone(outline);for(const k of [edge,j])next.points[k]=[next.points[k][0]+path.normal[0]*depth,next.points[k][1]+path.normal[1]*depth];
+    if(P.area2(P.ccw(outline.points))*P.area2(next.points)<0||!P.isSimple(next.points)||P.ringArea(next.points)<4)throw new Error('The wall cannot be pushed that far.');
+    return next;
+  }
+  const from=Math.max(0,stretch.from),to=Math.min(path.length,stretch.to);
+  if(!(to-from>=.5))throw new Error('Choose at least 0.5 m of the wall.');
+  if(outline.bows.some(v=>Math.abs(v)>.0001))return extrudeOutlineSegment(outline,edge,Math.max(.1,from),Math.min(path.length-.1,to),depth);
+  const u=[(b[0]-a[0])/path.length,(b[1]-a[1])/path.length],at=(t,d)=>[a[0]+u[0]*t+path.normal[0]*d,a[1]+u[1]*t+path.normal[1]*d],over=depth>0?-.2:.2;
+  const box=[{outer:P.ccw([at(from,over),at(to,over),at(to,depth),at(from,depth)]),holes:[]}],body=[{outer:P.ccw(outline.points),holes:[]}],made=depth>0?P.union(body,box):P.difference(body,box);
+  if(made.length!==1||made[0].holes?.length)throw new Error('That would cut the building into pieces or close a courtyard.');
+  if(P.shapeArea(made[0])<4)throw new Error('The wall cannot be pushed that far.');
+  const points=P.ccw(made[0].outer).filter((p,i,r)=>{const o=r[(i+r.length-1)%r.length],q=r[(i+1)%r.length],l=Math.hypot(q[0]-o[0],q[1]-o[1]);return l<.01||Math.abs((q[0]-o[0])*(p[1]-o[1])-(q[1]-o[1])*(p[0]-o[0]))/l>.004;});
+  return {points,bows:points.map(()=>0)};
+}
+/** The same on some floors only: stacked volumes, as pushFloorRangeFace. */
+export function pushWallOnFloors(source,from,through,edge,depth,stretch,id) {
+  return editFloorRange(source,from,through,edge,id,outline=>pushWall(outline,edge,depth,stretch));
+}
+/** The top floors stand back from the floors below on every side; what is left over becomes a terrace. */
+export function stepBackTop(source,floors,depth,id) {
+  if(!Number.isInteger(floors)||floors<1||floors>=source.floors)throw new Error('Choose fewer top floors than the building has.');
+  if(!Number.isFinite(depth)||depth<.5||depth>20)throw new Error('Step the floors back 0.5 to 20 m.');
+  return editFloorRange(source,source.floors-floors,source.floors-1,0,id,outline=>{
+    if(outline.bows.some(b=>Math.abs(b)>.0001))throw new Error('Stepping back works on straight walls.');
+    const inner=P.offset([{outer:P.ccw(outline.points),holes:[]}],-depth);
+    if(inner.length!==1||inner[0].holes?.length||P.regionArea(inner)<30)throw new Error('Too little floor would be left. Use a smaller step.');
+    return {points:inner[0].outer.map(p=>p.slice()),bows:inner[0].outer.map(()=>0)};
+  });
+}
 export function editFloorRangeFootprint(source,from,through,edge,start,end,depth,id) {
   return editFloorRange(source,from,through,edge,id,outline=>extrudeOutlineSegment(outline,edge,start,end,depth));
 }

@@ -1,4 +1,5 @@
 import { roofPanels } from './roof-lights.js';
+import { hasRoofShape, roofShape, roofHeightAt } from './roof-shapes.js';
 import { doorPlanState } from './doors.js';
 import { facadePaths } from './curves.js';
 import { orientationFromNormal, hasFacadeStudy, resolveOrientationSpec } from './facade-study.js';
@@ -71,17 +72,21 @@ export const innerRegion = (m) => m.details ? P.offset(m.shapes,-detailsOf(m).wa
 
 export function roofFrame(m) {
   // A pitched roof is supported only on a single rectangular footprint.
-  if (m.pathDefinition || !m.details || detailsOf(m).roof === 'flat' || m.shapes.length !== 1 || m.shapes[0].outer.length !== 4 || m.shapes[0].holes?.length) return null;
+  if (m.roof || m.pathDefinition || !m.details || detailsOf(m).roof === 'flat' || m.shapes.length !== 1 || m.shapes[0].outer.length !== 4 || m.shapes[0].holes?.length) return null;
   const frame = P.mrr(m.shapes[0].outer);
   if (Math.abs(frame.w*frame.d-P.regionArea(m.shapes)) > .02) return null;
   const d=detailsOf(m);
   return {...frame,w:d.roof_axis_cross?frame.d:frame.w,d:d.roof_axis_cross?frame.w:frame.d,angle:frame.angle+(d.roof_axis_cross?Math.PI/2:0)+(d.roof_flip?Math.PI:0)};
 }
+/** Faces of the roof shape of a building (roof-shapes.js) at their real height: [[x, y, z]]. */
+export const roofFaces = (m) => { const top = m.base + bodyHeight(m); return (roofShape(m)?.faces || []).map((f) => f.pts.map(([x, y, h]) => [x, y, top + h])); };
 export function roofRise(m) {
+  if (hasRoofShape(m)) return roofShape(m)?.rise || 0;
   const f = roofFrame(m), d = detailsOf(m);
   return f ? Math.tan(d.roof_angle*Math.PI/180)*f.d*(d.roof === 'gable' ? .5 : 1) : 0;
 }
 export function roofElevation(m,p) {
+  if (hasRoofShape(m)) return m.base + bodyHeight(m) + roofHeightAt(m, p);
   const f = roofFrame(m), d = detailsOf(m), top = m.base+bodyHeight(m);
   if (!f) return top;
   const local = P.rot(p,f.c,-f.angle), y = local[1]-f.c[1];
@@ -92,7 +97,7 @@ export function roofElevation(m,p) {
 /** Shared descriptions consumed by viewer and mesh exports. Boxes use plan centre, elevation, axis angle. */
 export function buildingParts(m, project = null) {
   const studyActive = hasFacadeStudy(m);
-  if (!m.details && !studyActive) return { windows:[], frames:[], doors:[], balconies:[], rails:[], cornices:[], fins:[], roof:[], roofLights:[] };
+  if (!m.details && !studyActive) return { windows:[], frames:[], doors:[], balconies:[], rails:[], cornices:[], fins:[], roof:roofFaces(m), roofLights:[] };
   const d=detailsOf(m), out={ windows:[],frames:[],doors:[],balconies:[],rails:[],cornices:[],fins:[],roof:[],roofLights:[] };
   const projectWwr = Number(project?.units?.wwr) || 40;
   const paths=facadePaths(m),doors=doorPlanState(m,paths,Array.from({length:m.floors},(_,k)=>storeyHeight(m,k)),d.slab).doors;
@@ -194,6 +199,7 @@ export function buildingParts(m, project = null) {
         }
       }
   }
+  out.roof.push(...roofFaces(m));
   const f=roofFrame(m);
   if(f) {
     const p=(x,y)=>P.rot([f.c[0]+x,f.c[1]+y],f.c,f.angle),w=f.w/2,h=f.d/2;

@@ -4,6 +4,7 @@ import { transformCorePlan } from './core-plan.js';
 import { doorSource,doorPlanState } from './doors.js';
 import { roofFrame,detailsOf,storeyHeight } from './parametric.js';
 import { pathFootprint } from './building-path.js';
+import { mirrorRoof } from './roof-shapes.js';
 
 export function mirrorBuilding(source,axis,center=P.regionCentroid(source.shapes)) {
   if(!['x','y'].includes(axis)||!Array.isArray(center)||center.length!==2||!center.every(Number.isFinite))throw new Error('Choose a valid mirror axis and centre.');
@@ -13,6 +14,7 @@ export function mirrorBuilding(source,axis,center=P.regionCentroid(source.shapes
   if(next.corePlan)transformCorePlan(next.corePlan,reflect);
   if(source.outline){const n=source.outline.points.length;next.outline={points:Array.from({length:n},(_,i)=>reflect(source.outline.points[(n-i)%n])),bows:source.outline.bows.slice().reverse()};}
   if(next.pathDefinition){next.pathDefinition.points=next.pathDefinition.points.map(reflect);if(next.pathDefinition.alignment==='left')next.pathDefinition.alignment='right';else if(next.pathDefinition.alignment==='right')next.pathDefinition.alignment='left';next.shapes=pathFootprint(next.pathDefinition);}
+  mirrorRoof(source,next,reflect);
   // Shape presets and template placements do not encode reflection handedness.
   delete next.footprintPreset;delete next.typeId;delete next.templateId;delete next.templatePlacement;
   if(roof){

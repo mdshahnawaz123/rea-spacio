@@ -1,5 +1,6 @@
 import { STAIR_DEFAULTS } from './stair-settings.js';
 import { roofSpaceCSV,roofRoomCSV } from './roof-space.js';
+import { mountShapeEdit } from './shape-edit.js';
 import { editFloorRangeFootprint, pushFloorRangeFace } from './floor-range-footprint.js';
 import { buildingGroup,saveBuildingGroup,pruneBuildingGroups,replaceGroupMember,groupTransformIds,groupCentre,transformBuildingGroup } from './building-groups.js';
 import { splitBuildingInPlan } from './building-plan-split.js';
@@ -579,7 +580,8 @@ const scene = new Scene3D(vp, {
   hint: () => setHint(),
   riders: (m) => ridersOf(m),
   moveCompanions: (m) => groupCompanions(m),
-  faceRange: (edge,from,through,depth) => pushFaceOnFloors(edge,from,through,depth),
+  faceRange: (edge,from,through,depth) => shapeEdit?.push(edge,from,through,depth),
+  pickPart: (part) => shapeEdit?.pick(part),
   addShape: (ring) => measuring ? showMeasure(ring) : window.__landscapeShape ? window.__landscapeShape(ring) : plotDrawing ? savePlotBoundary(ring) : (parkingDrawing ? saveParkingBoundary(ring) : addMass(ring)),
   pathSettings: ()=>window.__landscapePath?{width:1,alignment:'center',offset:0,elevation:0,free:true}:parkingEntryDrawing?{width:S.project.parking.aisle_w,alignment:'center',offset:0,elevation:0}:{width:buildingSettings.path_width,alignment:buildingSettings.path_side,offset:buildingSettings.path_offset||0,elevation:buildingSettings.path_elevation},
   addPath: (definition,elevation)=>{if(window.__landscapePath)return window.__landscapePath(definition);if(parkingEntryDrawing){const mode=parkingEntryDrawing;if(changeParking(parkingAreaPatch('entry',parkingEntry(definition.points),mode))){setTool('select');return true;}return false;}const shape=pathFootprint(definition);return addMass(shape[0].outer,null,null,definition,elevation);},
@@ -3921,60 +3923,15 @@ function presetInspector(m) {
   const f=m.footprintPreset;if(!f)return '';
   return `<div class="sec"><h3>Shape dimensions</h3><div class="fields"><label class="field full">Shape<select id="editShapeKind">${SHAPE_PRESETS.map(([k,l])=>`<option value="${k}" ${k===f.kind?'selected':''}>${l}</option>`).join('')}</select></label><label class="field">Overall width (m)<input id="shapeWidth" type="number" min="4" max="1000" value="${f.width}"></label><label class="field">Overall depth (m)<input id="shapeDepth" type="number" min="4" max="1000" value="${f.depth}"></label><label class="field">Wing thickness (m)<input id="shapeWing" type="number" min="2" step="0.5" value="${f.wing}"></label><label class="field">Rotation (degrees)<input id="shapeAngle" type="number" step="15" value="${Math.round((f.angle||0)*180/Math.PI*100)/100}"></label></div><button class="btn sm primary" id="applyShape" style="margin-top:8px">Apply shape dimensions</button><div class="note" style="margin-top:8px">Keeps this preset's centre. Custom face, corner or curve edits detach the preset dimensions. Shared building parameters remain linked; each footprint is independent.</div></div>`;
 }
-/** Which floors a face push/pull applies to: a small bar above the toolbar while a multi-storey building is selected. */
-let faceRangeState = null; // {id, from, through} with 1-based storeys as the user sees them; null = whole building
+/** The edit bar for walls and roofs (shape-edit.js). */
+let shapeEdit = null;
 function updateFaceBar() {
-  const m = S.tool === 'select' && S.preview == null ? selected() : null;
-  const usable = m && m.floors > 1 && !m.pathDefinition && editableOutline(m);
-  let el = document.getElementById('face-range');
-  if (!usable) { if (el) el.style.display = 'none'; if (faceRangeState) { faceRangeState = null; scene.setFaceRange?.(null); } return; }
-  if (faceRangeState && (faceRangeState.id !== m.id || faceRangeState.through > m.floors)) { faceRangeState = null; scene.setFaceRange?.(null); }
-  if (!el) {
-    el = document.createElement('div');
-    el.id = 'face-range';
-    el.setAttribute('role', 'group');
-    el.setAttribute('aria-label', 'Floors for face push and pull');
-    el.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:86px;z-index:60;display:flex;gap:8px;align-items:center;padding:6px 10px;background:#fff;color:#0f172a;border:1px solid #e2e8f0;border-radius:12px;box-shadow:0 10px 30px rgba(15,23,42,.18);font:13px/1.3 system-ui,-apple-system,Segoe UI,sans-serif;white-space:nowrap';
-    document.body.appendChild(el);
-  }
-  const on = !!faceRangeState, from = faceRangeState?.from ?? Math.min(m.floors, Math.ceil(m.floors / 2) + 1), through = faceRangeState?.through ?? m.floors;
-  const sig = `${m.id}|${m.floors}|${on}|${from}|${through}`;
-  el.style.display = 'flex';
-  if (el.dataset.sig === sig) return;
-  el.dataset.sig = sig;
-  const inp = 'width:52px;font:inherit;padding:3px 6px;border:1px solid #cbd5e1;border-radius:6px';
-  el.innerHTML = `<b>Push / pull a face on</b>
-    <label><input type="radio" name="face-scope" id="face-whole" ${on ? '' : 'checked'}> the whole building</label>
-    <label><input type="radio" name="face-scope" id="face-some" ${on ? 'checked' : ''}> floors</label>
-    <input id="face-from" type="number" min="1" max="${m.floors}" step="1" value="${from}" style="${inp}" aria-label="First floor" ${on ? '' : 'disabled'}>
-    <span>to</span>
-    <input id="face-through" type="number" min="1" max="${m.floors}" step="1" value="${through}" style="${inp}" aria-label="Last floor" ${on ? '' : 'disabled'}>
-    <span style="color:#64748b">of ${m.floors} (1 = ground)</span>`;
-  const apply = () => {
-    const some = document.getElementById('face-some').checked;
-    let a = Math.round(Number(document.getElementById('face-from').value)), b = Math.round(Number(document.getElementById('face-through').value));
-    if (some && !(a >= 1 && b >= a && b <= m.floors)) { toast(`Choose floors between 1 and ${m.floors}, first floor no higher than the last.`); a = Math.min(Math.max(1, a || 1), m.floors); b = Math.min(Math.max(a, b || m.floors), m.floors); }
-    faceRangeState = some ? { id: m.id, from: a, through: b } : null;
-    scene.setFaceRange?.(some ? { from: a - 1, through: b - 1 } : null);
-    el.dataset.sig = '';
-    updateFaceBar();
-  };
-  el.querySelectorAll('input').forEach((i) => (i.onchange = apply));
+  shapeEdit ||= window.__shapeEdit = mountShapeEdit({ S, scene, selected, ridersOf, requireAlt, pushUndo, commit, live: liveRefresh, applyParts: applyFloorRangeResult, setFloors, toast, uid, buildingGroup });
+  shapeEdit.refresh();
 }
 /** Replace a building by the stacked volumes of a floor-range edit (shared by the inspector form and the face drag). */
 function applyFloorRangeResult(m,result) {
   const candidate=structuredClone(alt());candidate.masses=candidate.masses.flatMap(v=>v.id===m.id?result.parts:[v]);if(new Set(candidate.masses.map(v=>v.id)).size!==candidate.masses.length)throw new Error('Volume identifiers conflict.');const grouped=!!buildingGroup(alt(),m.id);Object.assign(candidate,replaceGroupMember(candidate,m.id,result.parts.map(v=>v.id)));if(!grouped&&result.parts.length>1)Object.assign(candidate,saveBuildingGroup(candidate,uid(),(m.name||'Building').slice(0,73)+' floors',result.parts.map(v=>v.id)));candidate.buildingArrays=(candidate.buildingArrays||[]).filter(g=>g.sourceId!==m.id&&!g.members.some(v=>v.id===m.id));computeDesign(S.project,candidate);pushUndo();Object.assign(alt(),candidate);S.sel=result.editedId;S.inspectorFloor=0;commit();
-}
-/** Face push/pull on a floor range, from the 3D view: floors are 0-based here (0 = ground). */
-function pushFaceOnFloors(edge,from,through,depth) {
-  if(!requireAlt())return false;
-  try {
-    const m=selected();
-    if(through===m.floors-1&&ridersOf(m).length)throw new Error('Split or detach supported volumes above this building before editing its top footprint.');
-    applyFloorRangeResult(m,pushFloorRangeFace(m,from,through,edge,depth,uid));
-    toast(`Face ${depth>=0?'pulled out':'pushed in'} ${Math.abs(depth).toFixed(1)} m on floors ${from+1}–${through+1}. The building is now stacked volumes in one group.`);
-    return true;
-  } catch(e) { toast(e.message); return false; }
 }
 function floorRangeFootprintInspector(m) {
   const outline=editableOutline(m);if(!outline)return '<div class="note">Selected-floor footprint edits need one outline without courtyards.</div>';
@@ -4304,7 +4261,8 @@ vp.addEventListener('keydown', (ev) => {
   else if (k === 'b') { S.panel = 'building'; renderLeft(); renderTools(); }
   else if (k === 'f') scene.fit(scene.orbit.ph < 0.05);
   else if (k === 'enter' && ['draw','path','villaline'].includes(S.tool)) scene.finishDraft();
-  else if (k === 'escape') { if (scene.cancelDraft()) return; if (S.tool !== 'select') setTool('select'); else { S.sel = null; refresh({ keepLeft: true }); } }
+  else if (k === 'p' && !c) { if (S.tool !== 'select') setTool('select'); updateFaceBar(); shapeEdit.toggle(); }
+  else if (k === 'escape') { if (scene.cancelDraft()) return; if (S.tool === 'select' && shapeEdit?.escape()) return; if (S.tool !== 'select') setTool('select'); else { S.sel = null; refresh({ keepLeft: true }); } }
   else if ((k === '+' || k === '=' || k === 'pageup') && selected()) setFloors(1);
   else if ((k === '-' || k === 'pagedown') && selected()) setFloors(-1);
   else return;
@@ -7302,7 +7260,7 @@ function updateCadAnnotations() {
       const u = [prev[0] - pt[0], prev[1] - pt[1]];
       const v = [next[0] - pt[0], next[1] - pt[1]];
       const deg = Math.round(Math.abs(Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]) * 180 / Math.PI)) || 90;
-      const scr = toXY(scene.toScreen(pt[0], pt[1], massTop(m)));
+      const scr = toXY(scene.toScreen(pt[0], pt[1], (m.base || 0) + bodyHeight(m)));
       if (scr) {
         const bubble = document.createElement('div');
         bubble.className = 'vertex-angle-bubble';

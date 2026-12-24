@@ -3,7 +3,7 @@
 // A picture only: nothing is stored on the building, no figure or export uses it, and it never takes part in picking.
 import * as THREE from 'three';
 import * as P from './poly.js';
-import { floorBase } from './parametric.js';
+import { floorBase, bodyHeight } from './parametric.js';
 import { massTop, USES } from './model.js';
 import { Solids, instances, shapeOf, steady, randomFrom, unpickable, groundTexture } from './scene-kit.js';
 import { glassMaterial } from './scene-sky.js';
@@ -52,7 +52,7 @@ export function buildFacade(m, opts = {}) {
   const glow = selected ? { emissive: 0x203a78, emissiveIntensity: 0.42 } : {}, cut = { clippingPlanes: clip, clipShadows: true, side: clip ? THREE.DoubleSide : THREE.FrontSide };
   const lit = (color, extra = {}) => new THREE.MeshLambertMaterial({ color, ...cut, ...glow, ...extra });
   const wall = new THREE.Color(S.wall); if (m.use !== 'residential') wall.lerp(new THREE.Color(USES[m.use].color), 0.14);
-  const top = massTop(m), base = m.base || 0, onGround = base < 0.6 && m.use !== 'parking', levels = Array.from({ length: m.floors + 1 }, (_, k) => (k < m.floors ? floorBase(m, k) : top));
+  const top = (m.base || 0) + bodyHeight(m), base = m.base || 0, onGround = base < 0.6 && m.use !== 'parking', levels = Array.from({ length: m.floors + 1 }, (_, k) => (k < m.floors ? floorBase(m, k) : top));
   const lobbyTop = onGround && m.floors > 1 ? levels[1] : base, rand = randomFrom(steady(`${m.id}/panes`));
   const list = { pier: [], stone: [], panel: [], bar: [], slab: [], rail: [], fin: [], curtain: [] };
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion();
@@ -143,7 +143,7 @@ function garageDoor(S, g, base, cut) {
  * panels and a terrace. covered = parts built over (they stay clear); garden = the design has a roof garden here.
  */
 export function buildRoof(m, { clip = null, cores = [], covered = [], garden = false, plain = false, terrace = m.use === 'residential' || m.use === 'hotel', parapet = true } = {}) {
-  const S = styleOf(m) || STYLES.residential[0], top = massTop(m), k = new Solids(), panels = new Solids(), wood = new Solids(), out = [];
+  const S = styleOf(m) || STYLES.residential[0], top = (m.base || 0) + bodyHeight(m), k = new Solids(), panels = new Solids(), wood = new Solids(), out = [];
   const roof = covered.length ? P.difference(m.shapes, covered) : m.shapes; if (P.regionArea(roof) < 12) return out;
   const cut = { clippingPlanes: clip, clipShadows: true }, wall = new THREE.Color(S.wall);
   const outer = P.offset(roof, S.proud || 0.02), inner = P.offset(roof, -0.28);

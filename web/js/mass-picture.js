@@ -1,5 +1,6 @@
 // A small picture of a design from its outlines and heights, as SVG text. Fast enough for dozens at once; the 3D view is not used.
 import { area2, regionCentroid, regionArea, intersect } from './poly.js';
+import { roofShape, ROOF_DEFAULTS } from './roof-shapes.js';
 
 const TURN = -0.5, TILT = 0.5, COS = Math.cos(TURN), SIN = Math.sin(TURN);
 const ROOF = { retail: '#d6dfe3', office: '#cfdcec', residential: '#f3ead9', hotel: '#e2d9ef', parking: '#d9dde2' };
@@ -30,6 +31,8 @@ export function massPicture(plot, masses, kept = []) {
       const sorted = (list) => list.sort((p, q) => q.d - p.d).map((x) => x.h).join('');
       out += sorted(inner) + sorted(outer) + `<path d="${[s.outer, ...(s.holes || [])].map((r) => path(r, top)).join('')}" fill="${base}" fill-rule="evenodd" stroke="#6d7d84" stroke-width=".7" vector-effect="non-scaling-stroke"/>`;
     }
+    const tint = m.roof?.color || ROOF_DEFAULTS.color, faces = (roofShape(m)?.faces || []).map((f) => ({ f, d: f.pts.reduce((t, p) => t + far(p), 0) / f.pts.length })).sort((a, b) => b.d - a.d);
+    for (const { f } of faces) { const [a, b, c] = f.pts, n = [(b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2])], l = Math.hypot(...n) || 1; out += `<path d="M${f.pts.map((p) => at(p, top + p[2])).join('L')}Z" fill="${shade(f.wall ? base : tint, f.flat ? 1 : 0.86 + 0.16 * ((n[0] * COS - n[1] * SIN) / l))}" stroke="#6d7d84" stroke-width=".4" vector-effect="non-scaling-stroke"/>`; }
   }
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), x = Math.min(...xs), y = Math.min(...ys), w = Math.max(...xs) - x, h = Math.max(...ys) - y, pad = 0.04 * Math.max(w, h);
   return `<svg class="of-pic" viewBox="${[x - pad, y - pad, w + 2 * pad, h + 2 * pad].map((v) => v.toFixed(1)).join(' ')}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${out}</svg>`;

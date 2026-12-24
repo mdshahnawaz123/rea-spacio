@@ -44,6 +44,8 @@
   <symbol id="li-height" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"/></symbol>
   <symbol id="li-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/></symbol>
   <symbol id="li-move" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></symbol>
+  <symbol id="li-pushpull" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7l7-3v13l-7 3zM14 11h7M18 8l3 3-3 3"/></symbol>
+  <symbol id="li-roof" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12L12 5l9 7M6 11v8h12v-8"/></symbol>
   <symbol id="li-scale" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v10h10zM10 4h10v10M20 4l-9 9"/></symbol>
   <symbol id="li-rotate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 11-3-6.2M20 4v5h-5"/></symbol>
   <symbol id="li-mirror" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M8 7L3 17h5zM16 7l5 10h-5z"/></symbol>
@@ -97,6 +99,8 @@
 
   <!-- Top Floating 3D CAD Transform Toolbar (Black Pill Dock from Figures 2-5) -->
   <div class="top-transform-toolbar" id="top-transform-toolbar" style="display: none;">
+    <button class="trans-btn" id="tool-pushpull" data-shape-tool="push" aria-pressed="false" title="Push or pull any wall or roof (P)"><svg class="li" aria-hidden="true"><use href="#li-pushpull"/></svg><span data-i18n="shape.tool">Push / pull</span></button>
+    <button class="trans-btn" id="tool-roof" data-shape-tool="roof" title="Change the roof: flat, gable, hip, cut hip or one slope"><svg class="li" aria-hidden="true"><use href="#li-roof"/></svg><span data-i18n="shape.roof">Roof</span></button>
     <button class="trans-btn" id="tool-extrude" title="Add a storey"><svg class="li" aria-hidden="true"><use href="#li-height"/></svg><span data-i18n="edit.storey">Storey</span></button>
     <button class="trans-btn" id="tool-wireframe" title="See through the building"><svg class="li" aria-hidden="true"><use href="#li-eye"/></svg><span data-i18n="edit.see_through">See through</span></button>
     <button class="trans-btn" id="tool-translate" title="Move the building"><svg class="li" aria-hidden="true"><use href="#li-move"/></svg><span data-i18n="edit.move">Move</span></button>
@@ -872,6 +876,7 @@
     <div class="bottom-dock-ribbon" id="main-tools">
       <button class="bottom-tool-btn" id="btool-plot" title="Draw the plot boundary as a rectangle or any shape"><svg class="li" aria-hidden="true"><use href="#li-plot"/></svg><span data-i18n="nav.plot">Plot</span></button>
       <button class="bottom-tool-btn" id="btool-building" title="Draw a building as a rectangle, any shape or a line"><svg class="li" aria-hidden="true"><use href="#li-building"/></svg><span data-i18n="tool.building">Building</span></button>
+      <button class="bottom-tool-btn" id="btool-pushpull" data-shape-tool="push" aria-pressed="false" title="Push or pull any wall or roof (P)"><svg class="li" aria-hidden="true"><use href="#li-pushpull"/></svg><span data-i18n="shape.tool">Push / pull</span></button>
       <button class="bottom-tool-btn" id="btool-rooms" aria-pressed="false" title="Look inside one floor: homes, corridor and cores. The design does not change."><svg class="li" aria-hidden="true"><use href="#li-inside"/></svg><span data-i18n="tool.inside">Inside</span></button>
       <button class="bottom-tool-btn" id="btool-describe" data-open-requirements title="Write what you need and the massing is created"><svg class="li" aria-hidden="true"><use href="#li-describe"/></svg><span data-i18n="tool.describe">Describe</span></button>
       <button class="bottom-tool-btn" id="btool-planfit" data-open-planfit title="How many towers fit, and the best-fit floor plan of every building"><svg class="li" aria-hidden="true"><use href="#li-floors"/></svg><span data-i18n="tool.floorplans">Floor plans</span></button>

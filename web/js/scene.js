@@ -2,13 +2,15 @@ import { pathFootprint, applyBuildingPath } from './building-path.js';
 import { editableOutline, edgePath, setOutline, transformBuilding } from './curves.js';
 import { detailedBuilding } from './building-view.js';
 import { hasFacadeStudy } from './facade-study.js';
-import { floorBase, bodyHeight } from './parametric.js';
+import { floorBase, bodyHeight, roofFaces } from './parametric.js';
+import { hasRoofShape, ROOF_DEFAULTS } from './roof-shapes.js';
 import { movePlotCorner, addPlotCorner, deletePlotCorner } from './plot-edit.js';
 // 3D viewport: site context, building volumes, direct editing (push / pull / move / draw),
 // sun light and shadows, analysis overlays. Plan (x, y) maps to world (x, height, -y).
 import * as THREE from 'three';
 import * as P from './poly.js';
 import { USES, massTop } from './model.js';
+import { tr } from './i18n.js';
 import { heightAt, baseOf, contours } from './terrain.js';
 import { ZONE_KINDS } from './landscape.js';
 import { makeSky, makeHaze, skyLook, fadingGround, glassMaterial } from './scene-sky.js';
@@ -371,6 +373,14 @@ export class Scene3D {
     this.masses = masses; this.sel = sel; this.preview = !!opts.preview; this.bad = opts.bad || new Set();
     this.rebuild(); this.placeTrees();
   }
+  /** The roof shape of a building that has no detailed envelope. */
+  roofMesh(m, clip, selected) {
+    const pos = roofFaces(m).flatMap((f) => Array.from({ length: f.length - 2 }, (_, i) => [f[0], f[i + 1], f[i + 2]]).flat()).flatMap(([x, y, z]) => [x, z, -y]);
+    if (!pos.length) return null;
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: this.overlayOn ? 0xf0f0f0 : m.roof.color || ROOF_DEFAULTS.color, roughness: 0.82, side: THREE.DoubleSide, clippingPlanes: clip, emissive: selected ? 0x142032 : 0, emissiveIntensity: 0.25 }));
+    mesh.castShadow = mesh.receiveShadow = true; mesh.userData.mass = m.id; mesh.userData.roof = true; return mesh;
+  }
   rebuild() {
     this.showFaceHover?.(null);
     const g = this.gMass;
@@ -397,11 +407,12 @@ export class Scene3D {
         const built = detailedBuilding(m,x?.floorData||x?.layout,clip,isSel);
         built.traverse((o) => { if (o.isMesh && o.material.color?.getHex() === 0x526e83) { const old = o.material; o.material = glassMaterial(0x5a7688, 0.4, { transparent: old.transparent, opacity: old.opacity, depthWrite: old.depthWrite, side: old.side, clippingPlanes: clip }); old.dispose(); } });
         g.add(built);
-        if (!this.overlayOn && (m.details?.roof ?? 'flat') === 'flat' && !x?.roofSpace) { const crown = roofOf(m, { clip, parapet: true }); if (crown.length) g.add(...crown); }
+        if (!this.overlayOn && (m.details?.roof ?? 'flat') === 'flat' && !x?.roofSpace && !hasRoofShape(m)) { const crown = roofOf(m, { clip, parapet: true }); if (crown.length) g.add(...crown); }
         continue;
       }
       const facade = this.overlayOn ? [] : buildFacade(m, { clip, selected: isSel, others: this.masses, door: doors.find((d) => d.massId === m.id) || null, garage: this.garageOf(m), plain });
-      if (facade.length) { g.add(...facade); const crown = roofOf(m, { clip }); if (crown.length) g.add(...crown); }
+      if (hasRoofShape(m)) { const r = this.roofMesh(m, clip, isSel); if (r) g.add(r); }
+      if (facade.length) { g.add(...facade); const crown = hasRoofShape(m) ? [] : roofOf(m, { clip }); if (crown.length) g.add(...crown); }
       for (const s of m.shapes) {
         const geo = new THREE.ExtrudeGeometry(shapeOf(s), { depth: h, bevelEnabled: false });
         geo.rotateX(-Math.PI / 2);
@@ -517,7 +528,8 @@ export class Scene3D {
     if (!m && this.selPlot && this.tool === 'select' && !this.preview && this.plotRing?.length >= 3) { this.buildPlotHandles(); return; }
     if (!m || this.tool !== 'select' || this.preview) return;
     const sz = Math.max(1.3, Math.min(4.5, this.span * 0.02));
-    this.hs = sz;
+    this.hs = sz; this.setPart(this.part);
+    if (this.facesMode || this.part) return;                 // the chosen wall or roof itself is dragged
     const c = P.regionCentroid(m.shapes);
     const up = new THREE.Mesh(new THREE.ConeGeometry(sz * 1.1, sz * 3, 24), new THREE.MeshBasicMaterial({ color: 0xffb020, depthTest: false }));
     up.position.copy(W(c[0], c[1], massTop(m) + sz * 2)); up.renderOrder = 20; up.userData.h = { kind: 'height', base: 0xffb020 };
@@ -786,7 +798,7 @@ export class Scene3D {
           return;
         }
         if (hh) {
-          if (hh.object.userData.h.kind === 'face' && this.faceRangeActive()) { drag = { ...st, kind: 'facerange', h: hh.object.userData.h, p0: hh.point.clone(), dist: 0 }; this.showFaceHover(null); return; }
+          if (hh.object.userData.h.kind === 'face' && this.faceLimited()) { drag = { ...st, kind: 'facerange', h: hh.object.userData.h, p0: hh.point.clone(), dist: 0 }; this.showFaceHover(null); return; }
           drag = { ...st, kind: hh.object.userData.h.kind, h: hh.object.userData.h, p0: hh.point.clone() }; this.begin(drag); return;
         }
         const object=ray.intersectObjects(this.gUnits.children,false).find(hit=>hit.object.userData.scope);
@@ -794,12 +806,14 @@ export class Scene3D {
         const hm = ray.intersectObjects(this.gMass.children, true).find(hit=>hit.object.userData.mass);
         if (hm) {
           const id = hm.object.userData.mass;
+          if (this.facesMode && id !== this.sel) this.cb.select?.(id);          // Push / pull works on any building at once
           if (id === this.sel&&!this.scopeSelection) {
             // a wall of the selected building: push or pull that face; the roof: move the building
             const face = this.wallFaceAt(hm);
-            if (face && this.faceRangeActive()) { drag = { ...st, kind: 'facerange', h: { kind: 'face', edge: face.edge, n: face.n }, p0: hm.point.clone(), dist: 0 }; this.showFaceHover(null); return; }
+            if (face && this.faceLimited(face.edge)) { drag = { ...st, kind: 'facerange', h: { kind: 'face', edge: face.edge, n: face.n }, p0: hm.point.clone(), dist: 0 }; this.showFaceHover(null); return; }
             if (face) { drag = { ...st, kind: 'face', h: { kind: 'face', edge: face.edge, n: face.n }, p0: hm.point.clone() }; this.begin(drag); return; }
-            drag = { ...st, kind: 'move', p0: hm.point.clone(), y: hm.point.y }; this.begin(drag); return;
+            if (this.facesMode && this.isRoof(hm)) { drag = { ...st, kind: 'height', roof: true, h: { kind: 'height' }, p0: hm.point.clone() }; this.begin(drag); return; }
+            drag = { ...st, kind: this.facesMode ? 'still' : 'move', roof: this.isRoof(hm), p0: hm.point.clone(), y: hm.point.y }; this.begin(drag); return;
           }
           drag = { ...st, kind: 'pick', id }; return;
         }
@@ -864,10 +878,12 @@ export class Scene3D {
       else if (d.kind === 'orbit' && !d.moved && (this.sel != null || this.selCtx != null || this.selPlot) && this.tool === 'select') { this.cb.select?.(null); this.cb.selectContext?.(null); this.cb.selectPlot?.(false); }
       else if (d.kind === 'facerange') {
         this.showFaceHover(null); this.hint = ''; this.cb.hint?.();
-        const r = this.faceRange;
-        if (d.moved && r && Math.abs(d.dist) >= 0.1) this.cb.faceRange?.(d.h.edge, r.from, r.through, d.dist);
+        const m = this.selected(), r = this.faceRangeActive() ? this.faceRange : { from: 0, through: (m?.floors || 1) - 1 };
+        if (!d.moved) this.cb.pickPart?.({ kind: 'wall', edge: d.h.edge });
+        else if (Math.abs(d.dist) >= 0.1) this.cb.faceRange?.(d.h.edge, r.from, r.through, d.dist);
       }
-      else if (['height', 'face', 'move', 'vertex', 'curve', 'pathpoint', 'pathwidth'].includes(d.kind)) { this.hint = ''; this.cb.hint?.(); if (d.moved && d.changed) this.cb.commit?.(); else this.cb.cancel?.(); }
+      else if (['height', 'face', 'move', 'vertex', 'curve', 'pathpoint', 'pathwidth'].includes(d.kind)) { this.hint = ''; this.cb.hint?.(); if (d.moved && d.changed) this.cb.commit?.(); else this.cb.cancel?.(); if (!d.moved && d.kind === 'face') this.cb.pickPart?.({ kind: 'wall', edge: d.h.edge }); else if (!d.moved && d.roof) this.cb.pickPart?.({ kind: 'roof' }); }
+      else if (d.kind === 'still') this.cb.cancel?.();
     });
     el.addEventListener('wheel', (ev) => {
       ev.preventDefault();
@@ -957,15 +973,57 @@ export class Scene3D {
       const hm = ray.intersectObjects(this.gMass.children, true).find((hit) => hit.object.userData.mass);
       if (hm && hm.object.userData.mass === this.sel) face = this.wallFaceAt(hm);
     }
+    let roof = false;
+    if (!hh && this.facesMode && !this.preview && !this.scopeSelection) {      // Push / pull: any wall or roof of any building
+      const hm = ray.intersectObjects(this.gMass.children, true).find((hit) => hit.object.userData.mass), m = hm && this.masses.find((q) => q.id === hm.object.userData.mass);
+      if (m) { face = this.wallFaceAt(hm, m); if (face) face.m = m; roof = !face && this.isRoof(hm) ? m : false; }
+    }
     this.showFaceHover(face);
-    if (this.tool === 'select') this.canvas.style.cursor = hh ? 'grab' : face ? 'move' : (hctx ? 'pointer' : 'default');
+    if (this.facesMode) this.showRoofHover(roof || null);
+    if (this.tool === 'select') this.canvas.style.cursor = hh ? 'grab' : face ? 'move' : roof ? 'ns-resize' : (hctx ? 'pointer' : 'default');
     const fr = face && this.faceRangeActive() ? this.faceRange : null;
-    const hint = face ? `Drag this face to push or pull it${fr ? ` on floors ${fr.from + 1}–${fr.through + 1}` : ''} · drag the roof to move the building` : '';
+    const hint = roof ? tr('shape.hint_roof', 'Drag the roof up or down to change storeys · click it for roof shapes') : face ? `${tr('shape.hint_wall', 'Drag this wall to push or pull it · click it to type a distance')}${fr ? ` (${fr.from + 1}–${fr.through + 1})` : ''}` : '';
     if (hint !== (this.faceHint || '')) { this.faceHint = hint; this.hint = hint; this.cb.hint?.(); }
   }
 
   /** Floors the face push/pull applies to: null = the whole building, or {from, through} (0 = ground, inclusive). */
   setFaceRange(range) { this.faceRange = range && Number.isInteger(range.from) && Number.isInteger(range.through) ? { from: range.from, through: range.through } : null; this.faceHoverKey = null; this.showFaceHover(null); }
+  /** Push / pull tool: walls and roofs of every building react directly, without the handles. */
+  setFacesMode(on) { this.facesMode = !!on; this.showFaceHover(null); this.showRoofHover(null); this.buildHandles(); this.need = true; }
+  /** Only a stretch of one wall is moved: { edge, from, to } in metres along it, or null. */
+  setFacePart(part) { this.facePart = part || null; this.faceHoverKey = null; this.showFaceHover(null); }
+  faceLimited(edge = null) { return this.faceRangeActive() || !!(this.facePart && (edge === null || this.facePart.edge === edge)); }
+  isRoof(hit) { if (hit.object.userData.roof) return true; if (!hit.face) return false; const y = hit.face.normal.clone().transformDirection(hit.object.matrixWorld).y; const m = this.masses.find((q) => q.id === hit.object.userData.mass); return y > 0.3 && !!m && hit.point.y > (m.base || 0) + bodyHeight(m) - 0.6; }
+  /** The wall or roof that is chosen for editing stays marked. */
+  setPart(part) {
+    this.part = part || null;
+    if (this.partMesh) { this.scene.remove(this.partMesh); this.partMesh.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); this.partMesh = null; }
+    const m = part && this.selected(); this.need = true; if (!m) return;
+    const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: part.kind === 'roof' && hasRoofShape(m) ? 0 : 0.34, side: THREE.DoubleSide, depthTest: false }), line = new THREE.LineBasicMaterial({ color: 0xb45309, depthTest: false });
+    const add = (pts) => { const geo = new THREE.BufferGeometry().setFromPoints(Array.from({ length: pts.length - 2 }, (_, i) => [pts[0], pts[i + 1], pts[i + 2]]).flat()); const q = new THREE.Mesh(geo, mat); q.renderOrder = 18; g.add(q); const l = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), line); l.renderOrder = 19; g.add(l); };
+    if (part.kind === 'wall') {
+      const r = m.outline?.points || m.shapes[0]?.outer; if (!r?.[part.edge]) return;
+      const a = r[part.edge], b = r[(part.edge + 1) % r.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [(b[1] - a[1]) / L, -(b[0] - a[0]) / L], rng = this.faceRangeActive() ? this.faceRange : null, cut = this.facePart?.edge === part.edge ? this.facePart : { from: 0, to: L };
+      const at = (t, h) => W(a[0] + (b[0] - a[0]) * t / L + n[0] * 0.1, a[1] + (b[1] - a[1]) * t / L + n[1] * 0.1, h), z0 = rng ? floorBase(m, rng.from) : m.base || 0, z1 = rng ? floorBase(m, rng.through + 1) : (m.base || 0) + bodyHeight(m);
+      add([at(cut.from, z0), at(cut.to, z0), at(cut.to, z1), at(cut.from, z1)]);
+    } else this.roofOutline(m, g, mat, line, add);
+    this.partMesh = g; this.scene.add(g);
+  }
+  roofOutline(m, g, mat, line, add) {
+    const faces = roofFaces(m), top = (m.base || 0) + bodyHeight(m) + 0.12;
+    if (faces.length) { for (const f of faces) add(f.map(([x, y, z]) => W(x, y, z + 0.08))); return; }
+    for (const s of m.shapes) { const geo = new THREE.ShapeGeometry(shapeOf(s)); geo.rotateX(-Math.PI / 2); const q = new THREE.Mesh(geo, mat); q.position.y = top; q.renderOrder = 18; g.add(q); const l = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(s.outer.map((p) => W(p[0], p[1], top))), line); l.renderOrder = 19; g.add(l); }
+  }
+  showRoofHover(m) {
+    const key = m ? `${m.id}` : ''; if (key === (this.roofHoverKey || '')) return; this.roofHoverKey = key;
+    if (this.roofHoverMesh) { this.scene.remove(this.roofHoverMesh); this.roofHoverMesh.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); this.roofHoverMesh = null; }
+    if (m) {
+      const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: 0x2f80ed, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthTest: false }), line = new THREE.LineBasicMaterial({ color: 0x2f80ed, depthTest: false });
+      this.roofOutline(m, g, mat, line, (pts) => { const q = new THREE.Mesh(new THREE.BufferGeometry().setFromPoints(Array.from({ length: pts.length - 2 }, (_, i) => [pts[0], pts[i + 1], pts[i + 2]]).flat()), mat); q.renderOrder = 18; g.add(q); });
+      this.roofHoverMesh = g; this.scene.add(g);
+    }
+    this.need = true;
+  }
   faceRangeActive() {
     const m = this.selected(), r = this.faceRange;
     return !!(m && r && r.from >= 0 && r.through >= r.from && r.through < m.floors && !(r.from === 0 && r.through === m.floors - 1));
@@ -974,18 +1032,18 @@ export class Scene3D {
   dragFaceRange(ev, d) {
     const m = this.selected(); if (!m) return;
     const p = this.planeHit(ev, d.p0.y); if (!p) return;
-    const [nx, ny] = d.h.n, r = this.faceRange;
+    const [nx, ny] = d.h.n, r = this.faceRangeActive() ? this.faceRange : { from: 0, through: m.floors - 1 };
     d.dist = this.sn((p.x - d.p0.x) * nx + (-p.z + d.p0.z) * ny);
     const o = m.outline?.points || m.shapes[0].outer, i = d.h.edge;
     this.faceHoverKey = null;
-    this.showFaceHover({ edge: i, n: d.h.n, a: o[i], b: o[(i + 1) % o.length] }, d.dist);
+    const A = o[i], B = o[(i + 1) % o.length], L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, cut = this.facePart?.edge === i ? this.facePart : { from: 0, to: L }, on = (t) => [A[0] + (B[0] - A[0]) * t / L, A[1] + (B[1] - A[1]) * t / L];
+    this.showFaceHover({ edge: i, n: d.h.n, a: on(cut.from), b: on(cut.to) }, d.dist);
     this.live(`Face ${d.dist >= 0 ? '+' : ''}${d.dist.toFixed(2)} m on floors ${r.from + 1}–${r.through + 1} · release to apply`);
   }
 
   /** The wall face of the selected building under a ray hit: {edge, n, a, b}, or null on the roof or a shape that has no editable faces. */
-  wallFaceAt(hit) {
-    const m = this.selected();
-    if (!m || m.pathDefinition || m.shapes.length !== 1 || !hit.face) return null;
+  wallFaceAt(hit, m = this.selected()) {
+    if (!m || m.pathDefinition || m.shapes.length !== 1 || !hit.face || hit.object.userData.roof || hit.point.y > (m.base || 0) + bodyHeight(m) + 0.05) return null;
     const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
     if (Math.abs(n.y) > 0.5) return null; // roof or floor: not a wall
     const r = m.outline?.points || m.shapes[0].outer, q = toPlan(hit.point);
@@ -1002,14 +1060,14 @@ export class Scene3D {
   }
 
   showFaceHover(face, shift = 0) {
-    const key = face ? `${this.sel}:${face.edge}:${shift}` : '';
+    const key = face ? `${face.m?.id ?? this.sel}:${face.edge}:${shift}` : '';
     if (key === (this.faceHoverKey || '')) return;
     this.faceHoverKey = key;
     if (this.faceHoverMesh) { this.scene.remove(this.faceHoverMesh); this.faceHoverMesh.geometry.dispose(); this.faceHoverMesh.material.dispose(); this.faceHoverMesh = null; }
-    const m = face && this.selected();
+    const m = face && (face.m || this.selected());
     if (m) {
       const rng = this.faceRangeActive() ? this.faceRange : null;
-      const top = rng ? floorBase(m, rng.through + 1) : massTop(m), base = rng ? floorBase(m, rng.from) : (m.base || 0), off = 0.12 + shift, [nx, ny] = face.n;
+      const top = rng ? floorBase(m, rng.through + 1) : (m.base || 0) + bodyHeight(m), base = rng ? floorBase(m, rng.from) : (m.base || 0), off = 0.12 + shift, [nx, ny] = face.n;
       const pts = [[face.a, base], [face.b, base], [face.b, top], [face.a, top]].map(([p, h]) => W(p[0] + nx * off, p[1] + ny * off, h));
       const geo = new THREE.BufferGeometry().setFromPoints([pts[0], pts[1], pts[2], pts[0], pts[2], pts[3]]);
       this.faceHoverMesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x2f80ed, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthTest: false }));
@@ -1022,7 +1080,7 @@ export class Scene3D {
   selected() { return this.masses.find((m) => m.id === this.sel); }
   begin(d) {
     const m = this.selected();
-    this.showFaceHover?.(null); this.faceHint = '';
+    this.showFaceHover?.(null); this.showRoofHover?.(null); this.faceHint = '';
     d.orig = JSON.parse(JSON.stringify(m));
     d.riders = (d.kind==='move'?this.cb.moveCompanions?.(m):null) || this.cb.riders?.(m) || [];
     d.ridersOrig = d.riders.map((r) => structuredClone(r));

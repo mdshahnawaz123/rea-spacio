@@ -1,7 +1,7 @@
 {
   "_meta": {
     "note": "Every Arabic string starts with reviewed=false for native UAE AEC reviewer sign-off before production launch.",
-    "total_strings": 1620
+    "total_strings": 1677
   },
   "strings": {
     "app.title": {
@@ -8102,6 +8102,291 @@
     "top.conf_unmarked": {
       "en": "No longer confidential.",
       "ar": "لم يعد سريًا.",
+      "reviewed": false
+    },
+    "shape.tool": {
+      "en": "Push / pull",
+      "ar": "دفع / سحب",
+      "reviewed": false
+    },
+    "shape.all_floors": {
+      "en": "All floors",
+      "ar": "كل الطوابق",
+      "reviewed": false
+    },
+    "shape.apply": {
+      "en": "Apply",
+      "ar": "تطبيق",
+      "reviewed": false
+    },
+    "shape.by": {
+      "en": "by",
+      "ar": "بمقدار",
+      "reviewed": false
+    },
+    "shape.cap": {
+      "en": "Sloped edge",
+      "ar": "ارتفاع الحافة المائلة",
+      "reviewed": false
+    },
+    "shape.carries": {
+      "en": "Another building stands on this roof, so it stays flat.",
+      "ar": "يقف مبنى آخر على هذا السطح، لذلك يبقى مستويًا.",
+      "reviewed": false
+    },
+    "shape.click": {
+      "en": "Click a wall or the roof",
+      "ar": "انقر جدارًا أو السطح",
+      "reviewed": false
+    },
+    "shape.click_more": {
+      "en": "to change it, or drag a wall.",
+      "ar": "لتغييره، أو اسحب جدارًا.",
+      "reviewed": false
+    },
+    "shape.colour": {
+      "en": "Roof colour",
+      "ar": "لون السطح",
+      "reviewed": false
+    },
+    "shape.curved": {
+      "en": "A curved wall is changed with its pink dot.",
+      "ar": "يُغيَّر الجدار المنحني بنقطته الوردية.",
+      "reviewed": false
+    },
+    "shape.distance": {
+      "en": "Distance in metres",
+      "ar": "المسافة بالمتر",
+      "reviewed": false
+    },
+    "shape.first_floor": {
+      "en": "First floor, 1 is the ground floor",
+      "ar": "أول طابق، 1 هو الطابق الأرضي",
+      "reviewed": false
+    },
+    "shape.floors": {
+      "en": "Floors",
+      "ar": "طوابق",
+      "reviewed": false
+    },
+    "shape.floors_word": {
+      "en": "floors",
+      "ar": "الطوابق",
+      "reviewed": false
+    },
+    "shape.floors_wrong": {
+      "en": "Choose floors within this building, the first no higher than the last.",
+      "ar": "اختر طوابق ضمن هذا المبنى، والأول لا يعلو الأخير.",
+      "reviewed": false
+    },
+    "shape.hint_roof": {
+      "en": "Drag the roof up or down to change storeys · click it for roof shapes",
+      "ar": "اسحب السطح لأعلى أو لأسفل لتغيير عدد الطوابق · انقره لأشكال السطح",
+      "reviewed": false
+    },
+    "shape.hint_wall": {
+      "en": "Drag this wall to push or pull it · click it to type a distance",
+      "ar": "اسحب هذا الجدار لدفعه أو سحبه · انقره لكتابة المسافة",
+      "reviewed": false
+    },
+    "shape.label": {
+      "en": "Change the shape of this building",
+      "ar": "تغيير شكل هذا المبنى",
+      "reviewed": false
+    },
+    "shape.last_floor": {
+      "en": "Last floor",
+      "ar": "آخر طابق",
+      "reviewed": false
+    },
+    "shape.less": {
+      "en": "One storey less",
+      "ar": "طابق أقل",
+      "reviewed": false
+    },
+    "shape.low_side": {
+      "en": "Next low side",
+      "ar": "الجهة المنخفضة التالية",
+      "reviewed": false
+    },
+    "shape.more": {
+      "en": "One storey more",
+      "ar": "طابق إضافي",
+      "reviewed": false
+    },
+    "shape.no_roof": {
+      "en": "This outline cannot have that roof. Try another shape.",
+      "ar": "لا يقبل هذا المخطط هذا الشكل من الأسطح. جرّب شكلًا آخر.",
+      "reviewed": false
+    },
+    "shape.part": {
+      "en": "Only a part, from",
+      "ar": "جزء فقط، من",
+      "reviewed": false
+    },
+    "shape.part_from": {
+      "en": "Part starts at, metres",
+      "ar": "يبدأ الجزء عند، بالمتر",
+      "reviewed": false
+    },
+    "shape.part_small": {
+      "en": "Choose at least 0.5 m of the wall.",
+      "ar": "اختر 0.5 م على الأقل من الجدار.",
+      "reviewed": false
+    },
+    "shape.part_to": {
+      "en": "Part ends at, metres",
+      "ar": "ينتهي الجزء عند، بالمتر",
+      "reviewed": false
+    },
+    "shape.pick_first": {
+      "en": "Click a building first.",
+      "ar": "انقر مبنى أولًا.",
+      "reviewed": false
+    },
+    "shape.pull_out": {
+      "en": "Pull out",
+      "ar": "سحب للخارج",
+      "reviewed": false
+    },
+    "shape.pulled": {
+      "en": "Wall pulled out",
+      "ar": "سُحب الجدار للخارج",
+      "reviewed": false
+    },
+    "shape.push_in": {
+      "en": "Push in",
+      "ar": "دفع للداخل",
+      "reviewed": false
+    },
+    "shape.pushed": {
+      "en": "Wall pushed in",
+      "ar": "دُفع الجدار للداخل",
+      "reviewed": false
+    },
+    "shape.roof": {
+      "en": "Roof",
+      "ar": "السطح",
+      "reviewed": false
+    },
+    "shape.roof_label": {
+      "en": "Change this roof",
+      "ar": "تغيير هذا السطح",
+      "reviewed": false
+    },
+    "shape.roof_shape": {
+      "en": "Roof shape",
+      "ar": "شكل السطح",
+      "reviewed": false
+    },
+    "shape.slope": {
+      "en": "Slope",
+      "ar": "الميل",
+      "reviewed": false
+    },
+    "shape.step_depth": {
+      "en": "Step in metres",
+      "ar": "التراجع بالمتر",
+      "reviewed": false
+    },
+    "shape.step_floors": {
+      "en": "Floors to step back",
+      "ar": "عدد الطوابق المتراجعة",
+      "reviewed": false
+    },
+    "shape.step_top": {
+      "en": "Step back top",
+      "ar": "تراجع أعلى",
+      "reviewed": false
+    },
+    "shape.stepped": {
+      "en": "The top floors now stand back. The space in front is a terrace.",
+      "ar": "تراجعت الطوابق العليا، والمساحة أمامها شرفة سطح.",
+      "reviewed": false
+    },
+    "shape.storeys": {
+      "en": "storeys",
+      "ar": "طوابق",
+      "reviewed": false
+    },
+    "shape.too_little": {
+      "en": "Type a distance of at least 0.1 m.",
+      "ar": "اكتب مسافة لا تقل عن 0.1 م.",
+      "reviewed": false
+    },
+    "shape.tool_on": {
+      "en": "Push / pull: drag any wall in or out, or a roof up and down. Click one to type a distance.",
+      "ar": "دفع / سحب: اسحب أي جدار للداخل أو الخارج، أو السطح لأعلى أو لأسفل. انقر أحدها لكتابة المسافة.",
+      "reviewed": false
+    },
+    "shape.top": {
+      "en": "Top",
+      "ar": "الأعلى",
+      "reviewed": false
+    },
+    "shape.turn": {
+      "en": "Turn ridge",
+      "ar": "تدوير القمة",
+      "reviewed": false
+    },
+    "shape.wall": {
+      "en": "Wall",
+      "ar": "جدار",
+      "reviewed": false
+    },
+    "shape.wall_label": {
+      "en": "Change this wall",
+      "ar": "تغيير هذا الجدار",
+      "reviewed": false
+    },
+    "shape.roof_flat": {
+      "en": "Flat",
+      "ar": "مستوٍ",
+      "reviewed": false
+    },
+    "shape.roof_gable": {
+      "en": "Gable",
+      "ar": "جملوني",
+      "reviewed": false
+    },
+    "shape.roof_hip": {
+      "en": "Hip",
+      "ar": "مائل من كل الجهات",
+      "reviewed": false
+    },
+    "shape.roof_mansard": {
+      "en": "Cut hip",
+      "ar": "مائل بقمة مستوية",
+      "reviewed": false
+    },
+    "shape.roof_shed": {
+      "en": "One slope",
+      "ar": "ميل واحد",
+      "reviewed": false
+    },
+    "shape.err.the_wall_cannot_be_pushed_that_far_": {
+      "en": "The wall cannot be pushed that far.",
+      "ar": "لا يمكن دفع الجدار إلى هذا الحد.",
+      "reviewed": false
+    },
+    "shape.err.that_would_cut_the_building_into_pieces_": {
+      "en": "That would cut the building into pieces or close a courtyard.",
+      "ar": "سيقسم ذلك المبنى إلى أجزاء أو يغلق فناءً.",
+      "reviewed": false
+    },
+    "shape.err.too_little_floor_would_be_left_use_a_sma": {
+      "en": "Too little floor would be left. Use a smaller step.",
+      "ar": "ستبقى مساحة قليلة جدًا. استخدم تراجعًا أصغر.",
+      "reviewed": false
+    },
+    "shape.err.a_building_with_a_courtyard_moves_whole_": {
+      "en": "A building with a courtyard moves whole outer walls only.",
+      "ar": "في المبنى ذي الفناء تتحرك الجدران الخارجية كاملة فقط.",
+      "reviewed": false
+    },
+    "shape.err.another_building_stands_on_this_roof_": {
+      "en": "Another building stands on this roof.",
+      "ar": "يقف مبنى آخر على هذا السطح.",
       "reviewed": false
     }
   }

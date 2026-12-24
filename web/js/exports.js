@@ -435,6 +435,10 @@ function massGeometries(D) {
       const g=new THREE.ExtrudeGeometry(sh,{depth:bodyHeight(x.m),bevelEnabled:false});g.translate(0,0,x.m.base);
       out.push({x,pos:g.attributes.position.array});g.dispose();
     }
+    if(!x.m.details) {
+      const pos=buildingParts(x.m).roof.flatMap(f=>Array.from({length:f.length-2},(_,i)=>[f[0],f[i+1],f[i+2]]).flat(2));
+      if(pos.length)out.push({x,pos});
+    }
   }
   return out;
 }
