@@ -424,12 +424,12 @@ export function analyzeDesignRooms(D, project, opts = {}) {
       if (floorUse(x.m, k) !== 'residential') continue;
       const L = floorLayout(x, k);
       const access = { corridor: L.corridor || [], cores: L.cores || [] };
-      for (const [uIdx, u] of (L.units || []).entries()) {
-        if (!u.shape?.length) continue;
+      for (const [uIdx, u] of (L.planUnits || L.units || []).entries()) {       // a planned house has its rooms on every floor
+        if (!u.shape?.length || u.noRooms) continue;
         const others = (L.units || []).filter((v) => v !== u).flatMap((v) => v.shape || []);
         let rmRes;
         try {
-          rmRes = roomsForUnit(u, access, others);
+          rmRes = L.planUnits ? { rooms: u.rooms } : roomsForUnit(u, access, others);
         } catch {
           rmRes = { rooms: [] };
         }

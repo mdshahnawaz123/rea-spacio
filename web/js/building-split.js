@@ -1,5 +1,7 @@
 import { sliceEdits,setPlanEdits } from './plan-edits.js';
 import { sliceRoomPlans } from './room-choice.js';
+import { cutHouse } from './villa-plan.js';
+import { sliceFacade } from './facade-rules.js';
 import { floorBase,storeyHeight,setFloorOverrides } from './parametric.js';
 
 export function splitBuildingAtFloor(source,floor,id) {
@@ -13,6 +15,7 @@ export function splitBuildingAtFloor(source,floor,id) {
     delete m.typeId;delete m.templateId;delete m.templatePlacement;
     setPlanEdits(m,sliceEdits(source,start,end));
     if(source.roomPlans){const kept=sliceRoomPlans(source,start,end);if(kept.length)m.roomPlans=kept;else delete m.roomPlans;}
+    if(source.facade)m.facade=sliceFacade(source.facade,start,end);
     const overrides={};for(let k=start;k<end;k++)if(source.floorOverrides?.[k])overrides[k-start]=structuredClone(source.floorOverrides[k]);setFloorOverrides(m,overrides);
     if(m.doorPlan){m.doorPlan.doors=m.doorPlan.doors.filter(d=>d.floor>=start&&d.floor<end).map(d=>({...d,floor:d.floor-start}));if(!m.doorPlan.doors.some(d=>d.id===m.entryDoorId))delete m.entryDoorId;}
     if(m.corePlan){
@@ -20,5 +23,6 @@ export function splitBuildingAtFloor(source,floor,id) {
       m.corePlan.cores=partition(m.corePlan.cores);m.corePlan.routes=partition(m.corePlan.routes);
     }
   }
+  cutHouse(source,lower,upper,floor);
   return {lower,upper};
 }

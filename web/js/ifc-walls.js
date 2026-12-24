@@ -47,7 +47,7 @@ function uncovered(a, b, cover) {
 }
 
 export function internalWalls(L) {
-  const units = (L?.units || []).flatMap((u) => shapesOf(u.shape)), cores = shapesOf(L?.cores), corridor = shapesOf(L?.corridor);
+  const units = (L?.planUnits && !L.house ? L.planUnits : L?.units || []).flatMap((u) => shapesOf(u.shape)), cores = shapesOf(L?.cores), corridor = shapesOf(L?.corridor);
   if (!units.length && !cores.length) return [];
   // plate: everything on the floor, gaps between neighbours closed
   const spaces = P.unionAll([...units, ...cores, ...corridor].map((s) => [s]));

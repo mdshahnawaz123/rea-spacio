@@ -81,7 +81,7 @@ export function coreItems(x) {
 
 /** A packed or placed stair from `base` up by `rise`: the step and landing solids, or null when it does not fit. */
 export function stairSolids(item, base, rise) {
-  const s = doglegStair({ x: item.centre[0], y: item.centre[1], angle: item.angle - Math.PI / 2, width: item.w + 0.001, depth: item.d + 0.001, stairs: 1, lifts: 0 }, rise, base);
+  const s = doglegStair({ x: item.centre[0], y: item.centre[1], angle: item.angle - Math.PI / 2, width: item.w + 0.001, depth: item.d + 0.001, stairs: 1, lifts: 0, ...(item.settings ? { stairSettings: item.settings } : {}) }, rise, base);
   return s.valid ? s : null;
 }
 export const itemFootprint = (i) => rectAt(i.centre, i.angle - Math.PI / 2, i.w, i.d);

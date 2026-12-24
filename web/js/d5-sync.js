@@ -3,6 +3,7 @@
 // and 1-click File System Access overwrite sync.
 import * as THREE from 'three';
 import { detailedBuilding } from './building-view.js';
+import { hasFacadeSystem } from './facade-system.js';
 import { bodyHeight } from './parametric.js';
 import { USES } from './model.js';
 
@@ -142,8 +143,8 @@ export function collectD5Buckets(project, D, opts = {}) {
   for (const x of D?.masses || []) {
     if (!x?.m) continue;
     const useLabel = (USES[x.m.use]?.label || x.m.use || 'Building').replace(/[^A-Za-z0-9]+/g, '_');
-    if (x.m.details) {
-      const group = detailedBuilding(x.m, x.floorData || x.layout);
+    if (x.m.details || hasFacadeSystem(x.m)) {
+      const group = detailedBuilding(x.m, x.floorData || x.layout, null, false, { facade: { exported: true } });
       group.updateMatrixWorld(true);
       group.traverse((o) => {
         if (!o.isMesh) return;

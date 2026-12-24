@@ -62,6 +62,25 @@ export const AL_SAFAT_RULES = Object.freeze([
   },
 ]);
 
+/** Glass the code asks for by glazing share of the external wall, as read in the edition named. */
+export const GLASS_RULE = Object.freeze({
+  edition: "Al Sa'fat v2.0, 2020", clause: '501.01',
+  bands: [
+    { key: 'low', upto: 40, silver: { u: 2.1, sc: 0.40 }, gold: { u: 1.9, sc: 0.32 }, light: 0.25 },
+    { key: 'mid', upto: 60, silver: { u: 1.9, sc: 0.32 }, gold: { u: 1.9, sc: 0.25 }, light: 0.10 },
+    { key: 'high', upto: 100, silver: { u: 1.9, sc: 0.25 }, gold: { u: 1.7, sc: 0.25 }, light: 0.10 },
+  ],
+});
+/** The band for a glazing share in percent: under 40, 40 to 60, over 60. */
+export const glassNeeded = (share) => (Number.isFinite(share) ? GLASS_RULE.bands[share < 40 ? 0 : share <= 60 ? 1 : 2] : null);
+/** Glass share and the glass it needs, per building and per direction (buildings with openings of their own or a facade system). */
+export function glassTable(project, D) {
+  return (D?.masses || []).filter((x) => x.m && x.m.use !== 'parking').map((x) => {
+    const fs = evaluateFacadeStudy(x.m, project, { buildingPartsFn: buildingParts, detailsOfFn: detailsOf, bodyHeightFn: bodyHeight });
+    return { id: x.m.id, name: x.m.name || 'Building', system: fs.system, share: fs.overallWwr, need: glassNeeded(fs.overallWwr), byOri: Object.fromEntries(['N', 'E', 'S', 'W'].map((o) => [o, fs.byOrientation[o].facadeArea > 0 ? fs.byOrientation[o].achievedWwr : null])) };
+  });
+}
+
 function numOrNull(v) {
   if (v === null || v === undefined || v === '') return null;
   const n = Number(v);

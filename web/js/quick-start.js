@@ -36,7 +36,7 @@ const MONEY = { sale: 'sale_price', cost: 'build_cost', land: 'land_cost' };
 const blank = () => ({
   v: 1, area_unit: 'm2', len_unit: 'm', plot_mode: 'size', width: '', depth: '', area: '',
   far: '', gfa: '', floors: '', height: '', coverage: '', front: '', side: '', rear: '', gap: '',
-  area_kind: 'gfa', bua_share: '', build: 'homes', mix: 'balanced', own: {}, sale: '', cost: '', land: '', papers: null,
+  area_kind: 'gfa', bua_share: '', build: 'homes', beds: '4', mix: 'balanced', own: {}, sale: '', cost: '', land: '', papers: null,
 });
 
 /** A typed number: thousands commas, spaces and Arabic digits are fine. '' -> null, not a number -> NaN. */
@@ -116,7 +116,7 @@ export function builtUpShare(project, input) {
     const o = (own && input.own?.[k]) || {}, size = own ? num(o.area) : null;
     return { share: Math.max(0, own ? num(o.share) || 0 : shares[k]), area: size > 0 ? size * areaK : project.units.mix[k]?.area || 0, bays: Number.isFinite(Number(pk[k] ?? NaN)) ? Number(pk[k]) : HOME_BAYS[k] ?? 1 };
   });
-  return gfaShareOfBuiltUp({ mix, visitors: Number(pk.visitor_pct) || 0, shops: input.build === 'shops' ? SHOP_SHARE : 0, shopArea: Number(pk.retail_m2_per_bay) || 0, villas: input.build === 'villas' });
+  return gfaShareOfBuiltUp({ mix, visitors: Number(pk.visitor_pct) || 0, shops: input.build === 'shops' ? SHOP_SHARE : input.build === 'offices' ? 100 : 0, shopArea: Number(input.build === 'offices' ? pk.office_m2_per_bay : pk.retail_m2_per_bay) || 0, villas: input.build === 'villas' });
 }
 
 /**
@@ -158,7 +158,10 @@ export function quickStartToProject(project, input) {
   const buaShare = !kindBua ? 1 : typedShare === null ? builtUpShare(project, input) : typedShare / 100;
   if (kindBua && limits.gfa.source !== 'start') limits.gfa = { ...limits.gfa, value: limits.gfa.value * buaShare, bua: limits.gfa.value, share: buaShare, shareTyped: typedShare !== null };
   // floors and height are one limit said twice: a missing one follows the other, so a starting value never cuts a typed one
-  const ground = B.podium_ftf, upper = B.typical_ftf, L = limits;
+  // offices need more height than homes: 4 m floors and a 6 m lobby (concept assumptions); homes get their own height back
+  const offices = input.build === 'offices';
+  if (offices) { if (B.typical_ftf < 4) { B.home_ftf = B.typical_ftf; B.typical_ftf = 4; } } else if (B.home_ftf) { B.typical_ftf = B.home_ftf; delete B.home_ftf; }
+  const ground = offices ? 6 : B.podium_ftf, upper = B.typical_ftf, L = limits;
   if (villas && L.floors.source === 'start' && L.height.source === 'start') L.floors.value = VILLA_FLOORS;
   if (L.height.source === 'start' && (L.floors.source !== 'start' || villas)) L.height = { value: Math.ceil(ground + (L.floors.value - 1) * upper), source: 'start', follows: 'floors' };
   else if (L.floors.source === 'start' && L.height.source !== 'start') L.floors = { value: 1 + Math.max(0, Math.floor((L.height.value - ground) / upper + 1e-9)), source: 'start', follows: 'height' };
@@ -174,7 +177,8 @@ export function quickStartToProject(project, input) {
 
   // what to build
   const shops = input.build === 'shops';
-  if (!villas) {
+  if (offices) Object.assign(B, { res_share: 0, retail_share: 0, office_share: 100, podium_floors: 1 });
+  else if (!villas) {
     Object.assign(B, shops ? { res_share: 100 - SHOP_SHARE, retail_share: SHOP_SHARE, office_share: 0, podium_floors: 1 } : { res_share: 100, retail_share: 0, office_share: 0, podium_floors: 1 });
     const own = input.mix === 'own', shares = MIXES[input.mix] || MIXES.balanced;
     let total = 0, ok = true;
@@ -188,6 +192,7 @@ export function quickStartToProject(project, input) {
     }
     if (own && ok && Math.abs(total - 100) > 1e-4) bad('own.studio.share', tr('qs.err_mix', 'The shares must add up to 100%. Now they add up to {n}%.', { n: N(total, 1) }));
   } else {
+    p.units.villa_beds = [3, 4, 5, 6].includes(Number(input.beds)) ? Number(input.beds) : 4;
     const gap = range('gap', num(input.gap), 0, 50);
     limits.gap = { value: gap === null ? VILLA_GAP : gap, source: gap === null ? 'start' : 'typed' };
     p.rules.min_separation = limits.gap.value;
@@ -326,8 +331,9 @@ function paint(focus = null) {
         <div class="qs-row qs-3">${fld('floors', tr('qs.floors', 'Floors with ground'))}${fld('height', tr('qs.height', 'Height'), 'm')}${fld('coverage', tr('qs.coverage', 'Ground covered'), '%')}</div>
         <div class="qs-row qs-3" style="margin:0">${fld('front', tr('qs.front', 'Road setback'), 'm')}${fld('side', tr('qs.side', 'Side setback'), 'm')}${fld('rear', tr('qs.rear', 'Back setback'), 'm')}</div></fieldset></div>
       <div><fieldset><legend>${tr('qs.build', 'What to build')}</legend>
-        ${seg('build', input.build, [['homes', tr('qs.homes', 'Apartments')], ['shops', tr('qs.shops', 'Apartments with shops below')], ['villas', tr('qs.villas', 'Villas')]], tr('qs.build', 'What to build'))}
-        ${villas ? `<div class="qs-row qs-2" style="margin:0">${fld('gap', tr('qs.gap', 'Space between villas'), 'm')}</div><p class="qs-note" style="margin:0">${tr('qs.villa_note', 'You get detached villas, twin villas and townhouses. The app counts each as a 4 bed home.')}</p>`
+        ${seg('build', input.build, [['homes', tr('qs.homes', 'Apartments')], ['shops', tr('qs.shops', 'Apartments with shops below')], ['villas', tr('qs.villas', 'Villas')], ['offices', tr('qs.offices', 'Offices')]], tr('qs.build', 'What to build'))}
+        ${villas ? `<div class="qs-row qs-2" style="margin:0">${fld('gap', tr('qs.gap', 'Space between villas'), 'm')}<label class="qs-f"><span>${tr('plans.h_beds', 'Bedrooms')}</span><select data-qs-set="beds" id="qs-beds">${[3, 4, 5, 6].map((b) => `<option ${String(input.beds || 4) === String(b) ? 'selected' : ''}>${b}</option>`).join('')}</select><span class="qs-tag"></span></label></div><p class="qs-note" style="margin:0">${tr('qs.villa_note', 'You get detached villas, twin villas and townhouses with their rooms on every floor. Five and six bedrooms may need a third floor.')}</p>`
+    : input.build === 'offices' ? `<p class="qs-note" style="margin:0">${tr('qs.office_note', 'You get office buildings with a core, toilets, tenants and desks on every floor. Floors of 4 m, a 6 m lobby and 10 m² of net area a person are starting values.')}</p>`
     : `<label class="qs-f"><span>${tr('qs.mix', 'Home sizes')}</span><select data-qs-set="mix" id="qs-mix">${[['small', tr('qs.mix_small', 'Mostly small homes')], ['balanced', tr('qs.mix_balanced', 'A bit of everything')], ['family', tr('qs.mix_family', 'Mostly family homes')], ['own', tr('qs.mix_own', 'My own mix')]].map(([v, t]) => `<option value="${v}" ${v === input.mix ? 'selected' : ''}>${H(t)}</option>`).join('')}</select><span class="qs-tag" id="qst-mix"></span></label>${input.mix === 'own' ? ownTable(au, S.project) : ''}`}</fieldset>
       <fieldset style="margin-top:14px"><legend>${tr('qs.money', 'Money')}</legend>
         <div class="qs-row qs-2">${fld('sale', tr('qs.sale', 'Sale price, net area'), sq ? tr('qs.aed_sqft', 'AED per sq ft') : tr('qs.aed_m2', 'AED per m²'))}${fld('cost', tr('qs.cost', 'Building cost, gross area'), sq ? tr('qs.aed_sqft', 'AED per sq ft') : tr('qs.aed_m2', 'AED per m²'))}</div>
@@ -379,7 +385,7 @@ function update(errors = []) {
     } else tag(k, k === 'area' && sourceOf(input, k) === 'papers' ? tr('qs.src_papers', "from the plot's papers") : '');
     if (err) { el.setAttribute('aria-invalid', 'true'); tag(k, err, 'err'); }
   }
-  if (input.build !== 'villas' && input.mix !== 'own') tag('mix', listed(HOME_TYPES.filter((k) => MIXES[input.mix][k]).map((k) => `${ltr(`${MIXES[input.mix][k]}%`)} ${typeName(k)}`)), 'start');
+  if (!['villas', 'offices'].includes(input.build) && input.mix !== 'own') tag('mix', listed(HOME_TYPES.filter((k) => MIXES[input.mix][k]).map((k) => `${ltr(`${MIXES[input.mix][k]}%`)} ${typeName(k)}`)), 'start');
   const own = $('#qst-own', box);
   if (own) {
     const sum = HOME_TYPES.reduce((t, k) => t + (num(input.own[k]?.share) || 0), 0), e = errors.find((x) => x.field.startsWith('own.'));
@@ -467,7 +473,7 @@ async function run() {
   if (q.errors.length) { document.getElementById(`qs-${q.errors[0].field}`)?.focus(); return; }
   const go = $('#qsGo', box), label = go.textContent, skip = $('#qsSkip', box), sum = $('#qsSum', box), ready = [], size = (v) => (input.area_unit === 'sqft' ? `${N(v / SQFT)} ${tr('qs.sqft', 'sq ft')}` : `${N(v)} m²`);
   // the line that says what is being done, and under it the options whose figures are final
-  const say = (t) => { sum.innerHTML = `<span>${H(t)}</span>${ready.map((o) => `<span class="qs-ready">${H(tr('qs.ready', 'Ready: {name}, {homes} homes, {gfa} of floor area', { name: designName(o.name), homes: N(o.units), gfa: size(o.gfa) }))}</span>`).join('')}`; };
+  const say = (t) => { sum.innerHTML = `<span>${H(t)}</span>${ready.map((o) => `<span class="qs-ready">${H(!o.units ? tr('qs.ready_office', 'Ready: {name}, {gfa} of floor area', { name: designName(o.name), gfa: size(o.gfa) }) : tr('qs.ready', 'Ready: {name}, {homes} homes, {gfa} of floor area', { name: designName(o.name), homes: N(o.units), gfa: size(o.gfa) }))}</span>`).join('')}`; };
   const heard = (i, of, name, done) => { if (done) { ready.push({ name, ...done }); say(ready.length < of ? tr('qs.more_ready', 'Working out the rooms of the other options…') : tr('qs.nearly', 'Nearly done…')); } else say(tr('qs.measuring', 'Measuring building {i} of {of}: {name}', { i: i + 1, of, name: designName(name) })); };
   working = new AbortController(); const { signal } = working;
   const stopper = document.createElement('button'); Object.assign(stopper, { type: 'button', id: 'qsCancel', className: 'btn ghost', textContent: tr('common.cancel', 'Cancel') });
@@ -499,7 +505,7 @@ function explain(q, options, free) {
   const b = q.project.brief, sq = input.area_unit === 'sqft', A = (v) => `${N(sq ? v / SQFT : v)} ${sq ? tr('qs.sqft', 'sq ft') : 'm²'}`, left = regionArea(buildable(q.project.site, b).region);
   const n = (v) => N(v, 2), lines = [];
   if (!left) lines.push(tr('qs.stop_nothing_left', 'The setbacks ({front} m, {side} m and {rear} m) take the whole plot. Nothing is left to build on.', { front: n(b.setback_front), side: n(b.setback_side), rear: n(b.setback_rear) }));
-  else if (!options.length) lines.push(tr('qs.stop_left', 'After the setbacks {left} of the {plot} plot is left. No building with homes fits there within the limits.', { left: A(left), plot: A(q.area) }));
+  else if (!options.length) lines.push(input.build === 'offices' ? tr('qs.stop_left_office', 'After the setbacks {left} of the {plot} plot is left. No office building with a core fits there within the limits.', { left: A(left), plot: A(q.area) }) : tr('qs.stop_left', 'After the setbacks {left} of the {plot} plot is left. No building with homes fits there within the limits.', { left: A(left), plot: A(q.area) }));
   else {
     const near = closest(options);
     lines.push(tr('qs.stop_near', 'Every building breaks a limit. The closest one, {name}, breaks:', { name: H(near.name) }) + `<ul>${near.fails.map((c) => `<li><b>${H(tx('checks.rule', c.rule))}</b>: ${H(c.value)} (${H(c.limit)})</li>`).join('')}</ul>`);

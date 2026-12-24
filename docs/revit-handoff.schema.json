@@ -1,0 +1,738 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rea.local/schemas/revit-handoff-1.0.schema.json",
+  "title": "REA Spacio Revit Handoff v1.0",
+  "type": "object",
+  "required": [
+    "schema",
+    "units",
+    "generated_at",
+    "project",
+    "assumptions",
+    "levels",
+    "buildings"
+  ],
+  "properties": {
+    "schema": {
+      "const": "rea-spacio-revit-handoff/1.0"
+    },
+    "units": {
+      "const": "metres"
+    },
+    "generated_at": {
+      "type": "string",
+      "minLength": 10
+    },
+    "project": {
+      "type": "object",
+      "required": [
+        "name",
+        "alternative_name",
+        "address",
+        "base_point",
+        "true_north_deg",
+        "coordinate_system",
+        "plot_outline"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "alternative_name": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "base_point": {
+          "type": "object",
+          "required": [
+            "x_m",
+            "y_m",
+            "z_m",
+            "lat",
+            "lon"
+          ],
+          "properties": {
+            "x_m": {
+              "type": "number"
+            },
+            "y_m": {
+              "type": "number"
+            },
+            "z_m": {
+              "type": "number"
+            },
+            "lat": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "lon": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          }
+        },
+        "true_north_deg": {
+          "type": "number"
+        },
+        "coordinate_system": {
+          "type": "object",
+          "required": [
+            "kind",
+            "axes",
+            "transform_note"
+          ],
+          "properties": {
+            "kind": {
+              "const": "local_metres"
+            },
+            "axes": {
+              "type": "object",
+              "required": [
+                "x",
+                "y",
+                "z"
+              ],
+              "properties": {
+                "x": {
+                  "type": "string"
+                },
+                "y": {
+                  "type": "string"
+                },
+                "z": {
+                  "type": "string"
+                }
+              }
+            },
+            "transform_note": {
+              "type": "string"
+            }
+          }
+        },
+        "plot_outline": {
+          "$ref": "#/$defs/shapeList"
+        }
+      }
+    },
+    "assumptions": {
+      "type": "object",
+      "required": [
+        "default_exterior_wall_thickness_m",
+        "note"
+      ],
+      "properties": {
+        "default_exterior_wall_thickness_m": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    },
+    "levels": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "elevation_m"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "elevation_m": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "buildings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "tag",
+          "name",
+          "use",
+          "floors",
+          "base_m",
+          "top_m",
+          "wall_thickness_m",
+          "wall_thickness_assumed",
+          "grids",
+          "levels"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "tag": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "use": {
+            "type": "string"
+          },
+          "floors": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "base_m": {
+            "type": "number"
+          },
+          "top_m": {
+            "type": "number"
+          },
+          "wall_thickness_m": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "wall_thickness_assumed": {
+            "type": "boolean"
+          },
+          "grids": {
+            "type": "object",
+            "required": [
+              "max_span_m",
+              "x_lines",
+              "y_lines",
+              "columns"
+            ],
+            "properties": {
+              "max_span_m": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "x_lines": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/gridLine"
+                }
+              },
+              "y_lines": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/gridLine"
+                }
+              },
+              "columns": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/point2"
+                }
+              }
+            }
+          },
+          "levels": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "level_index",
+                "level_id",
+                "level_name",
+                "elevation_m",
+                "storey_height_m",
+                "use",
+                "floor_outlines",
+                "exterior_walls",
+                "cores",
+                "corridors",
+                "units",
+                "openings"
+              ],
+              "properties": {
+                "level_index": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "level_id": {
+                  "type": "string"
+                },
+                "level_name": {
+                  "type": "string"
+                },
+                "elevation_m": {
+                  "type": "number"
+                },
+                "storey_height_m": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "use": {
+                  "type": "string"
+                },
+                "floor_outlines": {
+                  "$ref": "#/$defs/shapeList"
+                },
+                "exterior_walls": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "start",
+                      "end",
+                      "outer_start",
+                      "outer_end",
+                      "length_m",
+                      "height_m",
+                      "thickness_m",
+                      "thickness_assumed",
+                      "courtyard",
+                      "orientation"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "start": {
+                        "$ref": "#/$defs/point2"
+                      },
+                      "end": {
+                        "$ref": "#/$defs/point2"
+                      },
+                      "outer_start": {
+                        "$ref": "#/$defs/point2"
+                      },
+                      "outer_end": {
+                        "$ref": "#/$defs/point2"
+                      },
+                      "length_m": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "height_m": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "thickness_m": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "thickness_assumed": {
+                        "type": "boolean"
+                      },
+                      "courtyard": {
+                        "type": "boolean"
+                      },
+                      "orientation": {
+                        "enum": [
+                          "N",
+                          "E",
+                          "S",
+                          "W"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "cores": {
+                  "$ref": "#/$defs/shapeList"
+                },
+                "corridors": {
+                  "$ref": "#/$defs/shapeList"
+                },
+                "units": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "unit_id",
+                      "type",
+                      "type_label",
+                      "nia_m2",
+                      "outline",
+                      "rooms"
+                    ],
+                    "properties": {
+                      "unit_id": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": "string"
+                      },
+                      "type_label": {
+                        "type": "string"
+                      },
+                      "nia_m2": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "outline": {
+                        "$ref": "#/$defs/shapeList"
+                      },
+                      "rooms": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "kind",
+                            "name",
+                            "area_m2",
+                            "outline"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "area_m2": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "outline": {
+                              "$ref": "#/$defs/shapeList"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "openings": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "kind",
+                      "orientation",
+                      "center_m",
+                      "width_m",
+                      "height_m",
+                      "angle_rad"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "enum": [
+                          "window",
+                          "door",
+                          "shading_fin"
+                        ]
+                      },
+                      "fin_type": {
+                        "enum": [
+                          "horizontal",
+                          "vertical"
+                        ]
+                      },
+                      "orientation": {
+                        "enum": [
+                          "N",
+                          "E",
+                          "S",
+                          "W"
+                        ]
+                      },
+                      "center_m": {
+                        "$ref": "#/$defs/point3"
+                      },
+                      "width_m": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "depth_m": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "height_m": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "sill_m": {
+                        "type": "number"
+                      },
+                      "angle_rad": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "roof": {
+            "$ref": "#/$defs/roof"
+          },
+          "facade_system": {
+            "$ref": "#/$defs/facade_system"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "point2": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "number"
+      }
+    },
+    "point3": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "number"
+      }
+    },
+    "ring": {
+      "type": "array",
+      "minItems": 3,
+      "items": {
+        "$ref": "#/$defs/point2"
+      }
+    },
+    "shape": {
+      "type": "object",
+      "required": [
+        "outer",
+        "holes",
+        "area_m2"
+      ],
+      "properties": {
+        "outer": {
+          "$ref": "#/$defs/ring"
+        },
+        "holes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ring"
+          }
+        },
+        "area_m2": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "shapeList": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/shape"
+      }
+    },
+    "gridLine": {
+      "type": "object",
+      "required": [
+        "name",
+        "start",
+        "end"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "start": {
+          "$ref": "#/$defs/point2"
+        },
+        "end": {
+          "$ref": "#/$defs/point2"
+        }
+      }
+    },
+    "roof": {
+      "type": "object",
+      "required": [
+        "kind",
+        "slope_deg",
+        "eaves_m",
+        "top_of_walls_m",
+        "eaves_elevation_m",
+        "footprint",
+        "faces"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "gable",
+            "hip",
+            "mansard",
+            "shed"
+          ]
+        },
+        "slope_deg": {
+          "type": "number",
+          "minimum": 5
+        },
+        "colour": {
+          "type": "string"
+        },
+        "eaves_m": {
+          "type": "number",
+          "minimum": 0
+        },
+        "top_of_walls_m": {
+          "type": "number"
+        },
+        "eaves_elevation_m": {
+          "type": "number"
+        },
+        "footprint": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "outer",
+              "outer_slopes",
+              "holes",
+              "hole_slopes"
+            ],
+            "properties": {
+              "outer": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "minItems": 3
+              },
+              "outer_slopes": {
+                "type": "array",
+                "items": {
+                  "type": "boolean"
+                },
+                "minItems": 3
+              },
+              "holes": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "minItems": 3
+                }
+              },
+              "hole_slopes": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          },
+          "minItems": 1
+        },
+        "faces": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "points",
+              "wall"
+            ],
+            "properties": {
+              "points": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                },
+                "minItems": 3
+              },
+              "wall": {
+                "type": "boolean"
+              }
+            }
+          },
+          "minItems": 1
+        },
+        "skylights": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "points",
+              "width_m",
+              "length_m"
+            ],
+            "properties": {
+              "points": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                },
+                "minItems": 4,
+                "maxItems": 4
+              },
+              "width_m": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "length_m": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    "facade_system": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

@@ -2,7 +2,9 @@
 // Exports levels, structural grids, floor outlines, exterior wall centrelines, cores, units & rooms,
 // and facade openings/fins (from T-031 when present) in local metres with explicit coordinate transform.
 import * as P from './poly.js';
-import { floorBase, bodyHeight, storeyHeight, detailsOf, buildingParts, floorUse, floorLayout } from './parametric.js';
+import { floorBase, bodyHeight, storeyHeight, detailsOf, buildingParts, floorUse, floorLayout, roofFaces, shapeRoofLights } from './parametric.js';
+import { roofShape, roofFootprint, ROOF_DEFAULTS } from './roof-shapes.js';
+import { SYSTEMS, hasFacadeSystem } from './facade-system.js';
 import { buildingGrid } from './structure.js';
 import { roomsForUnit } from './apartment-rooms.js';
 import { unitLabel } from './layout.js';
@@ -62,6 +64,24 @@ function extractWallCentrelines(shapes, heightM, thicknessM, thicknessAssumed) {
     }
   }
   return walls;
+}
+
+const pt3 = ([x, y, z]) => [r3(x), r3(y), r3(z)];
+/** The shaped roof of a building (optional in the file; add-ins that do not know it ignore it). */
+function roofForHandoff(m) {
+  const q = roofShape(m); if (!q) return null;
+  const top = m.base + bodyHeight(m), foot = roofFootprint(m), faces = roofFaces(m);
+  return {
+    kind: m.roof.kind,
+    slope_deg: r2(m.roof.angle ?? ROOF_DEFAULTS.angle),
+    colour: m.roof.color || ROOF_DEFAULTS.color,
+    eaves_m: r3(m.roof.eaves || 0),
+    top_of_walls_m: r3(top),
+    eaves_elevation_m: r3(top + foot.low),
+    footprint: foot.loops.map((l) => ({ outer: ring2(l.outer), outer_slopes: l.outer_slopes, holes: l.holes.map(ring2), hole_slopes: l.hole_slopes })),
+    faces: faces.map((pts, i) => ({ points: pts.map(pt3), wall: !!q.faces[i].wall })),
+    skylights: shapeRoofLights(m).map((l) => ({ points: l.glass.map(pt3), width_m: r3(l.width), length_m: r3(l.length) })),
+  };
 }
 
 function resolveRoomsForHandoff(u, L) {
@@ -165,7 +185,7 @@ export function buildRevitHandoff(project, D, opts = {}) {
       const L = floorLayout(x, k);
       const lvlRec = levels.find((l) => Math.abs(l.elevation_m - elev) < 0.002);
 
-      const units = (use === 'residential' ? (L.units || []) : []).map((u, uIdx) => {
+      const units = (use === 'residential' || L.planUnits ? (L.planUnits || L.units || []) : []).map((u, uIdx) => {
         const uId = `${tag}-L${String(k).padStart(2, '0')}-U${String(uIdx + 1).padStart(3, '0')}`;
         const nia = r2(unitNia(u));
         const rooms = resolveRoomsForHandoff(u, L);
@@ -241,6 +261,8 @@ export function buildRevitHandoff(project, D, opts = {}) {
       wall_thickness_assumed: wallAssumed,
       grids,
       levels: floorLevels,
+      ...(roofShape(m) ? { roof: roofForHandoff(m) } : {}),
+      ...(hasFacadeSystem(m) ? { facade_system: { key: m.facade.spec.system, name: SYSTEMS[m.facade.spec.system].label } } : {}),
     };
   });
 

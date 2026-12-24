@@ -11,6 +11,7 @@ import { coreGeometry, centralCore, centralCoreWidth, sideCore, sideCoreWidth, s
 import { setOutPlan } from './set-out.js';
 import { addSideCores, openFloor, homeLobby, homesReach, walkOf } from './shafts.js';
 import { roomsForLayout, roomsOK } from './apartment-rooms.js';
+import { officeFloor, plainOffice } from './office-plan.js';
 import { shortestWalks } from './shortest-walks.js';
 
 const LIFT = 2.6 * 2.7, STAIR = 3.0 * 6.4, LOBBY = 2.6 * 2.6;
@@ -1001,7 +1002,20 @@ export function layoutMass(m, project, floor=0, above=null) {
   if (!gross) {if(m.corePlan){const access=coreGeometry(m.corePlan,floor,F);return {...base,access,core:access.core};}return base;}
   // an open floor under homes: their stairs and lifts come straight down through it, with a way out on the ground
   const kept = setOutKept(m) && !m.corePlan && (!m.details || (detailsOf(m).cores && !detailsOf(m).custom_cores && detailsOf(m).core_access === 'legacy')), ground = kept && floor === 0 && m.base < 0.1;
+  // an office cut into parts keeps its plan where its core takes the cores above; else the general floor, never with more net area than its own plan has
+  if (kept && above?.corePlans?.length && kind === 'office' && m.officePlan) {
+    const need = atLeast(needOf(kind, m, 0, gross, m.base + bodyHeight(m), rules), above.core), own = officeFloor(m, F, { need, rules, corridor: U.corridor_w, ground, streets: streetsOf(project.site) }).layout;
+    if (own && P.regionArea(P.difference(above.cores, P.offset(own.cores, 0.35))) < 0.5) return ownLayout(own);
+    const { officePlan, ...bare } = m, plain = layoutMass(bare, project, floor, above), nia = own ? Math.min(plain.nia, own.eff * gross) : plain.nia;
+    return { ...plain, nia, eff: nia / gross, office: { ...plainOffice(m, plain, 'given_core'), nia } };
+  }
   if (kept && above?.corePlans?.length && ['retail', 'office', 'parking'].includes(kind)) return openFloor(m, kind, F, { above, rules, ground, streets: streetsOf(project.site), core: atLeast(coreNeed(kind, m.floors, 0, gross, m.base + bodyHeight(m), rules), above.core) });
+  // a building planned as an office (office-plan.js); an outline that takes no such plan keeps the general one and says why
+  if (kind === 'office' && m.officePlan) {
+    const { officePlan, ...bare } = m, fits = kept && !above, off = fits ? officeFloor(m, F, { need: needOf(kind, m, 0, gross, m.base + bodyHeight(m), rules), rules, corridor: U.corridor_w, ground, streets: streetsOf(project.site) }) : { why: 'given_core' };
+    if (off.layout) return ownLayout(off.layout);
+    const plain = layoutMass(bare, project, floor, above); return { ...plain, office: plainOffice(m, plain, off.why) };
+  }
   if (kind === 'parking') {
     if(m.corePlan){const access=coreGeometry(m.corePlan,floor,F),usable=Math.max(0,gross-P.regionArea([...access.cores,...access.corridor]));return {...base,cores:access.cores,corridor:access.corridor,core:access.core,access,bays:Math.floor(usable*.85/30),nia:usable*.85,eff:usable*.85/gross};}
     const through = above ? P.intersect(above.cores, F) : [], usable = Math.max(0, gross - P.regionArea(through));

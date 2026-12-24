@@ -7,6 +7,7 @@ import { uid } from './model.js';
 import { buildable, plotRegion, plotArea } from './sitecalc.js';
 import { roadFrameAngle, plotRing } from './plot-edit.js';
 import { createSteppedUpperMass } from './building-offset.js';
+import { frontEdge, edgeNormal, housePlan } from './villa-plan.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
 
@@ -91,6 +92,17 @@ export function generateVillasAlongPath(points, opts = {}) {
   const subPlotClip = opts.subPlotClipRegion || plotClip;
   const tagVillaPlan = !!opts.tagVillaPlan;
   const startIdx = opts.startIndex || 1;
+  // rooms (villa-plan.js): asked for with opts.beds; without it a house is an outline as before
+  const wish = opts.beds ? { v: 1, beds: Math.max(3, Math.min(6, Math.round(Number(opts.beds)))), maid: opts.maid !== false, driver: !!opts.driver, garage: Math.max(0, Math.min(2, Math.round(Number(opts.garage) || 0))), pool: !!opts.pool } : null;
+  const plan = (m, normal, rIdx, last, more = {}) => {
+    if (!wish) return m;
+    // neighbours in a row are mirrored: stairs and service sides stand back to back; a shared wall has no window
+    const front = frontEdge(m.shapes, normal), e = m.shapes[0].outer, a = e[front], b = e[(front + 1) % e.length], along = (b[0] - a[0]) * more.u[0] + (b[1] - a[1]) * more.u[1] > 0, party = along ? [rIdx > 0, !last] : [!last, rIdx > 0];
+    const odd = (modeKey === 'detached' ? unitNum : rIdx) % 2 === 1; m.homePlan = { ...wish, front, mirror: along ? odd : !odd, party, front_m: r2(frontOffset), rear_m: r2(rearGarden), ...(upperStepback > 0.05 && floors >= 2 ? { step: r2(upperStepback) } : {}), ...(more.inset ? { inset: r2(more.inset) } : {}), ...(more.level ? { level: more.level } : {}), of: floors };
+    // the bays that really stand on the plot of a planned house
+    if (m.plotBays != null) { const h = housePlan({ ...m, plotBays: 3 }); if (h.ok) m.plotBays = h.cars; }
+    return m;
+  };
   // cars park in front of the house: 2.5 m a bay across its width, when the front garden is a bay deep
   const plotBays = frontOffset >= 5 ? Math.min(3, Math.floor(unitWidth / 2.5)) : 0;
 
@@ -181,13 +193,14 @@ export function generateVillasAlongPath(points, opts = {}) {
               name: `${baseName} (Upper)`,
             });
             masses.push(groundMass);
+            plan(groundMass, [-n[0], -n[1]], rIdx, rIdx === run.length - 1, { u });
             if (upRes.ok) {
               if (tagVillaPlan) upRes.mass.villaPlan = true;
-              upRes.mass.wholeHome = true; upRes.mass.homeOf = groundMass.id; delete upRes.mass.plotBays;
+              upRes.mass.wholeHome = true; upRes.mass.homeOf = groundMass.id; delete upRes.mass.plotBays; plan(upRes.mass, [-n[0], -n[1]], rIdx, rIdx === run.length - 1, { u, inset: upperStepback, level: 1 });
               masses.push(upRes.mass);
             }
           } else {
-            masses.push({
+            masses.push(plan({
               id: uid(),
               buildingId: bId,
               ...(tagVillaPlan ? { villaPlan: true } : {}),
@@ -199,7 +212,7 @@ export function generateVillasAlongPath(points, opts = {}) {
               base: 0,
               autoBase: false,
               shapes: P.clean([{ outer: bldgRing, holes: [] }]),
-            });
+            }, [-n[0], -n[1]], rIdx, rIdx === run.length - 1, { u }));
           }
 
           subPlots.push({
@@ -434,6 +447,7 @@ export function subdivideVillaMasterplan(site, brief, opts = {}) {
         subPlotClipRegion: plotForSubPlots,
         tagVillaPlan: true,
         startIndex: nextUnit,
+        beds: opts.beds, maid: opts.maid, driver: opts.driver, garage: opts.garage, pool: opts.pool,
       });
       if (res.subPlots.length > 0) {
         allMassesL.push(...res.masses);
@@ -461,10 +475,11 @@ export function subdivideVillaMasterplan(site, brief, opts = {}) {
   const activeRoadUnion = activeRoadPieces.length ? P.unionAll(activeRoadPieces.map((s) => [s])) : [];
 
   // Transform all generated masses, sub-plots, and connected road polygons back to world coordinates
-  const masses = allMassesL.map((m) => ({
-    ...m,
-    shapes: P.clean(toW(m.shapes)),
-  }));
+  const masses = allMassesL.map((m) => {
+    const shapes = P.clean(toW(m.shapes));
+    // the road side is kept as a wall number, which cleaning the turned outline may change
+    return { ...m, shapes, ...(m.homePlan ? { homePlan: { ...m.homePlan, front: frontEdge(shapes, P.rot(edgeNormal(m.shapes, m.homePlan.front), [0, 0], angle)) } } : {}) };
+  });
   const subPlots = allSubPlotsL.map((sp) => ({
     ...sp,
     ring: P.ccw(ringToW(sp.ring)),

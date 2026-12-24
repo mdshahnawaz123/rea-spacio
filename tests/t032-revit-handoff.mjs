@@ -161,3 +161,17 @@ for (const [bIdx, b] of handoff.buildings.entries()) {
 }
 
 console.log(`t032-revit-handoff: ${checks} checks passed`);
+
+// 7. Roof and facade system: optional fields, valid against the schema, absent for a flat roof and an older facade
+{
+  ok(handoff.buildings.every((b) => !('roof' in b) && !('facade_system' in b)), 'no roof or facade system fields without them');
+  const sloped = { ...b1, id: 'roofed', floorOverrides: undefined, details: { ...b1.details, roof: 'flat' }, roof: { kind: 'gable', angle: 30, eaves: 0.5, sky: { n: 2, w: 0.8, l: 1.2 } }, facade: { v: 1, spec: { system: 'french' } } };
+  const h = buildRevitHandoff(project, computeDesign(project, { id: 'o2', name: 'R', masses: [sloped] }), { generatedAt: '2026-12-24T00:00:00Z' }), b = h.buildings[0];
+  validateAgainstSchema(h, schema, schema);
+  ok(h.schema === REVIT_HANDOFF_SCHEMA, 'still version 1.0');
+  ok(b.roof.kind === 'gable' && b.roof.footprint[0].outer_slopes.filter(Boolean).length === 2, 'a gable slopes from two edges');
+  near(b.roof.top_of_walls_m - b.roof.eaves_elevation_m, 0.5 * Math.tan(Math.PI / 6), 0.002, 'the eaves hang below the wall top');
+  ok(b.roof.faces.some((f) => f.wall) && b.roof.faces.some((f) => !f.wall) && b.roof.skylights.length === 2, 'faces, end walls and roof windows');
+  ok(b.facade_system.name === 'French windows and balconies' && b.facade_system.key === 'french', 'facade system name');
+}
+console.log(`t032-revit-handoff: ${checks} checks passed with roof fields`);

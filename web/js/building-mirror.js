@@ -5,6 +5,7 @@ import { doorSource,doorPlanState } from './doors.js';
 import { roofFrame,detailsOf,storeyHeight } from './parametric.js';
 import { pathFootprint } from './building-path.js';
 import { mirrorRoof } from './roof-shapes.js';
+import { carryFacade } from './facade-rules.js';
 
 export function mirrorBuilding(source,axis,center=P.regionCentroid(source.shapes)) {
   if(!['x','y'].includes(axis)||!Array.isArray(center)||center.length!==2||!center.every(Number.isFinite))throw new Error('Choose a valid mirror axis and centre.');
@@ -15,6 +16,8 @@ export function mirrorBuilding(source,axis,center=P.regionCentroid(source.shapes
   if(source.outline){const n=source.outline.points.length;next.outline={points:Array.from({length:n},(_,i)=>reflect(source.outline.points[(n-i)%n])),bows:source.outline.bows.slice().reverse()};}
   if(next.pathDefinition){next.pathDefinition.points=next.pathDefinition.points.map(reflect);if(next.pathDefinition.alignment==='left')next.pathDefinition.alignment='right';else if(next.pathDefinition.alignment==='right')next.pathDefinition.alignment='left';next.shapes=pathFootprint(next.pathDefinition);}
   mirrorRoof(source,next,reflect);
+  if(source.facade)next.facade=carryFacade(source,next,{map:reflect,flip:true});
+  if(next.homePlan){const n=source.shapes[0].outer.length,w=next.homePlan;w.front=((n-2-(w.front||0))%n+n)%n;w.mirror=!w.mirror;if(w.party)w.party=[w.party[1],w.party[0]];}
   // Shape presets and template placements do not encode reflection handedness.
   delete next.footprintPreset;delete next.typeId;delete next.templateId;delete next.templatePlacement;
   if(roof){

@@ -3,9 +3,12 @@ import { buildable, plotArea, plotRegion } from './sitecalc.js';
 import { roadFrameAngle } from './plot-edit.js';
 import { generateAll, selectThreeConcepts } from './generate.js';
 import { computeDesign, settleBases } from './metrics.js';
+import { startFacades } from './facade-marks.js';
 import { planningFails } from './appraisal.js';
 import { VILLA_MODES, subdivideVillaMasterplan, generateVillasAlongPath } from './villa-planner.js';
 import { regionArea } from './poly.js';
+import { HOUSE_SIZES } from './villa-plan.js';
+import { officeForms } from './office-forms.js';
 
 const VILLA_KINDS = ['detached', 'twin', 'townhouse'];
 /** Room for a car in front of a villa (m). Concept assumption. */
@@ -21,21 +24,21 @@ export const tick = () => new Promise((r) => setTimeout(r, 0));
 export async function makeOptions(p, build, step = null) {
   const { region: B } = buildable(p.site, p.brief);
   if (!regionArea(B)) return [];
-  const brief = p.brief, road = roadFrameAngle(p.site.plot, p.site.frontEdges), villas = build === 'villas';
+  const brief = p.brief, road = roadFrameAngle(p.site.plot, p.site.frontEdges), villas = build === 'villas', offices = build === 'offices';
   const ctx = { B, plotArea: plotArea(p.site), brief, roadAngle: road == null ? undefined : road };
-  let options = villas ? villaOptions(p, B) : generateAll({ ...ctx, plot: plotRegion(p.site) }).filter((o) => o.masses.length);
-  if (!villas) {
+  let options = villas ? villaOptions(p, B) : offices ? officeForms(p, B) : generateAll({ ...ctx, plot: plotRegion(p.site) }).filter((o) => o.masses.length);
+  if (!villas && !offices) {
     // the choice measures each form itself, after setting its column lines out on the plan
     options = selectThreeConcepts(options, { ...ctx, plot: plotRegion(p.site), project: p }, step, step && ((n, of, o) => o.D.units > 0 && step(n, of, o.name, readyFigures(o)))).filter((o) => o.D.units > 0);
   } else {
     for (let i = 0; i < options.length; i++) {
       const o = options[i];
       if (step) { step(i, options.length, o.name); await tick(); }
-      settleBases(o.masses);
+      settleBases(o.masses); startFacades(o.masses);
       o.D = computeDesign(p, { masses: o.masses });
     }
-    options = options.filter((o) => o.D.units > 0);
-    options.sort((a, b) => planningFails(a.D).length - planningFails(b.D).length || b.D.units - a.D.units);
+    options = options.filter((o) => o.D.units > 0 || (offices && o.D.nia > 0));
+    options.sort((a, b) => planningFails(a.D).length - planningFails(b.D).length || b.D.units - a.D.units || (offices ? b.D.nia - a.D.nia : 0));
   }
   return options.map((o) => ({ ...o, fails: planningFails(o.D) }));
 }
@@ -44,7 +47,8 @@ export async function makeOptions(p, build, step = null) {
 function villaOptions(p, B) {
   const plotR = plotRegion(p.site), i = p.site.frontEdges?.[0] || 0, n = p.site.plot.length, out = [];
   for (const mode of VILLA_KINDS) {
-    const opts = { mode, floors: Math.min(4, p.brief.max_floors), sideGap: p.rules.min_separation, frontOffset: Math.max(VILLA_FRONT, VILLA_MODES[mode].frontOffset) };
+    const beds = Number(p.units.villa_beds) || 4, [unitWidth, unitDepth] = HOUSE_SIZES[mode][beds] || HOUSE_SIZES[mode][4];      // a house size that holds the bedrooms asked for
+    const opts = { mode, beds, maid: true, pool: true, unitWidth, unitDepth, floors: Math.min(4, p.brief.max_floors), sideGap: p.rules.min_separation, frontOffset: Math.max(VILLA_FRONT, VILLA_MODES[mode].frontOffset) };
     const rows = subdivideVillaMasterplan(p.site, p.brief, opts);
     const edge = generateVillasAlongPath([p.site.plot[i], p.site.plot[(i + 1) % n]], { ...opts, sideGap: Math.max(opts.sideGap, 2 * p.brief.setback_side), frontOffset: Math.max(opts.frontOffset, p.brief.setback_front), clipToBuildable: true, buildableRegion: B, plotRegion: plotR });
     const best = edge.masses.length > rows.masses.length ? { ...edge, roads: [] } : rows;

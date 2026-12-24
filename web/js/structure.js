@@ -80,12 +80,12 @@ export function buildingGrid(x, project) {
     (x.floorData || [])[0] || { layout: x.layout };
   const L = floor.layout || x.layout || {};
   const F = x.m?.shapes || [];
-  const g = plateGrid(F, maxSpan, x.m?.columnGrid);
+  const g = plateGrid(F, maxSpan, x.m?.columnGrid || L.columnGrid);
   if (!g) return null;
   // stairs, lift shafts and lobbies keep clear of columns: the core walls carry the floor there
   const solid = L.corePlans?.length ? L.cores || [] : [];
   if (solid.length) g.columns = g.columns.filter((c) => !solid.some((s) => P.inShape(c, s) && P.ringDist(c, s.outer) > 0.05));
-  const homes = (L.units || []).flatMap((u) => (Array.isArray(u.shape) ? u.shape : [u.shape])).filter((h) => h && h.outer);
+  const homes = (L.housePlan?.ok ? L.planUnits[0].rooms : L.units || []).flatMap((u) => (Array.isArray(u.shape) ? u.shape : [u.shape])).filter((h) => h && h.outer);
   const homeCount = (L.units || []).length;
   let inHomes = 0;
   for (const c of g.columns) {

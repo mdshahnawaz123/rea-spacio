@@ -131,7 +131,7 @@ function entrance(S, door, h, base, cut, glow) {
   bx(0, 1.3, 0, 0.05, 6.2, 2.6, 0xcfc6b8);
   return k.mesh({ ...cut, ...glow, emissive: 0x2a2114, emissiveIntensity: 0.35 });
 }
-function garageDoor(S, g, base, cut) {
+export function garageDoor(S, g, base, cut) {
   const a = Math.atan2(g.out[0], -g.out[1]), k = new Solids(), t = [Math.cos(a), Math.sin(a)], at = (s, off) => [g.at[0] + t[0] * s + g.out[0] * off, g.at[1] + t[1] * s + g.out[1] * off];
   k.box(...at(0, -0.1), base, base + 2.75, g.w, 0.36, a, 0x2b2c2d); k.box(...at(0, 0.1), base + 2.7, base + 3.0, g.w + 0.7, 0.8, a, S.accent);
   for (const s of [-1, 1]) k.box(...at(s * (g.w / 2 + 0.18), 0.05), base, base + 2.8, 0.36, 0.7, a, S.stone);
@@ -142,8 +142,8 @@ function garageDoor(S, g, base, cut) {
  * The roof of one building: parapet, stair and lift overrun above the design's own cores, plant behind a screen, solar
  * panels and a terrace. covered = parts built over (they stay clear); garden = the design has a roof garden here.
  */
-export function buildRoof(m, { clip = null, cores = [], covered = [], garden = false, plain = false, terrace = m.use === 'residential' || m.use === 'hotel', parapet = true } = {}) {
-  const S = styleOf(m) || STYLES.residential[0], top = (m.base || 0) + bodyHeight(m), k = new Solids(), panels = new Solids(), wood = new Solids(), out = [];
+export function buildRoof(m, { clip = null, cores = [], covered = [], garden = false, plain = false, terrace = m.use === 'residential' || m.use === 'hotel', parapet = true, look = null, plant = true } = {}) {
+  const S = look || styleOf(m) || STYLES.residential[0], top = (m.base || 0) + bodyHeight(m), k = new Solids(), panels = new Solids(), wood = new Solids(), out = [];
   const roof = covered.length ? P.difference(m.shapes, covered) : m.shapes; if (P.regionArea(roof) < 12) return out;
   const cut = { clippingPlanes: clip, clipShadows: true }, wall = new THREE.Color(S.wall);
   const outer = P.offset(roof, S.proud || 0.02), inner = P.offset(roof, -0.28);
@@ -153,7 +153,7 @@ export function buildRoof(m, { clip = null, cores = [], covered = [], garden = f
   const long = P.mrr(P.regionPts(roof)), ang = long.angle, u = [Math.cos(ang), Math.sin(ang)], v = [-u[1], u[0]], keep = [];
   // stair and lift overrun, where the design has its cores (or at the middle while it has none)
   const c0 = P.regionCentroid(roof), spots = cores.length ? cores : P.regionArea(roof) > 90 && P.inRegion(c0, free) ? [P.orientedRect(c0, 6, 4, ang)] : [];
-  for (const c of spots) { const part = P.intersect([c], P.offset(roof, -0.5)); if (P.regionArea(part) < 4) continue; k.slab(part, top, top + 2.7, 0xe3ddd2); k.slab(P.offset(part, 0.18), top + 2.7, top + 2.88, S.frame); keep.push(...P.offset(part, 1.1)); }
+  for (const c of spots) { const part = P.intersect([c], P.offset(roof, -0.5)); if (P.regionArea(part) < 4) continue; k.slab(part, top, top + 2.7, look ? wall : 0xe3ddd2); k.slab(P.offset(part, 0.18), top + 2.7, top + 2.88, S.frame); keep.push(...P.offset(part, 1.1)); }
   if (keep.length) free = P.difference(free, keep);
   const fits = (p, w, d) => [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]].every(([a, b]) => P.inRegion([p[0] + u[0] * a * w / 2 + v[0] * b * d / 2, p[1] + u[1] * a * w / 2 + v[1] * b * d / 2], free));
   const take = (p, w, d) => { free = P.difference(free, [P.orientedRect(p, w, d, ang)]); };
@@ -165,7 +165,7 @@ export function buildRoof(m, { clip = null, cores = [], covered = [], garden = f
   };
   const area = P.regionArea(roof), heart = spots[0] ? P.regionCentroid([spots[0]]) : c0;
   // cooling plant behind a louvred screen
-  if (!garden && area > 160 && !S.dark) {
+  if (plant && !garden && area > 160 && !S.dark) {
     const big = area > 700, w = big ? 10 : 6, d = big ? 5 : 3.6, p = search(w + 1, d + 1, heart);
     if (p) {
       take(p, w + 1, d + 1); const at = (a, b) => [p[0] + u[0] * a + v[0] * b, p[1] + u[1] * a + v[1] * b];

@@ -4,6 +4,8 @@ import { splitBuildingAtFloor } from './building-split.js';
 import { detailsOf,innerRegion } from './parametric.js';
 import { coreShape,routeShape } from './core-plan.js';
 import { doorSource } from './doors.js';
+import { housePlan,refrontHouse } from './villa-plan.js';
+import { carryFacade } from './facade-rules.js';
 
 /** Push or pull one whole wall on a range of floors (e.g. floors 5 and above of a 10-floor block). */
 export function pushFloorRangeFace(source,from,through,edge,depth,id) {
@@ -43,12 +45,19 @@ export function pushWallOnFloors(source,from,through,edge,depth,stretch,id) {
 export function stepBackTop(source,floors,depth,id) {
   if(!Number.isInteger(floors)||floors<1||floors>=source.floors)throw new Error('Choose fewer top floors than the building has.');
   if(!Number.isFinite(depth)||depth<.5||depth>20)throw new Error('Step the floors back 0.5 to 20 m.');
-  return editFloorRange(source,source.floors-floors,source.floors-1,0,id,outline=>{
+  const out=editFloorRange(source,source.floors-floors,source.floors-1,0,id,outline=>{
     if(outline.bows.some(b=>Math.abs(b)>.0001))throw new Error('Stepping back works on straight walls.');
     const inner=P.offset([{outer:P.ccw(outline.points),holes:[]}],-depth);
     if(inner.length!==1||inner[0].holes?.length||P.regionArea(inner)<30)throw new Error('Too little floor would be left. Use a smaller step.');
     return {points:inner[0].outer.map(p=>p.slice()),bows:inner[0].outer.map(()=>0)};
   });
+  // a planned house keeps one plan: its upper floors are the ground plan less the step, so walls and stair stay in line
+  // (where the house is large enough for that; if not, each part is planned from its own outline and the checks say so)
+  if(source.homePlan&&!source.homePlan.inset&&!source.homePlan.step){
+    const one=structuredClone(out.parts);for(const m of one){m.homePlan.step=depth;if(m.id===out.editedId){m.homePlan.inset=depth;refrontHouse(source,m);}}
+    if(one.every(m=>housePlan(m).ok))out.parts=one;
+  }
+  return out;
 }
 export function editFloorRangeFootprint(source,from,through,edge,start,end,depth,id) {
   return editFloorRange(source,from,through,edge,id,outline=>extrudeOutlineSegment(outline,edge,start,end,depth));
@@ -63,8 +72,8 @@ function editFloorRange(source,from,through,edge,id,change) {
   if(from>0){const split=splitBuildingAtFloor(selected,from,fresh());parts.push(split.lower);selected=split.upper;}
   if(through<source.floors-1){const split=splitBuildingAtFloor(selected,through-from+1,fresh());selected=split.lower;upper=split.upper;}
   if(selected.doorPlan?.doors.length)throw new Error('Remove or relocate explicit doors on the selected floors before changing their footprint.');
-  const before=innerRegion(selected);
-  setOutline(selected,change(outline));
+  const before=innerRegion(selected),was=selected.facade?structuredClone(selected):null;
+  setOutline(selected,change(outline));if(was)selected.facade=carryFacade(was,selected,{edge});refrontHouse(source,selected);
   if(P.regionArea(innerRegion(selected))<1)throw new Error('The edited floors need usable interior area.');
   if(parts.length&&P.regionArea(P.intersect(selected.shapes,parts.at(-1).shapes))<=P.regionArea(selected.shapes)*.5||upper&&P.regionArea(P.intersect(selected.shapes,upper.shapes))<=P.regionArea(upper.shapes)*.5)throw new Error('Retain more than half the footprint overlap at each stacked interface for the current support checks.');
   if(selected.corePlan)for(const [items,shape]of [[selected.corePlan.cores,c=>[coreShape(c)]],[selected.corePlan.routes,routeShape]])for(const item of items){if(P.regionArea(P.difference(P.intersect(shape(item),before),innerRegion(selected)))>.02)throw new Error('The edit would cut a manual core or corridor. Move it or reduce the recess.');}

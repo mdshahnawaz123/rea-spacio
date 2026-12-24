@@ -77,6 +77,14 @@ export function instances(geometry, material, list, { cast = true, receive = tru
   return unpickable(mesh);
 }
 
+/** All instances of a mesh as one geometry (positions and normals), for exports and the photo render. */
+export function mergedInstances(o,only=null) {
+  const g=o.geometry.index?o.geometry.toNonIndexed():o.geometry,p=g.attributes.position.array,q=g.attributes.normal.array,n=p.length,list=only||Array.from({length:o.count},(_,i)=>i),pos=new Float32Array(n*list.length),nor=new Float32Array(n*list.length),M=new THREE.Matrix4(),N=new THREE.Matrix3();
+  list.forEach((i,k)=>{o.getMatrixAt(i,M);M.premultiply(o.matrixWorld);N.getNormalMatrix(M);const e=M.elements,f=N.elements;for(let j=0;j<n;j+=3){const a=p[j],b=p[j+1],c=p[j+2],t=k*n+j;pos[t]=e[0]*a+e[4]*b+e[8]*c+e[12];pos[t+1]=e[1]*a+e[5]*b+e[9]*c+e[13];pos[t+2]=e[2]*a+e[6]*b+e[10]*c+e[14];
+    const u=q[j],v=q[j+1],w=q[j+2],x=f[0]*u+f[3]*v+f[6]*w,y=f[1]*u+f[4]*v+f[7]*w,z=f[2]*u+f[5]*v+f[8]*w,l=Math.hypot(x,y,z)||1;nor[t]=x/l;nor[t+1]=y/l;nor[t+2]=z/l;}});
+  if(g!==o.geometry)g.dispose();const out=new THREE.BufferGeometry();out.setAttribute('position',new THREE.BufferAttribute(pos,3));out.setAttribute('normal',new THREE.BufferAttribute(nor,3));return out;
+}
+
 // ---------------------------------------------------------------- ground textures, drawn once
 const textures = new Map(); let sharpness = 4;
 export const textureQuality = (n) => { sharpness = n; };

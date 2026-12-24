@@ -2,6 +2,7 @@
 // and furniture of one floor. Everything stands on the floor layout the figures use (outline, homes, corridor, cores and
 // rooms). Doors, windows, stairs and lifts that the design itself holds are used as they are; where it holds none they
 // are placed here. Nothing here is counted or stored: sizes are concept assumptions for the drawing (DRAWN below).
+import { hasFacadeSystem } from './facade-system.js';
 import * as P from './poly.js';
 import { roomsForUnit, wallFrame, largestRect } from './apartment-rooms.js';
 import { FURNITURE_CATALOG as FC } from './furniture.js';
@@ -110,7 +111,7 @@ function roomDoors(rooms, F) {
 function givenDoor(o) {
   if (!Array.isArray(o?.a) || !Array.isArray(o?.b)) return null;
   const w = len(o.a, o.b), n = o.leaf ? unit(o.leaf[0], o.leaf[1]) : (() => { const d = unit(o.a, o.b); return [-d[1], d[0]]; })();
-  return { ...(o.leaf && o.arc ? { hinge: o.a, leaf: o.leaf, arc: o.arc } : swing(o.a, o.b, n)), a: o.a, b: o.b, n, w, kind: o.kind === 'entry' ? 'entrance' : 'room' };
+  return { ...(o.leaf && o.arc ? { hinge: o.a, leaf: o.leaf, arc: o.arc } : swing(o.a, o.b, n)), a: o.a, b: o.b, n, w, kind: o.kind === 'entry' ? 'entrance' : 'room', ...(o.open ? { open: true } : {}) };
 }
 
 /** Windows of one room on the outside wall. */
@@ -133,7 +134,8 @@ function windowsOn(g, F, f, fh, wwr) {
 
 /** Rooms of a home: the design's own, else the shared room planner. Also passes on its doors and windows. */
 export function homeRooms(u, L) {
-  if (Array.isArray(u.rooms) && u.rooms.length) return { rooms: u.rooms.filter((r) => r.shape?.length), doors: u.doors || null, windows: u.windows || null, own: true };
+  if (Array.isArray(u.rooms) && u.rooms.length) return { rooms: u.rooms.filter((r) => r.shape?.length), doors: u.doors || null, windows: u.windows || null, openings: u.openings, own: true };
+  if (u.noRooms) return { rooms: [] };      // a house whose outline takes no room plan: said in the checks, not drawn
   if (!u.shape?.length) return { rooms: [] };
   try {
     const res = roomsForUnit(u, { corridor: L.corridor || [], cores: L.cores || [] }, (L.units || []).filter((v) => v !== u).flatMap((v) => v.shape || []));
@@ -364,22 +366,33 @@ const kits = new WeakMap();
 export function floorKit(x, k, project = null) {
   const L = floorLayout(x, k), use = floorUse(x.m, k), fh = storeyHeight(x.m, k), wwr = Math.max(0.05, Math.min(0.95, (Number(project?.units?.wwr) || 40) / 100));
   // windows of a detailed facade differ floor by floor; everything else follows the layout
-  const own = facadeOf(x, project), key = `${use}|${fh}|${wwr}|${own ? k : ''}`;
+  const own = facadeOf(x, project), key = `${use}|${fh}|${wwr}|${own ? k : ''}|${hasFacadeSystem(x.m) ? JSON.stringify(x.m.facade) : ''}`;
   let per = kits.get(L); if (!per) kits.set(L, per = new Map());
   if (per.has(key) && per.get(key).m === x.m) return per.get(key);
   const F = x.m.shapes, tExt = x.m.details ? Math.max(0.1, detailsOf(x.m).wall) : DRAWN.external;
   // a leftover strip between a core and the outside wall is not a corridor
   const wide = (L.corridor || []).length ? P.intersect(P.offset(P.offset(L.corridor, -0.45), 0.5), L.corridor) : [];
   const homes = [], doors = [], open = [], corridor = [...wide, ...(L.lobby || [])], access = [...corridor, ...(L.cores || [])];
-  let windows = own ? own.windows.filter((w) => w.floor === k).map((w) => { const a = [Math.cos(w.angle), Math.sin(w.angle)], n = [a[1], -a[0]], c = onFacade([w.x, w.y], F), z = w.z - floorBase(x.m, k); return { a: add(c, a, -w.w / 2), b: add(c, a, w.w / 2), n, sill: z - w.h / 2, head: z + w.h / 2 }; }) : [];
+  let windows = own ? own.windows.filter((w) => w.floor === k).map((w) => { const a = [Math.cos(w.angle), Math.sin(w.angle)], n = [a[1], -a[0]], c = onFacade([w.x, w.y], F), z = w.z - floorBase(x.m, k); return { a: add(c, a, -w.w / 2), b: add(c, a, w.w / 2), n, sill: z - w.h / 2, head: z + w.h / 2, ...(w.opens ? { opens: true } : {}), ...(w.back ? { back: w.back } : {}), ...(w.arch ? { arch: true } : {}) }; }) : [];
   const facadeDoors = own ? own.doors.filter((w) => w.floor === k).map((w) => { const a = [Math.cos(w.angle), Math.sin(w.angle)], n = [-a[1], a[0]], c = onFacade([w.x, w.y], F); const p = add(c, a, -w.w / 2), q = add(c, a, w.w / 2); return { ...swing(p, q, n), a: p, b: q, n, w: w.w, kind: 'facade' }; }) : [];
+  for (const [i, d] of [...facadeDoors].entries()) if (own.doors.filter((w) => w.floor === k)[i]?.entry && d.w >= 1.8) { const c = mid(d.a, d.b), one = { n: d.n, w: d.w / 2, kind: 'facade' }; facadeDoors[facadeDoors.indexOf(d)] = { ...swing(d.a, c, d.n), a: d.a, b: c, ...one }; facadeDoors.push({ ...swing(d.b, c, d.n), a: c, b: d.b, ...one }); }
+  // balconies of a facade system: those that stand out, and those cut back into the building, whose window is at the back
+  const balconies = [], system = own && hasFacadeSystem(x.m), at4 = (b, w, t0, t1) => { const a = [Math.cos(b.angle), Math.sin(b.angle)], n = [a[1], -a[0]], c = b.recessed ? onFacade([b.x, b.y], F) : [b.x, b.y]; return { a: add(c, a, -w / 2), b: add(c, a, w / 2), n, t0, t1 }; };
+  if (system) {
+    for (const b of own.balconies.filter((v) => v.floor === k)) balconies.push(at4(b, b.w, -b.d / 2, b.d / 2));
+    for (const r of own.rails.filter((v) => v.floor === k && v.recessed)) { const d = own.windows.find((w) => w.floor === k && w.facade === r.facade && w.back && Math.abs(w.x - r.x) + Math.abs(w.y - r.y) < 0.8)?.back; if (d) balconies.push({ ...at4(r, r.w, -d, 0), recessed: true }); }
+    for (const b of balconies) b.ring = P.ccw(quad(b.a, b.b, b.n, b.t0, b.t1));
+    windows = windows.map((w) => (w.back ? { ...w, a: add(w.a, w.n, -w.back), b: add(w.b, w.n, -w.back) } : w));
+  }
+  const niches = balconies.filter((b) => b.recessed).map((b) => shp(b.ring));
   // the residential lobby and the exit passages of the ground floor: doors in the outside wall, the lobby with two leaves
   if (!own) for (const way of [L.entrance, ...(L.exits || [])]) if (way?.door) {
     const c = onFacade(way.door.p, F), n = [-way.door.n[0], -way.door.n[1]], t = [-n[1], n[0]], w = way.door.w, p = add(c, t, -w / 2), q = add(c, t, w / 2), one = { n, kind: 'facade', way: way.label };
     if (w >= 1.8) facadeDoors.push({ ...swing(p, c, n), a: p, b: c, w: w / 2, ...one }, { ...swing(q, c, n), a: c, b: q, w: w / 2, ...one }); else facadeDoors.push({ ...swing(p, q, n), a: p, b: q, w, ...one });
   }
   doors.push(...facadeDoors);
-  for (const u of L.units || []) {
+  const planned = L.planUnits || L.units || [];      // tenants of an office, and every floor of a planned house
+  for (const u of planned) {
     if (!u.shape?.length) { homes.push({ u, rooms: [], items: [] }); continue; }
     const res = homeRooms(u, L), rooms = res.rooms, mine = [], myOpen = [];
     const given = (res.doors || []).map(givenDoor).filter(Boolean);
@@ -393,30 +406,33 @@ export function floorKit(x, k, project = null) {
       const q = u.doorPoint, onIt = q && walls.find((g) => g.len >= 0.95 && P.segDist(q, g.a, g.b) < 0.7), g = onIt || walls[0];
       if (g) { const t = onIt && !hall ? (q[0] - g.a[0]) * g.d[0] + (q[1] - g.a[1]) * g.d[1] : g.len / 2, d = doorAt(g, t, DRAWN.entranceDoor, u.shape, 'entrance'); if (d) mine.push(d); }
     }
+    // the front and service doors of a planned house are already in the outside wall
+    if (own && L.house) for (let i = mine.length - 1; i >= 0; i--) if (mine[i].kind === 'entrance' && facadeDoors.some((d) => len(mid(d.a, d.b), mid(mine[i].a, mine[i].b)) < 1.2)) mine.splice(i, 1);
     let glass = [];
     if (own) glass = windows;
     else {
       const f = FACADE[use] || FACADE.residential;
       // the planner's own windows (on the outside wall), at the sill and head of the 3D concept view
-      const have = (res.windows || []).map((w) => { const q = [onFacade(w.a, F), onFacade(w.b, F)]; if (len(...q) < 0.3) return null; let n = unit(...q); n = [n[1], -n[0]]; if (P.inRegion(add(mid(...q), n, 0.5), F)) n = [-n[0], -n[1]]; return { a: q[0], b: q[1], n, sill: w.balcony ? 0.05 : f.sill, head: fh - f.head }; }).filter(Boolean);
+      const have = (res.windows || []).map((w) => { const q = [onFacade(w.a, F), onFacade(w.b, F)]; if (len(...q) < 0.3) return null; let n = unit(...q); n = [n[1], -n[0]]; if (P.inRegion(add(mid(...q), n, 0.5), F)) n = [-n[0], -n[1]]; return { a: q[0], b: q[1], n, sill: w.balcony ? 0.05 : w.high ? Math.min(1.7, fh - f.head - 0.6) : f.sill, head: fh - f.head }; }).filter(Boolean);
       glass = res.windows ? have : rooms.flatMap((r) => roomWindows(r, F, use, fh, wwr));
       windows.push(...glass);
     }
-    const items = rooms.flatMap((r) => { const rb = P.offset(r.shape, 0.2); return furnish(r, mine.filter((d) => P.inRegion(mid(d.a, d.b), rb)), glass.filter((w) => P.inRegion(mid(w.a, w.b), P.offset(r.shape, 0.5)))); });
+    const items = rooms.flatMap((r) => { if (r.items) return r.items; const rb = P.offset(r.shape, 0.2); return furnish(r, mine.filter((d) => P.inRegion(mid(d.a, d.b), rb)), glass.filter((w) => P.inRegion(mid(w.a, w.b), P.offset(r.shape, 0.5)))); });
     doors.push(...mine); open.push(...myOpen);
     homes.push({ u, rooms, items });
   }
-  if (!own && !(L.units || []).length && FACADE[use]) for (const [a, b] of edgesOf(F)) { const l = len(a, b); if (l > 1.4) windows.push(...windowsOn({ a: lerp(a, b, 0.35 / l), b: lerp(a, b, 1 - 0.35 / l), d: unit(a, b), len: l - 0.7 }, F, FACADE[use], fh, wwr)); }
+  if (!own && !(L.units || []).length && !L.house && FACADE[use]) for (const [a, b] of edgesOf(F)) { const l = len(a, b); if (l > 1.4) windows.push(...windowsOn({ a: lerp(a, b, 0.35 / l), b: lerp(a, b, 1 - 0.35 / l), d: unit(a, b), len: l - 0.7 }, F, FACADE[use], fh, wwr)); }
   if (facadeDoors.some((d) => d.way)) windows = windows.filter((w) => !facadeDoors.some((d) => d.way && P.segDist(mid(d.a, d.b), w.a, w.b) < 0.4 + 0.5 * d.w || d.way && P.segDist(mid(w.a, w.b), d.a, d.b) < 0.4));
   const valid = (x.stairs || []).filter((s) => s.floor === k && s.valid);
-  const C = valid.length ? { cores: (L.cores || []).map((shape) => ({ shape, stairs: [], lifts: [], risers: [], doors: [], f: P.mrr(shape.outer) })), given: true } : givenCores(L, fh) || layoutCores(L, fh, corridor, doors.filter((d) => d.kind === 'entrance' && !corridor.some((s) => P.inShape(mid(d.a, d.b), s) || P.ringDist(mid(d.a, d.b), s.outer) < 0.45)));
+  const C = L.house && L.planUnits ? { cores: L.planUnits.flatMap((u) => (u.stair ? givenCores({ cores: [], corePlans: [{ shape: u.stair.shape, parts: [u.stair] }] }, fh).cores.map((c) => ({ ...c, open: true, walls: [], stairs: c.stairs.map((s) => (u.stair.last ? { ...s, down: true, path: [...s.path].reverse() } : s)) })) : [])), given: true } : valid.length ? { cores: (L.cores || []).map((shape) => ({ shape, stairs: [], lifts: [], risers: [], doors: [], f: P.mrr(shape.outer) })), given: true } : givenCores(L, fh) || layoutCores(L, fh, corridor, doors.filter((d) => d.kind === 'entrance' && !corridor.some((s) => P.inShape(mid(d.a, d.b), s) || P.ringDist(mid(d.a, d.b), s.outer) < 0.45)));
   // --- walls, with every opening cut out of them
   const cut = (o, t) => shp(quad(o.a, o.b, o.n || [-unit(o.a, o.b)[1], unit(o.a, o.b)[0]], -t, t));
   const coreDoors = C.cores.flatMap((c) => c.doors), lobbies = C.cores.filter((c) => c.lobbyOpening).map((c) => c.lobbyOpening);
   const holes = P.unionAll([[...doors, ...coreDoors, ...lobbies, ...C.cores.flatMap((c) => c.cuts || [])].map((d) => cut(d, 0.36)), open.map((o) => { const d = unit(o.a, o.b); return cut({ a: add(o.a, d, 0.05), b: add(o.b, d, -0.05) }, 0.12); })].flat().map((s) => [s]));
   const glassCut = P.unionAll(windows.map((w) => [shp(quad(w.a, w.b, w.n, -tExt - 0.03, 0.05))]));
-  const external = P.difference(band(F, tExt), P.unionAll([glassCut, P.unionAll(facadeDoors.map((d) => [cut(d, tExt + 0.1)]))]));
-  const cores = C.cores.map((c) => c.shape), homeRegions = (L.units || []).map((u) => u.shape || []).filter((s) => s.length);
+  const shell = niches.length ? P.unionAll([P.difference(band(F, tExt), P.unionAll(niches.map((s) => [s]))), P.difference(P.intersect(P.offset(niches, 0.2), F), P.unionAll(niches.map((s) => [s])))]) : band(F, tExt);
+  const external = P.difference(shell, P.unionAll([glassCut, P.unionAll(facadeDoors.map((d) => [cut(d, tExt + 0.1)]))]));
+  const cores = C.cores.filter((c) => !c.open).map((c) => c.shape), homeRegions = planned.map((u) => u.shape || []).filter((s) => s.length);
   const shafts = C.cores.flatMap((c) => c.walls ? c.walls.map((s) => band(s, 0.1)) : [...c.stairs, ...c.lifts, ...c.risers].map((s) => P.difference(P.offset([shp(s.ring)], 0.15), [shp(s.ring)])));
   const coreWalls = P.difference(P.intersect(P.unionAll([...cores.map((s) => band([s], DRAWN.core)), ...shafts]), cores.length ? P.unionAll(cores.map((s) => [s])) : []), P.unionAll([holes, ...C.cores.flatMap((c) => c.lifts.filter((l) => l.door).map((l) => [cut({ a: l.door[0], b: l.door[1] }, 0.3)]))]));
   const homesUnion = P.unionAll(homeRegions);
@@ -424,14 +440,16 @@ export function floorKit(x, k, project = null) {
   const party = P.difference(P.difference(partyRaw, P.unionAll([band(F, tExt), ...cores.map((s) => [s])])), holes);
   const partRaw = P.unionAll(homes.flatMap((h) => h.rooms.map((r) => P.difference(r.shape, P.offset(r.shape, -DRAWN.partition / 2)))));
   const partition = P.difference(P.difference(partRaw, P.unionAll([band(F, tExt), partyRaw, ...cores.map((s) => [s])])), holes);
-  const kit = { m: x.m, F, L, use, fh, tExt, walls: { external, party, core: coreWalls, partition }, doors, windows, open, homes, cores: C.cores, coreGiven: !!C.given, need: C.need, placed: C.placed };
+  if (niches.length) for (const h of homes) h.items = h.items.filter((i) => P.regionArea(P.intersect([shp(i.ring)], niches)) < 0.05);
+  const inner = (R) => (niches.length ? P.difference(R, P.unionAll(niches.map((s) => [s]))) : R);
+  const kit = { m: x.m, F, L, use, fh, tExt, balconies, walls: { external, party: inner(party), core: coreWalls, partition: inner(partition) }, doors, windows, open, homes, cores: C.cores, coreGiven: !!C.given, need: C.need, placed: C.placed };
   per.set(key, kit);
   return kit;
 }
 const facades = new WeakMap();
 /** Windows and doors of a building whose facade is designed (a detailed building or a facade study). */
 export function facadeOf(x, project = null) {
-  if (!x.m.details && !(x.m.facadeStudy && Object.keys(x.m.facadeStudy).length)) return null;
+  if (!x.m.details && !hasFacadeSystem(x.m) && !(x.m.facadeStudy && Object.keys(x.m.facadeStudy).length)) return null;
   if (!facades.has(x)) facades.set(x, buildingParts(x.m, project));
   return facades.get(x);
 }

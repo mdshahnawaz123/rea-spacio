@@ -1,4 +1,5 @@
 import { buildingGrid } from './structure.js';
+import { houseWhy, officeWhy } from './plan-words.js';
 import { wallFrame, largestRect, trimSpurs, planText } from './apartment-rooms.js';
 import { analyzeDesignRooms } from './furniture.js';
 import { floorKit, facadeOf, stairIn, cutSpans, DRAWN } from './plan-geometry.js';
@@ -11,7 +12,8 @@ import { unitLabel } from './layout.js';
 import { DXF } from './dxf.js';
 import { contours, heightAt, baseOf } from './terrain.js';
 import { H, N } from './util.js';
-import { hasRoofShape, roofShape } from './roof-shapes.js';
+import { hasRoofShape, roofShape, roofSurfaceAt } from './roof-shapes.js';
+import { hasFacadeSystem } from './facade-system.js';
 import { ZONE_KINDS } from './landscape.js';
 
 export const PAPER_SIZES = Object.freeze({
@@ -253,6 +255,7 @@ function sitePlan(project, D, scale, cutLines = []) {
     // the roof edge as a second, thin line
     if (hasRoofShape(x.m)) for (const f of roofShape(x.m)?.faces || []) { if (!f.wall) o.push({ t: 'poly', pts: f.pts.map((p) => [p[0], p[1]]), closed: true, cls: 'thin' }); }
     else if (detailsOf(x.m).roof === 'flat' || !x.m.details) o.push(...ringPrims(P.offset(x.m.shapes, -mm(0.9)), 'thin'));
+    if (hasRoofShape(x.m)) for (const q of roofShape(x.m)?.lights || []) o.push({ t: 'poly', pts: q.pts.map((p) => [p[0], p[1]]), closed: true, cls: 'thin' });
   });
   // a point well inside each building that no higher building covers, so names do not print on top of each other
   ms.forEach((x, i) => {
@@ -337,7 +340,7 @@ function corePrims(cores, { up = 'UP', small = false, treads = true } = {}) {
       if (treads) for (const pts of s.treads) o.push(linePrim(pts, 'stair'));
       if (treads && s.well) o.push(linePrim(s.well, 'stairWell'));
       if (s.path?.length > 1) { const n = s.path.length, d = dirOf(s.path[n - 2], s.path[n - 1]); o.push(linePrim(s.path, 'stairPath'), arrowHead(s.path[n - 1], d, small ? 0.6 : 0.45, 'stairArrow')); }
-      if (up) o.push({ t: 'text', p: s.path?.[0] || P.centroid(s.ring), s: up, size: 2.2, bold: true, secondaryLabel: true, optional: true, rot: 0 });
+      if (up) o.push({ t: 'text', p: s.path?.[0] || P.centroid(s.ring), s: s.down ? 'DN' : up, size: 2.2, bold: true, secondaryLabel: true, optional: true, rot: 0 });
     }
     for (const l of c.lifts) {
       o.push({ t: 'poly', pts: l.ring, closed: true, cls: 'lift' }, linePrim([l.ring[0], l.ring[2]], 'liftX'), linePrim([l.ring[1], l.ring[3]], 'liftX'));
@@ -471,6 +474,8 @@ function basementPlan(project, D, L = D.parking.layout, scale = 250, extra = {})
 }
 
 /** Storey levels: one entry per floor height band, with the volumes present. */
+/** Floors with other windows, doors or balconies get a plan of their own, also where the homes are the same. */
+const facadeSig = (x, k) => (hasFacadeSystem(x.m) ? ['windows', 'doors', 'balconies', 'rails'].flatMap((q) => facadeOf(x)[q].filter((b) => b.floor === k).map((b) => `${b.x.toFixed(2)},${b.y.toFixed(2)},${b.w.toFixed(2)}`)).join(';') : '');
 export function levels(D) {
   const cuts = new Set([0]);
   for (const x of D.masses) for (let k = 0; k <= x.m.floors; k++) cuts.add(Math.round((floorBase(x.m, k)) * 100) / 100);
@@ -480,7 +485,7 @@ export function levels(D) {
     const mid = (hs[i] + hs[i + 1]) / 2;
     const present = D.masses.filter((x) => mid > x.m.base && mid < x.m.base + bodyHeight(x.m));
     if (!present.length) continue;
-    out.push({ h: hs[i], top: hs[i + 1], present, sig: present.map((x) => { const k = floorIndex(x.m, mid); return `${x.m.id}:${x.stairs?.length ? k : ''}:${floorUse(x.m, k)}:${storeyHeight(x.m, k)}:${(x.floorData?.[k]?.layout.units || []).map((u) => u.area.toFixed(1) + (u.roomPlan ? planText(u.roomPlan) : '') + (x.m.planEdits ? u.type : '')).join(',')}:${x.floorData?.[k]?.layout.access?.automatic && k === 0 ? 'entry' : ''}:${JSON.stringify((x.m.doorPlan?.doors || []).filter((d) => d.floor === k).map(({ floor, ...d }) => d))}`; }).join(',') });
+    out.push({ h: hs[i], top: hs[i + 1], present, sig: present.map((x) => { const k = floorIndex(x.m, mid); return `${x.m.id}:${x.stairs?.length ? k : ''}:${floorUse(x.m, k)}:${storeyHeight(x.m, k)}:${(x.floorData?.[k]?.layout.units || []).map((u) => u.area.toFixed(1) + (u.roomPlan ? planText(u.roomPlan) : '') + (x.m.planEdits ? u.type : '')).join(',')}:${x.m.homePlan ? k + JSON.stringify(x.m.homePlan) : ''}${(x.floorData?.[k]?.layout.planUnits || []).map((u) => `${u.label}${u.area.toFixed(1)}`).join()}:${x.floorData?.[k]?.layout.access?.automatic && k === 0 ? 'entry' : ''}:${JSON.stringify((x.m.doorPlan?.doors || []).filter((d) => d.floor === k).map(({ floor, ...d }) => d))}${facadeSig(x, k)}`; }).join(',') });
   }
   const groups = [];
   for (const l of out) {
@@ -524,8 +529,8 @@ function floorPlan(project, D, group, opts = {}, scale = 200, extra = {}) {
       const niaVal = u.areas && Number.isFinite(u.areas.internal) ? u.areas.internal : u.area;
       // a home of a fixed size is known by its size: module name and its two sides
       const sizeText = u.module ? `${u.module} ${N(u.length, 1)}×${N(u.width, 1)}` : null;
-      const tFull = sizeText || unitLabel(u.type);
-      const tShort = SHORT_TYPE[u.type] || tFull;
+      const tFull = sizeText || (u.house ? `${u.label || unitLabel(u.type)} house` : u.label) || unitLabel(u.type);
+      const tShort = u.type === 'office' ? `${u.label}, ${u.people} people` : u.house ? tFull : SHORT_TYPE[u.type] || tFull;
       // 2-line home tag (code, then type and area), placed clear of furniture and walls at print time
       const net = P.offset(u.shape, -0.15);
       o.push({
@@ -546,6 +551,8 @@ function floorPlan(project, D, group, opts = {}, scale = 200, extra = {}) {
     o.push(...corePrims(kit.cores, { small: scale > 200, treads: scale <= 500, up: detail ? 'UP' : '' }));
     if (kit.need && kit.placed && (kit.placed.stairs < kit.need.stairs || kit.placed.lifts < kit.need.lifts)) notes.push(`Core shown with ${kit.placed.stairs} of ${kit.need.stairs} stairs and ${kit.placed.lifts} of ${kit.need.lifts} lifts: the rest do not fit the reserved core at the drawn sizes.`);
     if (!kit.cores.some((c) => c.stairs.length || c.lifts.length)) L.cores.forEach((s) => o.push({ t: 'text', p: P.centroid(s.outer), s: 'CORE', size: 2.5, bold: true, secondaryLabel: true }));
+    for (const b of kit.balconies || []) o.push(shapeFill({ outer: b.ring, holes: [] }, 'balcony', '#eef3e8'), linePrim(b.recessed ? [b.a, b.b] : [[b.a[0] + b.n[0] * b.t0, b.a[1] + b.n[1] * b.t0], [b.a[0] + b.n[0] * b.t1, b.a[1] + b.n[1] * b.t1], [b.b[0] + b.n[0] * b.t1, b.b[1] + b.n[1] * b.t1], [b.b[0] + b.n[0] * b.t0, b.b[1] + b.n[1] * b.t0]], 'elevRail'));
+    if (kit.balconies?.some((b) => b.recessed) && !notes.includes(NICHE_NOTE)) notes.push(NICHE_NOTE);
     o.push(...windowPrims(kit.windows, kit.tExt), ...wallPrims(kit.walls));
     // ways in on the ground floor, by name and with their door at every scale
     if (!detail) o.push(...doorPrims(kit.doors.filter((d) => d.way)));
@@ -561,9 +568,13 @@ function floorPlan(project, D, group, opts = {}, scale = 200, extra = {}) {
       o.push(linePrim(way, 'stairPath'), arrowHead(way.at(-1), dirOf(way.at(-2), way.at(-1)), 0.45, 'stairArrow'), { t: 'text', p: way[0], s: `UP ${stair.roof ? 'ROOF' : 'L' + stair.toFloor} · ${stair.risers}R × ${N(stair.riser, 3)} / ${N(stair.going, 2)} · CONCEPT`, size: 2.5, dy: -2.6, dimKind: 'stair' });
     }
     const others = group.present.filter((y) => y !== x).flatMap((y) => y.m.shapes);
-    const note = gridPrims(o, x, use === 'parking' ? null : project, mm, { others, clip: x.m.shapes, columns: use !== 'parking' });
+    const note = gridPrims(o, x, use === 'parking' ? null : project, mm, { others, clip: x.m.shapes, columns: use !== 'parking' && !L.housePlan, around: (kit.balconies || []).flatMap((b) => (b.recessed ? [] : b.ring)).concat(P.regionPts(x.m.shapes)) });      // a house stands on its walls
     if (note && use !== 'parking' && !notes.includes(note)) notes.push(note);
-    if (!L.units.length && use !== 'parking') {
+    // porch, shaded cars, terrace and pool of a planned house: beside the building, in no area
+    for (const q of L.outside || []) o.push({ t: 'poly', pts: q.shape.outer, closed: true, cls: 'overhead' }, { t: 'text', p: P.centroid(q.shape.outer), s: q.label, size: 2.5, dimKind: 'use', optional: true });
+    if (L.housePlan && !L.housePlan.ok) notes.push(`${x.m.name || 'House'}: ${houseWhy(L.housePlan)}`);
+    if (L.office && use === 'office') notes.push(L.office.why ? `${x.m.name || 'Building'}: ${officeWhy(L.office.why)}` : `Desks, meeting rooms and pantry are an indication: ${N(L.office.people)} people at ${N(x.m.officePlan?.m2 || 10, 1)} m² of net area each, an assumption to change.`);
+    if (!L.units.length && !L.planUnits && use !== 'parking') {
       // the name of an open floor sits in its largest clear part, off the core and the corridor
       const clear = P.difference(x.m.shapes, [...L.cores, ...L.corridor]), p = innerPoint(clear.length ? clear : x.m.shapes);
       o.push({ t: 'text', p, s: USES[use]?.label || use, size: 3, bold: true, dy: -2, dimKind: 'use' }, { t: 'text', p, s: `Net area ${N(L.nia)} m²`, size: 2.5, dy: 2, dimKind: 'use' });
@@ -591,7 +602,8 @@ function itemPrims(items, { zones = false, map = (r) => r } = {}) {
   return o;
 }
 
-const hasOwnFacade = (m) => !!m.details || !!(m.facadeStudy && Object.keys(m.facadeStudy).length);
+const NICHE_NOTE = 'Recessed balconies are drawn inside the outline; the areas of the homes still include them.';
+const hasOwnFacade = (m) => !!m.details || hasFacadeSystem(m) || !!(m.facadeStudy && Object.keys(m.facadeStudy).length);
 const flatRoof = (m) => !roofFrame(m) && !hasRoofShape(m);
 /** Parts of a building's roof that no other building stands on: only there is a parapet drawn. */
 function openRoof(D, x) {
@@ -641,10 +653,14 @@ function projectView(project, D, v, opts = {}) {
   for (const x of D.masses) {
     if (hasOwnFacade(x.m)) {
       const parts = facadeOf(x, project);
-      for (const [key, cls] of [['balconies', 'elevLine'], ['doors', 'elevDoor'], ['windows', 'win'], ['frames', 'elevThin'], ['rails', 'elevRail'], ['cornices', 'elevThin'], ['fins', 'elevLine']]) for (const b of parts[key] || []) {
+      for (const [key, cls] of [['balconies', 'elevLine'], ['doors', 'elevDoor'], ['windows', 'win'], ['frames', 'elevThin'], ['rails', 'elevRail'], ['cornices', 'elevThin'], ['fins', 'elevLine'], ['screens', 'elevThin']]) for (const b of parts[key] || []) {
         const normal = [Math.sin(b.angle), -Math.cos(b.angle)], axis = [Math.cos(b.angle), Math.sin(b.angle)];
+        if (b.arch) { const rise = Math.min(b.w / 2, b.h * 0.45), pts = [[-0.5, -b.h / 2], [0.5, -b.h / 2], ...Array.from({ length: 9 }, (_, i) => { const t = (Math.PI * i) / 8; return [Math.cos(t) / 2, b.h / 2 - rise + rise * Math.sin(t)]; })].map(([u, z]) => [pr([b.x + axis[0] * b.w * u, b.y + axis[1] * b.w * u]), b.z + z]); attach(x, [b.x, b.y], normal, { t: 'poly', pts, closed: true, cls }); continue; }
         attach(x, [b.x, b.y], normal, quadOf([b.x - axis[0] * b.w / 2, b.y - axis[1] * b.w / 2], [b.x + axis[0] * b.w / 2, b.y + axis[1] * b.w / 2], b.z - b.h / 2, b.z + b.h / 2, cls));
       }
+      // laths of a screen and blades of a louvre
+      for (const b of parts.screens || []) { const normal = [Math.sin(b.angle), -Math.cos(b.angle)], axis = [Math.cos(b.angle), Math.sin(b.angle)], p = (u, v) => [pr([b.x + axis[0] * b.w * u, b.y + axis[1] * b.w * u]), b.z + b.h * v], line = (l) => attach(x, [b.x, b.y], normal, linePrim(l, 'elevThin'));
+        if (b.kind === 'louvres') for (let i = 1; i < 6; i++) line([p(-0.5, i / 6 - 0.5), p(0.5, i / 6 - 0.5)]); else for (const s of [-1, 1]) for (const c of [-0.5, 0, 0.5]) line([p(Math.max(-0.5, c - 0.5) * s, Math.max(-0.5, -c - 0.5)), p(Math.min(0.5, c + 0.5) * s, Math.min(0.5, 0.5 - c))]); }
     } else for (let k = 0; k < x.m.floors; k++) {
       if (floorUse(x.m, k) === 'parking') continue;
       const y = floorBase(x.m, k);
@@ -785,6 +801,7 @@ function section(project, D, c, u, scale = 500, extra = {}) {
       }
       for (const d of [...kit.doors, ...kit.cores.flatMap((k) => k.doors)]) if (!d.open) { const t = d.kind === 'room' ? 0.05 : 0.1, q = [[d.a, t], [d.b, t], [d.b, -t], [d.a, -t]].map(([p, k]) => [p[0] + d.n[0] * k, p[1] + d.n[1] * k]); for (const s of spans([{ outer: P.ccw(q), holes: [] }])) { rect(s, z0 + DRAWN.doorHead, z1, 'cutThin'); o.push(boxPrim(s[0], z0, s[1], z0 + DRAWN.doorHead, 'sectLine')); } }
     }
+    if (!onlyCore) for (const b of kit.balconies || []) if (!b.recessed) for (const s of spans([{ outer: b.ring, holes: [] }])) { rect(s, z0 - 0.2, z0); o.push(boxPrim(s[0], z0, s[1], z0 + 1.2, 'sectLine')); }
     for (const [k, cls] of W) for (const s of spans(kit.walls[k])) rect(s, z0, z1, s[1] - s[0] > 2.2 ? 'sectSeen' : cls);        // a line along a wall shows its face, not a solid block
     for (const k of kit.cores) for (const l of k.lifts) for (const s of spans([{ outer: P.ccw(l.ring), holes: [] }])) o.push(linePrim([[s[0], z0], [s[1], z1]], 'sectLine'), linePrim([[s[0], z1], [s[1], z0]], 'sectLine'));
   };
@@ -830,7 +847,13 @@ function section(project, D, c, u, scale = 500, extra = {}) {
     }
     // roof: slab, and a parapet round the part nothing stands on; a pitched roof follows its own planes
     for (const s of cut) {
-      if (shaped) {
+      if (shaped && x.m.roof.eaves > 0) {
+        // with eaves the cut runs on past the walls and hangs below their top
+        const e = x.m.roof.eaves + 0.4, a0 = s[0] - e, n = Math.max(8, Math.min(600, Math.ceil((s[1] - s[0] + 2 * e) / 0.05)));
+        const line = Array.from({ length: n + 1 }, (_, i) => { const sx = a0 + (s[1] - s[0] + 2 * e) * i / n, near = sx > s[0] - e && sx < s[1] + e, h = near ? roofSurfaceAt(x.m, at(sx)) : null; return h == null ? null : [sx, top + h]; }).filter(Boolean);
+        rect(s, top - slab, top);
+        if (line.length > 1) o.push({ t: 'poly', pts: [...line, ...line.slice().reverse().map(([p, q]) => [p, q > top && p > s[0] && p < s[1] ? Math.max(top, q - 0.3) : q - 0.25])], closed: true, cls: 'cut' });
+      } else if (shaped) {
         // the cut line of the roof surface, with a point wherever it changes slope
         const w = s[1] - s[0], n = Math.max(8, Math.min(400, Math.ceil(w / 0.1))), line = Array.from({ length: n + 1 }, (_, i) => { const sx = s[0] + 0.001 + (w - 0.002) * i / n; return [sx, roofElevation(x.m, at(sx))]; });
         const bend = line.filter((p, i) => !i || i === n || Math.abs((line[i + 1][1] - p[1]) - (p[1] - line[i - 1][1])) > 1e-4);
@@ -931,8 +954,13 @@ export function areaScheduleData(D) {
 
 // ------------------------------------------------------------------ A-400 Typical Unit Plans (1:50 or 1:100)
 function typicalUnitViews(D, project) {
-  const picked = new Map();
+  const picked = new Map(), houses = [];
   D.masses.forEach((x, massIdx) => {
+    if (x.m.homePlan) {          // a planned house: one sheet view for each of its floors, once for houses that are alike
+      const alike = JSON.stringify([x.floorData.map((f) => (f.layout.planUnits || []).map((u) => (u.rooms || []).map((r) => [r.label, r.area.toFixed(1)]))), x.m.floors]);
+      if (!houses.some((h) => h.alike === alike) && houses.length < 6) for (const fd of x.floorData) for (const u of fd.layout.planUnits || []) if (u.rooms?.length) houses.push({ alike, u, x, massIdx, floorIdx: fd.k, uIdx: 0, buildingName: x.m.name || `Building ${massIdx + 1}`, floor: x.m.homePlan.level ? 'upper floor' : fd.k ? (x.m.floors > 2 ? `floor ${fd.k}` : 'first floor') : 'ground floor' });
+      return;
+    }
     for (const fd of x.floorData || []) {
       if (fd.use !== 'residential' || !fd.layout?.units?.length) continue;
       fd.layout.units.forEach((u, uIdx) => {
@@ -942,8 +970,7 @@ function typicalUnitViews(D, project) {
     }
   });
   const views = [];
-  for (const t of UNIT_TYPES) {
-    const item = picked.get(t.key);
+  for (const { t, item } of [...UNIT_TYPES.map((q) => ({ t: q, item: picked.get(q.key) })), ...houses.map((h) => ({ t: { key: h.u.type, label: 'house' }, item: h }))]) {
     if (!item) continue;
     const { u, x, massIdx, floorIdx, uIdx, buildingName } = item;
     const kit = floorKit(x, floorIdx, project), home = kit.homes.find((h) => h.u === u) || { rooms: [], items: [] };
@@ -978,6 +1005,7 @@ function typicalUnitViews(D, project) {
         });
       }
       o.push(...itemPrims(home.items, { zones: true, map: (r) => r.map(toLocal) }));
+      if (u.stair) o.push(...corePrims(kit.cores).map((q) => ({ ...q, ...(q.pts ? { pts: q.pts.map(toLocal) } : {}), ...(q.p ? { p: toLocal(q.p) } : {}) })));
       o.push(...windowPrims(kit.windows.filter(hit).map(mapWin), kit.tExt));
       o.push(...wallPrims(kit.walls, (R) => P.mapRegion(P.intersect(R, near), toLocal)));
       o.push(...doorPrims(kit.doors.filter(hit).map(mapDoor)), ...labels);
@@ -998,7 +1026,7 @@ function typicalUnitViews(D, project) {
       return o;
     };
     views.push({
-      title: `Typical ${t.label} (${uId}, ${buildingName}) · NIA ${N(niaVal, 1)} m²`,
+      title: item.floor ? `${buildingName}, ${item.floor} · net ${N(niaVal, 1)} m²` : `Typical ${t.label} (${uId}, ${buildingName}) · NIA ${N(niaVal, 1)} m²`,
       make, size: [b.w, b.h],
       plan: true,
       unitPlan: true,
@@ -1749,6 +1777,7 @@ function roomResult(D) {
   for (const x of D.masses) for (let k = 0; k < x.m.floors; k++) {
     if (floorUse(x.m, k) !== 'residential') continue;
     const L = floorLayout(x, k);
+    if (L.house && k) continue;          // a house is one home, looked at once
     if (!once.has(L)) { const r = analyzeDesignRooms({ masses: [{ m: { name: x.m.name, use: 'residential', floors: 1 }, floorData: [{ layout: L }] }] }, null); once.set(L, [r.totals.units, r.units.filter((u) => u.status === 'fail').length]); }
     homes += once.get(L)[0]; failed += once.get(L)[1];
   }

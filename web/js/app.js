@@ -1,6 +1,7 @@
 import { STAIR_DEFAULTS } from './stair-settings.js';
 import { roofSpaceCSV,roofRoomCSV } from './roof-space.js';
 import { mountShapeEdit } from './shape-edit.js';
+import { keepWalls } from './facade-rules.js';
 import { editFloorRangeFootprint, pushFloorRangeFace } from './floor-range-footprint.js';
 import { buildingGroup,saveBuildingGroup,pruneBuildingGroups,replaceGroupMember,groupTransformIds,groupCentre,transformBuildingGroup } from './building-groups.js';
 import { splitBuildingInPlan } from './building-plan-split.js';
@@ -35,7 +36,9 @@ import { SHAPE_PRESETS, presetFootprint, applyShapePreset, shapeIcon } from './s
 import { editableOutline, edgePath, setOutline, transformBuilding, splitOutlineEdge, extrudeOutlineSegment, facadePaths } from './curves.js';
 import { DETAIL_DEFAULTS, DETAIL_FIELDS, buildingParts, roofFrame, detailsOf, validateDetails, syncBuildingTypes, floorUse, floorBase, storeyHeight, floorIndex, floorLayout, setFloorOverrides, innerRegion, bodyHeight } from './parametric.js';
 import { ORIENTATIONS, ORIENTATION_LABELS, evaluateFacadeStudy, hasFacadeStudy } from './facade-study.js';
-import { AL_SAFAT_RULES, AL_SAFAT_LABEL, evaluateAlSafatScreen } from './al-safat.js';
+import { hasFacadeSystem } from './facade-system.js';
+import { startFacades, changeUse, adoptMarks } from './facade-marks.js';
+import { AL_SAFAT_RULES, AL_SAFAT_LABEL, evaluateAlSafatScreen, glassNeeded, glassTable, GLASS_RULE } from './al-safat.js';
 import { createBuilding, rectangularSize, resizeRectangle } from './building.js';
 import { FEASIBILITY_FIELDS, SALE_RATE_TYPES, INVESTMENT_DISCLAIMER } from './feasibility.js';
 import { compareInvestmentOptions, renderInvestmentComparisonHTML, buildInvestmentComparisonXLSX } from './investment-compare.js';
@@ -62,7 +65,7 @@ import { plotRing, edgeLength, setPlotEdgeLength, addPlotCorner, deletePlotCorne
 import { generateAll, selectThreeConcepts } from './generate.js';
 import { runJob, cancelled } from './design-jobs.js';
 import { computeDesign, settleBases, designHash, standsOn } from './metrics.js';
-import { failCount } from './checks.js';
+import { failCount, limitFails } from './checks.js';
 import { unitLabel } from './layout.js';
 import { Scene3D, W } from './scene.js';
 import { SiteMap, plotFromLatLon } from './sitemap.js';
@@ -115,6 +118,10 @@ import { proposeTowers } from './tower-proposal.js';
 import { fitDesign, applyFit } from './floor-plan-fit.js';
 import { autoTranslate } from './dom-i18n.js';
 import { setupPlanFit } from './plan-fit-panel.js';
+import { floorKit } from './plan-geometry.js';
+import { setupPlanPanel } from './plan-panel.js';
+import { startOffice, OFFICE_DEFAULTS } from './office-plan.js';
+import { HOUSE_SIZES, BEDS, freeUpperParts } from './villa-plan.js';
 import { setupRoomPanel } from './room-choice-panel.js';
 import { floorPartitions } from './room-choice.js';
 import { setupPlanEdit, issueWatch } from './plan-edit-panel.js';
@@ -131,7 +138,7 @@ import { buildConceptPackage } from './concept-package.js';
 
 const ME = me();
 const buildingSettings = { name: 'Building', use: 'residential', floors: 6, ftf: 3.2, width: 30, depth: 20, shape: 'rectangle', wing: 6, path_width:12, path_side:'center', path_offset:0, path_elevation:0, details: {...DETAIL_DEFAULTS} };
-const villaSettings = { mode: 'detached', ...VILLA_MODES.detached, roadWidth: 10, side: 'left', clipToBuildable: true };
+const villaSettings = { mode: 'detached', ...VILLA_MODES.detached, roadWidth: 10, side: 'left', clipToBuildable: true, beds: 4, maid: true, driver: false, garage: 0, pool: true };
 const envelopeSettings = { ...ENVELOPE_DEFAULTS };
 const S = {
   id: new URLSearchParams(location.search).get('p'), version: 0, project: null, altId: null, sel: null,
@@ -255,7 +262,7 @@ function compute(ready) {        // ready: this design's figures, already worked
   }
   S.scope=S.scope?.massId===S.sel?reconcileScope(S.D,S.scope,changed):null;
   scene.scopeSelection=!!S.scope;
-  scene.design = S.D;
+  scene.design = S.D; adoptMarks(S.D);
   if (S.project.site.platformLevel !== S.D.platform) { S.project.site.platformLevel = S.D.platform; siteDirty = true; }
   revitLive?.notifyDesignChanged();
 }
@@ -533,7 +540,7 @@ const thumbSoon = debounce(() => {
     S.revision++; S.dirty = true; saveSoon();
   } catch (e) { /* ignore */ }
 }, 2500);
-const kpiOf = (D) => ({ gfa: Math.round(D.gfa), far: Math.round(D.far * 100) / 100, units: D.units, height: Math.round(D.height * 10) / 10, fails: failCount(D.checks) });
+const kpiOf = (D) => ({ gfa: Math.round(D.gfa), far: Math.round(D.far * 100) / 100, units: D.units, height: Math.round(D.height * 10) / 10, fails: failCount(D.checks), limits: limitFails(D.checks) });
 
 function loadDoc(doc) {
   S.dirty = false;
@@ -582,6 +589,7 @@ const scene = new Scene3D(vp, {
   moveCompanions: (m) => groupCompanions(m),
   faceRange: (edge,from,through,depth) => shapeEdit?.push(edge,from,through,depth),
   pickPart: (part) => shapeEdit?.pick(part),
+  facadeClick: (ray) => shapeEdit?.facade.click(ray), facadeHover: (ray) => shapeEdit?.facade.hover(ray),
   addShape: (ring) => measuring ? showMeasure(ring) : window.__landscapeShape ? window.__landscapeShape(ring) : plotDrawing ? savePlotBoundary(ring) : (parkingDrawing ? saveParkingBoundary(ring) : addMass(ring)),
   pathSettings: ()=>window.__landscapePath?{width:1,alignment:'center',offset:0,elevation:0,free:true}:parkingEntryDrawing?{width:S.project.parking.aisle_w,alignment:'center',offset:0,elevation:0}:{width:buildingSettings.path_width,alignment:buildingSettings.path_side,offset:buildingSettings.path_offset||0,elevation:buildingSettings.path_elevation},
   addPath: (definition,elevation)=>{if(window.__landscapePath)return window.__landscapePath(definition);if(parkingEntryDrawing){const mode=parkingEntryDrawing;if(changeParking(parkingAreaPatch('entry',parkingEntry(definition.points),mode))){setTool('select');return true;}return false;}const shape=pathFootprint(definition);return addMass(shape[0].outer,null,null,definition,elevation);},
@@ -621,7 +629,7 @@ function commit(noUndo) {
   if (alt() && S.preview == null) { S.project.activeAlt = S.altId; markDirty(); }
   refresh({ keepLeft: !['design', 'building'].includes(S.panel) });
   liveAnalysis();
-  planEditor.refresh();
+  planEditor.refresh(); window.__planPanel?.refresh();
   for (const t of newPlanIssues(S.D, `${S.project?.id}|${S.altId}`)) toast(t);   // hand edits of a floor that no longer fit
 }
 
@@ -635,6 +643,8 @@ function addMass(ring, outline=null, preset=null, path=null, elevation=0) {
   if (!requireAlt()) return false;
   let m;
   try { const type=S.project.buildingTypes.find(t=>t.id===buildingSettings.typeId); m = createBuilding(ring, type ? {...buildingSettings,...type,name:buildingSettings.name} : buildingSettings); if(type)m.typeId=type.id; if(outline)setOutline(m,outline); if(preset)applyShapePreset(m,preset); if(path){applyBuildingPath(m,path);m.base=elevation;m.autoBase=false;} } catch (e) { toast(e.message); return false; }
+  if (m.use === 'office' && !m.details) startOffice(m, { maxHeight: S.project.brief.max_height });
+  startFacades([m]);
   pushUndo();
   alt().masses.push(m); S.sel = m.id;
   setTool('select'); commit();return true;
@@ -654,7 +664,7 @@ function addPreset(kind) {
   } else {
     m = { use: 'residential', floors: 6, ftf: p.typical_ftf, base: 0, autoBase: true, shapes: [P.orientedRect(c, 50, p.bar_depth, roadAngle())] };
   }
-  m.id = uid(); m.shapes = m.shapes.map(P.norm);
+  m.id = uid(); m.shapes = m.shapes.map(P.norm); startFacades([m]);
   alt().masses.push(m); S.sel = m.id; commit();
 }
 function dupSel() {
@@ -666,7 +676,7 @@ function dupSel() {
 }
 function delSel() {
   const m = selected(); if (!m || S.scope || !requireAlt()) return;
-  pushUndo(); alt().masses = alt().masses.filter((x) => x !== m); if(alt().buildingArrays)alt().buildingArrays=alt().buildingArrays.filter(g=>g.sourceId!==m.id); Object.assign(alt(),pruneBuildingGroups(alt())); S.sel = null; commit();
+  pushUndo(); alt().masses = alt().masses.filter((x) => x !== m); freeUpperParts(alt().masses, m.id); if(alt().buildingArrays)alt().buildingArrays=alt().buildingArrays.filter(g=>g.sourceId!==m.id); Object.assign(alt(),pruneBuildingGroups(alt())); S.sel = null; commit();
 }
 function rotateSel(deg) {
   const m = selected(); if (!m || S.scope || !requireAlt()) return;
@@ -691,6 +701,7 @@ function newAlt(name, ms, from) {
   const a = { id: uid(), name, created: Date.now(), masses: JSON.parse(JSON.stringify(ms || [])), from: from || '' };
   const ids = new Map(), source = S.project.alternatives.find((q) => q.masses === ms);
   a.masses.forEach((m) => { const id = uid(); ids.set(m.id, id); m.id = id; });
+  for (const m of a.masses) if (ids.has(m.homeOf)) m.homeOf = ids.get(m.homeOf);      // upper floors stay with their house
   if (source) copyViews(S.project, source, a, ids);
   S.project.alternatives.push(a);
   S.altId = a.id; S.project.activeAlt = a.id; S.sel = null; S.undo = []; S.redo = [];
@@ -731,7 +742,7 @@ function renderAlts() {
   const el = $('#alts');
   const list = S.project.alternatives;
   el.innerHTML = list.map((a) => {
-    const fails = a.id === S.altId && S.D ? failCount(S.D.checks) : a.kpi?.fails;
+    const fails = a.id === S.altId && S.D ? limitFails(S.D.checks) : a.kpi?.limits ?? a.kpi?.fails;
     return `<button class="alt ${a.id === S.altId && S.preview == null ? 'on' : ''}" data-id="${a.id}" title="${H(designName(a.name))} · ${tr('top.alt_title', 'Click to open · double-click for options')}"><span class="dot ${fails ? 'bad' : ''}"></span><span class="alt-name">${H(designName(a.name))}</span></button>`;
   }).join('') + `<button class="btn sm" id="newAlt" title="${tr('top.new_design_title', 'New empty design')}" aria-label="${tr('top.new_design_title', 'New empty design')}">${icon('plus')}</button>`;
   el.querySelectorAll('.alt').forEach((b) => {
@@ -1874,6 +1885,8 @@ function villaPlannerHTML() {
       ${v.mode === 'townhouse' ? `<label class="field">Units / cluster<input type="number" step="1" min="2" max="12" data-vs="clusterSize" value="${v.clusterSize}"></label>` : ''}
       <label class="field">Line side<select data-vs="side"><option value="left" ${v.side !== 'right' ? 'selected' : ''}>Left of line</option><option value="right" ${v.side === 'right' ? 'selected' : ''}>Right of line</option></select></label>
     </div>
+    <div class="fields" style="margin-top:6px"><label class="field">${H(tr('plans.h_beds', 'Bedrooms'))}<select id="villaBeds">${BEDS.map((b) => `<option ${v.beds === b ? 'selected' : ''}>${b}</option>`).join('')}</select></label><label class="field">${H(tr('plans.h_garage', 'Garage in the house'))}<select id="villaGarage">${[[0, tr('plans.h_shade', 'No, shaded bays')], [1, tr('plans.h_car1', '1 car')], [2, tr('plans.h_car2', '2 cars')]].map(([g, t]) => `<option value="${g}" ${v.garage === g ? 'selected' : ''}>${H(t)}</option>`).join('')}</select></label></div>
+    ${[['maid', tr('plans.h_maid', "Maid's room")], ['driver', tr('plans.h_driver', "Driver's room")], ['pool', tr('plans.h_pool', 'Pool in the garden')]].map(([q, t]) => `<label class="chk small"><input type="checkbox" data-villa-wish="${q}" ${v[q] ? 'checked' : ''}> ${H(t)}</label>`).join(' ')}
     <label class="chk small" style="margin-top:6px"><input type="checkbox" id="villaClipChk" ${v.clipToBuildable ? 'checked' : ''}> Keep villas inside plot setback line</label>
     <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px">
       <button class="btn primary" id="drawVillaLine">Draw villa line</button>
@@ -1897,7 +1910,7 @@ function placeVillasAlongLine(pts) {
     return;
   }
   pushUndo();
-  alt().masses.push(...res.masses);
+  alt().masses.push(...startFacades(res.masses));
   S.project.site.villaSubPlots = [...(S.project.site.villaSubPlots || []), ...res.subPlots];
   siteDirty = true;
   setTool('select');
@@ -1912,6 +1925,7 @@ async function runVillaSubdivision() {
     toast('No villas fit inside this plot with the current unit dimensions and setbacks.');
     return;
   }
+  startFacades(res.masses);
   const preview = applyVillaSubdivisionToMasses(alt().masses, res.masses, { removeOverlapping: false });
   let removeOverlapping = false;
   if (preview.overlappingCount > 0) {
@@ -1959,6 +1973,10 @@ function bindBuilding() {
     villaSettings[k] = k === 'side' ? el.value : Number(el.value);
     scene.renderDraft();
   }));
+  // the number of bedrooms brings a house size that holds them (villa-plan.js); the size can still be changed
+  $('#villaBeds')?.addEventListener('change', (e) => { const b = Number(e.target.value), [w, d, f] = HOUSE_SIZES[villaSettings.mode][b]; Object.assign(villaSettings, { beds: b, unitWidth: w, unitDepth: d, floors: Math.min(f, Math.max(2, S.project.brief.max_floors)) }); renderLeft(); });
+  $('#villaGarage')?.addEventListener('change', (e) => { villaSettings.garage = Number(e.target.value); });
+  $$('[data-villa-wish]').forEach((el) => (el.onchange = () => { villaSettings[el.dataset.villaWish] = el.checked; }));
   $('#villaClipChk')?.addEventListener('change', (e) => { villaSettings.clipToBuildable = e.target.checked; scene.renderDraft(); });
   $('#drawVillaLine')?.addEventListener('click', () => { if (requireAlt()) { setTool('villaline'); scene.view('top'); toast('Click points along the road or boundary line, then press Enter or double-click.'); } });
   $('#subdivideVillas')?.addEventListener('click', () => runVillaSubdivision());
@@ -2027,7 +2045,7 @@ function paneSchedule() {
     <button class="btn sm" id="resetSchedule" style="margin-top:8px">Reset filters</button>
     <div class="note" style="margin-top:10px">Choose Select in a row to highlight its model, or Edit to open Building. Floor scope includes only storeys starting at that elevation. Unknown element counts appear as —. Pins always show the full design.</div>
     <div class="sec"><h3>Pin design metrics <span class="small muted">up to four</span></h3>${Object.entries(PIN_METRICS).map(([k,[label]])=>`<label class="chk small"><input type="checkbox" data-pin="${k}" ${pins.includes(k)?'checked':''}>${H(label)}</label>`).join('')}</div>
-    <div class="note">Areas are concept estimates. Core spaces count repeated floor-plan core regions, not certified stair/lift assemblies. Window and balcony counts require the detailed generator.</div>`;
+    <div class="note">Areas are concept estimates. Core spaces count repeated floor-plan core regions, not certified stair/lift assemblies. Window and balcony counts need a facade system or the building generator.</div>`;
 }
 function bindSchedule() {
   $('#scheduleQuery').oninput=e=>{scheduleOptions.query=e.target.value;renderScheduleDock();};
@@ -2847,6 +2865,20 @@ window.__spacioRooms = {
     }
   },
 };
+/** What glass a glazing share needs, in one line, with the edition it was read in. */
+function glassNeedText(share) {
+  const b = glassNeeded(share); if (!b) return '';
+  return tr('facade.glass_need', 'Glass for {share}%: U-value at most {u} (Gold and Platinum {ug}), shading coefficient at most {sc} (Gold and Platinum {scg}), light transmittance at least {l}.', { share: N(share, 1), u: N(b.silver.u, 1), ug: N(b.gold.u, 1), sc: b.silver.sc.toFixed(2), scg: b.gold.sc.toFixed(2), l: b.light.toFixed(2) });
+}
+const glassSource = () => tr('facade.glass_source', '{edition}, clause {clause}. A later edition may differ: check the one in force.', GLASS_RULE);
+function glassNeedTable() {
+  const rows = glassTable(S.project, S.D); if (!rows.length) return '';
+  const pct = (v) => (v == null ? '–' : `${N(v, 1)}%`);      // one decimal: 39.9% and 40% need different glass
+  return `<div class="sec" id="glassNeed" style="margin:0 0 8px;overflow-x:auto"><b>${tr('facade.glass_head', 'Glass share and the glass it needs')}</b>
+    <table class="t" style="width:100%;font-size:11px;margin-top:4px"><tr><th>${tr('facade.building', 'Building')}</th><th>${tr('facade.glass', 'Glass')}</th><th>${tr('facade.n', 'N')}</th><th>${tr('facade.e', 'E')}</th><th>${tr('facade.s', 'S')}</th><th>${tr('facade.w', 'W')}</th><th>${tr('facade.u_max', 'U max')}</th><th>${tr('facade.sc_max', 'SC max')}</th></tr>
+    ${rows.map((r) => `<tr data-glass="${H(r.id)}"><td>${H(r.name)}</td><td><b>${pct(r.share)}</b></td>${['N', 'E', 'S', 'W'].map((o) => `<td>${pct(r.byOri[o])}</td>`).join('')}<td>${r.need.silver.u} / ${r.need.gold.u}</td><td>${r.need.silver.sc.toFixed(2)} / ${r.need.gold.sc.toFixed(2)}</td></tr>`).join('')}</table>
+    <div class="small muted">${tr('facade.glass_levels', 'First figure Silver, second Gold and Platinum. U in W/m²K, SC is the shading coefficient.')} ${glassSource()}</div></div>`;
+}
 function alSafatSection() {
   const screen = evaluateAlSafatScreen(S.project, S.D);
   const gb = S.project.greenBuilding || {};
@@ -2857,6 +2889,7 @@ function alSafatSection() {
       <label class="field">Roof SRI (input)<input type="number" id="gbRoofSri" step="1" min="0" max="120" value="${gb.roof_sri ?? ''}" placeholder="not set"></label>
       <label class="field">Cycle parking spaces (input)<input type="number" id="gbCycleSpaces" step="1" min="0" value="${gb.cycle_spaces ?? ''}" placeholder="not set"></label>
     </div>
+    ${glassNeedTable()}
     ${screen.items.map((it) => `<div class="check" data-alsafat="${H(it.key)}">
       <div style="flex:1;padding-right:8px;">
         <b>${H(it.label)}</b>
@@ -3751,6 +3784,7 @@ function renderRight() {
       ${k('Coverage', `${N(D.coverage, 1)}%`, `${N(D.footprint)} m² footprint`, D.coverage > b.max_coverage + 0.05)}
       ${k('Height', `${N(D.height, 1)} m`, `${D.storeys} storeys`, D.height > b.max_height + 1e-6)}
       ${k('Homes', N(D.units), D.units ? `avg ${N(D.avgUnit)} m²` : D.keys ? `${N(D.keys)} hotel keys` : '')}
+      ${D.offices ? k(tr('plans.kpi_tenants', 'Office tenants'), N(D.offices.tenants), tr('plans.kpi_net', '{a} m² net', { a: N(D.offices.nia) })) + k(tr('plans.kpi_desks', 'Desks'), N(D.offices.desks ?? D.offices.people), tr('plans.kpi_people', '{n} people', { n: N(D.offices.people) })) : ''}
       ${k('Parking', `${N(D.parking.required)}`, (isFinite(D.parking.basements) ? `${D.parking.basements} basement level(s)` : 'no room') + (D.parking.surfaceAccess ? ` · surface ${N(D.parking.surfaceAccess.bays)}/${N(D.parking.surfaceAccess.recorded)} reachable${D.parking.surfaceAccess.entryStatus === 'recorded' ? '' : ' (entry unverified)'}` : ''), !isFinite(D.parking.basements) || D.parking.basements > S.project.rules.max_basements)}
       ${k('Open space', `${N(D.openSpace, 1)}%`, `${N(D.plotArea - D.footprint)} m²`)}
       ${D.earth ? k('Earthworks', `${N(D.earth.cut + D.earth.fill)} m³`, `cut ${N(D.earth.cut)} · fill ${N(D.earth.fill)} · platform ${N(D.earth.platform, 1)} m`) + k('Excavation', `${N(D.earth.excavation)} m³`, 'for basements') : ''}
@@ -3810,6 +3844,7 @@ function inspector() {
     </div>
     <div class="small muted" style="margin:6px 0">${L.cores.length} core${L.cores.length === 1 ? '' : 's'}${L.core ? ` · ${L.core.lifts + L.core.service} lift${L.core.lifts + L.core.service === 1 ? '' : 's'}${L.core.fire ? ' incl. fire-fighting' : ''} · ${L.core.stairs} stair${L.core.stairs === 1 ? '' : 's'}` : ''}${isFinite(L.maxTravel) && L.maxTravel ? ` · travel ≤ ${N(L.maxTravel)} m` : ''} · top +${N(x.top, 1)} m</div>
     ${S.preview == null ? `<button class="btn sm" data-open-finder="${H(m.id)}" style="margin:0 0 8px;white-space:normal">${H(tr('finder.keep_this', 'Keep this, find options for the rest'))}</button>` : ''}
+    ${m.wholeHome || floorUse(m, k) === 'office' ? `<button class="btn sm primary" data-open-plans="${H(m.homeOf || m.id)}" style="margin:0 0 8px">${H(m.wholeHome ? tr('plans.open_house', 'Rooms of the house') : tr('plans.open_office', 'Office floor plan'))}</button>` : ''}
     ${offsetClearancesInspector(m)}
     ${floorInspector(m,k)}
     ${corePlanInspector(m,x)}
@@ -3956,11 +3991,11 @@ function applyFootprint(change) {
   const m=selected();if(!m||!requireAlt())return;
   try {
     const next=change(editableOutline(m)),candidate=structuredClone(m);setOutline(candidate,next);
-    pushUndo();m.outline=candidate.outline;m.shapes=candidate.shapes;delete m.footprintPreset;delete m.pathDefinition;commit();
+    pushUndo();const before=structuredClone(m);m.outline=candidate.outline;m.shapes=candidate.shapes;keepWalls(before,m);delete m.footprintPreset;delete m.pathDefinition;commit();
   }catch(e){toast(e.message);}
 }
 function parametricInspector(m) {
-  if(!m.details) return `<button class="btn primary" id="enableDetails" style="margin:10px 0">Enable building generator</button><div class="note">Adds explicit walls, floors, windows, balconies, roof and core settings to this building.</div>`;
+  if(!m.details) return `<button class="btn primary" id="enableDetails" style="margin:10px 0">Enable building generator</button><div class="note">Adds explicit walls, floors, windows, balconies, roof and core settings to this building.</div>${hasFacadeSystem(m) ? facadeStudySection(m) : ''}`;
   const d=detailsOf(m),type=S.project.buildingTypes.find(t=>t.id===m.typeId);
   const toggle=(key,label)=>`<label class="chk small"><input type="checkbox" data-detail="${key}" ${d[key]?'checked':''}>${label}</label>`;
   const select=(key,label,options)=>`<label class="field">${label}<select data-detail="${key}">${options.map(([v,l])=>`<option value="${v}" ${d[key]===v?'selected':''}>${l}</option>`).join('')}</select></label>`;
@@ -3971,6 +4006,7 @@ function parametricInspector(m) {
   h+=`<div class="sec">${toggle('spaces','Generate spaces')}${m.corePlan?'':toggle('cores','Generate cores')+toggle('custom_cores','Use custom core dimensions and spacing')}${toggle('windows','Generate windows')}${toggle('balconies','Generate balconies')}${toggle('cornices','Generate cornices')}${toggle('roof_lights','Generate roof lights (pitched rectangle)')}${toggle('roof_spaces','Generate candidate roof space')}${d.roof_spaces?toggle('roof_rooms','Generate concept roof rooms'):''}</div>`;
   h+=`<div class="fields">${toggle('roof_axis_cross','Turn roof axis 90°')}${toggle('roof_flip','Reverse roof slope direction')}</div><div class="note">Axis controls apply to rectangular pitched roofs. Reversing a symmetric gable preserves its silhouette. Roof lights follow the roof frame.</div>`;
   for(const [title,fields] of DETAIL_FIELDS) {if(title==='Cores'&&m.corePlan)continue;h+=`<details class="sec"><summary style="cursor:pointer;font-weight:600">${title}</summary><div class="fields" style="margin-top:8px">${fields.map(([k,l,u,lo,hi,step])=>`<label class="field">${l} ${u?'('+u+')':''}<input type="number" data-detail="${k}" min="${lo}" max="${hi}" step="${step}" value="${d[k]}"></label>`).join('')}</div></details>`;}
+  if (hasFacadeSystem(m)) h += `<div class="note">${tr('facade.sets_windows', 'This building has a facade system: it sets the windows, balconies and colours, so the window and balcony fields above have no effect.')}</div>`;
   h += facadeStudySection(m);
   const roofCandidate=S.D.masses.find(x=>x.m.id===m.id)?.roofSpace;if(roofCandidate)h+=`<div class="sec" id="roofSpaceStatus"><h3>Roof-space candidate</h3><div class="note">${roofCandidate.valid?`${N(roofCandidate.area,1)} m² candidate area · ${N(roofCandidate.coreArea,1)} m² projected cores excluded · ${N(roofCandidate.volume,1)} m³ clear envelope · floor +${N(roofCandidate.base,2)} m · minimum headroom ${N(roofCandidate.minimum,2)} m`:H(roofCandidate.issue)}</div><div class="row"><button class="btn sm" id="roofSpacePlan">Open roof-space plan</button><button class="btn sm" id="roofSpaceSchedule">Roof-space CSV</button></div><div class="note">Candidate areas are separate from GFA/GIA/NIA, homes, parking and feasibility. Projected cores reserve ground only; stairs, access, fire strategy and habitable use are unverified. Dormer gains are not included.</div></div>`;
   if(roofCandidate?.layout){const l=roofCandidate.layout;h+=`<div class="sec" id="roofRoomStatus"><h3>Concept roof rooms</h3><div class="note">${l.valid?`${l.rooms.length} rooms · ${N(l.roomArea,1)} m² net · ${N(l.corridorArea,1)} m² circulation · ${N(l.wallArea,1)} m² partitions · ${N(l.unusedArea,1)} m² unallocated · ${l.connectedRooms}/${l.rooms.length} plan-connected to projected cores`:H(l.issue)}</div><button class="btn sm" id="roofRoomSchedule">Roof-room CSV</button><div class="note">Rectangular rooms and 0.9 m door gaps within the headroom region. Fit assumptions: 2.4 m minimum net width/depth and 9 m² minimum net area. Corridor frontage may touch a projected core reservation; this does not prove stair access, egress, daylight or habitable use. Rooms are not counted as homes or NIA.</div></div>`;}
@@ -3985,8 +4021,9 @@ function facadeStudySection(m) {
     return `<input type="number" step="${step}" min="${min}" max="${max}" data-fs-ori="${ori}" data-fs-key="${field}" value="${v ?? ''}" placeholder="${ph}" style="width:100%;font-size:11px;padding:2px 4px;">`;
   };
   return `<details class="sec" id="facadeStudySec" open><summary style="cursor:pointer;font-weight:700">Facade study (N / E / S / W &amp; shading fins)</summary>
-    <div class="small muted" style="margin:6px 0;"><b>${H(fs.label)}</b> Blank fields inherit building/project defaults.</div>
-    <div style="overflow-x:auto;">
+    ${m.facade ? `<div class="note" id="facadeStudyMoved" style="margin:6px 0">${tr('fe.study_moved', 'This building has a facade system. Glass, fins and shades are set in the Facade panel; the results below follow it.')}<div class="row" style="margin-top:6px"><button class="btn sm primary" id="openFacadePanel">${tr('fe.open', 'Open Facade panel')}</button></div></div>` : ''}
+    <div class="small muted" style="margin:6px 0;"><b>${H(fs.label)}</b>${m.facade ? '' : ' Blank fields inherit building/project defaults.'}</div>
+    <div style="overflow-x:auto;" ${m.facade ? 'hidden' : ''}>
       <table class="t" style="width:100%;font-size:11px;">
         <tr><th>Ori</th><th>WWR %</th><th>Mod (m)</th><th>H-Fin D/S</th><th>V-Fin D/S</th></tr>
         ${ORIENTATIONS.map((ori) => `<tr>
@@ -4009,6 +4046,7 @@ function facadeStudySection(m) {
       </tr>`).join('')}
     </table>
     <div class="small muted" style="margin-top:4px;">Building total glazed: <b>${N(fs.totalGlazedArea, 1)} m²</b> (${N(fs.overallWwr, 1)}% WWR) · Solar ${fs.avgSolarCurrentKwh} kWh/m²·yr (${fs.solarDeltaPct >= 0 ? '+' : ''}${N(fs.solarDeltaPct, 1)}%).</div>
+    ${m.use === 'parking' ? '' : `<div class="small" id="facadeGlassNeed" style="margin-top:6px">${glassNeedText(fs.overallWwr)} <span class="muted">${glassSource()}</span></div>`}
   </details>`;
 }
 
@@ -4026,6 +4064,7 @@ function miniPlan(x) {
   return `<svg class="miniplan" viewBox="${vb.join(' ')}" preserveAspectRatio="xMidYMid meet">${g}</svg><div class="small muted">L${k} · ${USES[floorUse(x.m,k)].label}${L.units.length ? `: ${Object.entries(L.mix).map(([k, n]) => `${n}× ${unitLabel(k)}`).join(', ')}` : ''}</div>`;
 }
 function bindInspector() {
+  $('#openFacadePanel')?.addEventListener('click', () => shapeEdit?.openFacade());
   $$('[data-fs-ori]').forEach((el) => (el.onchange = () => {
     const m = selected(); if (!m || !requireAlt()) return;
     const ori = el.dataset.fsOri, key = el.dataset.fsKey, v = el.value.trim();
@@ -4078,9 +4117,9 @@ function bindInspector() {
     const d = parseFloat($('#bldgOffsetDist')?.value);
     const res = offsetBuildingFootprint(m, d);
     if (!res.ok) { toast(res.error); return; }
-    pushUndo();
+    pushUndo(); const before = structuredClone(m);
     m.shapes = res.shapes;
-    delete m.outline; delete m.footprintPreset; delete m.pathDefinition;
+    delete m.outline; delete m.footprintPreset; delete m.pathDefinition; keepWalls(before, m);
     commit();
     toast(`Building footprint offset by ${d > 0 ? '+' : ''}${N(d, 2)} m (${N(res.areaBefore)} → ${N(res.areaAfter)} m²).`);
   });
@@ -4103,7 +4142,7 @@ function bindInspector() {
     const m=selected();if(!m||!requireAlt())return;
     try {
       const spec={...m.footprintPreset,kind:$('#editShapeKind').value,width:Number($('#shapeWidth').value),depth:Number($('#shapeDepth').value),wing:Number($('#shapeWing').value),angle:Number($('#shapeAngle').value)*Math.PI/180};
-      const candidate=structuredClone(m);applyShapePreset(candidate,spec);pushUndo();m.shapes=candidate.shapes;m.footprintPreset=candidate.footprintPreset;delete m.outline;delete m.pathDefinition;commit();
+      const candidate=structuredClone(m);applyShapePreset(candidate,spec);pushUndo();const before=structuredClone(m);m.shapes=candidate.shapes;m.footprintPreset=candidate.footprintPreset;delete m.outline;delete m.pathDefinition;keepWalls(before,m);commit();
     }catch(e){toast(e.message);}
   });
   $('#roofSpacePlan')?.addEventListener('click',()=>{S.panel='drawings';renderRail();renderLeft();openDrawings();$('#over [data-s="'+sheets.findIndex(s=>s.num.startsWith('A-191')&&s.extra.massId===selected()?.id)+'"]')?.click();});
@@ -4143,6 +4182,7 @@ function bindInspector() {
     catch(e){toast(e.message);renderRight();return;}
     pushUndo();m.details=next;commit();
   });
+  $('[data-open-plans]')?.addEventListener('click', (e) => window.__planPanel.open(e.currentTarget.dataset.openPlans));
   $('#deselect')?.addEventListener('click', () => { S.sel = null; refresh({ keepLeft: true }); });
   $$('#right [data-i]').forEach((inp) => (inp.onchange = () => {
     const m = selected(); if (!m || !requireAlt()) return;
@@ -4151,9 +4191,9 @@ function bindInspector() {
     if (k === 'name') m.name = inp.value.trim() || 'Building';
     else if (k === 'width' || k === 'depth') {
       const size = rectangularSize(m);
-      try { const shapes = resizeRectangle(m, k === 'width' ? +inp.value : size.width, k === 'depth' ? +inp.value : size.depth); m.shapes=shapes;delete m.outline; } catch (e) { toast(e.message); refresh({keepLeft:true}); return; }
+      try { const shapes = resizeRectangle(m, k === 'width' ? +inp.value : size.width, k === 'depth' ? +inp.value : size.depth); const before=structuredClone(m); m.shapes=shapes;delete m.outline;keepWalls(before,m); } catch (e) { toast(e.message); refresh({keepLeft:true}); return; }
     }
-    else if (k === 'use') { m.use = inp.value; if (m.use === 'retail' && m.ftf < 4) m.ftf = S.project.brief.podium_ftf; }
+    else if (k === 'use') { changeUse(m, inp.value); freeUpperParts(alt().masses, m.id); if (m.use === 'office' && !m.officePlan) m.officePlan = { ...OFFICE_DEFAULTS }; if (m.use === 'retail' && m.ftf < 4) m.ftf = S.project.brief.podium_ftf; }
     else if (k === 'autoBase') { m.autoBase = inp.checked; }
     else { const v = parseFloat(inp.value); if (!isFinite(v)) return; m[k] = k === 'floors' ? Math.max(1, Math.min(250, Math.round(v))) : k === 'ftf' ? Math.max(2.4, Math.min(12, v)) : Math.max(0, v); }
     commit();
@@ -4191,10 +4231,10 @@ function renderCutBox() {
   if (S.cut == null) { renderMetricPins();return; }
   const L = levels(S.D).list;
   const box = document.createElement('div'); box.className = 'vp-cut';
-  box.innerHTML = `<b>${H(tr('cut.floor', 'Floor'))}</b> <span id="cutLbl"></span><input type="range" id="cutR" aria-label="${H(tr('cut.floor', 'Floor'))}" min="0" max="${Math.max(0, L.length - 1)}" step="1" value="${Math.min(S.cut, Math.max(0, L.length - 1))}"><div class="legend-row">${UNIT_TYPES.map((t) => `<span><i style="background:${t.css}"></i><bdi>${H(tx('unittype', t.label))}</bdi></span>`).join('')}<span><i style="background:#555"></i><bdi>${H(tr('cut.core', 'Core'))}</bdi></span></div><button class="btn sm" id="cutRooms" style="margin-top:6px">${H(tr('rooms.title', 'Room layouts'))}</button>`;
+  box.innerHTML = `<b>${H(tr('cut.floor', 'Floor'))}</b> <span id="cutLbl"></span><input type="range" id="cutR" aria-label="${H(tr('cut.floor', 'Floor'))}" min="0" max="${Math.max(0, L.length - 1)}" step="1" value="${Math.min(S.cut, Math.max(0, L.length - 1))}"><div class="legend-row">${(S.D.masses.some((x) => x.floorData.some((f) => f.layout.units.length && !f.layout.planUnits)) ? UNIT_TYPES : []).map((t) => `<span><i style="background:${t.css}"></i><bdi>${H(tx('unittype', t.label))}</bdi></span>`).join('')}<span><i style="background:#555"></i><bdi>${H(tr('cut.core', 'Core'))}</bdi></span></div><button class="btn sm" id="cutRooms" style="margin-top:6px">${H(S.D.masses.some((x) => x.m.use === 'residential' && !x.m.wholeHome) ? tr('rooms.title', 'Room layouts') : S.D.masses.some((x) => x.m.wholeHome) ? tr('plans.open_house', 'Rooms of the house') : tr('plans.open_office', 'Office floor plan'))}</button>`;
   box.insertAdjacentHTML('beforeend', `<button type="button" class="btn sm" id="cutEdit" style="margin-top:6px;min-height:36px">${H(tr('planedit.title', 'Edit floor plan'))}</button>`);
   ex.appendChild(box);
-  box.querySelector('#cutRooms').onclick = () => window.__roomPanel.open();
+  box.querySelector('#cutRooms').onclick = () => { const l = L[Math.min(S.cut, L.length - 1)], x = l?.present.find((q) => q.m.id === S.sel) || l?.present[0]; if (x && (x.m.wholeHome || floorUse(x.m, floorIndex(x.m, l.h)) === 'office')) window.__planPanel.open(x.m.homeOf || x.m.id); else window.__roomPanel.open(); };
   box.querySelector('#cutEdit').onclick = () => { const l = L[Math.min(S.cut, L.length - 1)], x = l?.present.find((q) => q.m.id === S.sel) || l?.present[0]; const no = S.preview == null && x ? planEditor.open({ massId: x.m.id, floor: floorIndex(x.m, l.h) }) : null; if (no) toast(no); if (S.preview != null) openPlanEditor(); };
   box.querySelector('#cutR').oninput = e=>{
     S.cut=Number(e.target.value);
@@ -4204,6 +4244,7 @@ function renderCutBox() {
   applyCut();
   renderMetricPins();
 }
+const PLAN_TINT = { living: 0xf0dfb4, lounge: 0xf0dfb4, dining: 0xf3e6c4, bedroom: 0xc7dfc7, kitchen: 0xeac8ae, laundry: 0xe6d3c0, bath: 0xb9d6e6, wash: 0xb9d6e6, stair: 0xcfd6d9, dressing: 0xd6cbe3, staff: 0xdccbe6, garage: 0xc9d0d4, study: 0xd8e3c6, gym: 0xd8e3c6, meeting: 0xb9d8c6, pantry: 0xeac8ae, open_plan: 0xf3eedf };
 function applyCut() {
   const lbl = $('#cutLbl');
   if (S.cut == null) { scene.clipH = null; scene.setUnits([]); scene.rebuild(); return; }
@@ -4220,9 +4261,12 @@ function applyCut() {
     const add=(shape,color,kind,key,elevation=h)=>{const target=scope(kind,key),exact=scopeKey(target)===scopeKey(S.scope),floorSelected=S.scope?.kind==='floor'&&S.scope.massId===x.m.id&&S.scope.floor===k;items.push({shape,h:elevation,color,scope:target,selected:exact&&kind!=='floor',highlight:exact||floorSelected});};
     if(!layout.units.length)x.m.shapes.forEach(s=>add(s,new THREE.Color(USES[floorUse(x.m,k)].css).getHex(),'floor'));
     layout.corridor.forEach((s,i)=>add(s,0xdddddd,'corridor',i,h+.01));
-    layout.units.forEach(u=>{const tierCol=S.tierColorFloorPlan?S.scorecard?.data?.unitTierMap?.get(`${x.m.id}|${k}|${u.id}`):null;u.shape.forEach(s=>add(s,new THREE.Color(tierCol||UNIT_TYPES.find(t=>t.key===u.type)?.css||'#cccccc').getHex(),'space',u.id,h+.01));});
+    for (const u of layout.planUnits || []) for (const r of u.rooms || []) for (const s of r.shape) items.push({ shape: s, h: h + 0.012, color: PLAN_TINT[r.kind] || 0xece8df, scope: scope('floor'), selected: false, highlight: false });      // rooms of a house or an office
+    if (layout.planUnits && !layout.house) items.push({ walls: floorKit(x, k, S.project).walls.party, h: h + 0.02, color: 0x44545b });      // walls between tenants and along the corridor
+    for (const u of layout.planUnits || []) { const R = (u.rooms || []).flatMap((r) => (r.items || []).filter((i) => i.kind === 'desks').map((i) => ({ outer: P.ccw(i.ring), holes: [] }))); if (R.length) items.push({ walls: R, tall: 0.75, h: h + 0.02, color: 0xc9b79a }); if (u.stair) items.push({ walls: [u.stair.shape], tall: 0.35, h: h + 0.02, color: 0x8b979c }); }
+    if (!layout.planUnits) layout.units.forEach(u=>{const tierCol=S.tierColorFloorPlan?S.scorecard?.data?.unitTierMap?.get(`${x.m.id}|${k}|${u.id}`):null;u.shape.forEach(s=>add(s,new THREE.Color(tierCol||UNIT_TYPES.find(t=>t.key===u.type)?.css||'#cccccc').getHex(),'space',u.id,h+.01));});
     layout.cores.forEach((s,i)=>add(s,0x555555,'core',i,h+.02));
-    if (floorUse(x.m, k) === 'residential') for (const w of floorPartitions(layout)) items.push({ walls: w.shapes, h: h + 0.02, color: w.chosen ? 0x0f4c4a : 0x6b7780 });
+    if (floorUse(x.m, k) === 'residential' || layout.planUnits) for (const w of floorPartitions(layout)) items.push({ walls: w.shapes, h: h + 0.02, color: w.chosen ? 0x0f4c4a : 0x6b7780 });
   }
   scene.setUnits(items);
   scene.rebuild();
@@ -4656,7 +4700,7 @@ function applyGenerativeTypology(kind, silent = false) {
     m.name = res.masses.length > 1 ? `${res.name} #${idx + 1}` : res.name;
     m.details = { ...DETAIL_DEFAULTS, ground_height: m.ftf };
   });
-  alt().masses = res.masses;
+  alt().masses = startFacades(res.masses);
   S.sel = null;
   S.selPlot = true;
   scene.setSelectedPlot?.(true);
@@ -4758,7 +4802,7 @@ function createModuleOption(o, r) {
   const base = `Fixed homes: ${o.name}`;
   let name = base, n = 2;
   while (S.project.alternatives.some((a) => a.name === name)) name = `${base} (${n++})`;
-  newAlt(name, masses, 'Homes of fixed sizes fitted to the plot');
+  newAlt(name, startFacades(masses), 'Homes of fixed sizes fitted to the plot');
   commit();
   scene.fit();
   toast(`Created "${name}": ${o.homesPerFloor} homes per floor × ${o.floors} storeys`);
@@ -4799,6 +4843,10 @@ const planFitPanel = setupPlanFit({
   setRuleSet: (k) => { if (!S.project || !RULE_PRESETS[k]) return; Object.assign(S.project.rules, RULE_PRESETS[k], { preset: k }); delete S.project.rules.label; markDirty(); refresh(); },
 });
 // Room layouts (room-choice-panel.js): choose the rooms of a home, and keep layouts as my home types.
+window.__planPanel = setupPlanPanel({
+  design: () => S.D, project: () => S.project, selected: () => S.sel, mass: (id) => masses().find((m) => m.id === id) || null, toast,
+  ready: () => (S.preview != null || !alt() ? tr('rooms.preview', 'This is a preview. Use “Add as design” first.') : null), change: (fn) => { pushUndo(); fn(); commit(); },
+});
 window.__roomPanel = setupRoomPanel({
   design: () => S.D, project: () => S.project, toast, download, fileName: () => slug(S.project.name),
   mass: (id) => alt()?.masses.find((m) => m.id === id) || null,
@@ -5560,7 +5608,7 @@ async function engineerSelectedContextParcel() {
   bds.splice(S.selCtx, 1);
   S.selCtx = null;
   scene.setSelectedContext(null);
-  alt().masses.push(podium, tower);
+  alt().masses.push(...startFacades([podium, tower]));
   S.sel = null;
   siteDirty = true;
   commit();
@@ -7359,22 +7407,21 @@ function updateSpacioUI() {
         rows = [
           ['Residential GFA', `${N(resGfa * aMul)} ${aUnit}`, 'st-res-gfa'],
           ['Office / Commercial GFA', `${N(offGfa * aMul)} ${aUnit}`, 'st-off-gfa'],
+          ...(D.offices ? [[tr('plans.kpi_tenants', 'Office tenants'), `${N(D.offices.tenants)}`, 'st-off-tenants'], [tr('plans.kpi_offnet', 'Office net area'), `${N(D.offices.nia * aMul)} ${aUnit}`, 'st-off-net'], [tr('plans.kpi_desks', 'Desks'), `${N(D.offices.desks ?? 0)} / ${tr('plans.kpi_people', '{n} people', { n: N(D.offices.people) })}`, 'st-off-desks']] : []),
           ['Retail / Active Frontage', `${N(retGfa * aMul)} ${aUnit}`, 'st-ret-gfa'],
           ['GFA outside NIA (cores, corridors, walls)', `${N(coreArea * aMul)} ${aUnit}`, 'st-core-area'],
           ['Homes (planned)', `${N(D.units)}`, 'st-units'],
           ['Net-to-Gross Ratio', `${N(100 * D.efficiency, 1)} %`, 'st-ntg']
         ];
       } else if (activeDomain === 'element') {
-        const extWall = D.facadeArea || Math.round(D.footprint * 1.45);
-        const glazing = Math.round(extWall * 0.38);
+        const g = computeCarbonScorecard(S.project, D).geometry, bal = D.areas?.balconies || 0;      // measured on the design, as in the carbon figures and the cost plan
         rows = [
-          ['External Facade Area', `${N(extWall * aMul)} ${aUnit}`, 'st-facade'],
-          ['Glazing / Aperture Area', `${N(glazing * aMul)} ${aUnit}`, 'st-glazing'],
+          ['External Facade Area', `${N(g.totalFacadeArea * aMul)} ${aUnit}`, 'st-facade'],
+          ['Glazing / Aperture Area', `${N(g.totalGlazedArea * aMul)} ${aUnit}`, 'st-glazing'],
           ['Structural Floor Slabs', `${N(D.gfa * aMul)} ${aUnit}`, 'st-slabs'],
           ['Roof Surface Area', `${N(D.footprint * aMul)} ${aUnit}`, 'st-roof'],
-          ['Window-to-Wall Ratio (brief)', `${N(S.project?.units?.wwr ?? 40, 1)} %`, 'st-wwr'],
-          (() => { const bal = D.masses.reduce((t, x) => t + (x.floorData || []).reduce((u, f) => u + (f.layout?.units || []).reduce((v, q) => v + (q.areas?.balcony || 0), 0), 0), 0);
-            return ['Balconies (measured, schematic homes)', bal ? `${N(bal * aMul)} ${aUnit}` : 'not modelled', 'st-balcony']; })()
+          ['Window-to-Wall Ratio', `${N(g.wwrPct, 1)} %`, 'st-wwr'],
+          ['Balconies outside the walls', bal ? `${N(bal * aMul)} ${aUnit}` : 'none', 'st-balcony']
         ];
       } else if (activeDomain === 'parking') {
         // the same figures as the checks and drawings (no rule-of-thumb fallbacks)
@@ -7404,7 +7451,7 @@ function updateSpacioUI() {
           ['GIA', `${N(D.gia * aMul)} ${aUnit}`, 'st-gia'],
           ['NIA', `${N(D.nia * aMul)} ${aUnit}`, 'st-nia'],
           ['Efficiency', `${N(100 * D.efficiency, 1)} %`, 'st-eff'],
-          ['Volume', `${N(D.gfa * 3.2 * vMul)} ${vUnit}`, 'st-vol'],
+          ['Volume', `${N(D.masses.reduce((t, x) => t + x.floorData.reduce((v, f) => v + x.area * f.height, 0), 0) * vMul)} ${vUnit}`, 'st-vol'],
           ['Footprint', `${N(D.footprint * aMul)} ${aUnit}`, 'st-fp'],
           ['Roof Area', `${N(D.footprint * aMul)} ${aUnit}`, 'st-roof'],
           ['Buildings', `${masses().length}`, 'st-count']
@@ -7515,7 +7562,7 @@ function setupSpacioControls() {
     const m = selected();
     if (!m || !requireAlt()) return;
     pushUndo();
-    m.use = e.target.value;
+    changeUse(m, e.target.value);
     completeWelcomeTask('task-change-category');
     commit();
     toast(`Updated space category to ${m.use}`);

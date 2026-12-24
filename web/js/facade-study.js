@@ -152,6 +152,10 @@ function clearSkySuns(lat) {
  * facade area, glazed area, achieved WWR %, annual solar radiation on glazing (unshaded vs with fins),
  * and early-design BRE average daylight factor (ADF) estimate.
  */
+// The facade system of a building, given by the modules that own it (parametric.js registers it: they import this file).
+let systemOf = null;
+export const readFacadeFrom = (fn) => { systemOf = fn; };
+
 export function evaluateFacadeStudy(m, project, { buildingPartsFn, detailsOfFn, bodyHeightFn } = {}) {
   const lat = Number.isFinite(project?.site?.origin?.lat) ? project.site.origin.lat : 25.20;
   const projectWwr = Math.max(0, Math.min(100, Number(project?.units?.wwr) || 40));
@@ -186,9 +190,15 @@ export function evaluateFacadeStudy(m, project, { buildingPartsFn, detailsOfFn, 
   }
 
   // Sum actual glazed area and fin count from buildingParts(m) when detailed or facadeStudy configured
-  const hasStudy = hasFacadeStudy(m);
-  const parts = (m.details || hasStudy) && buildingPartsFn ? buildingPartsFn(m, project) : null;
-  if (parts && (parts.windows.length > 0 || hasStudy)) {
+  const system = systemOf?.(m) || null;
+  if (system) for (const ori of ORIENTATIONS) {      // a facade system: its own walls, glass and shading
+    const row = byOri[ori], g = system.glass.byOri[ori], s = system.shading[ori];
+    row.facadeArea = g.area; row.glazedArea = g.glass; row.windowCount = s.windows; row.finCount = s.fins; row.system = true;
+    row.spec = { ...row.spec, wwrTarget: null, window_h: s.window_h || row.spec.window_h, window_spacing: s.bay || row.spec.window_spacing, sill: s.sill, hFinDepth: s.hFinDepth, hFinSpacing: s.hFinSpacing, vFinDepth: s.vFinDepth, vFinSpacing: s.vFinSpacing };
+  }
+  const hasStudy = !system && hasFacadeStudy(m);
+  const parts = !system && (m.details || hasStudy) && buildingPartsFn ? buildingPartsFn(m, project) : null;
+  if (system) { /* measured above */ } else if (parts && (parts.windows.length > 0 || hasStudy)) {
     for (const w of parts.windows || []) {
       const ori = w.ori || orientationFromNormal(Math.sin(w.angle), -Math.cos(w.angle));
       if (byOri[ori]) {
@@ -281,6 +291,7 @@ export function evaluateFacadeStudy(m, project, { buildingPartsFn, detailsOfFn, 
     buildingId: m.id,
     buildingName: m.name || 'Building',
     label: FACADE_ESTIMATE_LABEL,
+    system: !!system,
     totalFacadeArea: Math.round(totalFacade * 10) / 10,
     totalGlazedArea: Math.round(totalGlazed * 10) / 10,
     overallWwr: Math.round(overallWwr * 10) / 10,

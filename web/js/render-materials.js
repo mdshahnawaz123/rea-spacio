@@ -5,6 +5,7 @@
  * and never pulls the path-tracer into the initial app load.
  */
 import * as THREE from '../vendor/three.module.js';
+import { mergedInstances } from './scene-kit.js';
 
 export const MAX_RENDER_TRIANGLES = 3_000_000;
 export const TOO_MANY_TRIANGLES_MSG = 'Too much is visible to render. Hide models or zoom in.';
@@ -324,6 +325,17 @@ export function extractSpacioRenderScene({
       totalTriangles += tris;
 
       const srcMat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+      // a facade (facade-view.js): one mesh for all parts of the same colour, in the colours of the view
+      if (obj.isInstancedMesh && obj.userData?.facade && obj.userData.facade !== 'plate') {
+        const byColour = new Map(), c = obj.instanceColor?.array;
+        for (let i = 0; i < obj.count; i++) { const k = c ? `${Math.round(c[i * 3] * 24)},${Math.round(c[i * 3 + 1] * 24)},${Math.round(c[i * 3 + 2] * 24)}` : ''; if (!byColour.has(k)) byColour.set(k, { list: [], at: i }); byColour.get(k).list.push(i); }
+        for (const { list, at } of byColour.values()) {
+          const color = c ? new THREE.Color(c[at * 3], c[at * 3 + 1], c[at * 3 + 2]) : srcMat.color.clone(), geo = mergedInstances(obj, list), kind = obj.userData.facade, glassy = kind === 'glass' || kind === 'rail';
+          const m = new THREE.MeshPhysicalMaterial({ color, roughness: kind === 'glass' ? 0.06 : kind === 'rail' ? 0.05 : kind === 'frame' ? 0.42 : 0.8, metalness: kind === 'frame' ? 0.35 : kind === 'glass' ? 0.45 : 0, transmission: kind === 'rail' ? 0.75 : 0, ior: 1.5, thickness: 0, clearcoat: glassy ? 1 : 0, side: THREE.DoubleSide });
+          createdMats.push(m); createdGeos.push(geo); renderScene.add(new THREE.Mesh(geo, m)); meshCount += 1;
+        }
+        return;
+      }
       const presetKey = classifyRenderMaterial(obj, massById, role);
       const physMat = getCachedMat(presetKey, srcMat);
 

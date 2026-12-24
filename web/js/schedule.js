@@ -1,3 +1,4 @@
+import { hasFacadeSystem } from './facade-system.js';
 import * as P from './poly.js';
 import { buildingParts, floorBase, floorUse, floorLayout } from './parametric.js';
 
@@ -26,7 +27,7 @@ export function buildingSchedule(D,types=[],options={}) {
     if(query&&!`${m.name||'Building'} ${Array.from({length:m.floors},(_,k)=>floorUse(m,k)).join(' ')} ${type}`.toLowerCase().includes(query))continue;
     const floors=Array.from({length:m.floors},(_,k)=>k).filter(k=>(!options.use||floorUse(m,k)===options.use)&&(options.level==null||options.level==='all'||Math.abs(floorBase(m,k)-Number(options.level))<.005));
     if(!floors.length)continue;
-    const parts=m.details?buildingParts(m):null;
+    const parts=m.details||hasFacadeSystem(m)?buildingParts(m):null;
     const sum=key=>floors.reduce((t,k)=>t+(x.floorData?.[k]?.[key]??x[key]/m.floors),0);
     const units=use=>floors.filter(k=>floorUse(m,k)===use).reduce((t,k)=>t+floorLayout(x,k).units.length,0);
     const onFloor=part=>floors.some(k=>part.z>=floorBase(m,k)-.001&&part.z<floorBase(m,k+1)-.001);

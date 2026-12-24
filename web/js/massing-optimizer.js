@@ -3,6 +3,7 @@
 // scored on real computed design KPIs (profit/surplus, open space, target GFA fit).
 import { generateAll } from './generate.js';
 import { computeDesign, settleBases } from './metrics.js';
+import { startFacades } from './facade-marks.js';
 import { failCount } from './checks.js';
 
 export const OPTIMIZER_DEFAULTS = {
@@ -91,7 +92,7 @@ export function optimizeMassing(project, ctx, opts = {}) {
         const raw = generateAll({ ...ctx, brief: variantBrief });
         for (const opt of raw) {
           if (!opt.masses?.length) continue;
-          settleBases(opt.masses);
+          settleBases(opt.masses); startFacades(opt.masses);
           const D = computeDesign(rough, { masses: opt.masses }, undefined, { rooms: false });
           const fails = failCount(D.checks.filter((k) => k.rule !== 'Target GFA'));  // scored as gfaFit, not a limit
           const profit = Number.isFinite(D.feasibility?.profit) ? D.feasibility.profit : 0;

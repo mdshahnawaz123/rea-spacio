@@ -3,6 +3,7 @@
 // so the results are the same either way.
 import { generateAll, selectThreeConcepts } from './generate.js';
 import { computeDesign, settleBases } from './metrics.js';
+import { startFacades } from './facade-marks.js';
 import { makeOptions, readyFigures, whatStops } from './quick-options.js';
 import { optimizeMassing } from './massing-optimizer.js';
 import { findOptions } from './option-finder.js';
@@ -18,7 +19,7 @@ export async function doJob(job, progress = () => {}) {
   const opts = kinds === 'three' ? selectThreeConcepts(generateAll(ctx), { ...ctx, project }, progress, (n, of, o) => progress(n, of, o.name, readyFigures(o))) : generateAll(ctx, kinds);
   const designs = opts.map((o, i) => {
     if (kinds !== 'three') progress(i, opts.length, o.name);
-    settleBases(o.masses);
+    settleBases(o.masses); startFacades(o.masses);
     if (kinds !== 'three' || !o.D) o.D = computeDesign(project, { masses: o.masses });
     return computeDesign(project, { ...o, masses: o.masses }, analysis);     // as the view shows it
   });

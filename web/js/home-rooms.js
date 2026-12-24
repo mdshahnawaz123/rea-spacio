@@ -29,7 +29,7 @@ export function floorBedrooms(L) {
     const area = Number(u.areas?.internal) || Number(u.area) || 0, key = JSON.stringify([area, u.type, u.shape, way, others, ...(u.roomPlan ? [planText(u.roomPlan)] : [])]);
     let r = byHome.get(key);
     if (!r) {
-      try { const plan = roomsForUnit(u, way, others); r = { drawn: plan.rooms.filter((x) => x.kind === 'bedroom').length, planned: plan.rooms.length > 0 || sold === 0, fits: !plan.rooms.some((x) => checkRoom(x, { unitArea: area }).status === 'fail') }; } catch { r = { drawn: 0, planned: sold === 0, fits: true }; }
+      try { const plan = roomsForUnit(u, way, others); r = { rooms: plan.rooms.map((x) => ({ kind: x.kind, shape: x.shape })), drawn: plan.rooms.filter((x) => x.kind === 'bedroom').length, planned: plan.rooms.length > 0 || sold === 0, fits: !plan.rooms.some((x) => checkRoom(x, { unitArea: area }).status === 'fail') }; } catch { r = { drawn: 0, planned: sold === 0, fits: true }; }
       if (byHome.size > 4000) byHome.clear();
       byHome.set(key, r);
     }
@@ -80,7 +80,7 @@ export function sellAsDrawn(L, mix) {
 export function homeBedrooms(D) {
   const out = { homes: 0, review: 0, short: 0, unplanned: 0, villas: 0, types: {} };
   for (const x of D.masses || []) {
-    if (x.m?.wholeHome) { out.villas += x.units || 0; continue; }
+    if (x.m?.wholeHome) { out.villas += x.units || 0; if (x.layout?.housePlan?.ok) out.planned = (out.planned || 0) + (x.units || 0); continue; }
     for (const f of x.floorData || []) {
       if (f.use !== 'residential') continue;
       for (const h of floorBedrooms(f.layout)) {

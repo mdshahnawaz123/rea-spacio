@@ -2,7 +2,8 @@ import { roofPanels } from './roof-lights.js';
 import { hasRoofShape, roofShape, roofHeightAt } from './roof-shapes.js';
 import { doorPlanState } from './doors.js';
 import { facadePaths } from './curves.js';
-import { orientationFromNormal, hasFacadeStudy, resolveOrientationSpec } from './facade-study.js';
+import { orientationFromNormal, hasFacadeStudy, resolveOrientationSpec, readFacadeFrom } from './facade-study.js';
+import { hasFacadeSystem, facadeElements, facadeGlass, facadeShading } from './facade-system.js';
 // Deterministic building definition. Legacy masses have no details and retain their old geometry.
 import * as P from './poly.js';
 
@@ -80,6 +81,15 @@ export function roofFrame(m) {
 }
 /** Faces of the roof shape of a building (roof-shapes.js) at their real height: [[x, y, z]]. */
 export const roofFaces = (m) => { const top = m.base + bodyHeight(m); return (roofShape(m)?.faces || []).map((f) => f.pts.map(([x, y, h]) => [x, y, top + h])); };
+/** Roof windows of a shaped roof in the form of the other roof lights: glass, and a thin frame round it. */
+export function shapeRoofLights(m) {
+  const top = m.base + bodyHeight(m);
+  return (roofShape(m)?.lights || []).map((q) => {
+    const glass = q.pts.map(([x, y, h]) => [x, y, top + h]), mid = [0, 1, 2].map((i) => glass.reduce((t, p) => t + p[i], 0) / 4);
+    const inner = glass.map((p) => p.map((v, i) => v + (mid[i] - v) * Math.min(0.14, 0.14 / Math.max(q.w, q.l)))).map(([x, y, z]) => [x, y, z + 0.01]);
+    return { glass, frames: glass.map((p, i) => [p, glass[(i + 1) % 4], inner[(i + 1) % 4], inner[i]].map(([x, y, z], j) => [x, y, j < 2 ? z + 0.01 : z])), walls: [], cap: [], kind: 'flush', width: q.w, length: q.l, slope: q.slope };
+  });
+}
 export function roofRise(m) {
   if (hasRoofShape(m)) return roofShape(m)?.rise || 0;
   const f = roofFrame(m), d = detailsOf(m);
@@ -95,9 +105,19 @@ export function roofElevation(m,p) {
 }
 
 /** Shared descriptions consumed by viewer and mesh exports. Boxes use plan centre, elevation, axis angle. */
+/** Floors as facade-system.js wants them. */
+export const facadeFloors = (m) => (k) => ({ base: floorBase(m, k), height: storeyHeight(m, k), use: floorUse(m, k) });
+readFacadeFrom((m) => (hasFacadeSystem(m) ? { glass: facadeGlass(m, facadeFloors(m)), shading: facadeShading(m, facadeFloors(m)) } : null));
+/** Glass share of a building with a facade system, whole and per direction, or null. */
+export const glassOf = (m) => (hasFacadeSystem(m) ? facadeGlass(m, facadeFloors(m)) : null);
 export function buildingParts(m, project = null) {
+  if (hasFacadeSystem(m)) {        // a facade system stands in for the older facade settings; the roof stays as it is
+    const { facade, facadeStudy, ...plain } = m, rest = plain.details ? buildingParts({ ...plain, details: { ...plain.details, windows: false, balconies: false, cornices: false } }) : { roof: roofFaces(m), roofLights: shapeRoofLights(m) };
+    const paths = facadePaths(m), doors = doorPlanState(m, paths, Array.from({ length: m.floors }, (_, k) => storeyHeight(m, k)), detailsOf(m).slab).doors;
+    return { ...facadeElements(m, facadeFloors(m), doors), roof: rest.roof, roofLights: rest.roofLights };
+  }
   const studyActive = hasFacadeStudy(m);
-  if (!m.details && !studyActive) return { windows:[], frames:[], doors:[], balconies:[], rails:[], cornices:[], fins:[], roof:roofFaces(m), roofLights:[] };
+  if (!m.details && !studyActive) return { windows:[], frames:[], doors:[], balconies:[], rails:[], cornices:[], fins:[], roof:roofFaces(m), roofLights:shapeRoofLights(m) };
   const d=detailsOf(m), out={ windows:[],frames:[],doors:[],balconies:[],rails:[],cornices:[],fins:[],roof:[],roofLights:[] };
   const projectWwr = Number(project?.units?.wwr) || 40;
   const paths=facadePaths(m),doors=doorPlanState(m,paths,Array.from({length:m.floors},(_,k)=>storeyHeight(m,k)),d.slab).doors;
@@ -200,6 +220,7 @@ export function buildingParts(m, project = null) {
       }
   }
   out.roof.push(...roofFaces(m));
+  out.roofLights.push(...shapeRoofLights(m));
   const f=roofFrame(m);
   if(f) {
     const p=(x,y)=>P.rot([f.c[0]+x,f.c[1]+y],f.c,f.angle),w=f.w/2,h=f.d/2;

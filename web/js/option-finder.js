@@ -8,6 +8,7 @@ import { buildable, plotArea, plotRegion } from './sitecalc.js';
 import { roadFrameAngle } from './plot-edit.js';
 import { generateAll, TYPOLOGIES, MIN_WING } from './generate.js';
 import { computeDesign, settleBases, support } from './metrics.js';
+import { startFacades } from './facade-marks.js';
 import { fitColumnGrids } from './column-grid.js';
 import { sameBuilding } from './massing-forms.js';
 import { readTargets, designFigures, againstTargets } from './targets.js';
@@ -113,7 +114,8 @@ function inTurn(list) {
 export async function findOptions(job, tell = () => {}, stopped = () => false) {
   const { project, kinds, count = FIND_STEP, skip = [] } = job, rough = { ...project, rules: { ...project.rules, quick_plans: true } }, targets = readTargets(project);
   const kept = structuredClone(job.keep || []);
-  for (const m of kept) m.id = uid();
+  const was = new Map(kept.map((m) => [m.id, m])); for (const m of kept) m.id = uid();
+  for (const m of kept) if (was.has(m.homeOf)) m.homeOf = was.get(m.homeOf).id;      // upper floors stay with their house
   const keptIds = kept.map((m) => m.id), all = candidates(project, kinds, kept), list = all.filter((o) => !skip.includes(o.sig)), options = [], rest = [];
   tell({ step: 'drawn', of: all.length });
   const groups = FIND_KINDS.map((k) => list.filter((o) => o.kind === k)).filter((g) => g.length);
@@ -149,7 +151,7 @@ export function setOut(project, o, kept, targets = readTargets(project)) {
   for (const m of fresh) if (m.use === 'residential') m.soldAsDrawn = true;
   fitColumnGrids(fresh, project);
   const masses = JSON.parse(JSON.stringify([...kept, ...fresh]));       // as it is saved
-  settleBases(masses);
+  settleBases(masses); startFacades(masses.filter((m) => !kept.some((k) => k.id === m.id)));
   const D = computeDesign(project, { masses }, {}), figures = designFigures(project, D);
   return { id: uid(), kind: o.kind, name: o.name, notes: o.notes, sig: o.sig, masses, D, figures, against: againstTargets(targets, figures) };
 }

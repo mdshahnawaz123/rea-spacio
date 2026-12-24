@@ -23,7 +23,10 @@ import { massTop, HOME_BAYS } from './model.js';
 import { cutFill, balancedLevel, padCutFill, applyGradingPads } from './terrain.js';
 import { unitProgramReport } from './unit-program.js';
 import { coreCoordination, coreShaftContinuity } from './core-plan.js';
+import { housePlan } from './villa-plan.js';
+import { officeFigures } from './office-plan.js';
 import { landscapeFigures } from './landscape.js';
+import { markFacades } from './facade-marks.js';
 
 const layoutCache = new Map(), planCache = new Map();
 const SCHEMATIC_NAME = /^(Courtyard (South|West|East) Wing|Garden Pavilion \d+|Frontage Residential Block \d+)$/;
@@ -35,15 +38,17 @@ export function usesSchematicPlan(m) {
 function houseLayout(m, project, floor) {
   const cfg = m.details ? innerRegion(m) : P.offset(m.shapes, -0.25), a = P.regionArea(cfg), gross = P.regionArea(m.shapes), mix = project.units?.mix || {};
   const total = a * m.floors, near = (k) => Math.abs((Number(mix[k]?.area) || 0) - total);
-  const type = ['b2', 'b3', 'b4'].reduce((x, y) => (near(y) < near(x) ? y : x));
+  const plan = m.homePlan ? housePlan(m) : null, made = plan?.ok ? plan.plans[floor] : null;      // rooms of a planned house (villa-plan.js)
+  const all = plan?.ok ? plan.all : 0, type = all ? `b${Math.min(4, all)}` : ['b2', 'b3', 'b4'].reduce((x, y) => (near(y) < near(x) ? y : x));
   const first = floor === 0 && !m.homeOf;
-  return { kind: 'residential', house: true, gross, cores: [], corridor: [], units: first ? [{ id: 1, type, planned: type, shape: cfg, area: total, facade: null, corridorDoor: true, noCorridorDoor: false, doorIssue: null }] : [],
+  const own = m.homePlan ? { housePlan: plan, planUnits: [{ id: 1, type, house: true, label: all > 4 ? `${all} Bed` : null, shape: cfg, area: a, ...(made ? { rooms: made.rooms, doors: made.doors, windows: made.windows, openings: made.openings, walls: made.walls, stair: made.stair } : { rooms: [], noRooms: true }) }], ...(made ? { columnGrid: made.columnGrid } : {}), ...(floor === 0 && plan.outside.length ? { outside: plan.outside } : {}) } : {};
+  return { ...own, kind: 'residential', house: true, gross, cores: [], corridor: [], units: first ? [{ id: 1, type, planned: type, shape: cfg, area: total, facade: null, corridorDoor: true, noCorridorDoor: false, doorIssue: null }] : [],
     nia: a, eff: gross ? a / gross : 0, mix: first ? { [type]: 1 } : {}, maxTravel: 0, depth: 0, core: { stairs: 0, lifts: 0, service: 0, fire: 0, area: 0 }, deadEnd: 0, homesWithoutCorridorDoor: [], homesOffCorridor: 0 };
 }
 function layoutFor(m, project, floor=0, above=null) {
   if (m.wholeHome && m.use === 'residential') return houseLayout(m, project, floor);
   const floorKey = m.corePlan||(m.details&&detailsOf(m).core_access!=='legacy') ? floor : (floor === 0 ? 0 : 1);
-  const asked = [m.use, m.floors, m.ftf, m.base, m.shapes, m.details, m.floorOverrides, m.planFit, m.corePlan, m.entryDoorId,m.entryDoorId?m.doorPlan:null, floorKey, project.units, project.rules, usesSchematicPlan(m), m.typology, m.modulePlan?.key, m.modulePlan?.homes?.length, m.setOut, project.site?.frontEdges, floorKey ? 0 : project.site?.plot, above].map((v) => JSON.stringify(v) ?? '').join('|');
+  const asked = [m.use, m.floors, m.ftf, m.base, m.shapes, m.details, m.floorOverrides, m.planFit, m.corePlan, m.entryDoorId,m.entryDoorId?m.doorPlan:null, floorKey, project.units, project.rules, usesSchematicPlan(m), m.typology, m.modulePlan?.key, m.modulePlan?.homes?.length, m.setOut, project.site?.frontEdges, floorKey && !m.officePlan ? 0 : project.site?.plot, above, ...(m.officePlan ? [m.officePlan] : [])].map((v) => JSON.stringify(v) ?? '').join('|');
   const key = `${asked}|${!!m.soldAsDrawn}|${!!m.columnGrid}`;
   let L = layoutCache.get(key);
   if (!L) {
@@ -318,10 +323,12 @@ export function computeDesign(project, alt, analysis, { rooms = true } = {}) {
     analysis: analysis || {},
   };
   D.parking.layout.vehicle=vehicleClearance(D.parking.layout,pk);
+  markFacades(D, project, { rooms });               // party walls, rooms and the main door behind each facade (facade-marks.js)
   D.roofSpaceArea=per.reduce((n,x)=>n+(x.roofSpace?.area||0),0);
   D.verticalAccess=per.map(x=>({massId:x.m.id,name:x.m.name||'Building',stacked:!!support(x.m,masses),parkingEnabled:!x.m.details||detailsOf(x.m).core_parking_access,coreArea:P.regionArea(x.layout.cores),parkingArea:coreAreaToGround(x,per),roofEnabled:!!x.m.details&&detailsOf(x.m).core_roof_access,roofRegion:roofAccessRegion(x.m,x.floorData)}));
   D.shafts = shaftReport(per, (m) => support(m, masses), { levels: isFinite(basements) ? basements : 0, cores: basement.cores || [], ramp: basement.ramp || [] });
   D.unitProgram=unitProgramReport(D,project.units.mix);
+  D.offices = officeFigures(D);
   D.landscape = landscapeFigures(project, alt, D); // zones, trees, canopy, cost (landscape.js)
   D.altId = alt?.id;
   D.feasibility = feasibility(project, D);   // prices by element rates by itself when all of them are entered
@@ -334,7 +341,7 @@ export function computeDesign(project, alt, analysis, { rooms = true } = {}) {
 
 /** A short signature of the geometry, used to tell whether analysis results are out of date. */
 export function designHash(project, alt) {
-  const s = JSON.stringify(['unit-access-v1',alt?.masses?.map((m) => [m.use, m.floors, m.ftf, m.base, m.shapes, m.details?.spaces === false ? { ...m.details, spaces: true } : m.details, m.floorOverrides, m.corePlan, m.doorPlan, m.entryDoorId, ...(m.planEdits ? [m.planEdits] : [])]), project.site, project.units, project.parking, project.rules, project.energy, project.analysis]);
+  const s = JSON.stringify(['unit-access-v1',alt?.masses?.map((m) => [m.use, m.floors, m.ftf, m.base, m.shapes, m.details?.spaces === false ? { ...m.details, spaces: true } : m.details, m.floorOverrides, m.corePlan, m.doorPlan, m.entryDoorId, ...(m.planEdits ? [m.planEdits] : []), ...(m.officePlan ? [m.officePlan] : []), ...(m.homePlan ? [m.homePlan] : []), ...(m.facade ? [m.facade] : [])]), project.site, project.units, project.parking, project.rules, project.energy, project.analysis]);
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
   return (h >>> 0).toString(36);

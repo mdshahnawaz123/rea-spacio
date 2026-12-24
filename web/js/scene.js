@@ -2,7 +2,7 @@ import { pathFootprint, applyBuildingPath } from './building-path.js';
 import { editableOutline, edgePath, setOutline, transformBuilding } from './curves.js';
 import { detailedBuilding } from './building-view.js';
 import { hasFacadeStudy } from './facade-study.js';
-import { floorBase, bodyHeight, roofFaces } from './parametric.js';
+import { floorBase, bodyHeight, roofFaces, shapeRoofLights, facadeFloors, floorIndex } from './parametric.js';
 import { hasRoofShape, ROOF_DEFAULTS } from './roof-shapes.js';
 import { movePlotCorner, addPlotCorner, deletePlotCorner } from './plot-edit.js';
 // 3D viewport: site context, building volumes, direct editing (push / pull / move / draw),
@@ -14,7 +14,11 @@ import { tr } from './i18n.js';
 import { heightAt, baseOf, contours } from './terrain.js';
 import { ZONE_KINDS } from './landscape.js';
 import { makeSky, makeHaze, skyLook, fadingGround, glassMaterial } from './scene-sky.js';
-import { buildFacade, buildRoof } from './scene-facade.js';
+import { buildFacade, buildRoof, garageDoor } from './scene-facade.js';
+import { hasFacadeSystem, facadeCells } from './facade-system.js';
+import { facadeMeshes, facadeTones, pergolaSpot } from './facade-view.js';
+import { adoptMarks } from './facade-marks.js';
+import { facadePaths } from './curves.js';
 import { mainDoors } from './scene-doors.js';
 import { treeMeshes, shrubMeshes, carMeshes, peopleMeshes, streetSides, streetParts, streetLife } from './scene-site.js';
 import { Solids, groundTexture, textureQuality, steady } from './scene-kit.js';
@@ -379,10 +383,16 @@ export class Scene3D {
     if (!pos.length) return null;
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: this.overlayOn ? 0xf0f0f0 : m.roof.color || ROOF_DEFAULTS.color, roughness: 0.82, side: THREE.DoubleSide, clippingPlanes: clip, emissive: selected ? 0x142032 : 0, emissiveIntensity: 0.25 }));
-    mesh.castShadow = mesh.receiveShadow = true; mesh.userData.mass = m.id; mesh.userData.roof = true; return mesh;
+    mesh.castShadow = mesh.receiveShadow = true; mesh.userData.mass = m.id; mesh.userData.roof = true;
+    const lights = shapeRoofLights(m);
+    if (lights.length) for (const [faces, color] of [[lights.map((l) => l.glass), 0x7fa8c4], [lights.flatMap((l) => l.frames), 0xe8e8e4]]) {
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(faces.flatMap((f) => [f[0], f[1], f[2], f[0], f[2], f[3]]).flatMap(([x, y, z]) => [x, z, -y]), 3)); g.computeVertexNormals();
+      const glass = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color, roughness: 0.2, metalness: 0.1, side: THREE.DoubleSide, clippingPlanes: clip })); glass.userData = { ...mesh.userData }; mesh.add(glass);
+    }
+    return mesh;
   }
   rebuild() {
-    this.showFaceHover?.(null);
+    this.showFaceHover?.(null); this.facadeRows = new Map(); adoptMarks(this.design, this.masses);
     const g = this.gMass;
     g.traverse((o) => { o.geometry?.dispose(); if (Array.isArray(o.material)) o.material.forEach((m) => m.dispose()); else o.material?.dispose(); });
     g.clear();
@@ -401,6 +411,7 @@ export class Scene3D {
       const clip = this.clipH != null ? [new THREE.Plane(new THREE.Vector3(0, -1, 0), this.clipH)] : null;
       mat.clippingPlanes = clip; mat.side = clip ? THREE.DoubleSide : THREE.FrontSide;
       const h = bodyHeight(m);
+      if (hasFacadeSystem(m) && !this.overlayOn) { this.addFacade(g, m, { clip, isSel, bad, plain, roofOf, x: designed(m.id), garage: this.design?.parking?.basements > 0 ? this.garageOf(m) : null }); mat.dispose(); continue; }
       if(m.details || hasFacadeStudy(m)) {
         mat.dispose();
         const x=this.design?.masses.find(x=>x.m.id===m.id);
@@ -472,6 +483,36 @@ export class Scene3D {
     this.updateDecor();
     this.updateSunBox();
   }
+  /** A building with a facade system: its real windows, balconies and shading, and a plain unseen body that takes the clicks. */
+  addFacade(g, m, { clip, isSel, bad, plain, roofOf, x, garage }) {
+    const S = facadeTones(m), look = { wall: new THREE.Color(S.wall).getHex(), accent: new THREE.Color(S.accent).getHex(), frame: new THREE.Color(S.frame).getHex(), dark: S.dark };
+    const low = (b) => b.z, inside = (o, p, z) => (o.base || 0) < z + 1.2 && massTop(o) > z - 0.2 && o.shapes.some((s) => P.inShape(p, s));
+    const blocked = (b) => this.masses.some((o) => o !== m && inside(o, [b.x, b.y], low(b)));
+    const ring = this.plotRing ? [{ outer: P.ccw(this.plotRing), holes: [] }] : null, side = this.site && streetSides(this.site)[0], sheds = m.homeOf || m.wholeHome ? pergolaSpot(m, (p) => (!ring || P.inRegion(p, ring)) && !this.masses.some((o) => o.shapes.some((s) => P.inShape(p, s))), side?.o) : null;
+    if (m.homeOf || m.wholeHome) {      // a house has a small stair room at one end of its roof, not a lift overrun in the middle
+      const f = P.mrr(P.regionPts(m.shapes)), own = roofOf; roofOf = (q, more) => own(q, { ...more, plant: false, terrace: P.regionArea(m.shapes) > 130, cores: P.regionArea(m.shapes) > 70 ? [P.orientedRect([f.c[0] + Math.cos(f.angle) * (f.w / 2 - 2.6) - Math.sin(f.angle) * (f.d / 2 - 2.9), f.c[1] + Math.sin(f.angle) * (f.w / 2 - 2.6) + Math.cos(f.angle) * (f.d / 2 - 2.9)], 3.2, 4.2, f.angle)] : [] });
+    }
+    const opts = { clip, selected: isSel, plain, blocked, pergola: sheds };
+    if (m.details) { const built = detailedBuilding(m, x?.floorData || x?.layout, clip, isSel, { inside: !!clip, facade: opts }); g.add(built); if ((m.details.roof ?? 'flat') === 'flat' && !x?.roofSpace && !hasRoofShape(m)) { const crown = roofOf(m, { clip, look }); if (crown.length) g.add(...crown); } }
+    else { g.add(...facadeMeshes(m, opts)); if (hasRoofShape(m)) { const r = this.roofMesh(m, clip, isSel); if (r) g.add(r); } else { const crown = roofOf(m, { clip, look }); if (crown.length) g.add(...crown); } }
+    if (garage) g.add(garageDoor({ frame: S.frame, accent: S.accent, stone: S.wall }, garage, m.base || 0, { clippingPlanes: clip, clipShadows: true }));
+    for (const s of m.shapes) {
+      const geo = new THREE.ExtrudeGeometry(shapeOf(s), { depth: bodyHeight(m), bevelEnabled: false }); geo.rotateX(-Math.PI / 2);
+      const body = new THREE.Mesh(geo, new THREE.MeshBasicMaterial()); body.position.y = m.base; body.visible = false; body.userData.mass = m.id; body.userData.body = true; g.add(body);
+      if (!isSel && !bad) continue;
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), new THREE.LineBasicMaterial({ color: bad ? 0xff2d20 : 0x1d4ed8, clippingPlanes: clip })); edges.position.y = m.base; g.add(edges);
+    }
+  }
+  /** The window or wall bay a ray meets first: { massId, wall, floor, bay, of, kind, cell, row, point } or null. The ray is a THREE.Raycaster (rayAt(event)). */
+  facadeCellAt(ray) {
+    const hit = ray.intersectObjects(this.gMass.children, true).find((h) => h.object.userData.mass), m = hit && this.masses.find((q) => q.id === hit.object.userData.mass);
+    if (!m || !hasFacadeSystem(m) || !hit.face || Math.abs(hit.face.normal.clone().transformDirection(hit.object.matrixWorld).y) > 0.5) return null;
+    if (!this.facadeRows.has(m)) this.facadeRows.set(m, facadeCells(m, facadeFloors(m)));
+    const q = toPlan(hit.point), floor = floorIndex(m, hit.point.y); let best = null;
+    facadePaths(m).forEach((path, wall) => { for (let j = 0; j + 1 < path.pts.length; j++) { const a = path.pts[j], b = path.pts[j + 1], d = P.segDist(q, a, b); if (d < (best?.d ?? 2.6)) { const L = path.dist[j + 1] - path.dist[j] || 1, t = Math.max(0, Math.min(L, ((q[0] - a[0]) * (b[0] - a[0]) + (q[1] - a[1]) * (b[1] - a[1])) / L)); best = { d, wall, t: path.dist[j] + t }; } } });
+    const row = best && this.facadeRows.get(m).find((r) => r.wall === best.wall && r.floor === floor), cell = row?.bays.find((b) => best.t >= b.a - 1e-6 && best.t <= b.b + 1e-6);
+    return cell ? { massId: m.id, wall: best.wall, floor, bay: cell.i, of: cell.of, kind: cell.kind, cell, row, point: q } : null;
+  }
   mainDoors() {
     const s = this.site && streetSides(this.site)[0]; if (!s || !this.masses.length) return [];
     const known = this.masses.every((m) => this.design?.masses?.some((x) => x.m.id === m.id));
@@ -524,6 +565,7 @@ export class Scene3D {
   buildHandles() {
     const g = this.gHandles; g.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); g.clear();
     if(this.scopeSelection)return;
+    if (this.facadeMode) { this.setPart(null); return; }
     const m = this.masses.find((x) => x.id === this.sel);
     if (!m && this.selPlot && this.tool === 'select' && !this.preview && this.plotRing?.length >= 3) { this.buildPlotHandles(); return; }
     if (!m || this.tool !== 'select' || this.preview) return;
@@ -577,7 +619,7 @@ export class Scene3D {
     const g = this.gUnits; g.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); g.clear();
     for (const it of list || []) {
       if (it.walls) {                                  // partitions inside the homes: low walls, never picked
-        const walls = new THREE.ExtrudeGeometry(it.walls.map(shapeOf), { depth: 1.1, bevelEnabled: false }); walls.rotateX(-Math.PI / 2);
+        const walls = new THREE.ExtrudeGeometry(it.walls.map(shapeOf), { depth: it.tall || 1.1, bevelEnabled: false }); walls.rotateX(-Math.PI / 2);
         const w = new THREE.Mesh(walls, new THREE.MeshBasicMaterial({ color: it.color })); w.position.y = it.h; g.add(w);
         continue;
       }
@@ -789,6 +831,7 @@ export class Scene3D {
         if (this.tool === 'rect') { const p = this.planeHit(ev, 0); if (p) { const s = this.snapPoint(toPlan(p)); drag = { ...st, kind: 'rect', a: s }; } return; }
         drag = { ...st, kind: 'drawclick' }; return;
       }
+      if (this.facadeMode && this.tool === 'select' && ev.button === 0 && !ev.shiftKey) { drag = { ...st, kind: 'orbit', facade: true, o: { ...this.orbit, t: this.orbit.t.clone() } }; return; }
       if (ev.button === 0 && !ev.shiftKey && !this.preview) {
         const ray = this.rayAt(ev);
         const hh = this.pickHandle(ray);
@@ -865,6 +908,7 @@ export class Scene3D {
     el.addEventListener('pointerup', (ev) => {
       const d = drag; drag = null;
       if (!d) return;
+      if (d.facade) { if (!d.moved) this.cb.facadeClick?.(this.facadeRay(ev)); return; }
       if (d.kind === 'drawclick' && !d.moved) this.drawClick(ev);
       else if (d.kind === 'rect') {
         const pts = this.draft; this.draft = []; this.renderDraft();
@@ -949,7 +993,31 @@ export class Scene3D {
     return ray.intersectObjects(this.gHandles.children,false).sort((a,b)=>b.object.renderOrder-a.object.renderOrder||a.distance-b.distance)[0];
   }
 
+  // ---- the facade panel is open: a click chooses a wall or a window, a drag turns the view, nothing is pushed or pulled
+  setFacadeMode(on) { if (!!on === !!this.facadeMode) return; this.facadeMode = !!on; this.showFaceHover(null); this.canvas.style.cursor = on ? 'pointer' : 'default'; this.buildHandles(); this.need = true; }
+  /** The ray under the pointer in plan coordinates (z up), and the other building it meets first, if any. */
+  facadeRay(ev) {
+    const ray = this.rayAt(ev), { origin: o, direction: d } = ray.ray, hit = ray.intersectObjects(this.gMass.children, true).find((h) => h.object.userData.mass && h.object.userData.mass !== this.sel);
+    return { o: [o.x, -o.z, o.y], d: [d.x, -d.z, d.y], other: hit ? { id: hit.object.userData.mass, s: hit.distance } : null };
+  }
+  /** Outlines on the facade: [{ path, from, to, z0, z1, kind: 'wall' | 'window' | 'hover' }], or null. */
+  setFacadeMarks(list) {
+    if (this.facadeMarks) { this.scene.remove(this.facadeMarks); this.facadeMarks.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); this.facadeMarks = null; }
+    this.need = true; if (!list?.length) return;
+    const g = new THREE.Group(), add = (o) => { o.renderOrder = 19; o.raycast = () => {}; g.add(o); };
+    for (const q of list) {
+      const n = Math.max(1, Math.min(48, Math.ceil(Math.abs(q.path.bow || 0) > 1e-4 ? (q.to - q.from) / 1.5 : 1))), pts = Array.from({ length: n + 1 }, (_, i) => { const { p, n: out } = q.path.at(q.from + (q.to - q.from) * i / n); return [p[0] + out[0] * 0.12, p[1] + out[1] * 0.12]; });
+      const line = q.kind === 'wall' ? 0xb45309 : q.kind === 'hover' ? 0xffffff : 0x0b6bff, ring = [...pts.map((p) => W(p[0], p[1], q.z0)), ...pts.slice().reverse().map((p) => W(p[0], p[1], q.z1))];
+      add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(ring), new THREE.LineBasicMaterial({ color: line, depthTest: false })));
+      if (q.kind === 'wall') continue;
+      const tri = pts.slice(0, -1).flatMap((a, i) => { const b = pts[i + 1], A = W(a[0], a[1], q.z0), B = W(b[0], b[1], q.z0), C = W(b[0], b[1], q.z1), D = W(a[0], a[1], q.z1); return [A, B, C, A, C, D]; });
+      add(new THREE.Mesh(new THREE.BufferGeometry().setFromPoints(tri), new THREE.MeshBasicMaterial({ color: q.kind === 'hover' ? 0xffffff : 0x2f80ed, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthTest: false })));
+    }
+    this.facadeMarks = g; this.scene.add(g);
+  }
+
   hover(ev) {
+    if (this.facadeMode && this.tool === 'select') { this.cb.facadeHover?.(this.facadeRay(ev)); this.canvas.style.cursor = 'pointer'; return; }
     const ray = this.rayAt(ev);
     const hh = this.pickHandle(ray);
     this.gHandles.children.forEach((o) => { const want = o === hh?.object ? 0xff4fd8 : o.userData.h.base; if (o.material.color.getHex() !== want) { o.material.color.setHex(want); this.need = true; } });

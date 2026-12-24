@@ -197,9 +197,9 @@ function fitType(L, u, t) {
 const wallsKept = new WeakMap();
 /** The partitions of every home on a floor, as thin shapes for the Inside view. */
 export function floorPartitions(L) {
-  if (!wallsKept.has(L)) wallsKept.set(L, (L.units || []).filter(isHome).map((u) => {
+  if (!wallsKept.has(L)) wallsKept.set(L, (L.planUnits || (L.units || []).filter(isHome)).map((u) => {
     const shapes = [];
-    for (const w of wallPieces(roomsForUnit(u, ...around(L, u)))) {
+    for (const w of u.walls ? wallPieces({ walls: u.walls, doors: u.doors || [], windows: [] }) : L.planUnits ? [] : wallPieces(roomsForUnit(u, ...around(L, u)))) {
       const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
       if (w.kind !== 'partition' || len < 0.05) continue;
       const n = [-(w.b[1] - w.a[1]) / len * w.t / 2, (w.b[0] - w.a[0]) / len * w.t / 2];

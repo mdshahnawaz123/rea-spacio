@@ -1,21 +1,28 @@
 import { buildingStairs } from './stair-layout.js';
+import { roofShape } from './roof-shapes.js';
 import { facadePaths } from './curves.js';
 import { roofSpace } from './roof-space.js';
 import * as THREE from 'three';
 import * as P from './poly.js';
 import { detailsOf, floorAppearance, roofAccessRegion, buildingParts, floorBase, storeyHeight, innerRegion, bodyHeight } from './parametric.js';
 import { hasFacadeStudy } from './facade-study.js';
+import { hasFacadeSystem } from './facade-system.js';
+import { mergedInstances } from './scene-kit.js';
+import { facadeMeshes, facadeTones } from './facade-view.js';
 
 const shapeOf = (s) => {
   const shape=new THREE.Shape(s.outer.map(p=>new THREE.Vector2(...p)));
   for(const h of s.holes||[]) shape.holes.push(new THREE.Path(h.map(p=>new THREE.Vector2(...p))));
   return shape;
 };
-export function detailedBuilding(m,layout,clip=null,selected=false) {
+// A building with a facade system: the shell comes from facade-view.js, the floors, cores and roof stay as here. inside: also
+// the inner walls (only seen in a cut or an export); facade: options for the shell.
+export function detailedBuilding(m,layout,clip=null,selected=false,{inside=true,facade=null}={}) {
+  const system=hasFacadeSystem(m);
   const group=new THREE.Group(),d=detailsOf(m),parts=buildingParts(m);
   const material=(color)=>new THREE.MeshStandardMaterial({color,roughness:.8,side:THREE.DoubleSide,clippingPlanes:clip,
     emissive:selected ? 0x142032 : 0,emissiveIntensity:.25});
-  const wallMat=material(d.color),slabMat=material('#dadbd7'),glassMat=material('#526e83'),railMat=material('#aeb8bd'),roofMat=material(m.roof?.color||d.roof_color);
+  const wallMat=material(system?facadeTones(m).wall:d.color),slabMat=material('#dadbd7'),glassMat=material('#526e83'),railMat=material('#aeb8bd'),roofMat=material(m.roof?.color||d.roof_color);
   glassMat.opacity=d.window_opacity;glassMat.transparent=d.window_opacity<1;glassMat.depthWrite=d.window_opacity===1;
   const solid=(s,z,h,mat)=>{
     const geometry=new THREE.ExtrudeGeometry(shapeOf(s),{depth:h,bevelEnabled:false});geometry.rotateX(-Math.PI/2);geometry.translate(0,z,0);
@@ -24,13 +31,14 @@ export function detailedBuilding(m,layout,clip=null,selected=false) {
   const stairs=Array.isArray(layout)?buildingStairs(m,layout).filter(s=>s.valid):[];
   const stairMat=material('#b5bec4');
   const paths=m.outline||m.doorPlan||hasFacadeStudy(m)?facadePaths(m):null;
-  for(let k=0;k<m.floors;k++) {
+  if(system)group.add(...facadeMeshes(m,{clip,selected,...facade}));
+  for(let k=0;k<m.floors&&(inside||!system);k++) {
     const base=floorBase(m,k),fh=storeyHeight(m,k),floorWallMat=material(floorAppearance(m,k).color);
     const L=Array.isArray(layout)?layout[k]?.layout:layout;
     const arriving=stairs.filter(s=>s.toFloor===k),departing=stairs.filter(s=>s.floor===k);
     const openings=P.unionAll(arriving.map(s=>s.opening));
     for(const s of (openings.length?P.difference(m.shapes,openings):m.shapes))solid(s,base,d.slab,slabMat);
-    for(const s of m.shapes) {
+    if(!system)for(const s of m.shapes) {
       if(!paths) for(const ring of [P.ccw(s.outer),...(s.holes||[]).map(P.cw)]) for(let i=0;i<ring.length;i++) {
         const a=ring[i],b=ring[(i+1)%ring.length],length=Math.hypot(b[0]-a[0],b[1]-a[1]);if(length<.01)continue;
         const ux=(b[0]-a[0])/length,uy=(b[1]-a[1])/length;
@@ -46,7 +54,7 @@ export function detailedBuilding(m,layout,clip=null,selected=false) {
         group.add(new THREE.Mesh(geo,floorWallMat));
       }
     }
-    if(paths) for(const [facade,path] of paths.entries()) {
+    if(paths&&!system) for(const [facade,path] of paths.entries()) {
       const apertures=[...parts.windows,...parts.doors].filter(b=>b.floor===k&&b.facade===facade).map(b=>[b.distance-b.w/2,b.distance+b.w/2,b.z-b.h/2-base,b.z+b.h/2-base]);
       group.add(new THREE.Mesh(curvedWallGeometry(path,base,fh,d,apertures),floorWallMat));
     }
@@ -61,7 +69,7 @@ export function detailedBuilding(m,layout,clip=null,selected=false) {
       }
     }
   }
-  for(const stair of stairs)for(const piece of stair.solids)for(const shape of piece.region)solid(shape,piece.z,piece.height,stairMat);
+  if(inside||!system)for(const stair of stairs)for(const piece of stair.solids)for(const shape of piece.region)solid(shape,piece.z,piece.height,stairMat);
   if(d.roof==='flat' || !parts.roof.length) for(const s of P.difference(m.shapes,roofAccessRegion(m,layout))) solid(s,m.base+bodyHeight(m)-d.slab,d.slab,roofMat);
   const candidate=roofSpace(m,(Array.isArray(layout)?layout.at(-1)?.layout:layout)?.cores||[]);
   if(candidate?.valid)for(const s of candidate.region)solid(s,candidate.base-.04,.04,material('#9cc7d8'));
@@ -72,24 +80,28 @@ export function detailedBuilding(m,layout,clip=null,selected=false) {
     boxes.forEach((b,i)=>{q.setFromAxisAngle(axis,b.angle);matrix.compose(new THREE.Vector3(b.x,b.z,-b.y),q,new THREE.Vector3(b.w,b.h,b.d));mesh.setMatrixAt(i,matrix);});
     mesh.instanceMatrix.needsUpdate=true;group.add(mesh);
   };
-  addBoxes(parts.doors,material('#8b7057'));addBoxes(parts.frames,material(d.window_frame_color));addBoxes(parts.windows,glassMat);addBoxes(parts.balconies,slabMat);addBoxes(parts.rails,railMat);addBoxes(parts.fins||[],material('#64748b'));for(const color of new Set(parts.cornices.map(b=>b.color||d.color)))addBoxes(parts.cornices.filter(b=>(b.color||d.color)===color),material(color));
+  if(!system){addBoxes(parts.doors,material('#8b7057'));addBoxes(parts.frames,material(d.window_frame_color));addBoxes(parts.windows,glassMat);addBoxes(parts.balconies,slabMat);addBoxes(parts.rails,railMat);addBoxes(parts.fins||[],material('#64748b'));for(const color of new Set(parts.cornices.map(b=>b.color||d.color)))addBoxes(parts.cornices.filter(b=>(b.color||d.color)===color),material(color));}
   const addFaces=(faces,mat)=>{
     if(!faces.length)return;
     const vertices=[];
     for(const face of faces)for(let i=1;i<face.length-1;i++)for(const p of [face[0],face[i],face[i+1]])vertices.push(p[0],p[2],-p[1]);
     const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));geo.computeVertexNormals();group.add(new THREE.Mesh(geo,mat));
   };
-  addFaces(parts.roof,roofMat);addFaces(parts.roofLights.map(l=>l.glass),glassMat);addFaces(parts.roofLights.flatMap(l=>l.frames),material(d.window_frame_color));
+  const shaped=roofShape(m);                              // the end walls under a gable or one slope are wall, not roof covering
+  const isWall=(_,i)=>!!shaped?.faces[i]?.wall, ends=parts.roof.filter(isWall);
+  if(ends.length)addFaces(ends,material(m.facade?.spec?.wall||d.color));
+  addFaces(parts.roof.filter((f,i)=>!isWall(f,i)),roofMat);addFaces(parts.roofLights.map(l=>l.glass),glassMat);addFaces(parts.roofLights.flatMap(l=>l.frames),material(d.window_frame_color));
   addFaces(parts.roofLights.flatMap(l=>l.walls),wallMat);addFaces(parts.roofLights.flatMap(l=>l.cap),roofMat);
-  group.traverse(o=>{if(o.isMesh){o.userData.mass=m.id;o.castShadow=true;o.receiveShadow=true;}});
+  group.traverse(o=>{if(o.isMesh){o.userData.mass=m.id;if(!o.userData.facade)o.castShadow=o.receiveShadow=true;}});
   return group;
 }
 
 export function exportBuildingGeometry(m,layout) {
-  const group=detailedBuilding(m,layout),out=[];group.updateMatrixWorld(true);
+  const group=detailedBuilding(m,layout,null,false,{facade:{exported:true}}),out=[];group.updateMatrixWorld(true);
   group.traverse(o=>{
     if(!o.isMesh)return;
-    if(o.isInstancedMesh)for(let i=0;i<o.count;i++){const matrix=new THREE.Matrix4();o.getMatrixAt(i,matrix);matrix.premultiply(o.matrixWorld);out.push(o.geometry.clone().applyMatrix4(matrix));}
+    if(o.isInstancedMesh&&o.userData.facade)out.push(mergedInstances(o));
+    else if(o.isInstancedMesh)for(let i=0;i<o.count;i++){const matrix=new THREE.Matrix4();o.getMatrixAt(i,matrix);matrix.premultiply(o.matrixWorld);out.push(o.geometry.clone().applyMatrix4(matrix));}
     else out.push(o.geometry.clone().applyMatrix4(o.matrixWorld));
   });
   group.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});return out;

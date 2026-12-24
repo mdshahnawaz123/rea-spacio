@@ -4,32 +4,35 @@
 // added up: balconies count when they are part of the building, not when the 3D view merely suggests them.
 import * as P from './poly.js';
 import { buildingParts, detailsOf, floorUse } from './parametric.js';
+import { hasFacadeSystem } from './facade-system.js';
 
 export const CODE = 'Dubai Building Code 2021';
 
+/** [outside the walls, of those at homes, cut back into the building: inside its floor plate, so GFA and net area hold them already] */
 function balconyAreas(m) {
-  if (!m.details || !detailsOf(m).balconies) return [0, 0];
-  let all = 0, homes = 0;
-  for (const b of buildingParts(m).balconies) { const a = b.w * b.d; all += a; if (floorUse(m, b.floor ?? 1) === 'residential') homes += a; }
-  return [all, homes];
+  if (hasFacadeSystem(m) ? false : !m.details || !detailsOf(m).balconies) return [0, 0, 0];
+  let all = 0, homes = 0; const parts = buildingParts(m);
+  for (const b of parts.balconies) { const a = b.w * b.d; all += a; if (floorUse(m, b.floor ?? 1) === 'residential') homes += a; }
+  return [all, homes, parts.rails.reduce((t, r) => t + (r.recessed ? r.w * r.back : 0), 0)];
 }
 
 /** D: a design being computed (masses with floorData, gross, gfa, nia, parking). Areas in m². */
 export function areaLedger(D) {
-  let parking = 0, inside = 0, balconies = 0, homeBalconies = 0;
+  let parking = 0, inside = 0, balconies = 0, homeBalconies = 0, recessed = 0;
   for (const x of D.masses || []) {
     for (const f of x.floorData || []) { if (f.use === 'parking') parking += x.area; else inside += f.nia; }
-    const [all, homes] = balconyAreas(x.m); balconies += all; homeBalconies += homes;
+    const [all, homes, back] = balconyAreas(x.m); balconies += all; homeBalconies += homes; recessed += back;
   }
   const levels = D.parking?.basements, basement = !levels ? 0 : Number.isFinite(levels) ? levels * P.regionArea(D.parking.layout.region) : null;
   const gfa = (D.gross || 0) - parking;
   const bua = basement === null ? null : D.gross + basement + balconies;
   return {
-    gfa, counted: D.gfa, parking, basement, basementLevels: Number.isFinite(levels) ? levels : null, balconies, bua, inside, homeBalconies, sellable: inside + homeBalconies,
+    gfa, counted: D.gfa, parking, basement, basementLevels: Number.isFinite(levels) ? levels : null, balconies, bua, inside, homeBalconies, sellable: inside + homeBalconies, ...(recessed ? { recessed } : {}),
     sources: { gfa: `${CODE}, A.5.2.1 and Table A.3`, bua: `${CODE}, A.5.2.2`, sellable: 'Concept assumption: net area inside homes and other lettable space, plus private balconies. The code does not define it.' },
     notes: [
       'Lift shafts above the ground floor, ducts and plant rooms are not drawn separately, so they are still inside the GFA and built-up area; the code leaves shafts out of both.',
-      ...(balconies ? [] : ['No balconies are part of this design, so none are counted.']),
+      ...(recessed ? [`Balconies cut into the building (${Math.round(recessed)} m²) stand inside the floor plate, so the GFA and the net area still count them; the code leaves balconies out of the GFA.`] : []),
+      ...(balconies || recessed ? [] : ['No balconies are part of this design, so none are counted.']),
       ...(basement === null ? ['The parking does not fit, so the basement and the built-up area are not known.'] : []),
     ],
   };

@@ -6,6 +6,8 @@ import { tr } from './i18n.js';
 import { massTop } from './model.js';
 import { editableOutline, setOutline, edgePath } from './curves.js';
 import { pushWall, pushWallOnFloors, stepBackTop } from './floor-range-footprint.js';
+import { mountFacadeEdit } from './facade-edit.js';
+import { keepWalls } from './facade-rules.js';
 import { ROOF_KINDS, ROOF_LIMITS, ROOF_DEFAULTS, hasRoofShape, roofShape, roofIssue } from './roof-shapes.js';
 
 const NAMES = { flat: ['shape.roof_flat', 'Flat'], gable: ['shape.roof_gable', 'Gable'], hip: ['shape.roof_hip', 'Hip'], mansard: ['shape.roof_mansard', 'Cut hip'], shed: ['shape.roof_shed', 'One slope'] };
@@ -17,6 +19,8 @@ export function mountShapeEdit({ S, scene, selected, ridersOf, requireAlt, pushU
   const el = document.createElement('div');
   el.id = 'face-range'; el.className = 'shape-bar'; el.style.display = 'none'; el.setAttribute('role', 'group');
   document.body.append(el);
+  const facade = mountFacadeEdit({ S, scene, selected, requireAlt, pushUndo, commit, toast, onState: () => mark() });
+  const openFacade = () => { const w = part?.kind === 'wall' ? part.edge : null, r = range; if (scene.facesMode) toggle(false); clear(); facade.open(w == null ? null : { edge: w, from: r ? r.from - 1 : null, through: r ? r.through - 1 : null }); draw(true); };
   const usable = () => { const m = S.tool === 'select' && S.preview == null && !S.scope ? selected() : null; return m && !m.pathDefinition ? m : null; };
   const wall = (m) => { const r = m.outline?.points || (m.shapes.length === 1 ? m.shapes[0].outer : null); if (part?.kind !== 'wall' || !r?.[part.edge]) return null; const bow = m.outline?.bows?.[part.edge] || 0, p = edgePath(r[part.edge], r[(part.edge + 1) % r.length], bow); return { length: p.length, bow }; };
   const sync = () => { scene.setFaceRange?.(range ? { from: range.from - 1, through: range.through - 1 } : null); scene.setFacePart?.(stretch && part?.kind === 'wall' ? { edge: part.edge, ...stretch } : null); scene.setPart?.(part); scene.buildHandles(); };
@@ -47,7 +51,7 @@ export function mountShapeEdit({ S, scene, selected, ridersOf, requireAlt, pushU
           if (holes.some((h) => h.some((q) => !P.inRing(q, outer)))) throw new Error('The wall cannot be pushed that far.');
           next.shapes = [{ outer, holes }];
         }
-        pushUndo(); m.shapes = next.shapes; if (next.outline) m.outline = next.outline; delete m.footprintPreset;
+        pushUndo(); const before = structuredClone(m); m.shapes = next.shapes; if (next.outline) m.outline = next.outline; keepWalls(before, m, { edge }); delete m.footprintPreset;
         if (cut) part = null;
         stretch = null; commit(); sync();
       }
@@ -62,14 +66,17 @@ export function mountShapeEdit({ S, scene, selected, ridersOf, requireAlt, pushU
     const before = m.roof ? structuredClone(m.roof) : null, now = { ...ROOF_DEFAULTS, ...m.roof, kind: m.roof?.kind || 'flat', ...patch };
     if (now.kind !== 'flat' && ridersOf(m).length) { toast(tr('shape.carries', 'Another building stands on this roof, so it stays flat.')); return; }
     if (roofIssue(now)) { toast(roofIssue(now)); return; }
-    const next = now.kind === 'flat' ? null : { kind: now.kind, angle: now.angle, color: now.color, ...(now.kind === 'mansard' ? { cap: now.cap } : {}), ...(now.kind === 'gable' && now.turn ? { turn: true } : {}), ...(now.kind === 'shed' ? { low: now.low || 0 } : {}) };
+    const next = now.kind === 'flat' ? null : { kind: now.kind, angle: now.angle, color: now.color, ...(now.kind === 'mansard' ? { cap: now.cap } : {}), ...(now.kind === 'gable' && now.turn ? { turn: true } : {}), ...(now.kind === 'shed' ? { low: now.low || 0 } : {}), ...(now.eaves > 0 ? { eaves: now.eaves } : {}), ...(now.sky?.n > 0 ? { sky: now.sky } : {}) };
     if (next && !roofShape({ ...m, roof: next })) { toast(tr('shape.no_roof', 'This outline cannot have that roof. Try another shape.')); return; }
+    if (!held && !busy && JSON.stringify(next) === JSON.stringify(m.roof ?? null) && (!m.details || m.details.roof === 'flat')) return;     // nothing changes: no undo step
     if (held) { if (!busy) busy = { roof: before }; }
     else if (busy) { m.roof = busy.roof || undefined; if (!busy.roof) delete m.roof; busy = null; pushUndo(); }
     else pushUndo();
     if (next) m.roof = next; else delete m.roof;
     if (m.details && m.details.roof !== 'flat') { m.details = { ...m.details, roof: 'flat', roof_lights: false, roof_spaces: false, roof_rooms: false }; }
     if (held) { live(); sync(); } else { commit(); sync(); draw(true); }
+    const fit = patch.sky && next?.sky ? roofShape(m).lights.length : null;
+    if (fit != null && fit < next.sky.n) toast(tr('shape.sky_fit', 'Only {n} roof windows of this size fit, clear of ridges and edges.').replace('{n}', fit));
   }
   function step() {
     const m = selected(); if (!m || !requireAlt()) return;
@@ -99,8 +106,8 @@ export function mountShapeEdit({ S, scene, selected, ridersOf, requireAlt, pushU
     if (w) {
       const straight = Math.abs(w.bow) < 0.001;
       el.setAttribute('aria-label', tr('shape.wall_label', 'Change this wall'));
-      el.innerHTML = `<b>${tr('shape.wall', 'Wall')} ${N(w.length, 1)} m</b>${straight ? `<span class="sb-set"><button type="button" class="sb-go" data-sb="in">${tr('shape.push_in', 'Push in')}</button>${num('sb-depth', last, `min="0.1" step="0.5" aria-label="${tr('shape.distance', 'Distance in metres')}"`)}<span>m</span><button type="button" class="sb-go sb-out" data-sb="out">${tr('shape.pull_out', 'Pull out')}</button></span>
-        ${editableOutline(m) ? `<span class="sb-set"><label><input type="checkbox" id="sb-part" ${stretch ? 'checked' : ''}> ${tr('shape.part', 'Only a part, from')}</label>${num('sb-p0', N(stretch?.from ?? w.length / 3, 1).replace(/,/g, ''), `min="0" step="0.5" aria-label="${tr('shape.part_from', 'Part starts at, metres')}" ${stretch ? '' : 'disabled'}`)}<span>–</span>${num('sb-p1', N(stretch?.to ?? 2 * w.length / 3, 1).replace(/,/g, ''), `min="0" step="0.5" aria-label="${tr('shape.part_to', 'Part ends at, metres')}" ${stretch ? '' : 'disabled'}`)}<span>m</span></span>` : ''}${scope(m)}` : `<span>${tr('shape.curved', 'A curved wall is changed with its pink dot.')}</span>`}${x}`;
+      el.innerHTML = `<b>${tr('shape.wall', 'Wall')} ${N(w.length, 1)} m</b>${straight || editableOutline(m) ? `<span class="sb-set"><button type="button" class="sb-go" data-sb="in">${tr('shape.push_in', 'Push in')}</button>${num('sb-depth', last, `min="0.1" step="0.5" aria-label="${tr('shape.distance', 'Distance in metres')}"`)}<span>m</span><button type="button" class="sb-go sb-out" data-sb="out">${tr('shape.pull_out', 'Pull out')}</button></span>
+        ${editableOutline(m) && straight ? `<span class="sb-set"><label><input type="checkbox" id="sb-part" ${stretch ? 'checked' : ''}> ${tr('shape.part', 'Only a part, from')}</label>${num('sb-p0', N(stretch?.from ?? w.length / 3, 1).replace(/,/g, ''), `min="0" step="0.5" aria-label="${tr('shape.part_from', 'Part starts at, metres')}" ${stretch ? '' : 'disabled'}`)}<span>–</span>${num('sb-p1', N(stretch?.to ?? 2 * w.length / 3, 1).replace(/,/g, ''), `min="0" step="0.5" aria-label="${tr('shape.part_to', 'Part ends at, metres')}" ${stretch ? '' : 'disabled'}`)}<span>m</span></span>` : ''}${scope(m)}${straight ? '' : `<span>${tr('shape.curved_move', 'Curved wall: both ends and the bow move together. Change the bow with the pink dot.')}</span>`}` : `<span>${tr('shape.curved', 'A curved wall is changed with its pink dot.')}</span>`}<button type="button" class="sb-go" data-sb="facade">${tr('fe.title', 'Facade')}</button>${x}`;
     } else if (part?.kind === 'roof') {
       const r = { ...ROOF_DEFAULTS, kind: 'flat', ...m.roof }, on = hasRoofShape(m), rect = m.shapes.length === 1 && !m.shapes[0].holes?.length && m.shapes[0].outer.length === 4;
       el.setAttribute('aria-label', tr('shape.roof_label', 'Change this roof'));
@@ -108,6 +115,8 @@ export function mountShapeEdit({ S, scene, selected, ridersOf, requireAlt, pushU
         ${on ? `<span class="sb-set"><label for="sb-angle">${tr('shape.slope', 'Slope')}</label><input id="sb-angle" type="range" min="${ROOF_LIMITS.angle[0]}" max="${ROOF_LIMITS.angle[1]}" step="1" value="${r.angle}"><output id="sb-angle-v">${r.angle}°</output></span>` : ''}
         ${on && r.kind === 'mansard' ? `<span class="sb-set"><label for="sb-cap">${tr('shape.cap', 'Sloped edge')}</label>${num('sb-cap', r.cap, `min="${ROOF_LIMITS.cap[0]}" max="${ROOF_LIMITS.cap[1]}" step="0.5"`)}<span>m</span></span>` : ''}
         ${on && (r.kind === 'shed' || (r.kind === 'gable' && rect)) ? `<button type="button" class="sb-go" data-sb="turn">${r.kind === 'shed' ? tr('shape.low_side', 'Next low side') : tr('shape.turn', 'Turn ridge')}</button>` : ''}
+        ${on ? `<span class="sb-set"><label for="sb-eaves">${tr('shape.eaves', 'Eaves')}</label>${num('sb-eaves', r.eaves || 0, `min="${ROOF_LIMITS.eaves[0]}" max="${ROOF_LIMITS.eaves[1]}" step="0.1"`)}<span>m</span></span>
+        <span class="sb-set"><label for="sb-sky">${tr('shape.roof_windows', 'Roof windows')}</label>${num('sb-sky', r.sky?.n || 0, `min="0" max="${ROOF_LIMITS.skyN[1]}" step="1"`)}${r.sky?.n ? `${num('sb-skyw', r.sky.w, `min="${ROOF_LIMITS.skyW[0]}" max="${ROOF_LIMITS.skyW[1]}" step="0.1" aria-label="${tr('shape.sky_w', 'Roof window width, metres')}"`)}<span>×</span>${num('sb-skyl', r.sky.l, `min="${ROOF_LIMITS.skyL[0]}" max="${ROOF_LIMITS.skyL[1]}" step="0.1" aria-label="${tr('shape.sky_l', 'Roof window length up the slope, metres')}"`)}<span>m</span>` : ''}</span>` : ''}
         ${on ? `<input id="sb-color" type="color" value="${H(r.color)}" aria-label="${tr('shape.colour', 'Roof colour')}">` : ''}
         <span class="sb-set"><button type="button" class="sb-go" data-sb="less" aria-label="${tr('shape.less', 'One storey less')}">−</button><span>${m.floors} ${tr('shape.storeys', 'storeys')}</span><button type="button" class="sb-go" data-sb="more" aria-label="${tr('shape.more', 'One storey more')}">+</button></span>
         ${m.floors > 1 && editableOutline(m) && !on ? `<span class="sb-set"><span>${tr('shape.step_top', 'Step back top')}</span>${num('sb-bf', Math.min(back.floors, m.floors - 1), `min="1" max="${m.floors - 1}" step="1" aria-label="${tr('shape.step_floors', 'Floors to step back')}"`)}<span>${tr('shape.by', 'by')}</span>${num('sb-bd', back.depth, `min="0.5" max="20" step="0.5" aria-label="${tr('shape.step_depth', 'Step in metres')}"`)}<span>m</span><button type="button" class="sb-go" data-sb="step">${tr('shape.apply', 'Apply')}</button></span>` : ''}
@@ -124,6 +133,7 @@ export function mountShapeEdit({ S, scene, selected, ridersOf, requireAlt, pushU
     if (b.dataset.roof) { roof({ kind: b.dataset.roof }); return; }
     const d = Math.abs(val('sb-depth'));
     switch (b.dataset.sb) {
+      case 'facade': openFacade(); break;
       case 'close': clear(); draw(true); break;
       case 'in': last = d || last; move(-d); break;
       case 'out': last = d || last; move(d); break;
@@ -137,6 +147,8 @@ export function mountShapeEdit({ S, scene, selected, ridersOf, requireAlt, pushU
     const m = selected(), id = e.target.id; if (!m) return;
     if (id === 'sb-angle') roof({ angle: Number(e.target.value) });
     else if (id === 'sb-cap') roof({ cap: val('sb-cap') });
+    else if (id === 'sb-eaves') roof({ eaves: val('sb-eaves') });
+    else if (['sb-sky', 'sb-skyw', 'sb-skyl'].includes(id)) roof({ sky: { n: Math.round(val('sb-sky')), w: val('sb-skyw') || 0.8, l: val('sb-skyl') || 1.2 } });
     else if (id === 'sb-color') roof({ color: e.target.value });
     else if (id === 'sb-depth') last = Math.abs(val('sb-depth')) || last;
     else if (['sb-part', 'sb-p0', 'sb-p1'].includes(id)) { const L = wall(m)?.length || 0, a = Math.max(0, Math.min(L, val('sb-p0'))), b = Math.max(0, Math.min(L, val('sb-p1'))); stretch = el.querySelector('#sb-part').checked ? { from: Math.min(a, b), to: Math.max(a, b) } : null; if (stretch && stretch.to - stretch.from < 0.5) { stretch = { from: L / 3, to: 2 * L / 3 }; toast(tr('shape.part_small', 'Choose at least 0.5 m of the wall.')); } sync(); draw(true); }
@@ -150,15 +162,15 @@ export function mountShapeEdit({ S, scene, selected, ridersOf, requireAlt, pushU
 
   // ---- the tool
   const buttons = () => document.querySelectorAll('[data-shape-tool="push"]');
-  function mark() { const on = !!scene.facesMode; buttons().forEach((b) => { b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); }); document.querySelectorAll('[data-shape-tool="roof"]').forEach((b) => b.classList.toggle('active', part?.kind === 'roof')); }
-  function toggle(on = !scene.facesMode) { scene.setFacesMode(on); if (on) toast(tr('shape.tool_on', 'Push / pull: drag any wall in or out, or a roof up and down. Click one to type a distance.')); mark(); draw(true); }
+  function mark() { const on = !!scene.facesMode; buttons().forEach((b) => { b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); }); document.querySelectorAll('[data-shape-tool="roof"]').forEach((b) => b.classList.toggle('active', part?.kind === 'roof')); document.querySelectorAll('[data-shape-tool="facade"]').forEach((b) => { b.classList.toggle('active', facade.isOpen()); b.setAttribute('aria-pressed', String(facade.isOpen())); }); }
+  function toggle(on = !scene.facesMode) { if (on) facade.close(); scene.setFacesMode(on); if (on) toast(tr('shape.tool_on', 'Push / pull: drag any wall in or out, or a roof up and down. Click one to type a distance.')); mark(); draw(true); }
   document.addEventListener('click', (e) => {
     const b = e.target.closest?.('[data-shape-tool]'); if (!b) return;
     if (S.tool !== 'select') window.setTool('select');
-    if (b.dataset.shapeTool === 'push') toggle(); else { if (!selected()) { toast(tr('shape.pick_first', 'Click a building first.')); return; } setPart(part?.kind === 'roof' ? null : { kind: 'roof', mass: selected().id }); }
+    if (b.dataset.shapeTool === 'push') toggle(); else if (b.dataset.shapeTool === 'facade') { if (facade.isOpen()) facade.close(); else if (!selected()) toast(tr('shape.pick_first', 'Click a building first.')); else openFacade(); } else { facade.close(); if (!selected()) { toast(tr('shape.pick_first', 'Click a building first.')); return; } setPart(part?.kind === 'roof' ? null : { kind: 'roof', mass: selected().id }); }
   });
   return {
-    refresh: () => draw(), push, toggle, roof, pick: (p) => setPart({ ...p, mass: selected()?.id }), part: () => part,
-    escape() { if (part || range) { clear(); draw(true); return true; } if (scene.facesMode) { toggle(false); return true; } return false; },
+    facade, openFacade, refresh: () => { draw(); facade.refresh(); }, push, toggle, roof, pick: (p) => setPart({ ...p, mass: selected()?.id }), part: () => part,
+    escape() { if (facade.isOpen()) { facade.close(); return true; } if (part || range) { clear(); draw(true); return true; } if (scene.facesMode) { toggle(false); return true; } return false; },
   };
 }

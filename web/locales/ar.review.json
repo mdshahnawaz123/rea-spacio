@@ -1,7 +1,7 @@
 {
   "_meta": {
     "note": "Every Arabic string starts with reviewed=false for native UAE AEC reviewer sign-off before production launch.",
-    "total_strings": 1677
+    "total_strings": 1970
   },
   "strings": {
     "app.title": {
@@ -3585,8 +3585,8 @@
       "reviewed": false
     },
     "qs.villa_note": {
-      "en": "You get detached villas, twin villas and townhouses. The app counts each as a 4 bed home.",
-      "ar": "ستحصل على فلل منفصلة وفلل توأم وتاون هاوس. يحسب التطبيق كلًا منها منزلًا بأربع غرف نوم.",
+      "en": "You get detached villas, twin villas and townhouses with their rooms on every floor. Five and six bedrooms may need a third floor.",
+      "ar": "تحصل على فلل منفصلة وفلل توأم ومنازل متلاصقة مع غرفها في كل دور. قد تحتاج خمس أو ست غرف نوم إلى دور ثالث.",
       "reviewed": false
     },
     "qs.mix": {
@@ -8124,6 +8124,36 @@
       "ar": "بمقدار",
       "reviewed": false
     },
+    "shape.eaves": {
+      "en": "Eaves",
+      "ar": "بروز السقف",
+      "reviewed": false
+    },
+    "shape.roof_windows": {
+      "en": "Roof windows",
+      "ar": "نوافذ السقف",
+      "reviewed": false
+    },
+    "shape.sky_w": {
+      "en": "Roof window width, metres",
+      "ar": "عرض نافذة السقف بالأمتار",
+      "reviewed": false
+    },
+    "shape.sky_l": {
+      "en": "Roof window length up the slope, metres",
+      "ar": "طول نافذة السقف على الميل بالأمتار",
+      "reviewed": false
+    },
+    "shape.sky_fit": {
+      "en": "Only {n} roof windows of this size fit, clear of ridges and edges.",
+      "ar": "تتسع {n} فقط من نوافذ السقف بهذا المقاس، بعيداً عن القمم والحواف.",
+      "reviewed": false
+    },
+    "shape.curved_move": {
+      "en": "Curved wall: both ends and the bow move together. Change the bow with the pink dot.",
+      "ar": "جدار منحنٍ: يتحرك طرفاه وانحناؤه معاً. غيّر الانحناء بالنقطة الوردية.",
+      "reviewed": false
+    },
     "shape.cap": {
       "en": "Sloped edge",
       "ar": "ارتفاع الحافة المائلة",
@@ -8387,6 +8417,1441 @@
     "shape.err.another_building_stands_on_this_roof_": {
       "en": "Another building stands on this roof.",
       "ar": "يقف مبنى آخر على هذا السطح.",
+      "reviewed": false
+    },
+    "fe.north": {
+      "en": "North",
+      "ar": "الشمال",
+      "reviewed": false
+    },
+    "fe.east": {
+      "en": "East",
+      "ar": "الشرق",
+      "reviewed": false
+    },
+    "fe.south": {
+      "en": "South",
+      "ar": "الجنوب",
+      "reviewed": false
+    },
+    "fe.west": {
+      "en": "West",
+      "ar": "الغرب",
+      "reviewed": false
+    },
+    "fe.bay": {
+      "en": "Bay width",
+      "ar": "عرض الوحدة",
+      "reviewed": false
+    },
+    "fe.m": {
+      "en": "m",
+      "ar": "م",
+      "reviewed": false
+    },
+    "fe.glass": {
+      "en": "Glass share",
+      "ar": "نسبة الزجاج",
+      "reviewed": false
+    },
+    "fe.sill": {
+      "en": "Sill height",
+      "ar": "ارتفاع العتبة",
+      "reviewed": false
+    },
+    "fe.mullion": {
+      "en": "Frame width",
+      "ar": "عرض الإطار",
+      "reviewed": false
+    },
+    "fe.reveal": {
+      "en": "Reveal depth",
+      "ar": "عمق النافذة في الجدار",
+      "reviewed": false
+    },
+    "fe.fin_d": {
+      "en": "Upright fins, depth",
+      "ar": "عمق الزعانف الرأسية",
+      "reviewed": false
+    },
+    "fe.fin_n": {
+      "en": "A fin every",
+      "ar": "زعنفة كل",
+      "reviewed": false
+    },
+    "fe.bays": {
+      "en": "bays",
+      "ar": "وحدات",
+      "reviewed": false
+    },
+    "fe.shade_d": {
+      "en": "Flat shades, depth",
+      "ar": "عمق المظلات الأفقية",
+      "reviewed": false
+    },
+    "fe.shade_n": {
+      "en": "Shades per storey",
+      "ar": "مظلات لكل طابق",
+      "reviewed": false
+    },
+    "fe.balcony_d": {
+      "en": "Balcony depth",
+      "ar": "عمق الشرفة",
+      "reviewed": false
+    },
+    "fe.balcony_every": {
+      "en": "A balcony every",
+      "ar": "شرفة كل",
+      "reviewed": false
+    },
+    "fe.screen": {
+      "en": "Bays with a screen",
+      "ar": "وحدات عليها مشربية",
+      "reviewed": false
+    },
+    "fe.c_wall": {
+      "en": "Wall",
+      "ar": "الجدار",
+      "reviewed": false
+    },
+    "fe.c_accent": {
+      "en": "Accent",
+      "ar": "لون مميز",
+      "reviewed": false
+    },
+    "fe.c_frame": {
+      "en": "Frames",
+      "ar": "الإطارات",
+      "reviewed": false
+    },
+    "fe.c_glass": {
+      "en": "Glass",
+      "ar": "الزجاج",
+      "reviewed": false
+    },
+    "fe.b_none": {
+      "en": "None",
+      "ar": "بدون",
+      "reviewed": false
+    },
+    "fe.b_projecting": {
+      "en": "Projecting",
+      "ar": "بارزة",
+      "reviewed": false
+    },
+    "fe.b_recessed": {
+      "en": "Recessed",
+      "ar": "غائرة",
+      "reviewed": false
+    },
+    "fe.b_continuous": {
+      "en": "Continuous",
+      "ar": "متصلة",
+      "reviewed": false
+    },
+    "fe.r_glass": {
+      "en": "Glass",
+      "ar": "زجاج",
+      "reviewed": false
+    },
+    "fe.r_metal": {
+      "en": "Metal bars",
+      "ar": "قضبان معدنية",
+      "reviewed": false
+    },
+    "fe.r_solid": {
+      "en": "Solid",
+      "ar": "مصمت",
+      "reviewed": false
+    },
+    "fe.t_system": {
+      "en": "System",
+      "ar": "النظام",
+      "reviewed": false
+    },
+    "fe.t_settings": {
+      "en": "Settings",
+      "ar": "الإعدادات",
+      "reviewed": false
+    },
+    "fe.t_windows": {
+      "en": "Windows",
+      "ar": "النوافذ",
+      "reviewed": false
+    },
+    "fe.t_glass": {
+      "en": "Glass",
+      "ar": "الزجاج",
+      "reviewed": false
+    },
+    "fe.wall_n": {
+      "en": "Wall {n} · {side} · {length} m",
+      "ar": "جدار {n} · {side} · {length} م",
+      "reviewed": false
+    },
+    "fe.all": {
+      "en": "Whole building",
+      "ar": "المبنى كله",
+      "reviewed": false
+    },
+    "fe.ground": {
+      "en": "Ground floor",
+      "ar": "الطابق الأرضي",
+      "reviewed": false
+    },
+    "fe.floors_n": {
+      "en": "floors {a}–{b}",
+      "ar": "الطوابق {a}–{b}",
+      "reviewed": false
+    },
+    "fe.facing": {
+      "en": "Walls facing {side}",
+      "ar": "الجدران المواجهة: {side}",
+      "reviewed": false
+    },
+    "fe.too_many": {
+      "en": "Too many single changes. Set the wall or the building instead.",
+      "ar": "تغييرات فردية كثيرة جدًا. غيّر الجدار أو المبنى بدلًا من ذلك.",
+      "reviewed": false
+    },
+    "fe.not_possible": {
+      "en": "That value is not possible here.",
+      "ar": "هذه القيمة غير ممكنة هنا.",
+      "reviewed": false
+    },
+    "fe.lost_now": {
+      "en": "Windows changed by hand that no longer fit: {n}. They are left out. Undo brings them back.",
+      "ar": "نوافذ عُدّلت يدويًا ولم تعد مناسبة: {n}. لن تظهر. التراجع يعيدها.",
+      "reviewed": false
+    },
+    "fe.old_windows": {
+      "en": "Windows of {w} × {h} m, one every {s} m",
+      "ar": "نوافذ {w} × {h} م، واحدة كل {s} م",
+      "reviewed": false
+    },
+    "fe.old_balconies": {
+      "en": "Balconies of the building generator",
+      "ar": "شرفات مولّد المبنى",
+      "reviewed": false
+    },
+    "fe.old_cornices": {
+      "en": "Cornices",
+      "ar": "الأفاريز",
+      "reviewed": false
+    },
+    "fe.old_study": {
+      "en": "Facade study values: {sides}",
+      "ar": "قيم دراسة الواجهة: {sides}",
+      "reviewed": false
+    },
+    "fe.old_floors": {
+      "en": "Facade style or colour of single floors",
+      "ar": "نمط أو لون الواجهة لطوابق منفردة",
+      "reviewed": false
+    },
+    "fe.applies": {
+      "en": "Applies to",
+      "ar": "يُطبّق على",
+      "reviewed": false
+    },
+    "fe.this_wall": {
+      "en": "This wall",
+      "ar": "هذا الجدار",
+      "reviewed": false
+    },
+    "fe.this_wall_floors": {
+      "en": "This wall, some floors",
+      "ar": "هذا الجدار، بعض الطوابق",
+      "reviewed": false
+    },
+    "fe.wall": {
+      "en": "Wall",
+      "ar": "الجدار",
+      "reviewed": false
+    },
+    "fe.floors": {
+      "en": "Floors",
+      "ar": "الطوابق",
+      "reviewed": false
+    },
+    "fe.first_floor": {
+      "en": "First floor, 1 is the ground floor",
+      "ar": "أول طابق، 1 هو الأرضي",
+      "reviewed": false
+    },
+    "fe.last_floor": {
+      "en": "Last floor",
+      "ar": "آخر طابق",
+      "reviewed": false
+    },
+    "fe.click_wall": {
+      "en": "Or click a wall in the view.",
+      "ar": "أو انقر جدارًا في المشهد.",
+      "reviewed": false
+    },
+    "fe.apart": {
+      "en": "Set on their own:",
+      "ar": "لها إعداداتها الخاصة:",
+      "reviewed": false
+    },
+    "fe.drop": {
+      "en": "Remove the settings of {place}",
+      "ar": "إزالة إعدادات {place}",
+      "reviewed": false
+    },
+    "fe.replace_title": {
+      "en": "Replace the earlier facade?",
+      "ar": "هل تستبدل الواجهة السابقة؟",
+      "reviewed": false
+    },
+    "fe.replace_text": {
+      "en": "The new facade ({system}) takes the place of:",
+      "ar": "تحل الواجهة الجديدة ({system}) محل:",
+      "reviewed": false
+    },
+    "fe.replace_keep": {
+      "en": "The earlier values stay saved. Removing the facade system brings them back.",
+      "ar": "تبقى القيم السابقة محفوظة، وتعود عند إزالة نظام الواجهة.",
+      "reviewed": false
+    },
+    "fe.replace": {
+      "en": "Replace",
+      "ar": "استبدال",
+      "reviewed": false
+    },
+    "fe.keep": {
+      "en": "Keep the earlier facade",
+      "ar": "الإبقاء على الواجهة السابقة",
+      "reviewed": false
+    },
+    "fe.systems": {
+      "en": "Facade systems",
+      "ar": "أنظمة الواجهات",
+      "reviewed": false
+    },
+    "fe.suggested": {
+      "en": "Suggested",
+      "ar": "مقترح",
+      "reviewed": false
+    },
+    "fe.fewer": {
+      "en": "Fewer",
+      "ar": "أقل",
+      "reviewed": false
+    },
+    "fe.more": {
+      "en": "More systems",
+      "ar": "أنظمة أخرى",
+      "reviewed": false
+    },
+    "fe.remove_back": {
+      "en": "Remove and return to the earlier facade",
+      "ar": "إزالة النظام والعودة إلى الواجهة السابقة",
+      "reviewed": false
+    },
+    "fe.remove": {
+      "en": "Remove the facade system",
+      "ar": "إزالة نظام الواجهة",
+      "reviewed": false
+    },
+    "fe.solid_only": {
+      "en": "A solid wall has a colour and no other settings.",
+      "ar": "للجدار المصمت لون فقط، بلا إعدادات أخرى.",
+      "reviewed": false
+    },
+    "fe.g_windows": {
+      "en": "Windows",
+      "ar": "النوافذ",
+      "reviewed": false
+    },
+    "fe.g_shade": {
+      "en": "Shade",
+      "ar": "التظليل",
+      "reviewed": false
+    },
+    "fe.g_balconies": {
+      "en": "Balconies",
+      "ar": "الشرفات",
+      "reviewed": false
+    },
+    "fe.g_colours": {
+      "en": "Colours",
+      "ar": "الألوان",
+      "reviewed": false
+    },
+    "fe.reset": {
+      "en": "Back to the values of the system",
+      "ar": "العودة إلى قيم النظام",
+      "reviewed": false
+    },
+    "fe.arch": {
+      "en": "Arched windows",
+      "ar": "نوافذ مقوسة",
+      "reviewed": false
+    },
+    "fe.rail": {
+      "en": "Railing",
+      "ar": "الدرابزين",
+      "reviewed": false
+    },
+    "fe.balcony": {
+      "en": "Balcony type",
+      "ar": "نوع الشرفة",
+      "reviewed": false
+    },
+    "fe.reached": {
+      "en": "Reached: {n}%",
+      "ar": "المحقق: {n}%",
+      "reviewed": false
+    },
+    "fe.less_fits": {
+      "en": "bays without a window or with a small one, such as at stairs, bathrooms and lobbies, keep it lower",
+      "ar": "تخفضها الوحدات التي ليس لها نافذة أو نافذتها صغيرة، مثل السلالم والحمّامات والردهات",
+      "reviewed": false
+    },
+    "fe.others_differ": {
+      "en": "some places have a share of their own",
+      "ar": "لبعض المواضع نسبة خاصة بها",
+      "reviewed": false
+    },
+    "fe.auto": {
+      "en": "Automatic",
+      "ar": "تلقائي",
+      "reviewed": false
+    },
+    "fe.window": {
+      "en": "Window",
+      "ar": "نافذة",
+      "reviewed": false
+    },
+    "fe.door": {
+      "en": "Door",
+      "ar": "باب",
+      "reviewed": false
+    },
+    "fe.solid": {
+      "en": "Solid",
+      "ar": "مصمت",
+      "reviewed": false
+    },
+    "fe.click_window": {
+      "en": "Click a window in the view, or choose it here.",
+      "ar": "انقر نافذة في المشهد، أو اخترها هنا.",
+      "reviewed": false
+    },
+    "fe.floor": {
+      "en": "Floor",
+      "ar": "الطابق",
+      "reviewed": false
+    },
+    "fe.window_n": {
+      "en": "Window",
+      "ar": "النافذة",
+      "reviewed": false
+    },
+    "fe.kind": {
+      "en": "What stands here",
+      "ar": "ما الموجود هنا",
+      "reviewed": false
+    },
+    "fe.width": {
+      "en": "Width",
+      "ar": "العرض",
+      "reviewed": false
+    },
+    "fe.height": {
+      "en": "Height",
+      "ar": "الارتفاع",
+      "reviewed": false
+    },
+    "fe.no_window": {
+      "en": "No window stands here.",
+      "ar": "لا توجد نافذة هنا.",
+      "reviewed": false
+    },
+    "fe.copy": {
+      "en": "Copy this window to",
+      "ar": "انسخ هذه النافذة إلى",
+      "reviewed": false
+    },
+    "fe.copy_floors": {
+      "en": "Same place, all floors",
+      "ar": "المكان نفسه، كل الطوابق",
+      "reviewed": false
+    },
+    "fe.copy_row": {
+      "en": "Whole row",
+      "ar": "الصف كله",
+      "reviewed": false
+    },
+    "fe.by_hand": {
+      "en": "Changed by hand: {n}",
+      "ar": "عُدّل يدويًا: {n}",
+      "reviewed": false
+    },
+    "fe.auto_all": {
+      "en": "All back to automatic",
+      "ar": "إعادة الكل إلى التلقائي",
+      "reviewed": false
+    },
+    "fe.strip": {
+      "en": "Part of the wall. Arrow keys move from window to window. Chosen: floor {floor}, window {bay}.",
+      "ar": "جزء من الجدار. تنقل مفاتيح الأسهم من نافذة إلى أخرى. المختار: الطابق {floor}، النافذة {bay}.",
+      "reviewed": false
+    },
+    "fe.m2": {
+      "en": "m²",
+      "ar": "م²",
+      "reviewed": false
+    },
+    "fe.glass_for": {
+      "en": "Glass share asked for, {side}",
+      "ar": "نسبة الزجاج المطلوبة، {side}",
+      "reviewed": false
+    },
+    "fe.glass_set": {
+      "en": "{side}: {n}% glass",
+      "ar": "{side}: {n}% زجاج",
+      "reviewed": false
+    },
+    "fe.apart_side": {
+      "en": "Some walls here have settings of their own.",
+      "ar": "لبعض الجدران هنا إعداداتها الخاصة.",
+      "reviewed": false
+    },
+    "fe.side": {
+      "en": "Facing",
+      "ar": "الجهة",
+      "reviewed": false
+    },
+    "fe.now": {
+      "en": "Glass now",
+      "ar": "الزجاج الآن",
+      "reviewed": false
+    },
+    "fe.wanted": {
+      "en": "Wanted %",
+      "ar": "المطلوب %",
+      "reviewed": false
+    },
+    "fe.all_sides": {
+      "en": "All",
+      "ar": "الكل",
+      "reviewed": false
+    },
+    "fe.glass_note": {
+      "en": "Glass area as a share of the whole wall, ground floor included.",
+      "ar": "مساحة الزجاج كنسبة من الجدار كله، بما في ذلك الطابق الأرضي.",
+      "reviewed": false
+    },
+    "fe.title": {
+      "en": "Facade",
+      "ar": "الواجهة",
+      "reviewed": false
+    },
+    "fe.lost": {
+      "en": "Windows changed by hand that no longer fit: {n}. The bays changed, so they are left out.",
+      "ar": "نوافذ عُدّلت يدويًا ولم تعد مناسبة: {n}. تغيّرت الوحدات، لذلك لا تظهر.",
+      "reviewed": false
+    },
+    "fe.drop_lost": {
+      "en": "Remove them",
+      "ar": "إزالتها",
+      "reviewed": false
+    },
+    "fe.first": {
+      "en": "Choose a facade system first.",
+      "ar": "اختر نظام واجهة أولًا.",
+      "reviewed": false
+    },
+    "fe.range": {
+      "en": "Use {a} to {b}.",
+      "ar": "استخدم من {a} إلى {b}.",
+      "reviewed": false
+    },
+    "fe.removed": {
+      "en": "Facade system removed.",
+      "ar": "أُزيل نظام الواجهة.",
+      "reviewed": false
+    },
+    "fe.copied_row": {
+      "en": "The whole row is alike now.",
+      "ar": "أصبح الصف كله متماثلًا.",
+      "reviewed": false
+    },
+    "fe.copied_some": {
+      "en": "Copied. Floors with no window in this place: {k}.",
+      "ar": "تم النسخ. طوابق بلا نافذة في هذا المكان: {k}.",
+      "reviewed": false
+    },
+    "fe.copied": {
+      "en": "Copied to all floors.",
+      "ar": "تم النسخ إلى كل الطوابق.",
+      "reviewed": false
+    },
+    "fe.study_moved": {
+      "en": "This building has a facade system. Glass, fins and shades are set in the Facade panel; the results below follow it.",
+      "ar": "لهذا المبنى نظام واجهة. يُضبط الزجاج والزعانف والمظلات في لوحة الواجهة، والنتائج أدناه تتبعها.",
+      "reviewed": false
+    },
+    "fe.open": {
+      "en": "Open Facade panel",
+      "ar": "فتح لوحة الواجهة",
+      "reviewed": false
+    },
+    "fe.sys_unitised": {
+      "en": "Curtain wall, unitised",
+      "ar": "جدار ستائري بوحدات جاهزة",
+      "reviewed": false
+    },
+    "fe.sys_stick": {
+      "en": "Curtain wall, stick",
+      "ar": "جدار ستائري مركب بالموقع",
+      "reviewed": false
+    },
+    "fe.sys_ribbon": {
+      "en": "Ribbon windows",
+      "ar": "نوافذ شريطية",
+      "reviewed": false
+    },
+    "fe.sys_punched": {
+      "en": "Punched windows",
+      "ar": "نوافذ منفردة",
+      "reviewed": false
+    },
+    "fe.sys_french": {
+      "en": "French windows and balconies",
+      "ar": "نوافذ فرنسية وشرفات",
+      "reviewed": false
+    },
+    "fe.sys_loggia": {
+      "en": "Recessed balconies",
+      "ar": "شرفات غائرة",
+      "reviewed": false
+    },
+    "fe.sys_bands": {
+      "en": "Continuous balconies",
+      "ar": "شرفات متصلة",
+      "reviewed": false
+    },
+    "fe.sys_windowwall": {
+      "en": "Window wall",
+      "ar": "جدار نوافذ",
+      "reviewed": false
+    },
+    "fe.sys_villa_modern": {
+      "en": "Villa, contemporary",
+      "ar": "فيلا معاصرة",
+      "reviewed": false
+    },
+    "fe.sys_villa_arabic": {
+      "en": "Villa, modern Arabic",
+      "ar": "فيلا عربية حديثة",
+      "reviewed": false
+    },
+    "fe.sys_villa_med": {
+      "en": "Villa, Mediterranean",
+      "ar": "فيلا متوسطية",
+      "reviewed": false
+    },
+    "fe.sys_shopfront": {
+      "en": "Shopfront",
+      "ar": "واجهة محل",
+      "reviewed": false
+    },
+    "fe.sys_lobby": {
+      "en": "Tall glazed lobby",
+      "ar": "ردهة زجاجية عالية",
+      "reviewed": false
+    },
+    "fe.sys_louvres": {
+      "en": "Open louvres (parking)",
+      "ar": "شرائح مفتوحة (مواقف)",
+      "reviewed": false
+    },
+    "fe.sys_solid": {
+      "en": "Solid wall",
+      "ar": "جدار مصمت",
+      "reviewed": false
+    },
+    "facade.glass_need": {
+      "en": "Glass for {share}%: U-value at most {u} (Gold and Platinum {ug}), shading coefficient at most {sc} (Gold and Platinum {scg}), light transmittance at least {l}.",
+      "ar": "الزجاج عند نسبة {share}%: معامل انتقال الحرارة {u} على الأكثر (للذهبي والبلاتيني {ug})، ومعامل التظليل {sc} على الأكثر (للذهبي والبلاتيني {scg})، ونفاذية الضوء {l} على الأقل.",
+      "reviewed": false
+    },
+    "facade.glass_source": {
+      "en": "{edition}, clause {clause}. A later edition may differ: check the one in force.",
+      "ar": "{edition}، البند {clause}. قد تختلف الطبعات اللاحقة: راجع الطبعة السارية.",
+      "reviewed": false
+    },
+    "facade.glass_head": {
+      "en": "Glass share and the glass it needs",
+      "ar": "نسبة الزجاج ونوع الزجاج المطلوب لها",
+      "reviewed": false
+    },
+    "facade.building": {
+      "en": "Building",
+      "ar": "المبنى",
+      "reviewed": false
+    },
+    "facade.glass": {
+      "en": "Glass",
+      "ar": "الزجاج",
+      "reviewed": false
+    },
+    "facade.n": {
+      "en": "N",
+      "ar": "ش",
+      "reviewed": false
+    },
+    "facade.e": {
+      "en": "E",
+      "ar": "ق",
+      "reviewed": false
+    },
+    "facade.s": {
+      "en": "S",
+      "ar": "ج",
+      "reviewed": false
+    },
+    "facade.w": {
+      "en": "W",
+      "ar": "غ",
+      "reviewed": false
+    },
+    "facade.u_max": {
+      "en": "U max",
+      "ar": "U الأقصى",
+      "reviewed": false
+    },
+    "facade.sc_max": {
+      "en": "SC max",
+      "ar": "SC الأقصى",
+      "reviewed": false
+    },
+    "facade.glass_levels": {
+      "en": "First figure Silver, second Gold and Platinum. U in W/m²K, SC is the shading coefficient.",
+      "ar": "الرقم الأول للفئة الفضية والثاني للذهبية والبلاتينية. U بوحدة واط/م²كلفن، وSC هو معامل التظليل.",
+      "reviewed": false
+    },
+    "facade.study_from": {
+      "en": "Read from the facade of this building.",
+      "ar": "مأخوذة من واجهة هذا المبنى.",
+      "reviewed": false
+    },
+    "facade.sets_windows": {
+      "en": "This building has a facade system: it sets the windows, balconies and colours, so the window and balcony fields above have no effect.",
+      "ar": "لهذا المبنى نظام واجهة يحدد النوافذ والشرفات والألوان، لذلك لا تؤثر حقول النوافذ والشرفات أعلاه.",
+      "reviewed": false
+    },
+    "plans.figure": {
+      "en": "Floor plan of level {k}",
+      "ar": "مسقط الدور {k}",
+      "reviewed": false
+    },
+    "plans.tenant": {
+      "en": "Tenant {x}",
+      "ar": "المستأجر {x}",
+      "reviewed": false
+    },
+    "plans.o_none": {
+      "en": "This building has a general plan: open floors round a core, and a net area that still counts toilets and corridors.",
+      "ar": "لهذا المبنى مخطط عام: أدوار مفتوحة حول نواة، ومساحة صافية ما زالت تشمل دورات المياه والممرات.",
+      "reviewed": false
+    },
+    "plans.o_make": {
+      "en": "Plan it as offices",
+      "ar": "خططه كمكاتب",
+      "reviewed": false
+    },
+    "plans.o_make_note": {
+      "en": "Sets out toilets, plant, tenants and desks. Net area, efficiency and income change. Ctrl+Z goes back.",
+      "ar": "يحدد دورات المياه والخدمات والمستأجرين والمكاتب. تتغير المساحة الصافية والكفاءة والدخل. ‎Ctrl+Z‎ للتراجع.",
+      "reviewed": false
+    },
+    "plans.o_tenants": {
+      "en": "Tenants on a floor",
+      "ar": "المستأجرون في الدور",
+      "reviewed": false
+    },
+    "plans.o_core": {
+      "en": "Core",
+      "ar": "النواة",
+      "reviewed": false
+    },
+    "plans.core_auto": {
+      "en": "Best fit",
+      "ar": "الأنسب",
+      "reviewed": false
+    },
+    "plans.core_central": {
+      "en": "Middle",
+      "ar": "في الوسط",
+      "reviewed": false
+    },
+    "plans.core_side": {
+      "en": "One side",
+      "ar": "على جانب",
+      "reviewed": false
+    },
+    "plans.core_ends": {
+      "en": "Two ends",
+      "ar": "عند الطرفين",
+      "reviewed": false
+    },
+    "plans.o_m2": {
+      "en": "Net area per person",
+      "ar": "المساحة الصافية للشخص",
+      "reviewed": false
+    },
+    "plans.o_module": {
+      "en": "Planning grid",
+      "ar": "شبكة التخطيط",
+      "reviewed": false
+    },
+    "plans.o_build": {
+      "en": "Slab, services, ceiling, raised floor",
+      "ar": "البلاطة والخدمات والسقف والأرضية المرفوعة",
+      "reviewed": false
+    },
+    "plans.o_assume": {
+      "en": "These three are assumptions to change. Clear height on this floor: {h} m; the Dubai Building Code asks for 2.5 m.",
+      "ar": "هذه القيم الثلاث افتراضات يمكنك تغييرها. الارتفاع الصافي في هذا الدور {h} م، ويطلب كود دبي للبناء 2.5 م.",
+      "reviewed": false
+    },
+    "plans.o_heights": {
+      "en": "4 m floors and a taller lobby",
+      "ar": "أدوار بارتفاع 4 م وردهة أعلى",
+      "reviewed": false
+    },
+    "plans.o_level": {
+      "en": "Level {k}",
+      "ar": "الدور {k}",
+      "reviewed": false
+    },
+    "plans.o_net": {
+      "en": "Net area",
+      "ar": "المساحة الصافية",
+      "reviewed": false
+    },
+    "plans.o_people": {
+      "en": "People",
+      "ar": "الأشخاص",
+      "reviewed": false
+    },
+    "plans.o_desks": {
+      "en": "Desks",
+      "ar": "المكاتب",
+      "reviewed": false
+    },
+    "plans.o_eff": {
+      "en": "{p}% of the floor is net area. Core to glass: {a} to {b} m.",
+      "ar": "{p}% من الدور مساحة صافية. من النواة إلى الزجاج: من {a} إلى {b} م.",
+      "reviewed": false
+    },
+    "plans.o_grid": {
+      "en": "The sides are {a} × {b} m, not whole steps of the {m} m grid.",
+      "ar": "الأضلاع {a} × {b} م، وليست مضاعفات كاملة لشبكة {m} م.",
+      "reviewed": false
+    },
+    "plans.o_fit": {
+      "en": "Fit the outline to the grid",
+      "ar": "لائم الحدود مع الشبكة",
+      "reviewed": false
+    },
+    "plans.o_total": {
+      "en": "Building: {t} tenants, {a} m² net, {p} people, {d} desks drawn.",
+      "ar": "المبنى: {t} مستأجر، {a} م² صافي، {p} شخص، {d} مكتب مرسوم.",
+      "reviewed": false
+    },
+    "plans.o_note": {
+      "en": "Desks, meeting rooms and pantry show how a floor can be used; they are not a fit-out.",
+      "ar": "توضح المكاتب وغرف الاجتماعات والمطبخ الصغير كيف يمكن استعمال الدور، وليست تصميما داخليا.",
+      "reviewed": false
+    },
+    "plans.h_all": {
+      "en": "Change all {n} houses of this design",
+      "ar": "غيّر كل المنازل في هذا التصميم وعددها {n}",
+      "reviewed": false
+    },
+    "plans.h_none": {
+      "en": "This house is an outline with one area. It has no rooms yet.",
+      "ar": "هذا المنزل حدود بمساحة واحدة. لا غرف فيه بعد.",
+      "reviewed": false
+    },
+    "plans.h_make": {
+      "en": "Plan the rooms",
+      "ar": "خطط الغرف",
+      "reviewed": false
+    },
+    "plans.h_make_note": {
+      "en": "Its areas stay as they are. It is counted with the number of bedrooms it really has.",
+      "ar": "تبقى مساحاته كما هي. ويُحسب بعدد غرف النوم الموجودة فيه فعلا.",
+      "reviewed": false
+    },
+    "plans.h_beds": {
+      "en": "Bedrooms",
+      "ar": "غرف النوم",
+      "reviewed": false
+    },
+    "plans.h_maid": {
+      "en": "Maid's room",
+      "ar": "غرفة العاملة",
+      "reviewed": false
+    },
+    "plans.h_driver": {
+      "en": "Driver's room",
+      "ar": "غرفة السائق",
+      "reviewed": false
+    },
+    "plans.h_garage": {
+      "en": "Garage in the house",
+      "ar": "مرآب داخل المنزل",
+      "reviewed": false
+    },
+    "plans.h_shade": {
+      "en": "No, shaded bays",
+      "ar": "لا، مواقف مظللة",
+      "reviewed": false
+    },
+    "plans.h_car1": {
+      "en": "1 car",
+      "ar": "سيارة واحدة",
+      "reviewed": false
+    },
+    "plans.h_car2": {
+      "en": "2 cars",
+      "ar": "سيارتان",
+      "reviewed": false
+    },
+    "plans.h_pool": {
+      "en": "Pool in the garden",
+      "ar": "مسبح في الحديقة",
+      "reviewed": false
+    },
+    "plans.h_mirror": {
+      "en": "Mirror the plan",
+      "ar": "اعكس المخطط",
+      "reviewed": false
+    },
+    "plans.h_sum": {
+      "en": "{b} bedrooms, {t} baths, {a} m² inside.",
+      "ar": "{b} غرف نوم، {t} حمامات، {a} م² من الداخل.",
+      "reviewed": false
+    },
+    "plans.h_note": {
+      "en": "Sizes other than the room minimums of the Dubai Building Code are assumptions. Porch, shade, terrace and pool are drawn beside the house and are in no area.",
+      "ar": "المقاسات افتراضات، ما عدا الحد الأدنى للغرف في كود دبي للبناء. المدخل المظلل والمواقف والشرفة والمسبح مرسومة بجانب المنزل ولا تدخل في أي مساحة.",
+      "reviewed": false
+    },
+    "plans.ground": {
+      "en": "Ground floor",
+      "ar": "الدور الأرضي",
+      "reviewed": false
+    },
+    "plans.typical": {
+      "en": "Typical floor",
+      "ar": "الدور المتكرر",
+      "reviewed": false
+    },
+    "plans.level": {
+      "en": "Floor {k}",
+      "ar": "الدور {k}",
+      "reviewed": false
+    },
+    "plans.t_office": {
+      "en": "Office floors",
+      "ar": "أدوار المكاتب",
+      "reviewed": false
+    },
+    "plans.t_house": {
+      "en": "Rooms of the house",
+      "ar": "غرف المنزل",
+      "reviewed": false
+    },
+    "plans.building": {
+      "en": "Building",
+      "ar": "المبنى",
+      "reviewed": false
+    },
+    "plans.o_height_limit": {
+      "en": "The height limit of the brief leaves no room for more. Take a floor off first.",
+      "ar": "حد الارتفاع لا يترك مجالا لأكثر. احذف دورا أولا.",
+      "reviewed": false
+    },
+    "qs.offices": {
+      "en": "Offices",
+      "ar": "مكاتب",
+      "reviewed": false
+    },
+    "qs.office_note": {
+      "en": "You get office buildings with a core, toilets, tenants and desks on every floor. Floors of 4 m, a 6 m lobby and 10 m² of net area a person are starting values.",
+      "ar": "تحصل على مباني مكاتب بنواة ودورات مياه ومستأجرين ومكاتب في كل دور. أدوار 4 م وردهة 6 م و10 م² صافية للشخص قيم ابتدائية.",
+      "reviewed": false
+    },
+    "qs.ready_office": {
+      "en": "Ready: {name}, {gfa} of floor area",
+      "ar": "جاهز: {name}، {gfa} مساحة أدوار",
+      "reviewed": false
+    },
+    "qs.stop_left_office": {
+      "en": "After the setbacks {left} of the {plot} plot is left. No office building with a core fits there within the limits.",
+      "ar": "بعد الارتدادات يبقى {left} من الأرض البالغة {plot}. لا يتسع المكان ضمن الحدود لمبنى مكاتب بنواة.",
+      "reviewed": false
+    },
+    "plans.kpi_tenants": {
+      "en": "Office tenants",
+      "ar": "مستأجرو المكاتب",
+      "reviewed": false
+    },
+    "plans.kpi_net": {
+      "en": "{a} m² net",
+      "ar": "{a} م² صافي",
+      "reviewed": false
+    },
+    "plans.kpi_desks": {
+      "en": "Desks",
+      "ar": "المكاتب",
+      "reviewed": false
+    },
+    "plans.kpi_people": {
+      "en": "{n} people",
+      "ar": "{n} شخص",
+      "reviewed": false
+    },
+    "plans.open_house": {
+      "en": "Rooms of the house",
+      "ar": "غرف المنزل",
+      "reviewed": false
+    },
+    "plans.open_office": {
+      "en": "Office floor plan",
+      "ar": "مخطط دور المكاتب",
+      "reviewed": false
+    },
+    "plans.kpi_offnet": {
+      "en": "Office net area",
+      "ar": "صافي مساحة المكاتب",
+      "reviewed": false
+    },
+    "plans.why.outline": {
+      "en": "No room plan: the outline is not a rectangle.",
+      "ar": "لا مخطط للغرف: الحدود ليست مستطيلة.",
+      "reviewed": false
+    },
+    "plans.why.one_floor": {
+      "en": "No room plan: these plans need a ground floor and at least one floor above.",
+      "ar": "لا مخطط للغرف: تحتاج هذه المخططات دورا أرضيا ودورا فوقه على الأقل.",
+      "reviewed": false
+    },
+    "plans.why.narrow": {
+      "en": "No room plan: the house is {w} m wide and these plans need {least} m.",
+      "ar": "لا مخطط للغرف: عرض المنزل {w} م وهذه المخططات تحتاج {least} م.",
+      "reviewed": false
+    },
+    "plans.why.shallow": {
+      "en": "No room plan: the house is {w} m deep and these plans need {least} m.",
+      "ar": "لا مخطط للغرف: عمق المنزل {w} م وهذه المخططات تحتاج {least} م.",
+      "reviewed": false
+    },
+    "plans.why.wide": {
+      "en": "No room plan: the house is {w} m wide; over {most} m it needs wings or a court.",
+      "ar": "لا مخطط للغرف: عرض المنزل {w} م، وفوق {most} م يحتاج أجنحة أو فناء.",
+      "reviewed": false
+    },
+    "plans.why.deep": {
+      "en": "No room plan: the house is {w} m deep; over {most} m it needs a court for daylight.",
+      "ar": "لا مخطط للغرف: عمق المنزل {w} م، وفوق {most} م يحتاج فناء لضوء النهار.",
+      "reviewed": false
+    },
+    "plans.why.stepped": {
+      "en": "No room plan: with the upper floors {step} m back on every side the house has to be {w} m wide.",
+      "ar": "لا مخطط للغرف: مع تراجع الأدوار العليا {step} م من كل جهة يجب أن يكون عرض المنزل {w} م.",
+      "reviewed": false
+    },
+    "plans.why.rooms": {
+      "en": "No room plan fits: {text}.",
+      "ar": "لا يتسع المنزل لمخطط غرف: {text}.",
+      "reviewed": false
+    },
+    "plans.miss.beds": {
+      "en": "Only {n} of {m} bedrooms fit. A wider house or one more floor holds the rest.",
+      "ar": "تتسع {n} فقط من {m} غرف نوم. منزل أعرض أو دور إضافي يتسع للباقي.",
+      "reviewed": false
+    },
+    "plans.miss.maid": {
+      "en": "No maid's room: the house is too narrow for one with a window.",
+      "ar": "لا غرفة للعاملة: المنزل أضيق من أن يتسع لغرفة بنافذة.",
+      "reviewed": false
+    },
+    "plans.miss.garage": {
+      "en": "No garage inside: it needs a house at least 14.5 m wide. The cars stand under a shade in front.",
+      "ar": "لا مرآب في الداخل: يحتاج منزلا بعرض 14.5 م على الأقل. تقف السيارات تحت مظلة في الأمام.",
+      "reviewed": false
+    },
+    "plans.miss.garage2": {
+      "en": "Only one car fits in the garage.",
+      "ar": "يتسع المرآب لسيارة واحدة فقط.",
+      "reviewed": false
+    },
+    "plans.miss.driver": {
+      "en": "No driver's room: it needs a side of its own, in a house at least 14.5 m wide and without a garage there.",
+      "ar": "لا غرفة للسائق: تحتاج جانبا خاصا بها، في منزل بعرض 14.5 م على الأقل ودون مرآب هناك.",
+      "reviewed": false
+    },
+    "plans.miss.one_kitchen": {
+      "en": "One kitchen only: there is no width for a show kitchen.",
+      "ar": "مطبخ واحد فقط: لا عرض لمطبخ عرض.",
+      "reviewed": false
+    },
+    "plans.miss.shared_bath": {
+      "en": "Two bedrooms share a bath.",
+      "ar": "تتشارك غرفتا نوم في حمام واحد.",
+      "reviewed": false
+    },
+    "plans.owhy.outline": {
+      "en": "No office plan: the floor is not close to a rectangle. The general plan is shown and its net area still counts the toilets.",
+      "ar": "لا مخطط مكاتب: الدور ليس قريبا من المستطيل. يظهر المخطط العام وما زالت مساحته الصافية تشمل دورات المياه.",
+      "reviewed": false
+    },
+    "plans.owhy.no_core": {
+      "en": "No office plan: the floor is too small or too narrow for a core with stairs, lifts and toilets.",
+      "ar": "لا مخطط مكاتب: الدور أصغر أو أضيق من أن يتسع لنواة بسلالم ومصاعد ودورات مياه.",
+      "reviewed": false
+    },
+    "plans.owhy.no_central": {
+      "en": "A central core leaves too little floor around it here. Choose another place for the core.",
+      "ar": "النواة الوسطى تترك هنا مساحة قليلة حولها. اختر مكانا آخر للنواة.",
+      "reviewed": false
+    },
+    "plans.owhy.no_side": {
+      "en": "A side core does not fit this floor. Choose another place for the core.",
+      "ar": "النواة الجانبية لا تناسب هذا الدور. اختر مكانا آخر للنواة.",
+      "reviewed": false
+    },
+    "plans.owhy.no_ends": {
+      "en": "Two end cores need a straight building at least 30 m long. Choose another place for the core.",
+      "ar": "نواتان عند الطرفين تحتاجان مبنى مستقيما بطول 30 م على الأقل. اختر مكانا آخر للنواة.",
+      "reviewed": false
+    },
+    "plans.owhy.given_core": {
+      "en": "No office plan: this floor keeps the cores it is given, from the building above or a plan made by hand. The general plan is shown and its net area still counts the toilets.",
+      "ar": "لا مخطط مكاتب: يحتفظ هذا الدور بالنوى المعطاة له من المبنى فوقه أو من مخطط يدوي. يظهر المخطط العام وصافي مساحته ما زال يشمل دورات المياه.",
+      "reviewed": false
+    },
+    "plans.room.entrance_hall": {
+      "en": "Entrance hall",
+      "ar": "ردهة المدخل",
+      "reviewed": false
+    },
+    "plans.room.majlis": {
+      "en": "Majlis",
+      "ar": "المجلس",
+      "reviewed": false
+    },
+    "plans.room.passage": {
+      "en": "Passage",
+      "ar": "ممر",
+      "reviewed": false
+    },
+    "plans.room.landing": {
+      "en": "Landing",
+      "ar": "بسطة",
+      "reviewed": false
+    },
+    "plans.room.stair": {
+      "en": "Stair",
+      "ar": "الدرج",
+      "reviewed": false
+    },
+    "plans.room.maid_s_room": {
+      "en": "Maid's room",
+      "ar": "غرفة العاملة",
+      "reviewed": false
+    },
+    "plans.room.driver_s_room": {
+      "en": "Driver's room",
+      "ar": "غرفة السائق",
+      "reviewed": false
+    },
+    "plans.room.bath": {
+      "en": "Bath",
+      "ar": "حمام",
+      "reviewed": false
+    },
+    "plans.room.master_bath": {
+      "en": "Master bath",
+      "ar": "الحمام الرئيسي",
+      "reviewed": false
+    },
+    "plans.room.shared_bath": {
+      "en": "Shared bath",
+      "ar": "حمام مشترك",
+      "reviewed": false
+    },
+    "plans.room.guest_toilet": {
+      "en": "Guest toilet",
+      "ar": "حمام الضيوف",
+      "reviewed": false
+    },
+    "plans.room.guest_washing": {
+      "en": "Guest washing",
+      "ar": "مغسلة الضيوف",
+      "reviewed": false
+    },
+    "plans.room.store": {
+      "en": "Store",
+      "ar": "مخزن",
+      "reviewed": false
+    },
+    "plans.room.garden_store": {
+      "en": "Garden store",
+      "ar": "مخزن الحديقة",
+      "reviewed": false
+    },
+    "plans.room.laundry": {
+      "en": "Laundry",
+      "ar": "غسيل",
+      "reviewed": false
+    },
+    "plans.room.laundry_and_linen": {
+      "en": "Laundry and linen",
+      "ar": "غسيل وبياضات",
+      "reviewed": false
+    },
+    "plans.room.main_kitchen": {
+      "en": "Main kitchen",
+      "ar": "المطبخ الرئيسي",
+      "reviewed": false
+    },
+    "plans.room.kitchen": {
+      "en": "Kitchen",
+      "ar": "المطبخ",
+      "reviewed": false
+    },
+    "plans.room.show_kitchen": {
+      "en": "Show kitchen",
+      "ar": "مطبخ العرض",
+      "reviewed": false
+    },
+    "plans.room.dining": {
+      "en": "Dining",
+      "ar": "الطعام",
+      "reviewed": false
+    },
+    "plans.room.breakfast": {
+      "en": "Breakfast",
+      "ar": "الإفطار",
+      "reviewed": false
+    },
+    "plans.room.family_living": {
+      "en": "Family living",
+      "ar": "معيشة العائلة",
+      "reviewed": false
+    },
+    "plans.room.family_lounge": {
+      "en": "Family lounge",
+      "ar": "صالة العائلة",
+      "reviewed": false
+    },
+    "plans.room.family_majlis": {
+      "en": "Family majlis",
+      "ar": "مجلس العائلة",
+      "reviewed": false
+    },
+    "plans.room.study": {
+      "en": "Study",
+      "ar": "مكتب",
+      "reviewed": false
+    },
+    "plans.room.gym": {
+      "en": "Gym",
+      "ar": "رياضة",
+      "reviewed": false
+    },
+    "plans.room.garage": {
+      "en": "Garage",
+      "ar": "مرآب",
+      "reviewed": false
+    },
+    "plans.room.garage_2_cars": {
+      "en": "Garage, 2 cars",
+      "ar": "مرآب لسيارتين",
+      "reviewed": false
+    },
+    "plans.room.play_and_film_room": {
+      "en": "Play and film room",
+      "ar": "غرفة ألعاب وأفلام",
+      "reviewed": false
+    },
+    "plans.room.dressing": {
+      "en": "Dressing",
+      "ar": "ملابس",
+      "reviewed": false
+    },
+    "plans.room.pantry": {
+      "en": "Pantry",
+      "ar": "مطبخ صغير",
+      "reviewed": false
+    },
+    "plans.room.master_bedroom": {
+      "en": "Master bedroom",
+      "ar": "غرفة النوم الرئيسية",
+      "reviewed": false
+    },
+    "plans.room.bedroom": {
+      "en": "Bedroom",
+      "ar": "غرفة نوم",
+      "reviewed": false
+    },
+    "plans.room.meeting": {
+      "en": "Meeting",
+      "ar": "اجتماعات",
+      "reviewed": false
+    },
+    "plans.room.office_floor": {
+      "en": "Office floor",
+      "ar": "دور المكاتب",
+      "reviewed": false
+    },
+    "plans.room.entrance_lobby": {
+      "en": "Entrance lobby",
+      "ar": "ردهة المدخل",
+      "reviewed": false
+    },
+    "plans.room.porch": {
+      "en": "Porch",
+      "ar": "مدخل مظلل",
+      "reviewed": false
+    },
+    "plans.room.shaded_parking": {
+      "en": "Shaded parking",
+      "ar": "مواقف مظللة",
+      "reviewed": false
+    },
+    "plans.room.terrace": {
+      "en": "Terrace",
+      "ar": "شرفة",
+      "reviewed": false
+    },
+    "plans.room.pool": {
+      "en": "Pool",
+      "ar": "مسبح",
+      "reviewed": false
+    },
+    "plans.room.toilets_men": {
+      "en": "Toilets, men",
+      "ar": "دورات مياه رجال",
+      "reviewed": false
+    },
+    "plans.room.toilets_women": {
+      "en": "Toilets, women",
+      "ar": "دورات مياه نساء",
+      "reviewed": false
+    },
+    "plans.room.plant": {
+      "en": "Plant",
+      "ar": "خدمات",
+      "reviewed": false
+    },
+    "plans.room.plant_and_stores": {
+      "en": "Plant and stores",
+      "ar": "خدمات ومخازن",
+      "reviewed": false
+    },
+    "plans.room.stores": {
+      "en": "Stores",
+      "ar": "مخازن",
+      "reviewed": false
+    },
+    "design.office_tower_middle_core": {
+      "en": "Office tower, middle core",
+      "ar": "برج مكاتب بنواة وسطى",
+      "reviewed": false
+    },
+    "design.office_building_core_at_the_back": {
+      "en": "Office building, core at the back",
+      "ar": "مبنى مكاتب بنواة خلفية",
+      "reviewed": false
+    },
+    "design.long_office_building_two_cores": {
+      "en": "Long office building, two cores",
+      "ar": "مبنى مكاتب طويل بنواتين",
+      "reviewed": false
+    },
+    "checks.rule.houses_have_a_room_plan": {
+      "en": "Houses have a room plan",
+      "ar": "للمنازل مخطط غرف",
+      "reviewed": false
+    },
+    "checks.rule.houses_have_the_bedrooms_asked_for": {
+      "en": "Houses have the bedrooms asked for",
+      "ar": "في المنازل غرف النوم المطلوبة",
+      "reviewed": false
+    },
+    "checks.rule.rooms_of_a_house_look_to_its_garden_or_the_road": {
+      "en": "Rooms of a house look to its garden or the road",
+      "ar": "غرف المنزل تطل على حديقته أو الطريق",
+      "reviewed": false
+    },
+    "checks.rule.window_size_in_the_rooms_of_a_house": {
+      "en": "Window size in the rooms of a house",
+      "ar": "مساحة النوافذ في غرف المنزل",
+      "reviewed": false
+    },
+    "checks.rule.office_floors_have_an_office_plan": {
+      "en": "Office floors have an office plan",
+      "ar": "لأدوار المكاتب مخطط مكاتب",
+      "reviewed": false
+    },
+    "checks.rule.clear_height_in_offices": {
+      "en": "Clear height in offices",
+      "ar": "الارتفاع الصافي في المكاتب",
+      "reviewed": false
+    },
+    "checks.rule.depth_from_the_core_to_the_glass": {
+      "en": "Depth from the core to the glass",
+      "ar": "العمق من النواة إلى الزجاج",
+      "reviewed": false
+    },
+    "checks.rule.two_ways_out_for_every_office_tenant": {
+      "en": "Two ways out for every office tenant",
+      "ar": "مخرجان لكل مستأجر مكاتب",
+      "reviewed": false
+    },
+    "checks.rule.net_to_gross_of_office_floors": {
+      "en": "Net to gross of office floors",
+      "ar": "نسبة الصافي إلى الإجمالي في أدوار المكاتب",
+      "reviewed": false
+    },
+    "checks.rule.planning_grid_fits_the_outline": {
+      "en": "Planning grid fits the outline",
+      "ar": "شبكة التخطيط تلائم الحدود",
+      "reviewed": false
+    },
+    "checks.rule.desks_for_the_people_counted": {
+      "en": "Desks for the people counted",
+      "ar": "طاولة عمل لكل شخص محسوب",
+      "reviewed": false
+    },
+    "checks.group.offices": {
+      "en": "Offices",
+      "ar": "المكاتب",
+      "reviewed": false
+    },
+    "areas.recessed": {
+      "en": "Balconies cut into the building: {area}. They stand inside the floor area above, so the GFA and the area inside homes still count them; the code leaves balconies out of the GFA.",
+      "ar": "شرفات داخل حدود المبنى: {area}. تقع ضمن المساحة أعلاه، لذلك تشملها المساحة الإجمالية والمساحة داخل المنازل؛ والكود لا يحتسب الشرفات ضمن المساحة الإجمالية.",
+      "reviewed": false
+    },
+    "checks.rule.stair_of_a_house_in_one_place_on_every_floor": {
+      "en": "Stair of a house in one place on every floor",
+      "ar": "درج المنزل في المكان نفسه في كل دور",
+      "reviewed": false
+    },
+    "checks.rule.balconies_stay_inside_the_plot": {
+      "en": "Balconies stay inside the plot",
+      "ar": "الشرفات تبقى داخل حدود الأرض",
       "reviewed": false
     }
   }

@@ -1,4 +1,5 @@
-import { bodyHeight, floorUse } from '../parametric.js';
+import { bodyHeight, floorUse, glassOf } from '../parametric.js';
+import { orientationFromNormal } from '../facade-study.js';
 // Comfort and energy per building volume: an hourly single-zone model (one resistance, one capacity)
 // driven by the site's weather year. Gives free-running comfort hours (adaptive comfort, EN 16798
 // category II), overheating hours, and the heating and cooling needed to stay in the set-point band.
@@ -40,7 +41,8 @@ export function simulate(masses, clim, project, lat) {
     const m = x.m || x;
     const area = P.regionArea(m.shapes), floorArea = area * m.floors, height = bodyHeight(m);
     const rawWwr = m.details?.wwr != null ? Number(m.details.wwr) : (m.wwr != null ? Number(m.wwr) : defaultWwr);
-    const wwr = Math.max(0, Math.min(1, Number.isFinite(rawWwr) ? rawWwr : defaultWwr));
+    const own = glassOf(m);                                     // a facade system: its real glass, wall by wall direction
+    const wwr = own ? own.share / 100 : Math.max(0, Math.min(1, Number.isFinite(rawWwr) ? rawWwr : defaultWwr));
     if (!floorArea) continue;
     // facades by orientation
     const faces = [];
@@ -48,9 +50,9 @@ export function simulate(masses, clim, project, lat) {
       const a = ring[i], b = ring[(i + 1) % ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (L < 0.1) continue;
       const nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L;
-      faces.push({ A: L * height, az: Math.atan2(nx, ny) });
+      faces.push({ A: L * height, az: Math.atan2(nx, ny), wwr: own ? own.byOri[orientationFromNormal(nx, ny)].share / 100 : wwr });
     }
-    const wall = faces.reduce((t, f) => t + f.A, 0), win = wall * wwr, opaque = wall - win;
+    const wall = faces.reduce((t, f) => t + f.A, 0), win = own ? faces.reduce((t, f) => t + f.A * f.wwr, 0) : wall * wwr, opaque = wall - win;
     const roofExposed = x.roofExposed ?? area, groundExposed = m.base < 0.1 ? area : 0;
     const Htr = E.u_wall * opaque + E.u_window * win + E.u_roof * roofExposed + E.u_floor * groundExposed * 0.5;
     const Hve = 0.34 * E.ach * area * Math.max(0,height-m.floors*0.3);
@@ -64,7 +66,7 @@ export function simulate(masses, clim, project, lat) {
     for (let i = 0; i < hours; i++) {
       const s = suns[i], To = clim.t[i];
       let sol = 0;
-      for (const f of faces) sol += f.A * wwr * irradiance(s, clim.ghi[i] || 0, clim.dni[i] || 0, clim.dhi[i] || 0, f.az).v;
+      for (const f of faces) sol += f.A * f.wwr * irradiance(s, clim.ghi[i] || 0, clim.dni[i] || 0, clim.dhi[i] || 0, f.az).v;
       sol *= E.g_value * E.shading;
       const hr = +clim.time[i].slice(11, 13);
       const g = sol + gains(hr);

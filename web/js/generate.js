@@ -1,8 +1,10 @@
 // Generative massing: several building typologies fitted to the buildable area and the brief.
 // Every option is an ordinary list of masses, so it can be edited afterwards like any other design.
+import { OFFICE_DEFAULTS } from './office-plan.js';
 import * as P from './poly.js';
 import { uid } from './model.js';
 import { computeDesign, settleBases } from './metrics.js';
+import { startFacades } from './facade-marks.js';
 import { fitColumnGrids } from './column-grid.js';
 import { stepTop, stepHeights, towersAndWing, tidyBar, slenderness, sameBuilding } from './massing-forms.js';
 
@@ -96,7 +98,7 @@ function shopPodium(L, shops, plate, least) {
 
 function scaleAbout(R, sx, sy, c) { return P.mapRegion(R, (p) => [c[0] + (p[0] - c[0]) * sx, c[1] + (p[1] - c[1]) * sy]); }
 
-const mass = (use, floors, ftf, base, shapes, autoBase = false, name) => ({ id: uid(), ...(name && { name }), use, floors, ftf, base, autoBase, shapes: P.clean(shapes) });
+const mass = (use, floors, ftf, base, shapes, autoBase = false, name) => ({ id: uid(), ...(name && { name }), use, ...(use === 'office' ? { officePlan: { ...OFFICE_DEFAULTS } } : {}), floors, ftf, base, autoBase, shapes: P.clean(shapes) });
 
 /** Clear distance kept between a tower and the low building beside it when no rule set is at hand (m). Concept assumption. */
 const MIN_GAP = 12;
@@ -582,7 +584,7 @@ export function selectThreeConcepts(options, ctx, onStep = null, onReady = null)
     return e;
   };
   const measure = (e) => {
-    if (ctx?.project && !e.o.D) { settleBases(e.o.masses); fitColumnGrids(e.o.masses, rough); e.o.D = computeDesign(rough, { masses: e.o.masses }, undefined, { rooms: false }); e.quick = true; }
+    if (ctx?.project && !e.o.D) { settleBases(e.o.masses); startFacades(e.o.masses); fitColumnGrids(e.o.masses, rough); e.o.D = computeDesign(rough, { masses: e.o.masses }, undefined, { rooms: false }); e.quick = true; }
     e.m = optionMetrics(e.o, ctx);
     // too many bays for the basements allowed and nothing else wrong: a lower building, rather than a design that cannot be built
     const most = ctx?.project?.rules?.max_basements ?? Infinity;

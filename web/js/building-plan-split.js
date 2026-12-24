@@ -2,6 +2,8 @@ import * as P from './poly.js';
 import { facadePaths } from './curves.js';
 import { doorSource,doorPlanState } from './doors.js';
 import { detailsOf,storeyHeight,innerRegion } from './parametric.js';
+import { refrontHouse } from './villa-plan.js';
+import { carryFacade } from './facade-rules.js';
 import { coreShape,routeShape } from './core-plan.js';
 
 // An infinite straight plan cut, clipped to the existing footprint.
@@ -20,6 +22,8 @@ export function splitBuildingInPlan(source,a,b,id) {
   const parts=regions.map((shapes,i)=>{
     const m=structuredClone(source);m.shapes=shapes;m.id=i?id:source.id;m.name=(source.name||'Building')+(i?' · side B':' · side A');m.autoBase=false;
     for(const key of ['outline','pathDefinition','footprintPreset','typeId','templateId','templatePlacement','doorPlan','entryDoorId'])delete m[key];
+    refrontHouse(source,m,true);
+    if(source.facade)m.facade=carryFacade(source,m);
     if(m.details&&P.regionArea(innerRegion(m))<1)throw new Error('A resulting volume is too narrow for its facade thickness.');
     if(m.corePlan)m.corePlan={cores:[],routes:[]};
     return m;

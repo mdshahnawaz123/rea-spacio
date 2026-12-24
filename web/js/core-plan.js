@@ -32,9 +32,9 @@ export const stairDepth = (ftf) => (ftf <= 3.6 ? CORE.stairShort : CORE.stairL);
 export const sideCoreWidth = (lifts) => (lifts > 2 ? CORE.stairW + CORE.lobby + 2 * CORE.liftD : lifts ? CORE.stairW + CORE.lobby + CORE.liftD : CORE.stairW + 0.6);
 /** Length of a core between two corridors: a stair at each end, lifts and their lobbies between. */
 export const centralCoreWidth = (lifts, d) => { const per = Math.max(1, Math.floor(d / CORE.liftW + 1e-6)), banks = Math.ceil(lifts / per); return 2 * CORE.stairW + Math.ceil(banks / 2) * CORE.lobby + banks * CORE.liftD; };
-const liftNames = ({ lifts, service = 0, fire = 0 }) => Array.from({ length: lifts + service }, (_, i) => (i >= lifts ? 'Service lift' : fire && !service && i === lifts - 1 ? 'Fire lift' : `Lift ${i + 1}`));
+export const liftNames = ({ lifts, service = 0, fire = 0 }) => Array.from({ length: lifts + service }, (_, i) => (i >= lifts ? 'Service lift' : fire && !service && i === lifts - 1 ? 'Fire lift' : `Lift ${i + 1}`));
 /** Lifts stacked in a bank x0..x1 that open to the side `dir` (+1 right, -1 left); what is left of the bank is risers. */
-function liftBank(parts, names, x0, x1, y0, d, dir, from = 0) {
+export function liftBank(parts, names, x0, x1, y0, d, dir, from = 0) {
   let y = y0;
   while (names.length && y + CORE.liftW <= y0 + d + 1e-6) {
     parts.push({ kind: 'lift', label: names.shift(), b: [x0, y, x1, y + CORE.liftW], door: { p: [dir > 0 ? x1 : x0, y + CORE.liftW / 2], n: [dir, 0], w: 1.1 } }); y += CORE.liftW;
@@ -42,7 +42,7 @@ function liftBank(parts, names, x0, x1, y0, d, dir, from = 0) {
   if (y0 + d - y > 0.02) parts.push({ kind: 'riser', label: 'Risers', b: [x0, y, x1, y0 + d], door: y0 + d - y >= 0.6 ? { p: [dir > 0 ? x1 : x0, (y + y0 + d) / 2], n: [dir, 0], w: Math.min(0.9, y0 + d - y) } : null });
 }
 /** Parts in the core's own axes (x along the corridor, y from the corridor inwards, corner at 0,0) turned into plan shapes. */
-function assemble(parts, w, d, kind, place, stairs, lifts) {
+export function assemble(parts, w, d, kind, place, stairs, lifts) {
   const at = (p) => place(p), dir = (n) => { const a = place([0, 0]), b = place(n); return [b[0] - a[0], b[1] - a[1]]; };
   const shapeOf = (b) => P.norm({ outer: box(...b).outer.map(at), holes: [] }), ux = dir([1, 0]), angle = Math.atan2(ux[1], ux[0]);
   const rectOf = (b) => ({ c: at([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]), w: b[2] - b[0], d: b[3] - b[1], angle });

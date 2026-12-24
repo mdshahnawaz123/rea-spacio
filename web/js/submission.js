@@ -11,9 +11,11 @@
 // The single construction rate of the feasibility is never split by assumed percentages: an element is priced only
 // when its own rate is entered (feasibility.rate_* in AED); otherwise it shows the quantity alone.
 import * as P from './poly.js';
+import { roofSurfaceArea, roofWindowArea } from './roof-shapes.js';
 import { UNIT_TYPES, RULE_PRESETS } from './model.js';
 import { bodyHeight, buildingParts, detailsOf } from './parametric.js';
 import { hasFacadeStudy, evaluateFacadeStudy } from './facade-study.js';
+import { hasFacadeSystem } from './facade-system.js';
 
 const r1 = (v, d = 1) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 10 ** d) / 10 ** d);
 
@@ -53,6 +55,8 @@ export function projectDataSheet(project, D, altName = '') {
   for (const t of UNIT_TYPES) if (D.mix?.[t.key]) add('Homes', t.label, D.mix[t.key], 'homes', ENG);
   add('Homes', 'Homes, total', D.units || 0, 'homes', ENG);
   if (D.keys) add('Homes', 'Hotel keys', D.keys, 'keys', ENG);
+  const roofs = roofTotals(D);
+  if (roofs) { add('Areas', 'Roof area on the slopes (shaped roofs, eaves included)', r1(roofs.area), 'm²', ENG); if (roofs.windows) add('Areas', 'Roof window glass', r1(roofs.windows), 'm²', ENG); }
   const pk = D.parking || {};
   add('Parking', 'Parking required', r1(pk.required, 0), 'bays', ENG);
   add('Parking', 'Parking provided', r1(pk.provided, 0), 'bays', ENG);
@@ -62,6 +66,12 @@ export function projectDataSheet(project, D, altName = '') {
   if (Number.isFinite(pk.basements)) add('Parking', 'Basement levels', pk.basements, '', ENG);
   if (D.landscape?.community?.gsf != null) add('Landscape', 'Green Space Factor', r1(D.landscape.community.gsf, 2), '', ENG);
   return rows;
+}
+
+/** Sloped area and roof window glass of the buildings with a shaped roof; null when there is none. */
+export function roofTotals(D) {
+  const own = (D.masses || []).filter((x) => x.m && x.m.use !== 'parking' && roofSurfaceArea(x.m) != null);
+  return own.length ? { area: own.reduce((t, x) => t + roofSurfaceArea(x.m), 0), windows: own.reduce((t, x) => t + roofWindowArea(x.m), 0) } : null;
 }
 
 // RICS NRM1 element order; Masterplan Twin BOQ section numbers (backend/app/boq.py) for each
@@ -91,15 +101,17 @@ function perimeter(R) {
 export function costPlan(project, D) {
   const f = project.feasibility || {};
   const wwr = Math.max(0, Math.min(100, Number(project.units?.wwr) || 0)) / 100;
-  let footprint = 0, roof = 0, facade = 0, glazingArea = 0, usedPerOrientation = false;
+  let footprint = 0, roof = 0, facade = 0, glazingArea = 0, roofGlass = 0, sloped = false, usedPerOrientation = false;
   for (const x of D.masses || []) {
     if (!x.m || x.m.use === 'parking') continue;
     const a = P.regionArea(x.m.shapes || []);
     if ((x.m.base || 0) < 0.5) footprint += a;
-    roof += a; // a building's own roof: its plate (concept volumes: the top plate equals the footprint)
+    // a flat roof is its plate (concept volumes: the top plate equals the footprint); a shaped one is measured on its slopes
+    const slopes = roofSurfaceArea(x.m); roof += slopes ?? a;
+    if (slopes != null) { sloped = true; roofGlass += roofWindowArea(x.m); }
     const fArea = perimeter(x.m.shapes) * bodyHeight(x.m);
     facade += fArea;
-    if (hasFacadeStudy(x.m)) {
+    if (hasFacadeStudy(x.m) || hasFacadeSystem(x.m)) {
       const fs = evaluateFacadeStudy(x.m, project, { buildingPartsFn: buildingParts, detailsOfFn: detailsOf, bodyHeightFn: bodyHeight });
       glazingArea += Math.min(fArea, fs.totalGlazedArea);
       usedPerOrientation = true;
@@ -110,7 +122,7 @@ export function costPlan(project, D) {
   const solidWallArea = Math.max(0, facade - glazingArea);
   const basement = D.feasibility?.basementArea || 0;
   const q = {
-    substructure: footprint + basement, frame: D.gfa || 0, roof, external_walls: solidWallArea, windows: glazingArea,
+    substructure: footprint + basement, frame: D.gfa || 0, roof, external_walls: solidWallArea, windows: glazingArea + roofGlass,
     internal: D.gfa || 0, finishes: D.nia || 0, services: D.gfa || 0,
     external_works: (D.feasibility?.surfaceParkingCost || 0) + (D.feasibility?.landscapeCost || 0),
   };
@@ -129,9 +141,11 @@ export function costPlan(project, D) {
     rows, priced: elemental.filter((r) => r.amount != null).length, of: elemental.length,
     elementalTotal, singleRateTotal: r1(singleRate, 0), basementTotal: r1(basement * (Number(f.basement_cost ?? 2200) || 0), 0),
     difference: elementalTotal != null && singleRate ? r1(elementalTotal - singleRate, 0) : null,
-    facadeArea: r1(facade), wwr: facade > 0.01 ? Math.round((100 * glazingArea) / facade) : Math.round(wwr * 100),
+    facadeArea: r1(facade), roofWindowArea: r1(roofGlass), wwr: facade > 0.01 ? Math.round((100 * glazingArea) / facade) : Math.round(wwr * 100),
     usedPerOrientationGlazing: usedPerOrientation,
-    method: 'Quantities from the concept volumes, in RICS NRM1 element order. An element is priced only with its own rate; the feasibility\'s single construction rate is not split by assumed shares.',
+    method: 'Quantities from the concept volumes, in RICS NRM1 element order. An element is priced only with its own rate; the feasibility\'s single construction rate is not split by assumed shares.'
+      + (sloped ? ' Shaped roofs are measured on the slopes, eaves included; gable end walls are not measured.' : '')
+      + (roofGlass ? ' Windows and glazing include the roof windows.' : ''),
   };
 }
 

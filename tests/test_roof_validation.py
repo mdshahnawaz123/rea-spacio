@@ -18,3 +18,9 @@ def test_good_roofs(roof):
                                   {"kind": "shed", "low": -1}, {"kind": "shed", "low": 1.5}, {"kind": "gable", "turn": "yes"}, {"kind": "hip", "color": "red\"><script>"}])
 def test_bad_roofs(roof):
     assert server._validate_roof(roof)
+
+
+def test_eaves_and_roof_windows():
+    assert server._validate_roof({"kind": "hip", "eaves": 1.5, "sky": {"n": 4, "w": 0.8, "l": 1.2}}) is None
+    for bad in [{"eaves": 2}, {"eaves": "1"}, {"eaves": -0.1}, {"sky": []}, {"sky": {"n": 99, "w": 1, "l": 1}}, {"sky": {"n": 2.5, "w": 1, "l": 1}}, {"sky": {"n": 2, "w": 5, "l": 1}}]:
+        assert server._validate_roof({"kind": "hip", **bad}), bad

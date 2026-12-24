@@ -1,10 +1,12 @@
 // Roof shapes on any building outline: hip, gable, cut hip (hipped edge, flat middle) and one slope. A building keeps its
-// choice in m.roof = { kind, angle, turn?, low?, cap?, color? }. It changes the volume, the height, shadows, drawings and
-// exports; homes and floor areas are never touched. Without m.roof everything is as before.
+// choice in m.roof = { kind, angle, turn?, low?, cap?, color?, eaves?, sky?: { n, w, l } }. It changes the volume, the
+// height, shadows, drawings and exports; homes and floor areas are never touched. Without m.roof everything is as before.
+// Eaves: the slopes run on past the walls by `eaves` metres (gable ends stay on the wall). Sky: n simple roof windows of
+// w x l metres (l measured up the slope) on the sloped faces, clear of ridges, hips and edges.
 import * as P from './poly.js';
 
 export const ROOF_KINDS = ['flat', 'gable', 'hip', 'mansard', 'shed'];
-export const ROOF_LIMITS = Object.freeze({ angle: [5, 60], cap: [0.5, 12] });
+export const ROOF_LIMITS = Object.freeze({ angle: [5, 60], cap: [0.5, 12], eaves: [0, 1.5], skyN: [0, 60], skyW: [0.4, 2], skyL: [0.4, 2.5] });
 export const ROOF_DEFAULTS = Object.freeze({ angle: 25, cap: 3, color: '#8a5a44' });
 const COLOR = /^#[0-9a-f]{6}$/i, inside = (v, [lo, hi]) => Number.isFinite(v) && v >= lo && v <= hi;
 
@@ -16,6 +18,8 @@ export function roofIssue(r) {
   if (r.cap != null && !inside(r.cap, ROOF_LIMITS.cap)) return 'Height of the sloped edge: use 0.5 to 12 m.';
   if (r.low != null && !(Number.isInteger(r.low) && r.low >= 0)) return 'Choose the low side of the roof.';
   if (r.color != null && !COLOR.test(r.color)) return 'Use a six-digit roof colour.';
+  if (r.eaves != null && !inside(r.eaves, ROOF_LIMITS.eaves)) return 'Eaves: use 0 to 1.5 m.';
+  if (r.sky != null && !(Number.isInteger(r.sky.n) && inside(r.sky.n, ROOF_LIMITS.skyN) && inside(r.sky.w, ROOF_LIMITS.skyW) && inside(r.sky.l, ROOF_LIMITS.skyL))) return 'Roof windows: up to 60, 0.4 to 2 m wide and 0.4 to 2.5 m long.';
   return '';
 }
 export const hasRoofShape = (m) => !!m?.roof && m.roof.kind !== 'flat' && !roofIssue(m.roof);
@@ -173,54 +177,160 @@ export function triangles(outer, holes = []) {
 }
 const convex = (r) => r.every((p, i) => cross(sub(r[(i + 1) % r.length], p), sub(r[(i + 2) % r.length], r[(i + 1) % r.length])) > -1e-6);
 
-/** Faces [{ pts: [[x, y, h above the walls]], wall }] and the rise of one shape under roof r, or null when this outline cannot have it. */
+/** Faces [{ pts: [[x, y, h above the walls]], wall }], the unsplit sloped planes and the rise of one shape under roof r, or null when this outline cannot have it. */
 function shapeRoof(s, r) {
-  const k = Math.tan(((r.angle ?? ROOF_DEFAULTS.angle) * Math.PI) / 180), faces = [];
+  const k = Math.tan(((r.angle ?? ROOF_DEFAULTS.angle) * Math.PI) / 180), e = r.eaves || 0, faces = [], planes = [];
   if (r.kind === 'shed') {
-    const ring = tidy(P.ccw(s.outer)), n = ring.length, raw = P.ccw(s.outer), low = (r.low ?? 0) % raw.length, a = raw[low], b = raw[(low + 1) % raw.length], L = far(a, b); if (L < 1e-3) return null;
+    const ring = tidy(P.ccw(s.outer)), raw = P.ccw(s.outer), low = (r.low ?? 0) % raw.length, a = raw[low], b = raw[(low + 1) % raw.length], L = far(a, b); if (L < 1e-3) return null;
     const nrm = [-(b[1] - a[1]) / L, (b[0] - a[0]) / L], h0 = Math.min(...ring.map((p) => dot(sub(p, a), nrm))), h = (p) => k * (dot(sub(p, a), nrm) - h0), holes = (s.holes || []).map((q) => tidy(P.cw(q)));
-    if (!holes.length && convex(ring)) faces.push({ pts: ring.map((p) => [...p, h(p)]) }); else { const T = triangles(ring, holes); if (!T.length) return null; faces.push(...T.map((t) => ({ pts: t.map((p) => [...p, h(p)]) }))); }
+    // the one plane, run on past the walls by the eaves
+    for (const o of e ? P.offset([s], e) : [{ outer: ring, holes }]) {
+      const top = tidy(P.ccw(o.outer)), inner = (o.holes || []).map((q) => tidy(P.cw(q))), at = (p) => [...p, h(p)];
+      if (!inner.length && convex(top)) faces.push({ pts: top.map(at) }); else { const T = triangles(top, inner); if (!T.length) return null; faces.push(...T.map((t) => ({ pts: t.map(at) }))); }
+      planes.push({ pts: top.map(at), holes: inner });
+    }
     for (const q of [ring, ...holes]) q.forEach((p, i) => { const w = q[(i + 1) % q.length], pts = [[...p, 0], [...w, 0]]; if (h(w) > 0.005) pts.push([...w, h(w)]); if (h(p) > 0.005) pts.push([...p, h(p)]); if (pts.length > 2) faces.push({ pts, wall: true }); });
-    return { faces, rise: Math.max(...ring.map(h)), n };
+    return { faces, planes, rise: Math.max(0, ...faces.flatMap((f) => f.pts.map((p) => p[2]))) };
   }
+  if (e) return withEaves(s, r, k, e);
   const cap = r.cap ?? ROOF_DEFAULTS.cap;
   const K = r.kind === 'gable' ? rectGable(s, r.turn) || (() => { const q = skeleton(s); return q && gableEnds(q); })() : skeleton(s, r.kind === 'mansard' ? cap / k : Infinity);
   if (!K) return null;
   for (const f of K.faces) {
     const pts = f.ids.map((i) => [...K.nodes[i].p, K.nodes[i].t * k]);
+    if (!f.wall) planes.push({ pts, holes: [] });
     if (f.wall || convex(pts)) faces.push({ pts, wall: !!f.wall });
     else { const T = triangles(pts.map((p) => [p[0], p[1]])); if (!T.length) return null; for (const t of T) faces.push({ pts: t.map((p) => pts.find((q) => far(p, q) < 1e-9)) }); }
   }
   if (K.tops.length) { const outer = K.tops.filter((q) => P.area2(q) > 0), holes = K.tops.filter((q) => P.area2(q) < 0); for (const o of outer) for (const t of triangles(o, holes.filter((h) => P.inRing(h[0], o)))) faces.push({ pts: t.map((p) => [...p, cap]), flat: true }); }
-  return { faces, rise: Math.max(0, ...faces.flatMap((f) => f.pts.map((p) => p[2]))) };
+  return { faces, planes, rise: Math.max(0, ...faces.flatMap((f) => f.pts.map((p) => p[2]))) };
+}
+
+/**
+ * Hipped, gabled and cut-hip roofs with eaves: the roof of the outline grown by the eaves, set down so that it meets the
+ * walls at their top. Ridges and heights stay where they were; the eaves edge hangs below the wall top. The end wall of
+ * a gable goes back onto the building, so the slopes pass it as a verge.
+ */
+function withEaves(s, r, k, e) {
+  const grown = P.offset([s], e), drop = k * e, faces = [], planes = [], corners = [s.outer, ...(s.holes || [])].flat();
+  if (!grown.length) return null;
+  for (const o of grown) {
+    const q = shapeRoof(o, { ...r, eaves: 0, cap: (r.cap ?? ROOF_DEFAULTS.cap) + drop }); if (!q) return null;
+    const down = (p) => [p[0], p[1], p[2] - drop];
+    for (const f of q.faces) if (!f.wall) faces.push({ ...f, pts: f.pts.map(down) });
+    planes.push(...q.planes.map((f) => ({ ...f, pts: f.pts.map(down) })));
+    for (const f of q.faces) if (f.wall) {
+      const base = f.pts.filter((p) => p[2] < EPS), apex = f.pts.find((p) => p[2] >= EPS); if (base.length !== 2 || !apex) return null;
+      const other = q.faces.filter((g) => !g.wall && g.pts.some((p) => far(p, apex) < 1e-3)).flatMap((g) => g.pts).find((p) => far(p, apex) > 0.01 && Math.abs(p[2] - apex[2]) < 1e-3);
+      const ends = base.map((p) => corners.reduce((best, c) => (far(c, p) < far(best, p) ? c : best), corners[0])), L = far(...ends); if (L < 0.02) continue;
+      const n = [(ends[1][1] - ends[0][1]) / L, -(ends[1][0] - ends[0][0]) / L], d = other ? sub(other, apex) : n, den = dot(d, n);
+      const t = Math.abs(den) > 1e-6 ? dot(sub(ends[0], apex), n) / den : 0;
+      faces.push({ pts: [[...ends[0], 0], [...ends[1], 0], [apex[0] + d[0] * t, apex[1] + d[1] * t, apex[2] - drop]], wall: true });
+    }
+  }
+  return { faces, planes, rise: Math.max(0, ...faces.flatMap((f) => f.pts.map((p) => p[2]))) };
+}
+
+const EDGE = 0.45, BETWEEN = 0.7, LIFT = 0.06;                          // roof windows: clear of every edge of their face, and of each other
+/** n roof windows of w x l on the sloped planes: [{ pts: 4 corners on the roof, w, l, slope }]. Fewer when fewer fit. */
+function skylights(planes, shapes, { n, w, l }) {
+  const walls = P.offset(shapes, -0.25), over = (p) => walls.some((s) => P.inRing(p, s.outer) && !(s.holes || []).some((h) => P.inRing(p, h)));
+  const fits = [];
+  for (const f of planes) {
+    const N = normal(f.pts), flat = Math.hypot(N[0], N[1]); if (flat < 1e-6 || Math.abs(N[2]) < 1e-6) continue;       // flat tops take none
+    const up = [-N[0] / flat * Math.sign(N[2]), -N[1] / flat * Math.sign(N[2])], side = [up[1], -up[0]], c = Math.abs(N[2]) / Math.hypot(...N), tan = flat / Math.abs(N[2]), o = f.pts[0];
+    const to = (p) => [dot(sub(p, o), side), dot(sub(p, o), up) / c], rings = [f.pts.map(to), ...(f.holes || []).map((q) => q.map(to))];
+    const from = (u, v) => { const x = o[0] + side[0] * u + up[0] * v * c, y = o[1] + side[1] * u + up[1] * v * c; return [x, y, o[2] + tan * v * c + LIFT]; };
+    const free = (u, v) => {
+      const box = [[u - w / 2 - EDGE, v - EDGE], [u + w / 2 + EDGE, v - EDGE], [u + w / 2 + EDGE, v + l + EDGE], [u - w / 2 - EDGE, v + l + EDGE]];
+      return box.every((p) => P.inRing(p, rings[0])) && !rings.some((r, i) => r.some((p, j) => (i && P.inRing(p, box)) || P.inRing(p, box) || box.some((a, m) => P.segIntersect(a, box[(m + 1) % 4], p, r[(j + 1) % r.length]))))
+        && [[u - w / 2, v], [u + w / 2, v], [u + w / 2, v + l], [u - w / 2, v + l]].every((q) => over(from(...q)));
+    };
+    const us = rings[0].map((p) => p[0]), vs = rings[0].map((p) => p[1]), u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs), v1 = Math.max(...vs), mid = (u0 + u1) / 2;
+    const rows = [];
+    const want = v0 + (v1 - v0) * 0.45 - l / 2;
+    for (let i = 0; i < 40; i++) {
+      const v = want + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.25; if (v < v0 || v + l > v1 || rows.some((q) => Math.abs(q.v - v) < l + 0.5)) continue;
+      // as many places as the row takes, centred on the face
+      let best = [];
+      for (const shift of [0, (w + BETWEEN) / 2]) { const at = []; for (let u = mid + shift - Math.ceil((u1 - u0) / (w + BETWEEN)) * (w + BETWEEN); u <= u1; u += w + BETWEEN) if (free(u, v)) at.push(u); if (at.length > best.length) best = at; }
+      if (best.length) rows.push({ v, at: best });
+    }
+    if (rows.length) fits.push({ rows, from, size: (u1 - u0) * (v1 - v0), slope: (Math.atan(tan) * 180) / Math.PI, places: rows.reduce((t, q) => t + q.at.length, 0), take: 0 });
+  }
+  fits.sort((a, b) => b.size - a.size);
+  for (let left = n, moved = true; left > 0 && moved;) { moved = false; for (const f of fits) if (left > 0 && f.take < f.places) { f.take++; left--; moved = true; } }
+  const out = [];
+  for (const f of fits) {
+    let left = f.take;
+    for (const row of f.rows) {
+      const m = Math.min(left, row.at.length); left -= m;
+      for (let i = 0; i < m; i++) { const u = row.at[Math.floor(((i + 0.5) * row.at.length) / m)]; out.push({ pts: [f.from(u - w / 2, row.v), f.from(u + w / 2, row.v), f.from(u + w / 2, row.v + l), f.from(u - w / 2, row.v + l)], w, l, slope: f.slope }); }
+    }
+  }
+  return out;
+}
+/** Area vector of a planar polygon in 3D (its length is twice the area). */
+function normal(pts) {
+  const n = [0, 0, 0];
+  pts.forEach((a, i) => { const b = pts[(i + 1) % pts.length]; n[0] += (a[1] - b[1]) * (a[2] + b[2]); n[1] += (a[2] - b[2]) * (a[0] + b[0]); n[2] += (a[0] - b[0]) * (a[1] + b[1]); });
+  return n;
 }
 
 const kept = new Map();
-/** { faces, rise } of the roof of a building, null without one or when the outline cannot have this shape. */
+/** { faces, rise, lights } of the roof of a building, null without one or when the outline cannot have this shape. */
 export function roofShape(m) {
   if (!hasRoofShape(m)) return null;
-  const { kind, angle, turn, low, cap } = m.roof, key = JSON.stringify([kind, angle, !!turn, low, cap, m.shapes]);
+  const { kind, angle, turn, low, cap, eaves, sky } = m.roof, key = JSON.stringify([kind, angle, !!turn, low, cap, eaves || 0, sky?.n ? sky : 0, m.shapes]);
   if (kept.has(key)) return kept.get(key);
-  let faces = [], rise = 0;
-  for (const s of m.shapes) { let q = null; try { q = shapeRoof(s, m.roof); } catch { q = null; } if (!q || !q.faces.length) { faces = null; break; } faces.push(...q.faces); rise = Math.max(rise, q.rise); }
-  const out = faces ? { faces, rise } : null;
+  let faces = [], rise = 0; const planes = [];
+  for (const s of m.shapes) { let q = null; try { q = shapeRoof(s, m.roof); } catch { q = null; } if (!q || !q.faces.length) { faces = null; break; } faces.push(...q.faces); planes.push(...q.planes); rise = Math.max(rise, q.rise); }
+  const out = faces ? { faces, rise, lights: sky?.n ? skylights(planes, m.shapes, sky) : [] } : null;
   if (kept.size > 200) kept.delete(kept.keys().next().value);
   kept.set(key, out); return out;
 }
-/** Height of the roof surface above the top of the walls at a plan point (0 outside it). */
-export function roofHeightAt(m, [x, y]) {
-  let best = 0;
+/** Area of the roof covering on its slopes, eaves included, gable end walls left out; null without a shaped roof. */
+export function roofSurfaceArea(m) {
+  const q = roofShape(m);
+  return q ? q.faces.reduce((t, f) => (f.wall ? t : t + Math.hypot(...normal(f.pts)) / 2), 0) : null;
+}
+/** Glass area of the roof windows that fit. */
+export const roofWindowArea = (m) => (roofShape(m)?.lights || []).reduce((t, q) => t + q.w * q.l, 0);
+/** Height of the roof surface against the top of the walls at a plan point, below it on the eaves; null where there is no roof. */
+export function roofSurfaceAt(m, [x, y]) {
+  let best = null;
   for (const f of roofShape(m)?.faces || []) if (!f.wall) for (let i = 1; i < f.pts.length - 1; i++) {
     const [a, b, c] = [f.pts[0], f.pts[i], f.pts[i + 1]], d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]); if (Math.abs(d) < 1e-9) continue;
     const u = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / d, v = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / d, w = 1 - u - v;
-    if (u > -1e-6 && v > -1e-6 && w > -1e-6) best = Math.max(best, u * a[2] + v * b[2] + w * c[2]);
+    if (u > -1e-6 && v > -1e-6 && w > -1e-6) best = Math.max(best ?? -Infinity, u * a[2] + v * b[2] + w * c[2]);
   }
   return best;
 }
+/** Height of the roof surface above the top of the walls at a plan point (0 outside it). */
+export const roofHeightAt = (m, p) => Math.max(0, roofSurfaceAt(m, p) ?? 0);
 /** The same roof on the mirrored building: only the low side has to be found again. */
 export function mirrorRoof(source, next, reflect) {
   if (source.roof?.kind !== 'shed') return;
   const r = P.ccw(source.shapes[0].outer), i = (source.roof.low ?? 0) % r.length, a = reflect(r[i]), b = reflect(r[(i + 1) % r.length]), q = P.ccw(next.shapes[0].outer);
   const cost = q.map((p, k) => { const w = q[(k + 1) % q.length]; return Math.min(far(p, a) + far(w, b), far(p, b) + far(w, a)); });
   next.roof = { ...source.roof, low: cost.indexOf(Math.min(...cost)) };
+}
+
+/**
+ * The outline each shape's roof stands on (its eaves line) and which of its edges a slope rises from: what a CAD roof made
+ * from a footprint needs. [{ outer, outer_slopes, holes, hole_slopes }], with the height of the eaves against the wall top.
+ */
+export function roofFootprint(m) {
+  const q = roofShape(m); if (!q) return null;
+  const low = Math.min(0, ...q.faces.filter((f) => !f.wall).flatMap((f) => f.pts.map((p) => p[2])));
+  const eaves = m.roof.eaves || 0, loops = [];
+  for (const s of m.shapes) for (const o of eaves ? P.offset([s], eaves) : [s]) {
+    const slopes = (ring) => ring.map((a, i) => {
+      const b = ring[(i + 1) % ring.length], L = far(a, b) || 1, inward = [-(b[1] - a[1]) / L, (b[0] - a[0]) / L];       // left of a CCW outline and of a CW hole
+      return [0.25, 0.5, 0.75].every((t) => { const h = roofSurfaceAt(m, [a[0] + (b[0] - a[0]) * t + inward[0] * 0.003, a[1] + (b[1] - a[1]) * t + inward[1] * 0.003]); return h != null && Math.abs(h - low) < 0.03; });
+    });
+    const outer = tidy(P.ccw(o.outer)), holes = (o.holes || []).map((h) => tidy(P.cw(h)));
+    loops.push({ outer, outer_slopes: slopes(outer), holes, hole_slopes: holes.map(slopes) });
+  }
+  return { loops, low };
 }

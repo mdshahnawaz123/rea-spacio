@@ -6,6 +6,7 @@ import { accessibleRoutes } from './accessibility.js';
 import { modulePlanUnits } from './module-fit.js';
 import { BEDROOM_RULE, LEFTOVER_RULE, CHOSEN_RULE } from './check-words.js';
 import { editIssues, reasonText } from './plan-edits.js';
+import { planChecks, balconyCheck } from './plan-checks.js';
 import { UNIT_TYPES } from './model.js';
 
 const fmt = (v, d = 1) => (v == null || !isFinite(v) ? '–' : Number(v).toLocaleString(undefined, { maximumFractionDigits: d }));
@@ -18,7 +19,7 @@ export function runChecks(project, D) {
   for(const x of D.masses)if(x.roofSpace){const r=x.roofSpace;add('Roof spaces',(x.m.name||'Building')+' headroom envelope',`clear height ≥ ${fmt(r.minimum,2)} m`,r.valid?`${fmt(r.area,1)} m² candidate area`:r.issue,r.valid,'Projected core reservations and declared vertical lining/floor allowances only; excluded from floor totals.');add('Roof spaces',(x.m.name||'Building')+' access and use','roof-level access and use reviewed','Not reviewed',null,'No detailed stairs, egress, habitable-room layout or authority measurement assessment.');}
   for(const x of D.masses)if(x.roofSpace?.layout){const l=x.roofSpace.layout;add('Roof spaces',(x.m.name||'Building')+' concept room fit','rooms fit headroom and core reservations',l.valid?`${l.rooms.length} rooms · ${fmt(l.unusedArea,1)} m² unallocated`:l.issue,l.valid,'Geometric fit only; circulation may meet a projected core but detailed stair access and habitable use remain unverified.');}
   for(const x of D.masses)if(x.roofSpace?.layout?.rooms.length){const l=x.roofSpace.layout;add('Roof spaces',(x.m.name||'Building')+' projected-core plan connection','each room door connects through the plan network to a projected core',`${l.connectedRooms}/${l.rooms.length} plan-connected`,l.disconnectedRooms===0,'Plan adjacency only; projected cores do not establish a stair landing, egress route, clearance or access approval.');}
-  for(const x of D.masses)if(x.floorData.length>1&&x.shaftContinuity){const c=x.shaftContinuity;add('Vertical access',(x.m.name||'Building')+' continuous shaft reservation','each top core has a common footprint through all floors',`${c.continuousTopCores}/${c.topCores} top cores · ${fmt(c.area,2)} m² common`,c.topCores>0&&c.continuousTopCores===c.topCores,'Common plan intersection within this building only; overlap above 0.01 m² is a screening threshold, not usable stair/lift size. Shifted cores need designed transfers. Stacked buildings, landings, roof access and egress remain unverified.');}
+  for(const x of D.masses)if(x.floorData.length>1&&x.shaftContinuity&&!x.m.homePlan){const c=x.shaftContinuity;add('Vertical access',(x.m.name||'Building')+' continuous shaft reservation','each top core has a common footprint through all floors',`${c.continuousTopCores}/${c.topCores} top cores · ${fmt(c.area,2)} m² common`,c.topCores>0&&c.continuousTopCores===c.topCores,'Common plan intersection within this building only; overlap above 0.01 m² is a screening threshold, not usable stair/lift size. Shifted cores need designed transfers. Stacked buildings, landings, roof access and egress remain unverified.');}
   for(const x of D.masses)if(x.stairs?.length){const bad=x.stairs.filter(s=>!s.valid);add('Vertical access',(x.m.name||'Building')+' concept dogleg stair fit','enabled stairs fit both floor reservations',`${x.stairs.length-bad.length}/${x.stairs.length} flights pairs fit`,bad.length===0,'Configured flight widths, landings, goings and maximum risers; 0.15 m concept walls/gap. '+bad.map(s=>`L${s.floor}: ${s.issue}`).join(' ')+' No overhead clearance, doors, handrails, structural, fire or accessible-route validation; roof extensions require explicit opt-in and reservation; no basement connection.');}
   for(const x of D.masses)if(x.stairHeadroom){const h=x.stairHeadroom;add('Vertical access',(x.m.name||'Building')+' represented stair overhead clearance','concept screening target ≥ 2.10 m',h.minimum==null?'No overhead solid measured':`${fmt(h.minimum,2)} m minimum${h.roofIncluded?'':' · pitched roof excluded'}`,h.minimum!=null&&h.minimum<2.1-.001?false:null,h.scope+' Target is an implementation assumption, not a verified authority rule. A non-failing result remains review-required because unmodelled obstructions are not checked.');}
   if(D.unitProgram?.configured) {
@@ -175,9 +176,11 @@ export function runChecks(project, D) {
     const label = (k) => UNIT_TYPES.find((t) => t.key === k)?.label || k;
     const short = Object.entries(HR.types).filter(([, t]) => t.short).map(([k, t]) => `${label(k)}: ${t.short} of ${t.homes}${t.unplanned ? `, ${t.unplanned} with a shape no room plan fits` : ''}`);
     add('Homes', BEDROOM_RULE, 'every home', HR.short ? `${HR.short} of ${HR.homes} homes short of a bedroom` : `${HR.homes} homes checked`, HR.short === 0,
-      `${short.length ? `${short.join('; ')}. ` : ''}Bedrooms counted in the room plan of each home; a bedroom is at least 10.5 m² and 3.0 m wide (Dubai Building Code 2021, Table B.3).${HR.villas ? ' Villas have no room plan here and are not counted.' : ''}`);
+      `${short.length ? `${short.join('; ')}. ` : ''}Bedrooms counted in the room plan of each home; a bedroom is at least 10.5 m² and 3.0 m wide (Dubai Building Code 2021, Table B.3).${HR.villas > (HR.planned || 0) ? ' Villas have no room plan here and are not counted.' : ''}`);
     add('Homes', 'Room sizes and furniture', 'every home', HR.review ? `${HR.review} of ${HR.homes} homes to review` : `${HR.homes} homes checked`, HR.review === 0, 'Room areas and widths, and room for the usual furniture, in the room plan of each home.');
   }
+
+  planChecks(project, D, add); balconyCheck(D, add);       // rooms of houses, office floors
 
   // room layouts the user chose (room-choice.js): one that no longer stands is not kept quietly
   const RC = D.roomChoices;
@@ -254,7 +257,7 @@ export function runChecks(project, D) {
 
   const doors=M.filter(x=>x.m.doorPlan);if(doors.length){const invalid=doors.reduce((n,x)=>n+(x.doorAccess?.issues.length||0),0),detached=doors.reduce((n,x)=>n+(x.doorAccess?.detached||0),0);add('Facade access','Door references','all valid',`${invalid} issue(s)`,invalid===0,'Invalid doors cannot define an entry route.');add('Facade access','Doors adjacent to circulation','all within 0.25 m',`${detached} disconnected`,detached===0,'Geometric adjacency at the inner facade face; not a door swing, accessible street route or escape certification.');}
 
-  for(const v of D.verticalAccess||[]){if(v.roofEnabled)add('Vertical access','Flat-roof core reservation','flat roof with a core reaching the top',`${v.roofRegion.length} reserved region(s)`,v.roofRegion.length>0,'Reserved core footprint and roof-slab opening only; no detailed stair, lift or roof door.');if(v.parkingEnabled)add('Vertical access','Basement core reservation','core reaches ground level',`${fmt(v.parkingArea)} m² ground core`,v.parkingArea>0,'Core footprint is carried through the buildings below it and into basement parking; actual pedestrian routing and lift/stair assemblies are not validated.');}
+  for(const v of (D.verticalAccess||[]).filter(v=>!D.masses.some(x=>x.m.id===v.massId&&x.m.homePlan))){if(v.roofEnabled)add('Vertical access','Flat-roof core reservation','flat roof with a core reaching the top',`${v.roofRegion.length} reserved region(s)`,v.roofRegion.length>0,'Reserved core footprint and roof-slab opening only; no detailed stair, lift or roof door.');if(v.parkingEnabled)add('Vertical access','Basement core reservation','core reaches ground level',`${fmt(v.parkingArea)} m² ground core`,v.parkingArea>0,'Core footprint is carried through the buildings below it and into basement parking; actual pedestrian routing and lift/stair assemblies are not validated.');}
 
   // buildings standing on others: their lifts and stairs need the same place on every floor below
   const stacked=(D.verticalAccess||[]).filter(v=>v.stacked&&v.coreArea>.5);
@@ -280,3 +283,5 @@ export function runChecks(project, D) {
 }
 
 export const failCount = (checks) => checks.filter((c) => c.status === 'fail').length;
+/** Failed limits. Building less than the target floor area is a choice, not a broken rule. */
+export const limitFails = (checks) => failCount(checks.filter((c) => c.rule !== 'Target GFA'));

@@ -925,6 +925,107 @@ def _validate_room_layout(plan, where, limits=False):
     return None
 
 
+_FACADE_SYSTEMS = {"unitised", "stick", "ribbon", "punched", "french", "loggia", "bands", "windowwall", "villa_modern", "villa_arabic", "villa_med", "shopfront", "lobby", "louvres", "solid"}
+_FACADE_NUMBERS = {"bay": (0.6, 8), "glass": (0, 95), "mullion": (0.03, 0.4), "sill": (0, 1.6), "head": (0.2, 1.6), "reveal": (0, 0.6), "fin_d": (0, 1.5), "fin_n": (1, 8), "shade_d": (0, 2), "shade_n": (1, 4), "balcony_d": (0.9, 3), "balcony_every": (1, 8), "screen": (0, 100)}
+
+
+def _validate_facade(facade):
+    """The facade of a building (web/js/facade-system.js holds the same limits)."""
+    if facade is None:
+        return None
+    if not isinstance(facade, dict) or facade.get("v") != 1:
+        return "facade data is not known"
+    num = lambda v, lo, hi: type(v) is not bool and isinstance(v, (int, float)) and math.isfinite(v) and lo <= v <= hi
+    whole = lambda v, lo, hi: type(v) is int and lo <= v <= hi
+
+    def spec(s, full=False):
+        if not isinstance(s, dict) or (full and "system" not in s):
+            return "facade needs a system"
+        for k, v in s.items():
+            if k == "system":
+                ok = isinstance(v, str) and v in _FACADE_SYSTEMS
+            elif k in _FACADE_NUMBERS:
+                ok = num(v, *_FACADE_NUMBERS[k])
+            elif k in ("wall", "accent", "frame", "glass_color"):
+                ok = isinstance(v, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", v) is not None
+            elif k == "balcony":
+                ok = v in ("none", "projecting", "recessed", "continuous")
+            elif k == "rail":
+                ok = v in ("glass", "metal", "solid")
+            elif k == "arch":
+                ok = type(v) is bool
+            else:
+                ok = False
+            if not ok:
+                return f"facade {str(k)[:40]} is not valid"
+        return None
+    err = spec(facade.get("spec"), True) or (spec(facade["ground"]) if facade.get("ground") is not None else None)
+    if err:
+        return err
+    directions = facade.get("dir") or {}
+    if not isinstance(directions, dict) or any(k not in ("N", "E", "S", "W") for k in directions):
+        return "facade directions are not valid"
+    for s in directions.values():
+        if spec(s):
+            return spec(s)
+    walls, cells = facade.get("walls") or [], facade.get("cells") or []
+    if not isinstance(walls, list) or len(walls) > 60 or not isinstance(cells, list) or len(cells) > 800:
+        return "facade has too many changes"
+    for w in walls:
+        if not isinstance(w, dict) or not whole(w.get("wall"), 0, 5000) or any(w.get(k) is not None and not whole(w[k], 0, 250) for k in ("from", "through")):
+            return "facade wall rule is not valid"
+        if spec(w.get("spec")):
+            return spec(w.get("spec"))
+    for c in cells:
+        if not isinstance(c, dict) or c.get("kind") not in ("window", "door", "solid") or not whole(c.get("wall"), 0, 5000) or not whole(c.get("floor"), 0, 250) or not whole(c.get("bay"), 0, 2000) or not whole(c.get("of"), 1, 2000):
+            return "facade window change is not valid"
+        if any(c.get(k) is not None and not num(c[k], lo, hi) for k, lo, hi in (("w", 0.3, 8), ("h", 0.3, 8), ("sill", 0, 3))):
+            return "facade window size is not valid"
+    return None
+
+
+def _validate_plan_wishes(mass):
+    """What a house or an office floor is planned from (web/js/villa-plan.js and office-plan.js hold the same limits)."""
+    num = lambda v, lo, hi: type(v) is not bool and isinstance(v, (int, float)) and math.isfinite(v) and lo <= v <= hi
+    whole = lambda v, lo, hi: type(v) is int and lo <= v <= hi
+    house, office = mass.get("homePlan"), mass.get("officePlan")
+    if house is not None:
+        if not isinstance(house, dict) or house.get("v") != 1:
+            return "homePlan data is not known"
+        for k, v in house.items():
+            if k == "v":
+                ok = True
+            elif k in ("front", "beds", "garage", "level", "of"):
+                ok = whole(v, *{"front": (0, 5000), "beds": (1, 6), "garage": (0, 2), "level": (0, 10), "of": (1, 12)}[k])
+            elif k in ("mirror", "maid", "driver", "pool", "roof"):
+                ok = type(v) is bool
+            elif k in ("front_m", "rear_m", "inset", "step"):
+                ok = num(v, 0, 500)
+            elif k == "party":
+                ok = isinstance(v, list) and len(v) == 2 and all(type(p) is bool for p in v)
+            else:
+                ok = False
+            if not ok:
+                return f"homePlan {str(k)[:40]} is not valid"
+    if office is not None:
+        if not isinstance(office, dict) or office.get("v") != 1:
+            return "officePlan data is not known"
+        for k, v in office.items():
+            if k == "v":
+                ok = True
+            elif k == "core":
+                ok = v in ("auto", "central", "side", "ends")
+            elif k == "tenants":
+                ok = type(v) is int and v in (1, 2, 4)
+            elif k in ("module", "m2", "build_up"):
+                ok = num(v, *{"module": (0.9, 3), "m2": (4, 40), "build_up": (0.6, 2)}[k])
+            else:
+                ok = False
+            if not ok:
+                return f"officePlan {str(k)[:40]} is not valid"
+    return None
+
+
 def _validate_roof(roof):
     """The roof shape of a building (web/js/roof-shapes.js)."""
     if roof is None:
@@ -942,6 +1043,12 @@ def _validate_roof(roof):
         return "roof turn must be true or false"
     if roof.get("color") is not None and not re.fullmatch(r"#[0-9a-fA-F]{6}", str(roof["color"])):
         return "roof color must be a six-digit color"
+    if roof.get("eaves") is not None and not _is_number(roof["eaves"], 0, 1.5):
+        return "roof eaves must be a number from 0 to 1.5"
+    sky = roof.get("sky")
+    if sky is not None and not (isinstance(sky, dict) and type(sky.get("n")) is int and 0 <= sky["n"] <= 60
+                                and _is_number(sky.get("w"), 0.4, 2) and _is_number(sky.get("l"), 0.4, 2.5)):
+        return "roof windows must have a count up to 60, a width from 0.4 to 2 and a length from 0.4 to 2.5"
     return None
 
 
@@ -1223,9 +1330,15 @@ def _validate_project_document(doc):
                     door_error = _validate_door_access_fields(m)
                     if door_error:
                         return door_error
+                    facade_error = _validate_facade(m.get("facade"))
+                    if facade_error:
+                        return facade_error
                     roof_error = _validate_roof(m.get("roof"))
                     if roof_error:
                         return roof_error
+                    wish_error = _validate_plan_wishes(m)
+                    if wish_error:
+                        return wish_error
                     room_error = _validate_room_plans(m)
                     if room_error:
                         return room_error
@@ -1674,7 +1787,11 @@ class Handler(SimpleHTTPRequestHandler):
             self._big = True
         def invalid_constant(value):
             raise ValueError("Non-finite JSON number")
-        obj = json.loads(raw or b"{}", parse_constant=invalid_constant)
+        def whole_number(text):
+            if len(text) > 40:       # longer than any value here; math on it would fail
+                raise ValueError("Number is too large")
+            return int(text)
+        obj = json.loads(raw or b"{}", parse_constant=invalid_constant, parse_int=whole_number)
         if not isinstance(obj, dict):
             raise ValueError("Expected a JSON object")
         return obj

@@ -6,6 +6,7 @@
 //  4) Indicative Dubai Al Sa'fat screen via evaluateAlSafatScreen()
 import { evaluateFacadeStudy } from './facade-study.js';
 import { buildingParts, detailsOf, bodyHeight } from './parametric.js';
+import { roofWindowArea } from './roof-shapes.js';
 import { evaluateAlSafatScreen, AL_SAFAT_LABEL } from './al-safat.js';
 
 export const CARBON_METHOD_NOTE =
@@ -59,10 +60,11 @@ export function computeCarbonScorecard(project, D, analysis = null, overrides = 
   }
   const opaqueFacadeArea = Math.max(0, totalFacadeArea - totalGlazedArea);
   const wwrPct = totalFacadeArea > 0 ? (100 * totalGlazedArea) / totalFacadeArea : 0;
+  const roofGlazedArea = (D?.masses || []).reduce((t, x) => t + (x.m ? roofWindowArea(x.m) : 0), 0);     // roof windows: glass, not facade
 
   // Embodied carbon (A1-A3) in tonnes CO2e
   const structureTco2 = (gfa * f.structureRcKgPerM2Gfa) / 1000;
-  const glazingTco2 = (totalGlazedArea * (f.glazingKgPerM2 + f.aluFrameKgPerM2Glass)) / 1000;
+  const glazingTco2 = ((totalGlazedArea + roofGlazedArea) * (f.glazingKgPerM2 + f.aluFrameKgPerM2Glass)) / 1000;
   const opaqueTco2 = (opaqueFacadeArea * f.opaqueFacadeKgPerM2) / 1000;
   const embodiedTotalTco2 = structureTco2 + glazingTco2 + opaqueTco2;
   const embodiedIntensityKgM2 = gfa > 0 ? (embodiedTotalTco2 * 1000) / gfa : 0;
@@ -126,7 +128,7 @@ export function computeCarbonScorecard(project, D, analysis = null, overrides = 
     methodNote: CARBON_METHOD_NOTE,
     alSafatLabel: AL_SAFAT_LABEL,
     factors: f,
-    geometry: { gfa, totalFacadeArea, totalGlazedArea, opaqueFacadeArea, wwrPct },
+    geometry: { gfa, totalFacadeArea, totalGlazedArea, opaqueFacadeArea, wwrPct, ...(roofGlazedArea ? { roofGlazedArea } : {}) },
     embodied: {
       structureTco2,
       glazingTco2,
