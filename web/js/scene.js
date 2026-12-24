@@ -317,6 +317,17 @@ export class Scene3D {
     this.underlay = m; this.scene.add(m); this.need = true;
   }
 
+  /** The street map under the model (ground-map.js), or null to take it away. */
+  setGroundMap(g) {
+    if (this.groundMap) { this.scene.remove(this.groundMap); this.groundMap.geometry.dispose(); this.groundMap.material.map.dispose(); this.groundMap.material.dispose(); this.groundMap = null; }
+    if (g) {
+      const map = new THREE.CanvasTexture(g.canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = this.r.capabilities.getMaxAnisotropy();
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(g.w, g.d), new THREE.MeshBasicMaterial({ map, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }));
+      m.rotation.x = -Math.PI / 2; m.position.set(g.x, 0.02, -g.y); m.renderOrder = 0; this.groundMap = m; this.scene.add(m);
+    }
+    this.need = true;
+  }
+
   updateSunBox() {
     const cx = this.center?.[0] || 0, cy = this.center?.[1] || 0, d = this.sunDir, h = Math.max(10, ...this.masses.map(massTop));
     // wide enough for the plot and the longest useful shadow; as tight as possible so shadow edges stay crisp
@@ -492,6 +503,7 @@ export class Scene3D {
     }
     starts.push([null, g.children.length]);
     this.massParts = new Map(starts.slice(0, -1).map(([id, k], i) => [id, g.children.slice(k, starts[i + 1][1])]));
+    this.paintTint();
     const parking=this.design?.parking?.surface;
     for(const route of parking?.pedestrianRoutes||[])for(const s of route.region){const geo=new THREE.ShapeGeometry(shapeOf(s));geo.rotateX(-Math.PI/2);const mesh=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({color:route.passed?0x91c9a4:0xe9b091}));mesh.position.y=.12;g.add(mesh);}
     for(const entry of parking?.entries||(parking?.entry?[parking.entry]:[])){const points=entry.points.map(p=>W(p[0],p[1],.14));g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color:entry.valid?0x188655:0xc0392b})));}
@@ -500,6 +512,21 @@ export class Scene3D {
     this.updateDecor();
     this.updateSunBox();
     this.terrace?.redrawn();
+  }
+  /** Buildings shown as plain coloured bodies: { massId: { color, state: 'phase' | 'done' | 'building' | 'later', part } }, or null for the normal look. */
+  setTint(tint) { if (!tint && !this.tint) return; this.tint = tint; this.rebuild(); this.need = true; }
+  paintTint() {
+    if (!this.tint || this.overlayOn) return;
+    for (const m of this.masses) {
+      const t = this.tint[m.id]; if (!t || t.state === 'done') continue;
+      for (const o of this.massParts.get(m.id) || []) { o.traverse((q) => { q.castShadow = false; }); o.visible = false; }
+      const full = bodyHeight(m), h = t.state === 'building' ? Math.max(0.4, full * t.part) : full, later = t.state === 'later';
+      for (const s of m.shapes) {
+        const geo = new THREE.ExtrudeGeometry(shapeOf(s), { depth: h, bevelEnabled: false }); geo.rotateX(-Math.PI / 2);
+        if (!later) { const b = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: t.color, roughness: 0.85 })); b.position.y = m.base || 0; b.castShadow = b.receiveShadow = true; b.userData.mass = m.id; this.gMass.add(b); }
+        const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), new THREE.LineBasicMaterial({ color: later ? t.color : 0x17252b, transparent: true, opacity: later ? 0.8 : 0.35 })); e.position.y = m.base || 0; this.gMass.add(e);
+      }
+    }
   }
   /** A building with a facade system: its real windows, balconies and shading, and a plain unseen body that takes the clicks. */
   addFacade(g, m, { clip, isSel, bad, plain, roofOf, x, garage }) {

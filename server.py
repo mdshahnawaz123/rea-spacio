@@ -30,6 +30,8 @@ import urllib.parse
 import urllib.request
 import uuid
 import webbrowser
+
+import teamwork
 from ai_adapters import status as ai_status
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -691,8 +693,26 @@ def _get_expo_python():
     return [sys.executable]
 
 
+def _team():
+    return teamwork.Team(DATA)
+
+
+def _owner(pid):
+    """Web version: whose folder holds this project for the person asking (their own, or an owner who let them in); None: no way in."""
+    return _team().owner_of(getattr(_ctx, "uid", None), pid) if HOSTED else None
+
+
 def _path(pid):
+    """The file of a project. For a project of somebody else it is only found while that person is in the team."""
+    owner = _owner(pid) if HOSTED and ID_RE.match(str(pid)) else None
+    if owner and owner != _ctx.uid:
+        return _team().project_file(owner, pid)
     return os.path.join(_proj(), pid + ".json")
+
+
+def _hist_of(pid):
+    owner = _owner(pid) if HOSTED else None
+    return os.path.join(DATA, "users", owner, "history", pid) if owner and owner != _ctx.uid else os.path.join(_hist(), pid)
 
 
 def _read(pid):
@@ -725,11 +745,13 @@ def _write(pid, doc):
     os.replace(tmp, _path(pid))
     _forget(_path(pid))
     if HOSTED and (doc.get("project") or {}).get("confidential") is True:
-        _shares_close(_ctx.uid, pid)
+        owner = _owner(pid) or _ctx.uid
+        _shares_close(owner, pid)
+        _team().end(owner, pid)
     # Preserve rotating revision history snapshot
     recovery_warning = None
     try:
-        p_hist = os.path.join(_hist(), pid)
+        p_hist = _hist_of(pid)
         os.makedirs(p_hist, exist_ok=True)
         ver = int(doc.get("version", 0))
         ts = int(doc.get("updated") or time.time())
@@ -1023,6 +1045,26 @@ def _validate_plan_wishes(mass):
                 ok = False
             if not ok:
                 return f"officePlan {str(k)[:40]} is not valid"
+    return None
+
+
+def _validate_phases(phases):
+    """Building phases of a design (web/js/phasing.js holds the same limits)."""
+    if phases is None:
+        return None
+    whole = lambda v, lo, hi: type(v) is int and lo <= v <= hi
+    rows, of = (phases.get("list"), phases.get("of", {})) if isinstance(phases, dict) else (None, None)
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 6 or not isinstance(of, dict) or len(of) > 5000 or phases.get("basement", "first") not in ("first", "share"):
+        return "phases are not valid"
+    ids = set()
+    for q in rows:
+        if not isinstance(q, dict) or not isinstance(q.get("id"), str) or not 1 <= len(q["id"]) <= 40 or q["id"] in ids or not isinstance(q.get("name", ""), str) or len(q.get("name", "")) > 60:
+            return "a phase needs its own id and a short name"
+        if not whole(q.get("start"), 0, 180) or not whole(q.get("build"), 1, 120):
+            return "phase months are not valid"
+        ids.add(q["id"])
+    if any(not isinstance(v, str) or len(v) > 40 for v in of.values()):
+        return "phase buildings are not valid"
     return None
 
 
@@ -1328,7 +1370,7 @@ def _validate_project_document(doc):
                 if not isinstance(homes, dict) or not isinstance(views.get("key"), str) or len(homes) > 50000 or \
                    any(not isinstance(v, list) or len(v) != 4 or not all(_finite(n) for n in v) for v in homes.values()):
                     return f"alternative[{alt_idx}].viewLevels must hold four numbers for each home"
-            street_error = _validate_streets(alt.get("streets"))
+            street_error = _validate_streets(alt.get("streets")) or _validate_phases(alt.get("phases"))
             if street_error:
                 return f"alternative[{alt_idx}]: {street_error}"
             masses = alt.get("masses")
@@ -1883,6 +1925,11 @@ class Handler(SimpleHTTPRequestHandler):
                         out.append(_meta("summary", _path(fn[:-5]), _summary))
                     except Exception:
                         pass
+            for pid, owner in _team().joined(_ctx.uid) if HOSTED else []:
+                try:
+                    out.append({**_meta("summary", _path(pid), _summary), "shared": True})
+                except Exception:
+                    pass
             out.sort(key=lambda x: x.get("updated") or 0, reverse=True)
             return self._json(200, out)
         if path == "/api/trash":
@@ -1906,6 +1953,16 @@ class Handler(SimpleHTTPRequestHandler):
                                 pass
             out.sort(key=lambda x: x.get("deleted_at") or 0, reverse=True)
             return self._json(200, out)
+        m_team = re.fullmatch(r"/api/projects/([a-f0-9]{12})/team", path)
+        if m_team:
+            if not HOSTED:
+                return self._json(200, {"hosted": False})
+            pid = m_team.group(1)
+            owner = _owner(pid)
+            if not owner:
+                return self._err(404, "Project not found")
+            t, mine = _team().team(owner, pid), owner == _ctx.uid
+            return self._json(200, {"hosted": True, "owner": mine, "members": [{"id": u if mine or u == _ctx.uid else None, "name": v.get("name"), "since": v.get("since"), "you": u == _ctx.uid} for u, v in t["members"].items()], "links": len(t["invites"]) if mine else None})
         m = re.fullmatch(r"/api/projects/([a-f0-9]{12})", path)
         if m:
             if not os.path.exists(_path(m.group(1))):
@@ -1962,7 +2019,7 @@ class Handler(SimpleHTTPRequestHandler):
         m_hist = re.fullmatch(r"/api/projects/([a-f0-9]{12})/history", path)
         if m_hist:
             pid = m_hist.group(1)
-            p_hist = os.path.join(_hist(), pid)
+            p_hist = _hist_of(pid)
             if not os.path.exists(p_hist):
                 return self._json(200, [])
             items = []
@@ -2138,6 +2195,43 @@ class Handler(SimpleHTTPRequestHandler):
             self.path = "/index.html"
         return self._static()
 
+    def _team_post(self, path, body):
+        """Invite links, joining and leaving (web version; the rules are in teamwork.py)."""
+        if not HOSTED:
+            return self._err(403, "Working together by link is part of the web version of REA Spacio.")
+        me, team = _ctx.uid, _team()
+        try:
+            if path == "/api/join":
+                if not _rate_ok("join:" + me, 20):
+                    return self._err(429, "Too many tries. Wait a minute.")
+                return self._json(200, {"ok": True, "id": team.join(me, ((_ctx.status or {}).get("user") or {}).get("name"), body.get("token"))})
+            pid, what = path.split("/")[3], path.split("/")[5]
+            owner = _owner(pid)
+            if not owner:
+                return self._err(404, "Project not found")
+            if what == "leave":
+                if owner == me:
+                    return self._err(400, "This is your own project.")
+                team.remove(owner, pid, me)
+                return self._json(200, {"ok": True})
+            if owner != me:
+                return self._err(403, "Only the owner can change who takes part.")
+            if what == "invite":
+                if (_read(pid).get("project") or {}).get("confidential") is True:
+                    return self._err(403, "A confidential project cannot be shared.")
+                token, ends = team.invite(me, pid)
+                return self._json(201, {"url": f"{PUBLIC_ORIGIN}/?join={token}", "expires": ends})
+            if what == "stop":
+                team.stop_invites(me, pid)
+                return self._json(200, {"ok": True})
+            if not team.remove(me, pid, str(body.get("id") or "")):
+                return self._err(404, "This person is not in the project.")
+            return self._json(200, {"ok": True})
+        except LookupError as e:
+            return self._err(404, str(e))
+        except ValueError as e:
+            return self._err(409, str(e))
+
     def _share_reply(self, token):
         """One answer from the client: a choice, a name and a comment, kept with the link for its owner."""
         try:
@@ -2215,6 +2309,8 @@ class Handler(SimpleHTTPRequestHandler):
             if not HOSTED:
                 return self._err(403, "Live links work in the web version of REA Spacio. Here, send the PDF.")
             uid, token = _ctx.uid, m_share.group(1)
+            if ID_RE.match(str(body.get("project_id") or "")) and _owner(body["project_id"]) not in (None, uid):
+                return self._err(403, "Only the owner of the project can share it by link")
             with _share_lock:
                 old = _share_read(token) if token else None
                 if token and (not old or old.get("uid") != uid):
@@ -2303,6 +2399,7 @@ class Handler(SimpleHTTPRequestHandler):
             with _share_lock:
                 for token, _d in _shares_of(uid):
                     _share_drop(token, uid)
+            _team().forget_user(uid)
             shutil.rmtree(os.path.join(DATA, "users", uid), ignore_errors=True)
             return self._json(200, {"ok": True})
         if path in ("/api/elevation", "/api/osm") and not self._hosted_rate_ok():
@@ -2371,7 +2468,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._err(400, "base_version is required to restore (or specify force=true)")
             if base_ver is not None and (type(base_ver) is not int or base_ver < 1):
                 return self._err(400, "base_version must be a positive integer")
-            p_hist = os.path.join(_hist(), pid)
+            p_hist = _hist_of(pid)
             if not os.path.exists(p_hist):
                 return self._err(404, "No history found for project")
             match_file = None
@@ -2402,6 +2499,8 @@ class Handler(SimpleHTTPRequestHandler):
                 resp["warning"] = rec_warn
                 resp["recovery_degraded"] = True
             return self._json(200, resp)
+        if path == "/api/join" or re.fullmatch(r"/api/projects/[a-f0-9]{12}/team/(invite|stop|remove|leave)", path):
+            return self._team_post(path, body)
         m = re.fullmatch(r"/api/projects/([a-f0-9]{12})/duplicate", path)
         if m:
             src = m.group(1)
@@ -2418,14 +2517,20 @@ class Handler(SimpleHTTPRequestHandler):
         m = re.fullmatch(r"/api/projects/([a-f0-9]{12})/presence", path)
         if m:
             pid, now = m.group(1), time.time()
+            if not os.path.exists(_path(pid)):
+                return self._err(404, "Project not found")
+            sel = body.get("sel") if isinstance(body.get("sel"), str) else None
+            who = ((getattr(_ctx, "status", None) or {}).get("user") or {}).get("name") if HOSTED else None
             with _lock:
-                room = _presence.setdefault((getattr(_ctx, "uid", None), pid), {})
+                room = _presence.setdefault((_owner(pid) if HOSTED else None, pid), {})
                 cid = str(body.get("client") or "")[:40]
                 if cid:
-                    room[cid] = {"name": str(body.get("name") or "Guest")[:40], "seen": now, "alt": body.get("alt")}
+                    if cid not in room and len(room) >= 60:
+                        return self._err(429, "Too many people in this project")
+                    room[cid] = {"name": str(who or body.get("name") or "Guest")[:40], "seen": now, "alt": str(body.get("alt") or "")[:80] or None, "sel": sel[:80] if sel else None}
                 for k in [k for k, v in room.items() if now - v["seen"] > 12]:
                     room.pop(k, None)
-                people = [{"client": k, "name": v["name"], "alt": v.get("alt")} for k, v in room.items()]
+                people = [{"client": k, "name": v["name"], "alt": v.get("alt"), "sel": v.get("sel")} for k, v in room.items()]
             return self._json(200, people)
         if path == "/api/elevation":
             lats, lons = body.get("lats") or [], body.get("lons") or []
@@ -2995,7 +3100,7 @@ class Handler(SimpleHTTPRequestHandler):
             body = self._body()
         except Exception as e:
             return self._err(400, str(e))
-        full = _storage_error(_ctx.uid, int(self.headers.get("Content-Length") or 0)) if HOSTED else None
+        full = _storage_error(_owner(pid) or _ctx.uid, int(self.headers.get("Content-Length") or 0)) if HOSTED else None
         if full:
             return self._err(413, full)
         with _lock:
@@ -3021,7 +3126,7 @@ class Handler(SimpleHTTPRequestHandler):
             cur["project"] = body.get("project") or _read(pid).get("project")
             cur["version"] = int(cur.get("version", 0)) + 1
             cur["updated"] = time.time()
-            cur["by"] = str(body.get("client_name") or "")[:40]
+            cur["by"] = str(((getattr(_ctx, "status", None) or {}).get("user") or {}).get("name") or body.get("client_name") or "")[:40] if HOSTED else str(body.get("client_name") or "")[:40]
             cur["by_client"] = str(body.get("client") or "")[:40]
             rec_warn = _write(pid, cur)
             resp = {"version": cur["version"], "updated": cur["updated"]}
@@ -3041,9 +3146,12 @@ class Handler(SimpleHTTPRequestHandler):
         with _lock:
             if not os.path.exists(_path(pid)):
                 return self._err(404, "Project not found")
+            if HOSTED and _owner(pid) != _ctx.uid:
+                return self._err(403, "Only the owner can delete this project. You can leave it instead.")
             os.replace(_path(pid), os.path.join(_trash(), f"{pid}-{int(time.time())}.json"))
         if HOSTED:
             _shares_close(_ctx.uid, pid)
+            _team().end(_ctx.uid, pid)
             _trash_purge()
         return self._json(200, {"ok": True})
 

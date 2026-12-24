@@ -462,6 +462,7 @@
   }
 
   /* Blank Add Project Card */
+  .shared-badge { display: inline-block; margin: 2px 0 6px; padding: 2px 8px; border-radius: 999px; background: #e6f0ee; color: #0f4c4a; font-size: 11px; font-weight: 700; }
   .add-project-card {
     border: 2px dashed #cbd5e1;
     background: #f8fafc;
@@ -814,6 +815,8 @@
 
 <script type="module">
 import { H, api, me, setMyName, promptText, modal, toast, hostedInfo } from '/js/util.js';
+  import { joinFromLink } from '/js/team-panel.js';
+  import { tr } from '/js/i18n.js';
 import { LOCATIONS, chooseFolder, folderAccess, folderSupported, getFolder } from '/js/store.js';
 import { newProject } from '/js/model.js';
 
@@ -989,13 +992,14 @@ function renderGrid(list) {
           <button class="menu-action-item" data-dup="${p.id}">
             <span>📄</span> Duplicate
           </button>
-          <button class="menu-action-item danger" data-del="${p.id}">
+          ${p.shared ? `<button class="menu-action-item danger" data-leave="${p.id}">${H(tr('team.leave', 'Leave this project'))}</button>` : `<button class="menu-action-item danger" data-del="${p.id}">
             <span>🗑</span> Delete
-          </button>
+          </button>`}
         </div>
       </div>
       <div class="card-body">
         <h3 class="card-title" data-no-i18n>${H(p.name)}</h3>
+        ${p.shared ? `<div class="shared-badge">${H(tr('team.shared', 'Shared with you'))}</div>` : ''}
         ${p.is_demo ? '<div style="display:inline-block;margin:2px 0 6px;padding:2px 8px;border-radius:999px;background:#dbeafe;color:#1e40af;font-size:11px;font-weight:700;">Sample project, sample figures</div>' : ''}
         <div class="card-address">
           <span>📍</span>
@@ -1042,6 +1046,11 @@ function renderGrid(list) {
       await api(`/api/projects/${p.id}/duplicate`, { method: 'POST', body: '{}' });
       toast('Project duplicated');
       load();
+    });
+
+    card.querySelector(`[data-leave="${p.id}"]`)?.addEventListener('click', async (e) => {
+      e.stopPropagation(); menuDropdown?.classList.remove('show');
+      if (await modal(tr('team.leave', 'Leave this project'), `<p>${H(tr('team.leave_ask', 'You can open it again only with a new invite link.'))}</p>`, [{ label: tr('common.cancel', 'Cancel'), value: false }, { label: tr('team.leave', 'Leave this project'), value: true, primary: true }])) { await api(`/api/projects/${p.id}/team/leave`, { method: 'POST', body: '{}' }); load(); }
     });
 
     // Delete
@@ -1206,7 +1215,7 @@ initI18n().then(() => {
   if (nav) mountLangToggle(nav.querySelector('.dash-top-actions') || nav);
   autoTranslate(document.body);
 });
-load();
+load(); joinFromLink();
 </script>
 </body>
 </html>

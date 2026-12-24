@@ -2,6 +2,8 @@ import { STAIR_DEFAULTS } from './stair-settings.js';
 import { roofSpaceCSV,roofRoomCSV } from './roof-space.js';
 import { mountShapeEdit } from './shape-edit.js';
 import { mountStreets } from './streets-panel.js';
+import { mergeProjects, tidyMerged, same } from './merge.js';
+import { mountTeam, mountTags } from './team-panel.js';
 import { keepWalls } from './facade-rules.js';
 import { editFloorRangeFootprint, pushFloorRangeFace } from './floor-range-footprint.js';
 import { buildingGroup,saveBuildingGroup,pruneBuildingGroups,replaceGroupMember,groupTransformIds,groupCentre,transformBuildingGroup } from './building-groups.js';
@@ -70,6 +72,7 @@ import { failCount, limitFails } from './checks.js';
 import { unitLabel } from './layout.js';
 import { Scene3D, W } from './scene.js';
 import { SiteMap, plotFromLatLon } from './sitemap.js';
+import { groundPicture } from './ground-map.js';
 import { parseOSM, bboxAround, detectDXFPlots, detectCadInnerHoles } from './geo.js';
 import { plotsFromFile, applyPlotLimits, isGeoJSON, CRS as GIS_CRS } from './plot-import.js';
 import { METRICS as VAL_METRICS, TYPE_LABELS as VAL_TYPES, compareToApproved, reportCSV as valCSV } from './validation.js';
@@ -109,6 +112,8 @@ import {
 } from './i18n.js';
 import { setupShell } from './shell.js';
 import { setupTargets } from './targets-panel.js';
+import { setupPhases } from './phases-panel.js';
+import { climateOf, CLIMATE_ROWS } from './design-climate.js';
 import { setupFinder } from './option-finder-panel.js';
 import {
   openFirstRunGuide, readGuideDismissed, saveGuideDismissed, GUIDE_STEPS,
@@ -264,7 +269,7 @@ function compute(ready) {        // ready: this design's figures, already worked
   S.scope=S.scope?.massId===S.sel?reconcileScope(S.D,S.scope,changed):null;
   scene.scopeSelection=!!S.scope;
   scene.design = S.D; adoptMarks(S.D);
-  if (S.project.site.platformLevel !== S.D.platform) { S.project.site.platformLevel = S.D.platform; siteDirty = true; }
+  if (S.project.site.platformLevel !== S.D.platform) { S.project.site.platformLevel = S.D.platform; siteDirty = true; S.hash = designHash(S.project, { masses: ms }); }     // our own note, not a change by the user: a study run now stays valid
   revitLive?.notifyDesignChanged();
 }
 
@@ -300,7 +305,7 @@ function refresh(opts = {}) {
   updateSpacioUI();
   window.__shellRefresh?.();
   window.__roomPanel?.sync();
-  window.__targetsRefresh?.();
+  window.__targetsRefresh?.(); window.__phasesRefresh?.();
 }
 const liveRefresh = throttle(() => {
   compute();
@@ -308,7 +313,7 @@ const liveRefresh = throttle(() => {
   updateSpacioUI(); scene.rebuild();
   if (S.cut != null) applyCut();
   renderRight();
-  window.__targetsRefresh?.();
+  window.__targetsRefresh?.(); window.__phasesRefresh?.();
 }, 90);
 
 // ================================================================== saving & collaboration
@@ -425,113 +430,61 @@ async function showConflictDialog(cur) {
 }
 
 async function save(force) {
-
   if (!S.dirty && !force) return;
-
   if (S.saving) { saveSoon(); return; }
-
   if (S.conflictActive && !force) {
-
     setSave('Conflict');
-
     return;
-
   }
-
-  S.saving = true; const revision = S.revision; setSave('Saving…');
-
+  S.saving = true; const revision = S.revision, sent = JSON.stringify(S.project); setSave('Saving…');
   try {
-
     const r = await api(`/api/projects/${S.id}`, {
-
       method: 'PUT',
-
       body: JSON.stringify({
-
-        project: S.project,
-
+        project: JSON.parse(sent),
         base_version: force && S.conflictServerDoc ? S.conflictServerDoc.version : S.version,
-
         client: (typeof ME !== 'undefined' && ME ? ME.id : ''),
-
         client_name: (typeof ME !== 'undefined' && ME ? ME.name : ''),
-
         force: !!force
-
       })
-
     });
-
     S.conflictActive = false;
-
     S.conflictServerDoc = null;
-
-    S.version = r.version;
-
+    S.version = r.version; S.base = sent; S.joins = 0;
     S.dirty = S.revision !== revision;
-
     if (r.recovery_degraded) {
-
       S.recoveryDegraded = true;
-
       S.recoveryWarning = r.warning || 'Snapshot creation failed';
-
       setSave('Saved (Degraded)');
-
       if (typeof updateRecoveryWarningUI === 'function') updateRecoveryWarningUI(true, S.recoveryWarning);
-
     } else {
-
       S.recoveryDegraded = false;
-
       S.recoveryWarning = null;
-
       if (typeof updateRecoveryWarningUI === 'function') updateRecoveryWarningUI(false);
-
       setSave(S.dirty ? 'Unsaved…' : 'Saved');
-
     }
-
     if (S.dirty) saveSoon();
-
   } catch (e) {
-
     if (e.status === 409) {
-
       const cur = e.body?.current;
-
       S.saving = false;
-
+      // someone else saved first: join both people's changes and save again; the question is only asked when that cannot work
+      if (cur?.project && S.base && (S.joins = (S.joins || 0) + 1) <= 4) { try { joinTheirs(cur); saveSoon(); return; } catch (err) { console.warn('join', err); } }
       if (typeof showConflictDialog === 'function') {
-
         await showConflictDialog(cur);
-
       } else {
-
         S.conflictActive = true;
-
         S.conflictServerDoc = cur;
-
         setSave('Conflict');
-
       }
-
       return;
-
     } else {
-
       setSave('Not saved');
-
       if (typeof toast === 'function') toast(e.message);
-
     }
-
   }
-
   S.saving = false;
-
 }
-
 const thumbSoon = debounce(() => {
   if (!alt() || S.preview != null || S.overlay) return;
   try {
@@ -543,10 +496,26 @@ const thumbSoon = debounce(() => {
 }, 2500);
 const kpiOf = (D) => ({ gfa: Math.round(D.gfa), far: Math.round(D.far * 100) / 100, units: D.units, height: Math.round(D.height * 10) / 10, fails: failCount(D.checks), limits: limitFails(D.checks) });
 
+/** Changes saved by someone else are joined with what is on this screen; undo keeps working on your own steps. */
+let joinSaid = 0;
+function joinTheirs(doc) {
+  const theirs = upgrade(structuredClone(doc.project)), base = JSON.parse(S.base), old = JSON.parse(snap()), had = S.dirty, inUndo = (l) => l.slice(-40).map((x) => JSON.parse(x));
+  const undoS = inUndo(S.undo), redoS = inUndo(S.redo), { value, clashes } = mergeProjects(base, JSON.parse(JSON.stringify(S.project)), theirs);
+  const site = !same(S.project.site, value.site); S.project = tidyMerged(value); S.version = doc.version; S.base = JSON.stringify(theirs); S.dirty = !same(value, theirs);
+  if (!S.project.alternatives.some((a) => a.id === S.altId)) S.altId = S.project.activeAlt || S.project.alternatives[0]?.id || null;
+  if (!masses().some((m) => m.id === S.sel)) S.sel = null;
+  const now = JSON.parse(snap()), shift = (l) => l.map((x) => JSON.stringify(mergeProjects(old, x, now).value)); S.undo = shift(undoS); S.redo = shift(redoS);
+  if (site) siteDirty = true; if (S.dirty) S.revision++;
+  const pn = $('#pname'); if (pn && document.activeElement !== pn) pn.value = S.project.name;
+  refresh();
+  const who = doc.by || tr('save.a_colleague', 'a colleague');
+  if (had && clashes.length) toast(tr('save.both', 'You and {name} both changed {what}. Your version is kept; theirs is in the version history.', { name: who, what: [...new Set(clashes.map((c) => c.name || tr('save.the_project', 'the project settings')))].slice(0, 3).join(', ') }), 7000);
+  else if (doc.by_client !== ME.id && Date.now() - joinSaid > 20000) { joinSaid = Date.now(); toast(tr('save.colleague', '{name} is changing this project too. The changes appear here by themselves.', { name: who })); }
+}
 function loadDoc(doc) {
   S.dirty = false;
   S.version = doc.version;
-  S.project = upgrade(doc.project);
+  S.project = upgrade(doc.project); S.base = JSON.stringify(S.project);
   if (!S.project.alternatives.some((a) => a.id === S.altId)) S.altId = S.project.activeAlt || S.project.alternatives[0]?.id || null;
   if (!masses().some((m) => m.id === S.sel)) S.sel = null;
   siteDirty = true;
@@ -555,18 +524,18 @@ function loadDoc(doc) {
 }
 async function poll() {
   try {
-    if (!S.dirty && !S.saving && !S.editing) {
+    if (!S.saving && !S.editing && !S.conflictActive) {
       const v = await api(`/api/projects/${S.id}/version`);
-      if (v.version > S.version) { const doc = await api(`/api/projects/${S.id}`); S.undo = []; S.redo = []; loadDoc(doc); if (doc.by_client !== ME.id) toast(tr('save.colleague', "Updated with {name}'s changes. Undo starts again from here.", { name: doc.by || tr('save.a_colleague', 'a colleague') })); }
+      if (v.version > S.version) { const doc = await api(`/api/projects/${S.id}`); if (!S.saving && !S.editing && doc.version > S.version) { if (S.base) joinTheirs(doc); else loadDoc(doc); if (S.dirty) saveSoon(); } }
     }
-    S.people = await api(`/api/projects/${S.id}/presence`, { method: 'POST', body: JSON.stringify({ client: ME.id, name: ME.name, alt: S.altId }) });
+    S.people = await api(`/api/projects/${S.id}/presence`, { method: 'POST', body: JSON.stringify({ client: ME.id, name: ME.name, alt: S.altId, sel: S.preview == null ? S.sel : null }) });
     renderPeople();
-  } catch (e) { /* offline: try again later */ }
+  } catch (e) { if (e.status === 404 && S.people.length) { S.people = []; renderPeople(); S.conflictActive = true; setSave('Not saved'); toast(tr('team.closed', 'You no longer have access to this project. Your last changes are not saved.'), 9000); } }
 }
 
 // ================================================================== scene
 const vp = $('#vp');
-let plotDrawing = false;
+let plotDrawing = false, teamTags = null;
 let measuring = false; // the ruler uses the drawing tool but never adds anything
 const scene = new Scene3D(vp, {
   select: selectBuilding,
@@ -579,7 +548,7 @@ const scene = new Scene3D(vp, {
   plotEdited: (ring, fronts, label, edgeSetbacks) => applyPlotEdit(ring, fronts, label, edgeSetbacks),
   underlayCalibrate: (ptA, ptB) => openUnderlayCalibrateModal(ptA, ptB),
   hoverContext: (info) => hoverContextBuilding(info),
-  onRender: () => updateCadAnnotations(),
+  onRender: () => { updateCadAnnotations(); teamTags?.(); },
   controlEdge: (i) => { if(i!=null){S.curveEdge=i;renderRight();} },
   beginEdit: () => { S.editing = true; S.editSnap = snap(); },
   live: () => liveRefresh(),
@@ -699,6 +668,12 @@ function showMeasure(ring) {
 function setTool(t) { measuring=false; if(t==='select')document.getElementById('btool-measure')?.classList.remove('active'); parkingDrawing=null;parkingEntryDrawing=null;window.__landscapeShape=null;window.__landscapePath=null; if(t==='select'){const sc=document.getElementById('shape-chooser');if(sc)sc.style.display='none';} if(t!=='select'){if($('#over'))closeOver();S.scope=null;scene.scopeSelection=false;}S.tool = t; scene.setTool(t); renderTools();renderRight();setHint(); window.__landscapePanelRefresh?.(); }
 
 // ================================================================== alternatives
+/** A copied design keeps its streets and its phases; the copied buildings have ids of their own. */
+function carryOver(from, to) {
+  if (!from || !to) return;
+  if (from.streets) to.streets = structuredClone(from.streets);
+  if (from.phases) { const id = Object.fromEntries(from.masses.map((m, i) => [m.id, to.masses[i]?.id])); to.phases = { ...structuredClone(from.phases), of: Object.fromEntries(Object.entries(from.phases.of || {}).filter(([k]) => id[k]).map(([k, v]) => [id[k], v])) }; }
+}
 function newAlt(name, ms, from) {
   const a = { id: uid(), name, created: Date.now(), masses: JSON.parse(JSON.stringify(ms || [])), from: from || '' };
   const ids = new Map(), source = S.project.alternatives.find((q) => q.masses === ms);
@@ -732,7 +707,7 @@ async function altMenu(a) {
   const v = await modal(a.name, '<p class="muted">What would you like to do with this design?</p>', [
     { label: 'Delete', value: 'del' }, { label: 'Duplicate', value: 'dup' }, { label: 'Rename', value: 'ren', primary: true }]);
   if (v === 'ren') { const n = await promptText('Rename design', a.name); if (n) { a.name = n; markDirty(); renderAlts(); } }
-  if (v === 'dup') { newAlt(`${a.name} copy`, a.masses, a.from); refresh(); }
+  if (v === 'dup') { carryOver(a, newAlt(`${a.name} copy`, a.masses, a.from)); refresh(); }
   if (v === 'del') {
     const ok = await modal('Delete design?', `<p>“${H(a.name)}” will be removed from the project. Ctrl+Z brings it back.</p>`, [{ label: 'Cancel', value: false }, { label: 'Delete', value: true, primary: true }]);
     if (ok) { pushUndo(); S.project.alternatives = S.project.alternatives.filter((x) => x !== a); if (S.altId === a.id) S.altId = S.project.alternatives[0]?.id || null; S.project.activeAlt = S.altId; markDirty(); refresh(); }
@@ -757,6 +732,7 @@ function renderAlts() {
   $('#newAlt').onclick = async () => { const n = await promptText('New design', `Design ${list.length + 1}`, 'Start empty, then draw buildings or add a tower or podium.'); if (n) { newAlt(n, []); S.panel = 'design'; refresh(); } };
 }
 function renderPeople() {
+  teamTags?.();
   const peers = S.people.filter((p) => p.client !== ME.id);
   if (peers.length > 0) {
     $('#people').innerHTML = peers.map((p) => `<span style="background:${colorFor(p.name)}" title="${H(p.name)}${p.alt && S.project.alternatives.find((a) => a.id === p.alt) ? ' · ' + H(S.project.alternatives.find((a) => a.id === p.alt).name) : ''}">${H(p.name.slice(0, 2).toUpperCase())}</span>`).join('');
@@ -1493,6 +1469,19 @@ function openMap() {
   S.map = map;
   map.show(true);
   if (S.project.site.origin) map.showSite(S.project.site);
+}
+/** The street map under the 3D model: on, off, or drawn again after the plot has moved. */
+let groundKey = '';
+async function showGroundMap(on) {
+  const s = S.project.site, btn = document.getElementById('gmap-under'), credit = document.getElementById('gmap-credit'), set = (v) => { btn?.setAttribute('aria-pressed', String(v)); vp.append(credit); credit.hidden = !v; };
+  if (!on) { groundKey = ''; scene.setGroundMap(null); set(false); return; }
+  if (!s.origin) { toast(tr('gmap.no_place', 'This plot has no place on the map yet. Open the map and draw it there first.'), 5000); return; }
+  const key = groundKey = JSON.stringify([s.origin, s.plot]);
+  const pic = await groundPicture(s);
+  if (groundKey !== key) return;                                   // switched off or moved while it loaded
+  if (!pic) { groundKey = ''; scene.setGroundMap(null); set(false); toast(tr('gmap.not_loaded', 'The street map could not be loaded. Check the internet connection.'), 5000); return; }
+  scene.setGroundMap(pic); set(true);
+  if (s.terrain) toast(tr('gmap.flat', 'The street map lies flat. On sloping ground parts of it are hidden.'), 5000);
 }
 function setPlot(origin, plot, label, holes = []) {
   if (!Array.isArray(plot) || plot.length < 3 || plot.some((p) => !p.every(Number.isFinite)) || !P.isSimple(plot) || P.ringArea(plot) < 1) { toast('Use a valid closed plot of at least 1 m².'); return; }
@@ -2554,14 +2543,38 @@ function clearOverlay() {
 }
 
 let bvhCache = null;
-function analysisCtx(opt = {}) {
-  const ms = masses();
-  const site = S.project.site, T = site.terrain, pl = S.D.platform || 0;
-  const ctxB = (site.context?.buildings || []).map((b) => {
+/** The neighbours as blocks standing on the ground around a design whose platform is at `pl`. */
+function contextBlocks(pl) {
+  const T = S.project.site.terrain;
+  return (S.project.site.context?.buildings || []).map((b) => {
     if (!T) return b;
     const base = baseOf(T, pl, b.outer), top = Math.max(...b.outer.map((p) => heightAt(T, p[0], p[1]) - pl)) + (b.h || 10);
     return { ...b, base, ht: top - base };
   });
+}
+const climateFigures = new Map();      // figures key and neighbours -> sun, daylight and neighbours of a design
+const climateKey = (a) => `${figuresKey(a)}|${JSON.stringify(S.project.site.context?.buildings || []).length}|${S.project.site.terrain?.fetched || ''}|${lat()}`;
+/** Sun, daylight and neighbours of every design, in the comparison. */
+function climateSection(rows) {
+  const got = rows.map(({ a }) => climateFigures.get(climateKey(a))), label = { daylight: () => tr('climate.daylight', 'Homes with enough daylight'), winter: () => tr('climate.winter', 'Homes with 2 hours of sun on 21 December'), summer: () => tr('climate.summer', 'Sun on the facades on 21 June, hours (less is cooler)'), shaded: () => tr('climate.shaded', 'Neighbours that lose more than a fifth of their winter sun'), lost: () => tr('climate.lost', 'Winter sun taken from the neighbours') };
+  const table = !got.some(Boolean) ? '' : `<div class="cmp"><table><tr><th></th>${rows.map(({ a }) => `<th>${H(designName(a.name))}</th>`).join('')}</tr>${CLIMATE_ROWS.map(([k, fn, d, best, unit]) => {
+    const v = got.map((c) => (c ? fn(c) : null)), n = v.filter(Number.isFinite), top = n.length > 1 ? Math[best](...n) : null;
+    return `<tr><td>${H(label[k]())}</td>${v.map((x) => `<td class="${x != null && x === top && new Set(n).size > 1 ? 'best' : ''}">${x == null ? '–' : N(x, d) + unit}</td>`).join('')}</tr>`; }).join('')}</table></div>
+    <p class="small muted">${H(tr('climate.note', 'Clear sky, with the neighbours as plain blocks. Daylight is an early estimate for one window wall in each home. These figures compare designs; they are not a planning study.'))}${S.project.site.context?.buildings?.length ? '' : ' ' + H(tr('climate.no_neighbours', 'No neighbours are loaded, so nothing is said about them. Import the surroundings from the map first.'))}</p>`;
+  return `<section id="cmpClimate" style="margin-top:20px"><h3 style="margin:0 0 6px;font-size:15px">${H(tr('climate.title', 'Sun, daylight and neighbours'))}</h3>${table}${got.every(Boolean) ? '' : `<button type="button" class="btn primary" id="cmpClimateRun">${H(tr('climate.run', 'Check all designs'))}</button> <span role="status" class="small muted"></span>`}</section>`;
+}
+async function runClimate(rows, say, open = () => true) {
+  for (const [i, { a, D }] of rows.entries()) {
+    const key = climateKey(a); if (climateFigures.has(key) || !D.masses.length) continue;
+    const c = await climateOf({ project: S.project, D, masses: settledCopy(a).masses, context: contextBlocks(D.platform || 0), terrainMesh: S.project.site.terrain ? scene.terrainMesh : null, lat: lat(), onProgress: (p) => say(tr('climate.working', 'Checking {n}: {p}%', { n: designName(a.name), p: Math.round(100 * (i + p) / rows.length) })) });
+    climateFigures.set(key, c);
+    if (!open()) return;
+  }
+}
+function analysisCtx(opt = {}) {
+  const ms = masses();
+  const site = S.project.site, T = site.terrain, pl = S.D.platform || 0;
+  const ctxB = contextBlocks(pl);
   const key = S.hash + '|' + ctxB.length + '|' + (T ? T.fetched + ':' + pl : '');
   if (!bvhCache || bvhCache.key !== key) bvhCache = { key, bvh: A.buildBVH(ms, ctxB, T ? scene.terrainMesh : null) };
   return { bvh: bvhCache.bvh, ms };
@@ -2824,7 +2837,7 @@ function paneChecks() {
   D.checks.forEach((c) => (groups[c.group] = groups[c.group] || []).push(c));
   const preset = `<b>${H(tx('preset', RULE_PRESETS[S.project.rules.preset]?.label || 'custom'))}</b>`;
   return `<h2>${tr('nav.checks', 'Checks')}</h2><div class="sub">${tr('checks.sub', 'Live checks against the brief and the {preset} rule set. Change the values in Brief.', { preset })}</div>
-    ${Object.entries(groups).map(([g, list]) => `<div class="sec"><h3>${H(tx('checks.group', g))}</h3>${list.map((c) => `<div class="check"><div><b>${H(tx('checks.rule', c.rule))}</b><div class="lim"${dirAuto()}>${H(tx('checks.limit', c.limit))}</div>${c.note ? `<div class="lim"${dirAuto()}>${H(c.note)}</div>` : ''}</div>
+    ${Object.entries(groups).map(([g, list]) => `<div class="sec"><h3>${H(tx('checks.group', g))}</h3>${list.map((c) => `<div class="check"><div><b>${H(tx('checks.rule', c.rule))}</b>${c.where && D.masses.length > 1 ? `<div class="lim"><bdi>${H(c.where)}</bdi></div>` : ''}<div class="lim"${dirAuto()}>${H(tx('checks.limit', c.limit))}</div>${c.note ? `<div class="lim"${dirAuto()}>${H(c.note)}</div>` : ''}</div>
       <div style="text-align:right">${pill(c)}<div class="val"${dirAuto()}>${H(tx('checks.value', c.value))}</div></div></div>`).join('')}</div>`).join('')}
     ${roomCheckSection()}
     ${alSafatSection()}
@@ -3462,7 +3475,16 @@ function renderCompareOverlay(o) {
     const report = compareInvestmentOptions(S.project, optRows, { rankBy });
     const invHtml = renderInvestmentComparisonHTML(report, { hideFinance });
     const techHtml = `<details style="margin-top:16px;"><summary style="cursor:pointer;font-weight:700;font-size:13px;padding:6px 0;">${tr('compare.full_table', 'Full planning &amp; technical metrics table')}</summary><div style="margin-top:8px;">${compareTable(optRows)}</div></details>`;
-    $('#cmpBody', o).innerHTML = invHtml + techHtml;
+    const withBuildings = optRows.filter(({ a }) => a.masses.length);
+    $('#cmpBody', o).innerHTML = invHtml + (withBuildings.length ? climateSection(withBuildings) : '') + techHtml;
+    const go = $('#cmpClimateRun', o);
+    if (go) go.onclick = async () => {
+      if (running || !(await useCredit('analysis compare'))) return;
+      go.disabled = true; running = 'compare';
+      try { await runClimate(withBuildings, (t) => { const el = $('#cmpClimate [role="status"]', o); if (el) el.textContent = t; }, () => document.body.contains(o)); }
+      catch (e) { console.error(e); toast(e.message); } finally { running = null; }
+      if (document.body.contains(o)) paint(optRows);
+    };
     $$('[data-open]', o).forEach((b) => (b.onclick = () => { closeOver(); switchAlt(b.dataset.open); }));
     const rankSel = $('#invRankMeasure', o);
     if (rankSel) {
@@ -3516,7 +3538,7 @@ function compareTable(precomputed) {
     h += `<tr><td>${tx('compare.line', label)}</td>${vals.map((v, i) => `<td class="${i === bi && rows.length > 1 ? 'best' : ''}">${N(v, d)}</td>`).join('')}</tr>`;
   }
   h += `<tr><td>${tr('compare.unit_mix', 'Unit mix')}</td>${rows.map(({ D }) => `<td>${UNIT_TYPES.map((t) => `${tx('unittype', t.label)} ${D.mix[t.key] || 0}`).join(' · ')}</td>`).join('')}</tr>`;
-  return h + `</table><div class="small muted">${tr('compare.green', 'Green marks the best value in a row. Analyses are not part of this table; run them per design in Analyse.')}</div></div>`;
+  return h + `</table><div class="small muted">${tr('compare.green', 'Green marks the best value in a row.')}</div></div>`;
 }
 
 // ---------------------------------------------------------------- export
@@ -4323,7 +4345,7 @@ async function start() {
   try {
     const doc = await api(`/api/projects/${S.id}`);
     S.version = doc.version;
-    S.project = upgrade(doc.project);
+    S.project = upgrade(doc.project); S.base = JSON.stringify(S.project);
     S.altId = S.project.activeAlt || S.project.alternatives[0]?.id || null;
     if (!S.project.alternatives.length) S.panel = S.project.site.origin || S.project.site.address ? 'design' : 'site';
   } catch (e) { document.body.innerHTML = `<div style="padding:40px;font:14px system-ui">Could not open this project: ${H(e.message)}. <a href="/">Back to projects</a></div>`; return; }
@@ -4339,6 +4361,7 @@ async function start() {
   setupSpacioControls();
   setupWhatIf({ toast }); // "What if?" panel (Change Impact Ledger)
   setupTargets({ state: () => S, pushUndo, changed: () => { markDirty({ thumb: false }); updateSpacioUI(); } });
+  setupPhases({ state: () => S, scene, pushUndo, changed: () => markDirty({ thumb: false }) });
   setupFinder({ state: () => S, add: addFoundOption, toast, closeOver, compare: () => document.getElementById('btn-options')?.click() });
   setupLandscape({ toast }); // Landscape panel: zones, trees, figures
   setupConfidential({ toast }); // Confidential switch: never send this project to cloud AI
@@ -4348,6 +4371,7 @@ async function start() {
   scene.fit();
   setSave('Saved');
   setHint();
+  teamTags = mountTags({ S, scene, me: ME }); mountTeam({ S, me: ME, saveNow: async () => { if (S.dirty) { saveSoon.flush(); for (let i = 0; i < 40 && (S.dirty || S.saving); i++) await new Promise((r) => setTimeout(r, 150)); } } });
   poll(); setInterval(poll, 1500);
   window.addEventListener('beforeunload', (e) => { if (S.dirty) { save(); e.preventDefault(); e.returnValue = ''; } });
 }
@@ -4521,7 +4545,9 @@ async function setupI18nAndGuide() {
   // a new empty project starts with the short form (always after "New project"; otherwise unless help was switched off)
   if (isNewEmpty(S.project) && !S.project.quickStart?.skipped && !query.has('noguide') && !document.querySelector('.modal-bg,#over') && (query.has('start') || !dismissed)) { openQuickStart(); return; }
   if (S.panel === 'site' && !S.project.site.origin && !S.project.alternatives.length) toast('Start by finding the site: search the address, then draw the plot on the map.', 5000);
-  if (!dismissed && !document.getElementById('spacio-first-run-guide') && !query.has('noguide')) {
+  let seen = false; try { seen = localStorage.getItem('rea_guide_seen') === '1'; localStorage.setItem('rea_guide_seen', '1'); } catch { /* private window */ }
+  // the tour opens by itself once; after that it is in the top menu
+  if (!dismissed && !seen && !document.getElementById('spacio-first-run-guide') && !query.has('noguide')) {
     if (S.project?.is_demo || hosted) {
       openFirstRunGuide({ hosted });
     }
@@ -4605,7 +4631,7 @@ function selectContextBuilding(ctxIdx) {
     const cbd = bds[ctxIdx];
     if (btn) btn.textContent = `AI Engineer Selected Parcel (${cbd.name || 'Blue Parcel'})`;
   } else if (btn) {
-    btn.textContent = 'AI Analyze Plot & Propose Best Engineering';
+    btn.innerHTML = `<span data-i18n="curved.button">${tr('curved.button', 'Try four layouts on a sample curved plot')}</span>`;
   }
   refresh({ keepLeft: true });
 }
@@ -5329,7 +5355,7 @@ function analyzeCurvedPlotEngineering(preset = 'crescent') {
     optimal_wing_depth_m: 18.8,
     min_separation_m: 16.5,
     structural_grid_m: '8.4m × 8.4m RC Column Grid',
-    solar_strategy: 'Step 2F–5F South Frontage → 9F–12F North/Corner Crests (0% Self-Shading)'
+    solar_strategy: 'Step 2F–5F South Frontage → 9F–12F North/Corner Crests (shading between wings not tested)'
   };
 }
 
@@ -5519,45 +5545,34 @@ function buildCurvedDesignOptions(preset = 'crescent') {
   ];
 
   // Preset-specific structural & urban fit bonus so each parcel shape proposes its true architectural optimum
-  const bonusByPreset = {
-    crescent: [14.0, 4.0, 6.0, 5.0], // Option 1 (Solar Podium + Twin Crescent Towers) wins on Crescent
-    fan:      [5.0, 4.0, 6.0, 16.0], // Option 4 (Twin Sculpted Radial Waterfront Towers) wins on Fan
-    bullnose: [5.0, 15.0, 6.0, 4.0], // Option 2 (Permeable Corner Courtyard) wins on Bullnose
-    scurve:   [4.0, 5.0, 14.0, 4.0]  // Option 3 (Stepped S-Wave Solar Terraces) wins on S-Curve
-  }[preset] || [14.0, 4.0, 6.0, 5.0];
-
   return [
     {
       name: 'Option 1: Solar Podium + Twin Crescent Towers',
       shortName: 'Opt 1: Podium + Towers',
       summary: '2F curved retail podium + 11F & 9F slender towers (27m wind/view gap) + 9F north panorama bar (19m solar court)',
       masses: calibrateCurvedMassesToTarget(spec, opt1Cfgs, targetGfa),
-      greens: [curvedRibbonGreen(0.14, 0.86, 0.40, 0.60)],
-      engineeringBonus: bonusByPreset[0]
+      greens: [curvedRibbonGreen(0.14, 0.86, 0.40, 0.60)]
     },
     {
       name: 'Option 2: Permeable Breezeway Courtyard',
       shortName: 'Opt 2: Breezeway Court',
       summary: '10F north curved wing + twin 8F south boulevard wings split by a 16m central sea-breeze plaza gate',
       masses: calibrateCurvedMassesToTarget(spec, opt2Cfgs, targetGfa),
-      greens: [curvedRibbonGreen(0.16, 0.84, 0.40, 0.60)],
-      engineeringBonus: bonusByPreset[1]
+      greens: [curvedRibbonGreen(0.16, 0.84, 0.40, 0.60)]
     },
     {
       name: 'Option 3: Stepped Solar Terraces',
       shortName: 'Opt 3: Solar Terraces',
       summary: 'South-to-north solar stepping (6F South Boulevard Terrace → 20m Curved Park → 11F North Panorama Ribbon)',
       masses: calibrateCurvedMassesToTarget(spec, opt3Cfgs, targetGfa),
-      greens: [curvedRibbonGreen(0.12, 0.88, 0.39, 0.61)],
-      engineeringBonus: bonusByPreset[2]
+      greens: [curvedRibbonGreen(0.12, 0.88, 0.39, 0.61)]
     },
     {
       name: 'Option 4: Slender Radial Towers + Pavilion',
       shortName: 'Opt 4: Slender Towers',
       summary: 'Twin 13F sculpted curved point towers (28m separation on 2F retail base) + 6F north park office pavilion',
       masses: calibrateCurvedMassesToTarget(spec, opt4Cfgs, targetGfa),
-      greens: [curvedRibbonGreen(0.14, 0.86, 0.40, 0.60)],
-      engineeringBonus: bonusByPreset[3]
+      greens: [curvedRibbonGreen(0.14, 0.86, 0.40, 0.60)]
     }
   ];
 }
@@ -5628,7 +5643,7 @@ async function engineerSelectedContextParcel() {
   const btn = document.getElementById('btn-ai-curved-options');
   if (btn) {
     btn.disabled = false;
-    btn.textContent = 'AI Analyze Plot & Propose Best Engineering';
+    btn.innerHTML = `<span data-i18n="curved.button">${tr('curved.button', 'Try four layouts on a sample curved plot')}</span>`;
   }
   const diagEl = document.getElementById('curved-engineering-brief');
   if (diagEl) {
@@ -5636,7 +5651,7 @@ async function engineerSelectedContextParcel() {
     diagEl.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
         <b style="color:#3730a3; font-size:11px;">ENGINEERED SELECTED PARCEL: ${H(parcelName.toUpperCase())}</b>
-        <span style="background:#dcfce7; color:#15803d; font-size:9.5px; font-weight:700; padding:1px 6px; border-radius:999px;">0 Code Fails</span>
+        <span style="background:${failCount(S.D.checks) ? '#fef3c7' : '#dcfce7'}; color:${failCount(S.D.checks) ? '#8a4b08' : '#15803d'}; font-size:11px; font-weight:700; padding:1px 6px; border-radius:999px;">${H(failCount(S.D.checks) ? tr('check.not_met', '{n} checks not met', { n: failCount(S.D.checks) }) : tr('check.all_met', 'All checks met'))}</span>
       </div>
       <div><b>Parcel Footprint:</b> ${N(pArea)} m² (${Math.round(bx.w)}m × ${Math.round(bx.h)}m)</div>
       <div><b>Proposed Solution:</b> 2F Curved Retail Base + ${towerFloors}F Sculpted Residential Tower</div>
@@ -5692,8 +5707,7 @@ async function generateAiCurvedDesignOptions(preset = null, askGemini = true) {
       (fails === 0 ? 35 : Math.max(10, 35 - fails * 6)) +
       0.30 * effPct +
       0.20 * gfaAccPct +
-      0.15 * openSpacePct +
-      (opt.engineeringBonus || 0)
+      0.15 * openSpacePct
     )).toFixed(1));
 
     evaluatedOptions.push({
@@ -5744,7 +5758,7 @@ async function generateAiCurvedDesignOptions(preset = null, askGemini = true) {
     diagEl.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
         <b style="color:#3730a3; font-size:11px;">${H(plotDiag.label.toUpperCase())} ENGINEERING</b>
-        <span style="background:#dcfce7; color:#15803d; font-size:9.5px; font-weight:700; padding:1px 6px; border-radius:999px;">0 Code Fails</span>
+        <span style="background:${bestOpt.fails ? '#fef3c7' : '#dcfce7'}; color:${bestOpt.fails ? '#8a4b08' : '#15803d'}; font-size:11px; font-weight:700; padding:1px 6px; border-radius:999px;">${H(bestOpt.fails ? tr('check.not_met', '{n} checks not met', { n: bestOpt.fails }) : tr('check.all_met', 'All checks met'))}</span>
       </div>
       <div><b>Envelope:</b> ${N(plotDiag.plot_area_m2)} m² Plot (${N(plotDiag.buildable_area_m2)} m² Buildable) · R=${plotDiag.curvature_radius_m}m Curve</div>
       <div><b>Frontage & Depth:</b> ${plotDiag.south_frontage_arc_m}m South Arc · ${plotDiag.cross_depth_m}m Cross-Depth</div>
@@ -5785,10 +5799,10 @@ async function generateAiCurvedDesignOptions(preset = null, askGemini = true) {
 
   if (btn) {
     btn.disabled = false;
-    btn.textContent = 'AI Analyze Plot & Propose Best Engineering';
+    btn.innerHTML = `<span data-i18n="curved.button">${tr('curved.button', 'Try four layouts on a sample curved plot')}</span>`;
   }
 
-  toast(`AI Plot Engineering complete! Proposed #1 Best Engineering: ${bestOpt.shortName} (Score ${bestOpt.engScore}/100 · 0 Fails)`);
+  toast(tr('plot4.done', 'Four layouts made. Highest score: {n}, {s} of 100, {f} checks not met.', { n: bestOpt.shortName, s: bestOpt.engScore, f: bestOpt.fails }));
 
   // 3. Query AI Copilot with the Plot Engineering Profile + 4 Calibrated Options
   if (askGemini) {
@@ -5802,7 +5816,7 @@ ${evaluatedOptions.map(o => `${o.index + 1}) ${o.name}: Score ${o.engScore}/100,
 
 Explain:
 1. How you understood the plot's curvature, 68m depth, and south boulevard solar axis.
-2. Why Option 1 (${bestOpt.name}, Score ${bestOpt.engScore}/100) is the #1 Best Engineering Proposal (structural grid, wind/view corridor, daylight stepping, NIA efficiency, and 0 code failures).
+2. Why Option 1 (${bestOpt.name}, Score ${bestOpt.engScore}/100) scored highest, with ${bestOpt.fails} checks not met. Use only the figures given here.
 Keep action_type="none".`;
 
       const res = await api('/api/ai/chat', {
@@ -5825,7 +5839,7 @@ Keep action_type="none".`;
           appendChatBubble(
             'assistant',
             res.reply,
-            `Proposed #1 Best Engineering: ${bestOpt.shortName} (${N(bestOpt.gfa)} m² · ${bestOpt.efficiency}% Eff · 0 Fails)`,
+            `Proposed #1 Best Engineering: ${bestOpt.shortName} (${N(bestOpt.gfa)} m² · ${bestOpt.efficiency}% Eff · ${bestOpt.fails} checks not met)`,
             res.summary_badge || 'Best Engineering'
           );
         }
@@ -6379,10 +6393,11 @@ async function runAiViewportRender() {
         }
       }
     } catch (err) {
-      toast(`AI render note: ${err.message} — using local PBR Atmosphere Renderer.`);
+      console.info('AI picture:', err.message);
     }
 
   const afterUrl = cloudImgUrl || await synthesizeArchitecturalRender(beforeUrl, style, artDir);
+  if (!cloudImgUrl) { artDir.title = tr('pic.filter', 'Colour filter on the 3D view, no AI'); artDir.caption = tr('pic.filter_note', 'No AI picture was made. For a realistic picture use Picture > Photo render.'); }
 
   const previewCard = document.getElementById('ai-render-preview-card');
   if (previewCard) {
@@ -6400,7 +6415,7 @@ async function runAiViewportRender() {
   document.getElementById('ai-modal-caption').textContent = artDir.caption || prompt;
 
   if (btn) { btn.disabled = false; btn.textContent = 'Render 3D Viewport with AI'; }
-  toast('AI Architectural Render complete! Click Split Compare to inspect Before/After.');
+  toast(cloudImgUrl ? tr('pic.ai_done', 'AI picture ready.') : tr('pic.filter', 'Colour filter on the 3D view, no AI'));
   return { beforeUrl, afterUrl, style, artDir };
 }
 
@@ -6422,7 +6437,7 @@ async function runAiRedrawPlot() {
   const bx = P.bbox(P.regionPts(bRegion).map(toFrame));
 
   let redrawResult = null;
-  let sourceLabel = 'Semantic CAD Redraw Engine';
+  let sourceLabel = tr('redraw.built_in', 'Ready-made layout, no AI');
 
   try {
     const res = await api('/api/ai/redraw', {
@@ -6441,7 +6456,7 @@ async function runAiRedrawPlot() {
       sourceLabel = `${res.provider.toUpperCase()} (${res.model})`;
     }
   } catch (err) {
-    toast(`Cloud AI Redraw note: ${err.message} — using Semantic CAD Redraw Engine.`);
+    console.info('AI redraw:', err.message);
   }
 
   // Deterministic Semantic Architectural Redraw synthesis inside buildable envelope [bx.x0..bx.x1, bx.y0..bx.y1]
@@ -6617,7 +6632,6 @@ async function runAiRedrawPlot() {
   const repEl = document.getElementById('ai-redraw-report');
   if (repEl) {
     repEl.style.display = 'block';
-    const um = redrawResult.unit_mix || { studio: 20, '1br': 35, '2br': 30, '3br': 15 };
     repEl.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
         <b style="color:#7c3aed; font-size:12.5px;">${H(redrawResult.concept_name || 'AI Custom Redraw')}</b>
@@ -6626,13 +6640,13 @@ async function runAiRedrawPlot() {
       <div style="color:#334155; margin-bottom:6px; line-height:1.4;">${H(redrawResult.architectural_summary || '')}</div>
       <div style="background:#f8fafc; padding:6px 8px; border-radius:6px; border:1px solid #e2e8f0; font-size:11px; color:#475569;">
         <b>Generated Massing:</b> ${newMasses.length} buildings · <b>GFA:</b> ${N(S.D.gfa)} m² · <b>NIA:</b> ${N(S.D.nia)} m²<br>
-        <b>Unit Mix:</b> Studio ${um.studio || 20}% · 1BR ${um['1br'] || 35}% · 2BR ${um['2br'] || 30}% · 3BR ${um['3br'] || 15}%
+        ${redrawResult.local ? H(tr('redraw.note', 'No AI answered, so one of three ready-made layouts was fitted to the plot. Your text only chose which one.')) : ''}
       </div>
     `;
   }
 
   if (btn) { btn.disabled = false; btn.textContent = 'AI Redraw Buildings & Landscape on Plot'; }
-  toast(`AI Redraw applied: "${redrawResult.concept_name}" (${newMasses.length} buildings · ${N(S.D.gfa)} m² GFA)`);
+  toast(`${redrawResult.local ? tr('redraw.done_local', 'Ready-made layout placed, without AI') : tr('redraw.done', 'AI redraw placed')}: ${redrawResult.concept_name} (${N(S.D.gfa)} m² GFA)`);
   return redrawResult;
 }
 
@@ -6643,7 +6657,7 @@ async function runAiCopilotAudit() {
   const provider = document.getElementById('ai-provider')?.value || 'gemini';
 
   const btn = document.getElementById('btn-ai-copilot-exec');
-  if (btn) { btn.disabled = true; btn.textContent = 'Auditing 6-Domain Feasibility & Daylight...'; }
+  if (btn) { btn.disabled = true; btn.innerHTML = `<span>${tr('check.working', 'Checking…')}</span>`; }
 
   const D = S.D;
   const metrics = {
@@ -6666,7 +6680,7 @@ async function runAiCopilotAudit() {
   };
 
   let copilot = null;
-  let sourceLabel = 'REA Deterministic Value-Engineer';
+  let sourceLabel = '';
 
   try {
     const snap = scene.snapshot(800, 480);
@@ -6679,29 +6693,22 @@ async function runAiCopilotAudit() {
       sourceLabel = `${res.provider.toUpperCase()} (${res.model})`;
     }
   } catch (err) {
-    toast(`Cloud AI Copilot note: ${err.message} — using local Value-Engineering Audit.`);
+    console.info('AI check:', err.message);
   }
 
-  if (!copilot) {
-    const analysis = analyzePlotAndEvaluateCandidates();
-    const best = analysis?.candidates?.[0];
-    const gfaGap = Math.round((S.project.brief.target_gfa || 24000) - D.gfa);
+  const byAi = !!copilot;
+  if (!byAi) {      // no AI answered: only what was measured or typed, and no grade
+    const failed = (D.checks || []).filter((c) => c.status === 'fail'), gap = Math.round((metrics.target_gfa_m2 || 0) - D.gfa), best = analyzePlotAndEvaluateCandidates()?.candidates?.[0];
     copilot = {
-      headline: `Feasibility Audit: ${metrics.efficiency_pct}% NIA Efficiency · AED ${N(Math.round(metrics.net_surplus_aed / 1e6), 1)}M Surplus`,
-      feasibility_rating: metrics.failed_checks === 0 && Math.abs(gfaGap) < 1500 ? 'A+ Optimal (96/100)' : 'B+ Improvable (84/100)',
+      headline: tr('check.title', 'Quick check, made without AI'),
+      feasibility_rating: failed.length ? tr('check.not_met', '{n} checks not met', { n: failed.length }) : tr('check.all_met', 'All checks met'),
       audit_points: [
-        `Envelope & GFA: Current ${N(metrics.gfa_m2)} m² GFA vs ${N(metrics.target_gfa_m2)} m² target (${gfaGap === 0 ? '100% exact match' : (gfaGap > 0 ? N(gfaGap) + ' m² under target' : N(-gfaGap) + ' m² over target')}).`,
-        `Net-to-Gross Efficiency: ${metrics.efficiency_pct}% NIA/GFA (${N(metrics.nia_m2)} m² saleable area across ${N(metrics.homes_count)} homes).`,
-        `Parking & Excavation: ${N(metrics.parking_provided)}/${N(metrics.parking_required)} bays across ${metrics.basements} basement level(s).`,
-        `Value-Engineering Recommendation: Switch to ${best?.name || 'L-block'} (${best?.bar_depth || 16}m depth, ${best?.bar_spacing || 16}m spacing, 42% WWR glazing) to maximize daylight and net development surplus.`
+        metrics.target_gfa_m2 ? tr(gap >= 0 ? 'check.gfa_under' : 'check.gfa_over', gap >= 0 ? 'Floor area {a} m²: {b} m² under your target.' : 'Floor area {a} m²: {b} m² over your target.', { a: N(metrics.gfa_m2), b: N(Math.abs(gap)) }) : tr('check.gfa', 'Floor area {a} m².', { a: N(metrics.gfa_m2) }),
+        tr('check.eff', 'Net area is {p}% of the floor area, in {n} homes.', { p: metrics.efficiency_pct, n: N(metrics.homes_count) }),
+        tr('check.parking', 'Parking: {a} of {b} bays needed, {n} basement levels.', { a: N(metrics.parking_provided), b: N(metrics.parking_required), n: metrics.basements }),
+        ...failed.slice(0, 5).map((c) => tr('check.fail', 'Not met: {rule}. It is {v}, the limit is {l}.', { rule: c.rule, v: c.value, l: c.limit })),
       ],
-      recommended_patch: {
-        typology: best?.kind || 'l_block',
-        bar_depth: best?.bar_depth || 16,
-        bar_spacing: best?.bar_spacing || 16,
-        setback: 4,
-        glazing: 0.42
-      }
+      recommended_patch: best ? { typology: best.kind, bar_depth: best.bar_depth, bar_spacing: best.bar_spacing, setback: best.setback } : null, suggestion: best?.name,
     };
   }
 
@@ -6711,14 +6718,12 @@ async function runAiCopilotAudit() {
     const pts = (copilot.audit_points || []).map(pt => `<li style="margin-bottom:4px;">${H(pt)}</li>`).join('');
     repEl.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-        <b style="color:#059669; font-size:12px;">${H(copilot.headline || 'AI Feasibility Audit')}</b>
-        <span style="background:#dcfce7; color:#15803d; font-size:10.5px; font-weight:700; padding:2px 7px; border-radius:999px;">${H(copilot.feasibility_rating || 'A+')}</span>
+        <b style="color:#059669; font-size:12px;">${H(copilot.headline || tr('check.title_ai', 'What the AI says'))}</b>
+        <span style="background:#dcfce7; color:#15803d; font-size:10.5px; font-weight:700; padding:2px 7px; border-radius:999px;">${H(copilot.feasibility_rating || '')}</span>
       </div>
-      <div style="font-size:10.5px; color:#64748b; margin-bottom:6px;">Engine: ${H(sourceLabel)}</div>
+      ${byAi ? `<div style="font-size:12px; color:#52636c; margin-bottom:6px;">${H(tr('check.by_ai', 'Written by {m}. Check it before you rely on it.', { m: sourceLabel }))}</div>` : ''}
       <ul style="margin:0 0 8px 16px; padding:0; color:#334155; font-size:11px; line-height:1.4;">${pts}</ul>
-      <button type="button" id="btn-apply-copilot-fix" style="width:100%; background:#059669; color:#fff; border:none; border-radius:6px; padding:7px 10px; font-size:11.5px; font-weight:700; cursor:pointer;">
-        Apply AI Value-Engineering Fix
-      </button>
+      ${copilot.recommended_patch ? `<button type="button" id="btn-apply-copilot-fix" style="width:100%; background:#0f4c4a; color:#fff; border:none; border-radius:6px; padding:8px 10px; font-size:12px; font-weight:700; cursor:pointer;">${H(byAi ? tr('check.apply_ai', 'Apply the AI suggestion') : tr('check.apply', 'Replace with the best layout tested: {n}', { n: copilot.suggestion }))}</button>` : ''}
     `;
     document.getElementById('btn-apply-copilot-fix')?.addEventListener('click', () => {
       const p = copilot.recommended_patch || {};
@@ -6733,12 +6738,12 @@ async function runAiCopilotAudit() {
         if (p.glazing) m.details.wwr = Number(p.glazing);
       });
       commit();
-      toast('Applied AI Value-Engineering Fix to 3D massing & facade glazing!');
+      toast(tr('check.applied', 'Applied. Undo brings the earlier design back.'));
     });
   }
 
-  if (btn) { btn.disabled = false; btn.textContent = 'Run AI Feasibility & Value-Engineering Audit'; }
-  toast(`AI Feasibility Audit complete: ${copilot.feasibility_rating}`);
+  if (btn) { btn.disabled = false; btn.innerHTML = `<span data-i18n="check.button">${tr('check.button', 'Check this design')}</span>`; }
+  toast(`${copilot.headline}: ${copilot.feasibility_rating}`);
   return copilot;
 }
 
@@ -7149,6 +7154,7 @@ function setupChatbot() {
       const prov = provSelect?.value || 'gemini';
       const provConf = st && st[prov] && st[prov].configured;
       const cloudOn = st && st.cloud_enabled;
+      document.body.classList.toggle('ai-off', !cloudOn);          // nothing that needs an AI service is offered while it is off
 
       if (!cloudOn) {
         if (keyBadge) {
@@ -7181,6 +7187,7 @@ function setupChatbot() {
         }
       }
     } catch (_) {
+      document.body.classList.add('ai-off');
       if (keyBadge) {
         keyBadge.textContent = 'Local Only';
         keyBadge.style.background = '#f1f5f9';
@@ -7913,17 +7920,10 @@ function setupSpacioControls() {
     e.target.value = '';
   });
 
-  // Basemap Switcher Drawer
-  document.getElementById('basemap-arcgis')?.addEventListener('click', () => {
-    scene.scene.background.setHex(0x1e293b);
-    scene.need = true;
-    toast('Switched to ArcGIS Satellite Imagery mode');
-  });
-  document.getElementById('basemap-positron')?.addEventListener('click', () => {
-    scene.scene.background.setHex(0xdfe4ea);
-    scene.need = true;
-    toast('Switched to Carto Positron Light mode');
-  });
+  // Map drawer: the real map, the street map under the model, or the user's own picture
+  document.getElementById('gmap-open')?.addEventListener('click', () => { closeAllSpacioDrawers(); openMap(); });
+  document.getElementById('gmap-image')?.addEventListener('click', () => document.getElementById('spacio-file-img')?.click());
+  document.getElementById('gmap-under')?.addEventListener('click', () => showGroundMap(!scene.groundMap));
 
   // Top Bar Controls & Metric Pill Actions
   document.getElementById('project-selector')?.addEventListener('click', (e) => {
@@ -7975,7 +7975,8 @@ function setupSpacioControls() {
   document.getElementById('btn-top-ai')?.addEventListener('click', () => {
     openSpacioDrawer('chatbot');
   });
-  document.getElementById('btn-top-share')?.addEventListener('click', () => {
+  document.getElementById('btn-top-share')?.addEventListener('click', async () => {
+    if ((await hostedInfo()).hosted) { openAppraisal(); toast(tr('top.share_where', 'Press "Share live link" at the top of the report to send it to a client.'), 6000); return; }
     navigator.clipboard?.writeText(location.href).catch(() => {});
     const isLocal = ['localhost', '127.0.0.1', '::1'].includes(location.hostname);
     if (isLocal) {
@@ -7989,24 +7990,21 @@ function setupSpacioControls() {
   const doHeaderSearch = async () => {
     const q = (document.getElementById('top-search-input')?.value || '').trim();
     if (!q) return;
-    toast(`Searching address: ${q}...`);
-    try {
-      const rows = await api('/api/geocode?q=' + encodeURIComponent(q));
-      if (rows?.length) {
-        const r = rows[0];
-        S.project.site.address = r.name;
-        toast(`Located: ${r.name}`);
-        if (r.lat && r.lon) {
-          const sub = document.getElementById('project-sub-label');
-          if (sub) sub.textContent = `${r.name.split(',')[0]} [${Number(r.lat).toFixed(2)}° N, ${Number(r.lon).toFixed(2)}° E]`;
-        }
-        markDirty();
-      } else {
-        toast('Location found: ' + q);
-      }
-    } catch (e) {
-      toast('Found location: ' + q);
+    let rows;
+    try { rows = await api('/api/geocode?q=' + encodeURIComponent(q)); }
+    catch (e) { toast(tr('gmap.search_off', 'The address search did not answer. Try again, or open the map and find the place by hand.'), 5000); return; }
+    if (!rows?.length) { toast(tr('gmap.none', 'No place found for "{q}".', { q })); return; }
+    let i = 0;
+    if (rows.length > 1) {
+      const ask = modal(tr('gmap.which', 'Which place?'), `<div class="place-list">${rows.slice(0, 6).map((r, k) => `<label class="row small"><input type="radio" name="gmapPlace" value="${k}" ${k ? '' : 'checked'}> <span>${H(r.name)}</span></label>`).join('')}</div>`,
+        [{ label: tr('common.close', 'Close'), value: null }, { label: tr('gmap.go', 'Show on the map'), value: 'go', primary: true }]);
+      $$('[name="gmapPlace"]').forEach((el) => { el.onchange = () => { i = +el.value; }; });
+      if (await ask == null) return;
     }
+    const r = rows[i];
+    S.project.site.address = r.name; markDirty();
+    openMap(); map?.goTo(r.lat, r.lon, 18);
+    toast(tr('gmap.now_draw', 'Now press "Draw plot" and click the plot corners.'), 5000);
   };
   document.getElementById('btn-top-search')?.addEventListener('click', doHeaderSearch);
   document.getElementById('top-search-input')?.addEventListener('keydown', (e) => {
@@ -8216,12 +8214,12 @@ function setupSpacioControls() {
   document.getElementById('btool-terrain')?.addEventListener('click', () => {
     activateDockBtn('btool-terrain');
     if (S.project.site.terrain) {
-      delete S.project.site.terrain;
-      toast('Reset terrain to flat platform');
+      pushUndo(); delete S.project.site.terrain;
+      toast(tr('tool.slope_off', 'Ground set to flat. Undo brings the slope back.'));
     } else {
       const nx = 12, ny = 12, dx = 15, x0 = -30, y0 = -30, z = [];
       for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) z.push(Math.sin(i * 0.35) * 2.5 + j * 0.45);
-      S.project.site.terrain = { nx, ny, dx, x0, y0, z };
+      pushUndo(); S.project.site.terrain = { nx, ny, dx, x0, y0, z };
       toast(tr('tool.slope_on', 'Made-up sample slope added. It is not a survey.'));
     }
     siteDirty = true;
@@ -8310,7 +8308,7 @@ function setupSpacioControls() {
     toast('Editing Master Scene enabled across sketches.');
   });
   document.getElementById('task-new-sketch')?.addEventListener('click', () => {
-    newAlt(`Design ${(S.project?.alternatives?.length || 1) + 1}`, alt()?.masses || []);
+    const from = alt(); carryOver(from, newAlt(`Design ${(S.project?.alternatives?.length || 1) + 1}`, from?.masses || []));
     commit();
     completeWelcomeTask('task-new-sketch');
     toast('Created new design sketch alternative!');

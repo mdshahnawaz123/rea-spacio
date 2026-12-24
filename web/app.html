@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="/css/cad-inspector.css">
 <link rel="stylesheet" href="/css/shell.css">
 <link rel="stylesheet" href="/css/finder.css">
+<link rel="stylesheet" href="/css/phases.css">
 <link rel="stylesheet" href="/css/rtl.css">
 <script type="importmap">{ "imports": { "three": "/vendor/three.module.js", "three-mesh-bvh": "/vendor/three-mesh-bvh.module.js", "three-gpu-pathtracer": "/vendor/three-gpu-pathtracer.module.js", "three/examples/jsm/postprocessing/Pass.js": "/vendor/three-pass.module.js" } }</script>
 <script src="/vendor/clipper.js"></script>
@@ -45,6 +46,7 @@
   <symbol id="li-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/></symbol>
   <symbol id="li-move" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></symbol>
   <symbol id="li-pushpull" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7l7-3v13l-7 3zM14 11h7M18 8l3 3-3 3"/></symbol>
+  <symbol id="li-team" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.4-3.4 2.6-5.2 5.500-5.200s5.100 1.800 5.500 5.200M16 5.200a3 3 0 0 1 0 5.700M17.500 14.200c1.900.6 2.900 2.200 3.100 4.800"/></symbol>
   <symbol id="li-terrace" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18V11h-9V4H3zM12 11H3M15 14.5h3M15 11V8.5M18 11V8.5M21 11V8.5M13.5 8.5H21"/></symbol>
   <symbol id="li-roof" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12L12 5l9 7M6 11v8h12v-8"/></symbol>
   <symbol id="li-scale" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v10h10zM10 4h10v10M20 4l-9 9"/></symbol>
@@ -208,8 +210,9 @@
       <button type="button" class="top-icon-btn" id="btn-top-download" title="Export Design" data-i18n-title="top.export_title"><svg class="li" aria-hidden="true"><use href="#li-export"/></svg><span data-i18n="top.export_menu">Export design</span></button>
       <button type="button" class="top-icon-btn" id="btn-top-upload" title="Import Model / DXF" data-i18n-title="top.import_title"><svg class="li" aria-hidden="true"><use href="#li-import"/></svg><span data-i18n="top.import_menu">Import a file</span></button>
       <button type="button" class="top-icon-btn" id="btn-top-ai" title="REA AI Architect Copilot" data-i18n-title="top.ai_title"><svg class="li" aria-hidden="true"><use href="#li-chat"/></svg><span data-i18n="nav.aiChat">AI Chat</span></button>
-      <button type="button" class="top-icon-btn" id="btn-top-share" title="Copy Local Project Link" data-i18n-title="top.share_title"><svg class="li" aria-hidden="true"><use href="#li-link"/></svg><span data-i18n="top.share_menu">Copy project link</span></button>
+      <button type="button" class="top-icon-btn" id="btn-top-share" title="Share" data-i18n-title="top.share_title"><svg class="li" aria-hidden="true"><use href="#li-link"/></svg><span data-i18n="top.share_menu">Copy project link</span></button>
       <button type="button" class="view-mode-pill" id="btn-view-mode" title="Toggle Presentation / Edit View Mode" data-i18n-title="top.view_title" data-i18n="top.viewMode">View Mode</button>
+      <button type="button" class="top-icon-btn" id="btn-team" hidden title="Work together: invite colleagues to this project" data-i18n-title="team.tip"><svg class="li" aria-hidden="true"><use href="#li-team"/></svg><span data-i18n="team.title">Work together</span></button>
       <div class="user-avatar-badge" id="people" title="Signed in">M</div>
     </div>
   </header>
@@ -240,7 +243,7 @@
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3L4 7l4 4"/><path d="M4 7h16"/><path d="M16 21l4-4-4-4"/><path d="M20 17H4"/></svg>
       <span data-i18n="nav.export">Export</span>
     </button>
-    <button class="spacio-dock-btn" data-drawer="basemap" title="GIS Real Map Basemap Switcher" data-i18n-title="nav.map_title">
+    <button class="spacio-dock-btn" data-drawer="basemap" title="Map and site picture" data-i18n-title="nav.map_title">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
       <span data-i18n="nav.map">Map</span>
     </button>
@@ -371,7 +374,7 @@
       <!-- Import Card 1 -->
       <div class="asset-section-card">
         <div class="asset-card-heading">No imported assets</div>
-        <p class="asset-card-desc">Use an Import tool to add DXF, OBJ, 3DM or 3DS files — they are shared across all sketches.</p>
+        <p class="asset-card-desc">Import a DXF or DWG plan, a Rhino 3DM model, a GIS plot (GeoJSON, KML) or a site picture.</p>
         <div class="asset-btn-split">
           <button class="btn-asset-primary" id="btn-import-dxf-main">+ Import DXF</button>
           <button class="btn-asset-caret" id="btn-import-dxf-menu" aria-label="More import options"><svg class="li" aria-hidden="true"><use href="#li-down"/></svg></button>
@@ -453,8 +456,8 @@
       <!-- Curved Parcel Presets & AI Multi-Option Generator -->
       <div class="drawer-card" style="background: linear-gradient(180deg, #f5f3ff 0%, #ffffff 100%); border: 1px solid #c4b5fd;">
         <div class="drawer-card-title" style="margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; color:#4c1d95;">
-          <span>CURVED PARCEL & AI OPTIONS</span>
-          <span style="font-size:10px; background:#ede9fe; color:#6d28d9; padding:2px 6px; border-radius:4px; font-weight:700;">Gemini Studio</span>
+          <span data-i18n="curved.title">Sample curved plots</span>
+          
         </div>
         <div style="display:grid; grid-template-columns: 1fr 1fr; gap:6px; margin-bottom:8px;">
           <button type="button" class="btn-asset-primary curved-parcel-btn" data-curved-preset="crescent" style="text-align:left; padding:7px 9px; display:flex; flex-direction:column; gap:1px;">
@@ -475,7 +478,7 @@
           </button>
         </div>
         <button type="button" class="btn-asset-primary" id="btn-ai-curved-options" style="width:100%; background:linear-gradient(135deg, #4f46e5, #7c3aed); color:#fff; border:none; font-weight:700; padding:9px 12px; border-radius:7px; cursor:pointer; box-shadow:0 2px 6px rgba(79,70,229,0.25);">
-          AI Analyze Plot & Propose Best Engineering
+          <span data-i18n="curved.button">Try four layouts on a sample curved plot</span>
         </button>
         <div style="display:grid; grid-template-columns: 1fr 1fr; gap:6px; margin-top:6px;">
           <button type="button" data-open-money style="background:#0f172a; color:#fff; border:none; font-weight:700; font-size:11px; padding:7px 8px; border-radius:6px; cursor:pointer;">
@@ -614,7 +617,7 @@
           </button>
           <div id="ai-render-preview-card" style="display:none; margin-top:10px; background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:8px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-              <b id="ai-render-title" style="font-size:11.5px; color:#0f172a;">AI Render Complete</b>
+              <b id="ai-render-title" style="font-size:11.5px; color:#0f172a;"></b>
               <button type="button" id="btn-open-render-modal" style="background:#eff6ff; color:#2563eb; border:1px solid #bfdbfe; border-radius:5px; padding:2px 8px; font-size:11px; font-weight:600; cursor:pointer;">Split Compare</button>
             </div>
             <img id="ai-render-thumb" src="" alt="AI Render" style="width:100%; height:140px; object-fit:cover; border-radius:6px; border:1px solid #e2e8f0; cursor:pointer;">
@@ -649,7 +652,7 @@
             <input type="text" id="ai-copilot-question" value="Audit GFA efficiency, solar daylight, parking basements & financial surplus, and recommend value-engineering fixes." class="drawer-input" style="padding:6px 8px; font-size:12px;">
           </div>
           <button class="btn-asset-primary" id="btn-ai-copilot-exec" style="width:100%; background:linear-gradient(135deg, #10b981, #059669); color:#fff; border:none; font-weight:700; padding:9px 12px; box-shadow:0 4px 12px rgba(16,185,129,0.25);">
-            Run AI Feasibility & Value-Engineering Audit
+            <span data-i18n="check.button">Check this design</span>
           </button>
           <div id="ai-copilot-report" style="display:none; margin-top:10px; background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px; font-size:11.5px; color:#1e293b;"></div>
         </div>
@@ -726,21 +729,16 @@
     </div>
   </div>
 
-  <!-- Drawer 6: Basemap Switcher -->
+  <!-- Drawer 6: Map -->
   <div class="floating-drawer" id="drawer-basemap" style="display: none; width: 330px;">
     <div class="drawer-header">
-      <span class="drawer-title">Basemap Switcher</span>
+      <span class="drawer-title" data-i18n="gmap.title">Map and site picture</span>
       <button class="close-btn" data-close-drawer aria-label="Close"><svg class="li" aria-hidden="true"><use href="#li-close"/></svg></button>
     </div>
     <div class="drawer-body">
-      <div class="drawer-card click" id="basemap-arcgis">
-        <div class="drawer-card-title">ArcGIS Satellite Imagery</div>
-        <div class="small muted">High-resolution global satellite photography.</div>
-      </div>
-      <div class="drawer-card click" id="basemap-positron" style="margin-top:8px;">
-        <div class="drawer-card-title">Carto Positron Light</div>
-        <div class="small muted">Minimalist architectural monochrome vector tiles.</div>
-      </div>
+      <button type="button" class="drawer-card click gmap-card" id="gmap-open"><b class="drawer-card-title" data-i18n="gmap.open">Open the map</b><span class="small muted" data-i18n="gmap.open_note">Find the address and draw the plot on the street map.</span></button>
+      <button type="button" class="drawer-card click gmap-card" id="gmap-under" aria-pressed="false"><b class="drawer-card-title" data-i18n="gmap.under">Street map under the model</b><span class="small muted" data-i18n="gmap.under_note">See the design on the real streets, at true size. The plot needs a map position.</span></button>
+      <button type="button" class="drawer-card click gmap-card" id="gmap-image"><b class="drawer-card-title" data-i18n="gmap.image">Use your own site picture</b><span class="small muted" data-i18n="gmap.image_note">An aerial photo or survey you may use. Set its scale with two points.</span></button>
     </div>
   </div>
 
@@ -790,7 +788,7 @@
   </div>
 
   <!-- Hidden file inputs for Assets & Top Bar Uploads -->
-  <input type="file" id="spacio-file-dxf" accept=".dxf,.obj,.json,.3dm" hidden>
+  <input type="file" id="spacio-file-dxf" accept=".dxf,.json,.3dm" hidden>
   <input type="file" id="spacio-file-3dm" accept=".3dm" hidden>
   <input type="file" id="spacio-file-img" accept="image/*" hidden>
 
@@ -962,6 +960,7 @@
   <div style="display:none;">
     <div class="vp-tools" id="tools"></div>
     <div class="vp-hint" id="hint"></div>
+    <a class="gmap-credit" id="gmap-credit" hidden href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
   </div>
 </div>
 

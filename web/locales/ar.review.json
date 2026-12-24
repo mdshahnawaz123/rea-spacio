@@ -1,7 +1,7 @@
 {
   "_meta": {
     "note": "Every Arabic string starts with reviewed=false for native UAE AEC reviewer sign-off before production launch.",
-    "total_strings": 2048
+    "total_strings": 2169
   },
   "strings": {
     "app.title": {
@@ -2155,8 +2155,8 @@
       "reviewed": false
     },
     "compare.green": {
-      "en": "Green marks the best value in a row. Analyses are not part of this table; run them per design in Analyse.",
-      "ar": "الأخضر يشير إلى أفضل قيمة في الصف. لا يشمل الجدول التحليلات، فشغّلها لكل تصميم من «التحليل».",
+      "en": "Green marks the best value in a row.",
+      "ar": "اللون الأخضر يحدد أفضل قيمة في الصف.",
       "reviewed": false
     },
     "compare.title": {
@@ -2750,8 +2750,8 @@
       "reviewed": false
     },
     "top.share_title": {
-      "en": "Copy Local Project Link",
-      "ar": "نسخ رابط المشروع المحلي",
+      "en": "Share",
+      "ar": "مشاركة",
       "reviewed": false
     },
     "top.view_title": {
@@ -2790,8 +2790,8 @@
       "reviewed": false
     },
     "nav.map_title": {
-      "en": "GIS Real Map Basemap Switcher",
-      "ar": "تبديل الخريطة الأساسية",
+      "en": "Map and site picture",
+      "ar": "الخريطة وصورة الموقع",
       "reviewed": false
     },
     "nav.assets_title": {
@@ -4555,8 +4555,8 @@
       "reviewed": false
     },
     "save.colleague": {
-      "en": "Updated with {name}'s changes. Undo starts again from here.",
-      "ar": "حُدّث المشروع بتعديلات {name}. يبدأ التراجع من جديد من هنا.",
+      "en": "{name} is changing this project too. The changes appear here by themselves.",
+      "ar": "{name} يغيّر هذا المشروع أيضًا. تظهر التغييرات هنا تلقائيًا.",
       "reviewed": false
     },
     "save.a_colleague": {
@@ -10242,6 +10242,611 @@
     "street.err.split_at_least_3_m_from_the_ends_of_the_": {
       "en": "Split at least 3 m from the ends of the street.",
       "ar": "قسّم الشارع على بعد 3 أمتار على الأقل من طرفيه.",
+      "reviewed": false
+    },
+    "team.title": {
+      "en": "Work together",
+      "ar": "العمل معًا",
+      "reviewed": false
+    },
+    "team.local": {
+      "en": "This project is kept only on this computer, so nobody else can open it. A copy in your cloud account can be shared.",
+      "ar": "هذا المشروع محفوظ على هذا الجهاز فقط، فلا يمكن لغيرك فتحه. يمكن مشاركة نسخة منه في حسابك السحابي.",
+      "reviewed": false
+    },
+    "team.to_cloud": {
+      "en": "Make a cloud copy",
+      "ar": "إنشاء نسخة سحابية",
+      "reviewed": false
+    },
+    "team.you": {
+      "en": "you",
+      "ar": "أنت",
+      "reviewed": false
+    },
+    "team.since": {
+      "en": "since {d}",
+      "ar": "منذ {d}",
+      "reviewed": false
+    },
+    "team.remove": {
+      "en": "Remove",
+      "ar": "إزالة",
+      "reviewed": false
+    },
+    "team.alone": {
+      "en": "Only you can open this project.",
+      "ar": "أنت وحدك من يمكنه فتح هذا المشروع.",
+      "reviewed": false
+    },
+    "team.here": {
+      "en": "Open now: {names}",
+      "ar": "مفتوح الآن لدى: {names}",
+      "reviewed": false
+    },
+    "team.member": {
+      "en": "You take part in this project. Its owner decides who else can open it.",
+      "ar": "أنت مشارك في هذا المشروع. مالكه يقرر من يمكنه فتحه.",
+      "reviewed": false
+    },
+    "team.leave": {
+      "en": "Leave this project",
+      "ar": "مغادرة هذا المشروع",
+      "reviewed": false
+    },
+    "team.confidential": {
+      "en": "This project is confidential, so only you can open it. Invite links have ended.",
+      "ar": "هذا المشروع سري، فلا يمكن لغيرك فتحه. انتهت روابط الدعوة.",
+      "reviewed": false
+    },
+    "team.how": {
+      "en": "Send an invite link. A colleague who opens it and signs in can see, change and copy this project, with all its money figures. They cannot open your other projects.",
+      "ar": "أرسل رابط دعوة. الزميل الذي يفتحه ويسجل الدخول يمكنه رؤية هذا المشروع وتغييره ونسخه، مع كل الأرقام المالية. لا يمكنه فتح مشاريعك الأخرى.",
+      "reviewed": false
+    },
+    "team.links": {
+      "en": "Open invite links: {n}. A link ends by itself after 7 days.",
+      "ar": "روابط الدعوة المفتوحة: {n}. ينتهي الرابط تلقائيًا بعد 7 أيام.",
+      "reviewed": false
+    },
+    "team.stop": {
+      "en": "Stop invite links",
+      "ar": "إيقاف روابط الدعوة",
+      "reviewed": false
+    },
+    "team.invite": {
+      "en": "Copy an invite link",
+      "ar": "نسخ رابط دعوة",
+      "reviewed": false
+    },
+    "team.removed": {
+      "en": "Removed. This person can no longer open the project.",
+      "ar": "تمت الإزالة. لم يعد بإمكان هذا الشخص فتح المشروع.",
+      "reviewed": false
+    },
+    "team.stopped": {
+      "en": "The invite links no longer work. People already in the project stay.",
+      "ar": "لم تعد روابط الدعوة تعمل. يبقى المشاركون الحاليون.",
+      "reviewed": false
+    },
+    "team.copied": {
+      "en": "Invite link copied. Send it only to the people who should work on this project.",
+      "ar": "نُسخ رابط الدعوة. أرسله فقط لمن سيعمل على هذا المشروع.",
+      "reviewed": false
+    },
+    "team.link": {
+      "en": "Invite link",
+      "ar": "رابط الدعوة",
+      "reviewed": false
+    },
+    "team.join_title": {
+      "en": "Join a project",
+      "ar": "الانضمام إلى مشروع",
+      "reviewed": false
+    },
+    "team.join": {
+      "en": "You were invited to work on a project. Everyone in it sees your name and your changes.",
+      "ar": "دُعيت للعمل على مشروع. يرى كل المشاركين اسمك وتغييراتك.",
+      "reviewed": false
+    },
+    "team.join_go": {
+      "en": "Join and open",
+      "ar": "انضمام وفتح",
+      "reviewed": false
+    },
+    "team.closed": {
+      "en": "You no longer have access to this project. Your last changes are not saved.",
+      "ar": "لم يعد لديك وصول إلى هذا المشروع. لم تُحفظ تغييراتك الأخيرة.",
+      "reviewed": false
+    },
+    "team.shared": {
+      "en": "Shared with you",
+      "ar": "مشترك معك",
+      "reviewed": false
+    },
+    "team.leave_ask": {
+      "en": "You can open it again only with a new invite link.",
+      "ar": "لا يمكنك فتحه مرة أخرى إلا برابط دعوة جديد.",
+      "reviewed": false
+    },
+    "save.both": {
+      "en": "You and {name} both changed {what}. Your version is kept; theirs is in the version history.",
+      "ar": "غيّرت أنت و{name} {what}. بقيت نسختك، ونسخته في سجل الإصدارات.",
+      "reviewed": false
+    },
+    "save.the_project": {
+      "en": "the project settings",
+      "ar": "إعدادات المشروع",
+      "reviewed": false
+    },
+    "team.tip": {
+      "en": "Work together: invite colleagues to this project",
+      "ar": "العمل معًا: ادعُ زملاءك إلى هذا المشروع",
+      "reviewed": false
+    },
+    "plot4.done": {
+      "en": "Four layouts made. Highest score: {n}, {s} of 100, {f} checks not met.",
+      "ar": "أُنشئت أربعة مخططات. أعلى نتيجة: {n}، {s} من 100، و{f} فحوص غير مستوفاة.",
+      "reviewed": false
+    },
+    "pic.filter": {
+      "en": "Colour filter on the 3D view, no AI",
+      "ar": "مرشح ألوان على المشهد ثلاثي الأبعاد، بدون ذكاء اصطناعي",
+      "reviewed": false
+    },
+    "pic.filter_note": {
+      "en": "No AI picture was made. For a realistic picture use Picture > Photo render.",
+      "ar": "لم تُصنع صورة بالذكاء الاصطناعي. للحصول على صورة واقعية استخدم صورة > تصيير واقعي.",
+      "reviewed": false
+    },
+    "pic.ai_done": {
+      "en": "AI picture ready.",
+      "ar": "صورة الذكاء الاصطناعي جاهزة.",
+      "reviewed": false
+    },
+    "redraw.built_in": {
+      "en": "Ready-made layout, no AI",
+      "ar": "مخطط جاهز بدون ذكاء اصطناعي",
+      "reviewed": false
+    },
+    "redraw.note": {
+      "en": "No AI answered, so one of three ready-made layouts was fitted to the plot. Your text only chose which one.",
+      "ar": "لم يُجب الذكاء الاصطناعي، لذلك وُضع أحد ثلاثة مخططات جاهزة على الأرض. نصك حدد أيها فقط.",
+      "reviewed": false
+    },
+    "redraw.done_local": {
+      "en": "Ready-made layout placed, without AI",
+      "ar": "وُضع مخطط جاهز بدون ذكاء اصطناعي",
+      "reviewed": false
+    },
+    "redraw.done": {
+      "en": "AI redraw placed",
+      "ar": "وُضع مخطط الذكاء الاصطناعي",
+      "reviewed": false
+    },
+    "check.working": {
+      "en": "Checking…",
+      "ar": "جارٍ الفحص…",
+      "reviewed": false
+    },
+    "check.title": {
+      "en": "Quick check, made without AI",
+      "ar": "فحص سريع بدون ذكاء اصطناعي",
+      "reviewed": false
+    },
+    "check.not_met": {
+      "en": "{n} checks not met",
+      "ar": "{n} فحوص غير مستوفاة",
+      "reviewed": false
+    },
+    "check.all_met": {
+      "en": "All checks met",
+      "ar": "كل الفحوص مستوفاة",
+      "reviewed": false
+    },
+    "check.gfa": {
+      "en": "Floor area {a} m².",
+      "ar": "مساحة الطوابق {a} م².",
+      "reviewed": false
+    },
+    "check.eff": {
+      "en": "Net area is {p}% of the floor area, in {n} homes.",
+      "ar": "المساحة الصافية {p}% من مساحة الطوابق، في {n} وحدة.",
+      "reviewed": false
+    },
+    "check.parking": {
+      "en": "Parking: {a} of {b} bays needed, {n} basement levels.",
+      "ar": "المواقف: {a} من {b} مطلوبة، في {n} طوابق سفلية.",
+      "reviewed": false
+    },
+    "check.fail": {
+      "en": "Not met: {rule}. It is {v}, the limit is {l}.",
+      "ar": "غير مستوفى: {rule}. القيمة {v} والحد {l}.",
+      "reviewed": false
+    },
+    "check.title_ai": {
+      "en": "What the AI says",
+      "ar": "رأي الذكاء الاصطناعي",
+      "reviewed": false
+    },
+    "check.by_ai": {
+      "en": "Written by {m}. Check it before you rely on it.",
+      "ar": "كتبه {m}. تحقق منه قبل الاعتماد عليه.",
+      "reviewed": false
+    },
+    "check.apply_ai": {
+      "en": "Apply the AI suggestion",
+      "ar": "تطبيق اقتراح الذكاء الاصطناعي",
+      "reviewed": false
+    },
+    "check.apply": {
+      "en": "Replace with the best layout tested: {n}",
+      "ar": "استبدال التصميم بأفضل مخطط تم اختباره: {n}",
+      "reviewed": false
+    },
+    "check.applied": {
+      "en": "Applied. Undo brings the earlier design back.",
+      "ar": "تم التطبيق. التراجع يعيد التصميم السابق.",
+      "reviewed": false
+    },
+    "check.button": {
+      "en": "Check this design",
+      "ar": "افحص هذا التصميم",
+      "reviewed": false
+    },
+    "check.gfa_under": {
+      "en": "Floor area {a} m²: {b} m² under your target.",
+      "ar": "مساحة الطوابق {a} م²: أقل من هدفك بمقدار {b} م².",
+      "reviewed": false
+    },
+    "check.gfa_over": {
+      "en": "Floor area {a} m²: {b} m² over your target.",
+      "ar": "مساحة الطوابق {a} م²: أكثر من هدفك بمقدار {b} م².",
+      "reviewed": false
+    },
+    "gmap.title": {
+      "en": "Map and site picture",
+      "ar": "الخريطة وصورة الموقع",
+      "reviewed": false
+    },
+    "gmap.open": {
+      "en": "Open the map",
+      "ar": "فتح الخريطة",
+      "reviewed": false
+    },
+    "gmap.open_note": {
+      "en": "Find the address and draw the plot on the street map.",
+      "ar": "ابحث عن العنوان وارسم الأرض على خريطة الشوارع.",
+      "reviewed": false
+    },
+    "gmap.under": {
+      "en": "Street map under the model",
+      "ar": "خريطة الشوارع تحت النموذج",
+      "reviewed": false
+    },
+    "gmap.under_note": {
+      "en": "See the design on the real streets, at true size. The plot needs a map position.",
+      "ar": "شاهد التصميم على الشوارع الحقيقية بالحجم الصحيح. يجب أن يكون للأرض موقع على الخريطة.",
+      "reviewed": false
+    },
+    "gmap.image": {
+      "en": "Use your own site picture",
+      "ar": "استخدم صورة موقع خاصة بك",
+      "reviewed": false
+    },
+    "gmap.image_note": {
+      "en": "An aerial photo or survey you may use. Set its scale with two points.",
+      "ar": "صورة جوية أو مسح يحق لك استخدامه. حدد المقياس بنقطتين.",
+      "reviewed": false
+    },
+    "curved.title": {
+      "en": "Sample curved plots",
+      "ar": "أراضٍ منحنية تجريبية",
+      "reviewed": false
+    },
+    "curved.button": {
+      "en": "Try four layouts on a sample curved plot",
+      "ar": "جرّب أربعة مخططات على أرض منحنية تجريبية",
+      "reviewed": false
+    },
+    "gmap.no_place": {
+      "en": "This plot has no place on the map yet. Open the map and draw it there first.",
+      "ar": "ليس لهذه الأرض موقع على الخريطة بعد. افتح الخريطة وارسمها هناك أولاً.",
+      "reviewed": false
+    },
+    "gmap.not_loaded": {
+      "en": "The street map could not be loaded. Check the internet connection.",
+      "ar": "تعذر تحميل خريطة الشوارع. تحقق من الاتصال بالإنترنت.",
+      "reviewed": false
+    },
+    "gmap.flat": {
+      "en": "The street map lies flat. On sloping ground parts of it are hidden.",
+      "ar": "خريطة الشوارع مسطحة. على الأرض المنحدرة تختفي أجزاء منها.",
+      "reviewed": false
+    },
+    "gmap.search_off": {
+      "en": "The address search did not answer. Try again, or open the map and find the place by hand.",
+      "ar": "لم يُجب البحث عن العنوان. حاول مرة أخرى، أو افتح الخريطة وابحث عن المكان يدوياً.",
+      "reviewed": false
+    },
+    "gmap.none": {
+      "en": "No place found for \"{q}\".",
+      "ar": "لم يُعثر على مكان باسم \"{q}\".",
+      "reviewed": false
+    },
+    "gmap.which": {
+      "en": "Which place?",
+      "ar": "أي مكان؟",
+      "reviewed": false
+    },
+    "gmap.go": {
+      "en": "Show on the map",
+      "ar": "عرض على الخريطة",
+      "reviewed": false
+    },
+    "gmap.now_draw": {
+      "en": "Now press \"Draw plot\" and click the plot corners.",
+      "ar": "الآن اضغط \"رسم الأرض\" وانقر على زوايا الأرض.",
+      "reviewed": false
+    },
+    "tool.slope_off": {
+      "en": "Ground set to flat. Undo brings the slope back.",
+      "ar": "أصبحت الأرض مسطحة. التراجع يعيد الانحدار.",
+      "reviewed": false
+    },
+    "top.share_where": {
+      "en": "Press \"Share live link\" at the top of the report to send it to a client.",
+      "ar": "اضغط \"مشاركة رابط مباشر\" أعلى التقرير لإرساله إلى العميل.",
+      "reviewed": false
+    },
+    "phase.n": {
+      "en": "Phase {n}",
+      "ar": "المرحلة {n}",
+      "reviewed": false
+    },
+    "phase.chart": {
+      "en": "Project balance by month, AED million",
+      "ar": "رصيد المشروع لكل شهر، مليون درهم",
+      "reviewed": false
+    },
+    "phase.one_go": {
+      "en": "In one go",
+      "ar": "دفعة واحدة",
+      "reviewed": false
+    },
+    "phase.in_phases": {
+      "en": "In phases",
+      "ar": "على مراحل",
+      "reviewed": false
+    },
+    "phase.name": {
+      "en": "Name of phase {n}",
+      "ar": "اسم المرحلة {n}",
+      "reviewed": false
+    },
+    "phase.start": {
+      "en": "Starts in month",
+      "ar": "تبدأ في الشهر",
+      "reviewed": false
+    },
+    "phase.build": {
+      "en": "Months of building",
+      "ar": "أشهر البناء",
+      "reviewed": false
+    },
+    "phase.holds": {
+      "en": "{gfa} m² GFA, {homes} homes, ready in month {end}",
+      "ar": "{gfa} م² مساحة طوابق، {homes} وحدة، جاهزة في الشهر {end}",
+      "reviewed": false
+    },
+    "phase.remove": {
+      "en": "Remove phase",
+      "ar": "حذف المرحلة",
+      "reviewed": false
+    },
+    "phase.and_above": {
+      "en": "and what stands on it",
+      "ar": "وما يقوم فوقه",
+      "reviewed": false
+    },
+    "phase.mixed": {
+      "en": "Mixed",
+      "ar": "مختلط",
+      "reviewed": false
+    },
+    "phase.no_money": {
+      "en": "Enter your prices in Money and report to see what phasing does to the money.",
+      "ar": "أدخل أسعارك في المال والتقرير لترى أثر المراحل على المال.",
+      "reviewed": false
+    },
+    "phase.open_money": {
+      "en": "Open Money and report",
+      "ar": "فتح المال والتقرير",
+      "reviewed": false
+    },
+    "phase.aed_m": {
+      "en": "AED million",
+      "ar": "مليون درهم",
+      "reviewed": false
+    },
+    "phase.peak": {
+      "en": "Most money needed at once",
+      "ar": "أكبر مبلغ مطلوب في وقت واحد",
+      "reviewed": false
+    },
+    "phase.profit": {
+      "en": "Profit after interest",
+      "ar": "الربح بعد الفائدة",
+      "reviewed": false
+    },
+    "phase.irr": {
+      "en": "IRR a year",
+      "ar": "العائد الداخلي السنوي",
+      "reviewed": false
+    },
+    "phase.land": {
+      "en": "Most you could pay for the land",
+      "ar": "أقصى ما يمكنك دفعه للأرض",
+      "reviewed": false
+    },
+    "phase.end": {
+      "en": "Last money in or out, month",
+      "ar": "آخر شهر تتحرك فيه الأموال",
+      "reviewed": false
+    },
+    "phase.how": {
+      "en": "Same prices, costs and payment rules as Money and report; only the months move. Prices and costs do not rise for later phases.",
+      "ar": "نفس الأسعار والتكاليف وقواعد الدفع في المال والتقرير؛ تتغير الأشهر فقط. لا ترتفع الأسعار والتكاليف للمراحل اللاحقة.",
+      "reviewed": false
+    },
+    "phase.base_first": {
+      "en": "The basement is built with the first phase.",
+      "ar": "يُبنى الطابق السفلي مع المرحلة الأولى.",
+      "reviewed": false
+    },
+    "phase.base_split": {
+      "en": "The basement cost is split by floor area.",
+      "ar": "تُقسم تكلفة الطابق السفلي حسب مساحة الطوابق.",
+      "reviewed": false
+    },
+    "phase.no_land": {
+      "en": "No land price is entered, so both columns use the same calculated land value.",
+      "ar": "لم يُدخل سعر للأرض، لذلك يستخدم العمودان قيمة الأرض المحسوبة نفسها.",
+      "reviewed": false
+    },
+    "phase.none": {
+      "en": "Add buildings first, then split them into phases.",
+      "ar": "أضف مباني أولاً، ثم قسمها إلى مراحل.",
+      "reviewed": false
+    },
+    "phase.intro": {
+      "en": "Build and sell in stages instead of all at once. See which buildings come first, and how the money you need at one time changes.",
+      "ar": "ابنِ وبِع على مراحل بدلاً من دفعة واحدة. شاهد أي المباني تأتي أولاً، وكيف يتغير المال المطلوب في وقت واحد.",
+      "reviewed": false
+    },
+    "phase.one_building": {
+      "en": "This design has one building that stands on its own. Phases need at least two.",
+      "ar": "في هذا التصميم مبنى واحد قائم بذاته. تحتاج المراحل إلى مبنيين على الأقل.",
+      "reviewed": false
+    },
+    "phase.split": {
+      "en": "Split into two phases",
+      "ar": "تقسيم إلى مرحلتين",
+      "reviewed": false
+    },
+    "phase.bad_stands": {
+      "en": "{above} starts before {below}, which carries it.",
+      "ar": "يبدأ {above} قبل {below} الذي يحمله.",
+      "reviewed": false
+    },
+    "phase.bad_empty": {
+      "en": "Phase {n} has no building.",
+      "ar": "لا يوجد مبنى في المرحلة {n}.",
+      "reviewed": false
+    },
+    "phase.month": {
+      "en": "Show month",
+      "ar": "عرض الشهر",
+      "reviewed": false
+    },
+    "phase.all": {
+      "en": "All phases",
+      "ar": "كل المراحل",
+      "reviewed": false
+    },
+    "phase.legend": {
+      "en": "Finished buildings look real, buildings under construction are coloured, later ones are outlines.",
+      "ar": "المباني المكتملة تظهر بشكلها الحقيقي، والتي قيد الإنشاء ملونة، واللاحقة خطوط خارجية.",
+      "reviewed": false
+    },
+    "phase.add": {
+      "en": "Add a phase",
+      "ar": "إضافة مرحلة",
+      "reviewed": false
+    },
+    "phase.which": {
+      "en": "Which building in which phase",
+      "ar": "أي مبنى في أي مرحلة",
+      "reviewed": false
+    },
+    "phase.basement": {
+      "en": "Basement",
+      "ar": "الطابق السفلي",
+      "reviewed": false
+    },
+    "phase.base_opt_first": {
+      "en": "With the first phase",
+      "ar": "مع المرحلة الأولى",
+      "reviewed": false
+    },
+    "phase.base_opt_split": {
+      "en": "Split by floor area",
+      "ar": "تقسيم حسب مساحة الطوابق",
+      "reviewed": false
+    },
+    "phase.money": {
+      "en": "What it does to the money",
+      "ar": "أثرها على المال",
+      "reviewed": false
+    },
+    "phase.off": {
+      "en": "Build in one go again",
+      "ar": "العودة إلى البناء دفعة واحدة",
+      "reviewed": false
+    },
+    "phase.title": {
+      "en": "Phases",
+      "ar": "المراحل",
+      "reviewed": false
+    },
+    "climate.daylight": {
+      "en": "Homes with enough daylight",
+      "ar": "وحدات ذات إضاءة طبيعية كافية",
+      "reviewed": false
+    },
+    "climate.winter": {
+      "en": "Homes with 2 hours of sun on 21 December",
+      "ar": "وحدات تصلها الشمس ساعتين في 21 ديسمبر",
+      "reviewed": false
+    },
+    "climate.summer": {
+      "en": "Sun on the facades on 21 June, hours (less is cooler)",
+      "ar": "ساعات الشمس على الواجهات في 21 يونيو (الأقل أبرد)",
+      "reviewed": false
+    },
+    "climate.shaded": {
+      "en": "Neighbours that lose more than a fifth of their winter sun",
+      "ar": "مبانٍ مجاورة تفقد أكثر من خُمس شمسها الشتوية",
+      "reviewed": false
+    },
+    "climate.lost": {
+      "en": "Winter sun taken from the neighbours",
+      "ar": "شمس الشتاء المأخوذة من الجيران",
+      "reviewed": false
+    },
+    "climate.note": {
+      "en": "Clear sky, with the neighbours as plain blocks. Daylight is an early estimate for one window wall in each home. These figures compare designs; they are not a planning study.",
+      "ar": "سماء صافية، والجيران كتل بسيطة. الإضاءة الطبيعية تقدير أولي لجدار نوافذ واحد في كل وحدة. هذه الأرقام للمقارنة بين التصاميم وليست دراسة تخطيط.",
+      "reviewed": false
+    },
+    "climate.no_neighbours": {
+      "en": "No neighbours are loaded, so nothing is said about them. Import the surroundings from the map first.",
+      "ar": "لم تُحمّل مبانٍ مجاورة، لذلك لا يُقال شيء عنها. استورد المحيط من الخريطة أولاً.",
+      "reviewed": false
+    },
+    "climate.title": {
+      "en": "Sun, daylight and neighbours",
+      "ar": "الشمس والإضاءة الطبيعية والجيران",
+      "reviewed": false
+    },
+    "climate.run": {
+      "en": "Check all designs",
+      "ar": "فحص كل التصاميم",
+      "reviewed": false
+    },
+    "climate.working": {
+      "en": "Checking {n}: {p}%",
+      "ar": "جارٍ فحص {n}: {p}%",
       "reviewed": false
     }
   }

@@ -193,8 +193,8 @@ export function irrRates(flows) {
  * The land price at which profit after finance equals the target share of revenue.
  * Zero when even free land misses the target (`shortfall` says by how much).
  */
-export function residualLand(x, a) {
-  const s = buildSchedule(a), income = x.revenue * s.factor, target = (income * a.target_margin_pct) / 100;
+export function residualLand(x, a, s = buildSchedule(a)) {
+  const income = x.revenue * s.factor, target = (income * a.target_margin_pct) / 100;
   const gap = (land) => cashFlow({ ...x, land }, a, s).profit - target;
   const free = gap(0);
   if (!(free > 0)) return { land: 0, reachable: false, shortfall: -free };
@@ -278,7 +278,7 @@ export function appraise(project, D, f = D?.feasibility) {
   else verdict = land <= rlv.land ? 'meets_target' : 'below_target';
 
   return {
-    status: 'ready', mode, rent, verdict, a, untouched, constructionBasis: constructionBasis(project), disclaimer: APPRAISAL_DISCLAIMER,
+    status: 'ready', basis: { x, run }, mode, rent, verdict, a, untouched, constructionBasis: constructionBasis(project), disclaimer: APPRAISAL_DISCLAIMER,
     residualLand: rlv.land, reachable: rlv.reachable, shortfall: rlv.shortfall,
     residualPerPlotM2: plotArea ? rlv.land / plotArea : null,
     residualPerGfaSqft: gfa ? rlv.land / (gfa * SQFT_PER_M2) : null,

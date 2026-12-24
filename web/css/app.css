@@ -132,8 +132,8 @@ table.t td.n, table.t th.n { text-align: right; font-variant-numeric: tabular-nu
 .mapwrap .map { position: absolute; inset: 0; }
 .main.map-mode { grid-template-columns:56px 330px minmax(0,1fr) 0; }
 .main.map-mode .right { display:none; }
-.maptools { position: absolute; top: 10px; left: 50px; z-index: 1000; display: flex; gap: 6px; flex-wrap:wrap; max-width:calc(100% - 60px); }
-.maphint { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 1000; background: rgba(17, 21, 28, .85); color: #fff; padding: 6px 12px; border-radius: 7px; font-size: 12px; }
+.maptools { position: absolute; top: 78px; inset-inline-start: 92px; z-index: 1000; display: flex; gap: 6px; flex-wrap:wrap; max-width:calc(100% - 180px); }
+.maphint { position: absolute; top: 122px; left: 50%; transform: translateX(-50%); z-index: 1000; background: rgba(17, 21, 28, .85); color: #fff; padding: 6px 12px; border-radius: 7px; font-size: 12px; }
 
 /* ---------- overlays (drawings / compare) */
 .over { position: absolute; inset: 0; z-index: 6; background: var(--bg); display: grid; grid-template-rows: 48px minmax(0, 1fr); }

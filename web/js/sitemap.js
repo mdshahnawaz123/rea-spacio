@@ -18,10 +18,11 @@ export class SiteMap {
         <button class="btn sm" data-a="close">${icon('cube')}Back to 3D</button>
       </div>
       <div class="maphint" style="display:none"></div>
-      <div class="mapstatus note warn" role="status" style="display:none;position:absolute;left:12px;bottom:30px;z-index:1000;max-width:420px;background:white;padding:10px"></div>`;
+      <div class="mapstatus note warn" role="status" style="display:none;position:absolute;inset-inline-start:92px;top:122px;z-index:1000;max-width:420px;background:white;padding:10px"></div>`;
     host.appendChild(this.wrap);
     const L = window.L;
     this.map = L.map(this.wrap.querySelector('.map'), { zoomControl: true }).setView([25.2048, 55.2708], 12);
+    this.map.zoomControl?.setPosition('bottomright');
     // OSM requires a browser Referer. Override only tile images: the app's
     // same-origin policy still protects project URLs on other external requests.
     this.tiles=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {

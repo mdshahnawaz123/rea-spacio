@@ -83,6 +83,10 @@
 .sb-roofs { display: inline-flex; gap: 4px; } .sb-roofs button { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; font-size: 11px; padding: 4px 9px; } .sb-roofs svg { width: 32px; height: 24px; } .sb-roofs button[aria-checked=true] { background: #e6f0ee; border-color: #0f4c4a; color: #0f4c4a; box-shadow: inset 0 0 0 1px #0f4c4a; }
 body.cutaway-on #face-range, body.spacio-presentation-mode #face-range { display: none !important; }
 
+/* working together */
+#team-tags { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 5; } #team-tags span { position: absolute; left: 0; top: 0; color: #fff; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 10px 10px 10px 2px; white-space: nowrap; box-shadow: 0 2px 6px rgba(15, 35, 60, .3); }
+.team-list { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 6px; } .team-list li { display: flex; align-items: center; gap: 9px; } .team-list i { width: 26px; height: 26px; border-radius: 50%; color: #fff; font-style: normal; font-weight: 700; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; flex: none; } .team-list span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .team-list small { color: #52636c; }
+
 /* the Streets panel */
 #streets-panel { position: fixed; inset-inline-end: 84px; top: 80px; z-index: 62; width: 320px; max-height: calc(100vh - 176px); display: flex; flex-direction: column; box-sizing: border-box; background: #fff; color: #17252b; border: 1px solid #d5dce5; border-radius: 12px; box-shadow: 0 10px 30px rgba(15, 35, 60, .18); font-size: 13px; line-height: 1.4; } #streets-panel[hidden] { display: none; }
 #streets-panel header { display: flex; align-items: center; justify-content: space-between; padding: 8px 6px 4px; padding-inline: 14px 6px; } #streets-panel h2 { margin: 0; font-size: 15px; } #streets-panel h3 { margin: 4px 0 0; font-size: 13px; } #streets-panel p { margin: 0; }
@@ -256,3 +260,17 @@ body.showcase-on #options-strip { visibility: hidden; }
   #fit-panel { bottom: 62px !important; max-height: calc(100vh - 130px) !important; }
   #fit-panel section { overflow-x: auto; }
 }
+
+/* ---------- map drawer, and no AI buttons while AI is off */
+.gmap-card { display: grid; gap: 4px; width: 100%; text-align: start; margin-bottom: 8px; background: #fff; font: inherit; cursor: pointer; }
+.gmap-card[aria-pressed="true"] { border-color: #0f4c4a; box-shadow: inset 0 0 0 1px #0f4c4a; }
+.gmap-credit { position: absolute; z-index: 3; bottom: 4px; inset-inline-end: 8px; font-size: 11px; background: rgba(255,255,255,.85); padding: 2px 6px; border-radius: 4px; }
+.place-list { display: grid; gap: 8px; max-height: 50vh; overflow: auto; }
+body.ai-off :is(#dock-btn-chatbot, #btn-top-ai, #ai-key-badge, .ai-mode-tab[data-ai-tab="render"], .ai-mode-tab[data-ai-tab="redraw"]), body.ai-off #ai-studio-card .field-row-split { display: none !important; }
+@media (max-width: 700px) {
+  .maptools { top: 140px !important; inset-inline-start: 10px !important; max-width: calc(100% - 20px) !important; }
+  .maphint { top: 214px !important; width: calc(100% - 60px); }
+  .mapstatus { top: 214px !important; inset-inline: 10px !important; }
+  .mapwrap .leaflet-bottom { bottom: 64px; }
+}
+body.ai-off #btn-top-ai#btn-top-ai#btn-top-ai { display: none !important; }

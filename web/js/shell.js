@@ -21,7 +21,7 @@ export function setupShell({ state, ready, rows, pictures, scene, switchTo, clos
 
   // Panels added by their own modules sit with the other panels on the left
   const dock = $('#spacio-dock');
-  for (const [id, ic, key, label] of [['whatif-btn', 'question', 'top.whatIf', 'What if?'], ['landscape-btn', 'tree', 'top.landscape', 'Landscape'], ['targets-btn', 'scale', 'targets.button', 'Targets']]) {
+  for (const [id, ic, key, label] of [['whatif-btn', 'question', 'top.whatIf', 'What if?'], ['landscape-btn', 'tree', 'top.landscape', 'Landscape'], ['targets-btn', 'scale', 'targets.button', 'Targets'], ['phases-btn', 'columns', 'phase.title', 'Phases']]) {
     const b = document.getElementById(id);
     if (!b || !dock) continue;
     delete b.dataset.i18n;
