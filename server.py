@@ -1068,6 +1068,181 @@ def _validate_phases(phases):
     return None
 
 
+def _validate_roof_uses(zones):
+    """Validate optional project.roofZones list (T-067A)."""
+    if zones is None:
+        return None
+    if not isinstance(zones, list) or len(zones) > 80:
+        return "roofZones must be a list of up to 80 zones"
+    valid_kinds = ("garden", "terrace", "pool", "play", "solar", "plant")
+    for z in zones:
+        if not isinstance(z, dict):
+            return "each roof zone must be an object"
+        if not isinstance(z.get("id"), str) or not z["id"].strip() or len(z["id"]) > 64:
+            return "each roof zone needs an id"
+        if not isinstance(z.get("massId"), str) or not z["massId"].strip():
+            return "each roof zone needs a massId"
+        if z.get("kind") not in valid_kinds:
+            return "roof zone kind is invalid"
+        if "rate" in z and z["rate"] is not None:
+            r = z["rate"]
+            if type(r) is bool or not isinstance(r, (int, float)) or not math.isfinite(r) or r < 0 or r > 1e6:
+                return "roof zone rate must be a non-negative number"
+    return None
+
+
+def _validate_zero_point(site):
+    """Validate optional site.zeroPoint coordinates (T-066)."""
+    if not isinstance(site, dict) or site.get("zeroPoint") is None:
+        return None
+    zp = site["zeroPoint"]
+    if not isinstance(zp, dict):
+        return "site.zeroPoint must be an object"
+    for k in ("x", "y", "easting", "northing", "height"):
+        if k in zp and zp[k] is not None:
+            v = zp[k]
+            if type(v) is bool or not isinstance(v, (int, float)) or not math.isfinite(v):
+                return f"site.zeroPoint.{k} must be a finite number"
+    if "x" not in zp or "y" not in zp:
+        return "site.zeroPoint requires x and y"
+    if "label" in zp and zp["label"] is not None:
+        if not isinstance(zp["label"], str) or len(zp["label"]) > 80:
+            return "site.zeroPoint.label must be a string up to 80 characters"
+    return None
+
+
+def _validate_wind_filter(wf):
+    """Validate optional project.windFilter settings (T-065)."""
+    if wf is None:
+        return None
+    if not isinstance(wf, dict):
+        return "windFilter must be an object"
+    if "sectors" in wf and wf["sectors"] not in (8, 12, 16):
+        return "windFilter.sectors must be 8, 12, or 16"
+    if "months" in wf and wf["months"] is not None:
+        ms = wf["months"]
+        if not isinstance(ms, list) or not ms or len(ms) > 12 or any(type(m) is bool or not isinstance(m, int) or not (1 <= m <= 12) for m in ms):
+            return "windFilter.months must be a non-empty list of integers 1..12"
+    for k in ("hourStart", "hourEnd"):
+        if k in wf and wf[k] is not None:
+            v = wf[k]
+            if type(v) is bool or not isinstance(v, int) or not (0 <= v <= 23):
+                return f"windFilter.{k} must be an integer 0..23"
+    bounds = {"minWs": (0.0, 60.0), "maxWs": (0.0, 60.0), "minT": (-50.0, 65.0), "maxT": (-50.0, 65.0), "comfortSpeed": (0.5, 25.0)}
+    for k, (lo, hi) in bounds.items():
+        if k in wf and wf[k] is not None:
+            v = wf[k]
+            if type(v) is bool or not isinstance(v, (int, float)) or not math.isfinite(v) or not (lo <= v <= hi):
+                return f"windFilter.{k} must be between {lo} and {hi}"
+    return None
+
+
+def _validate_climate_shift(cs):
+    """Validate optional project.climateShift settings (T-064)."""
+    if cs is None:
+        return None
+    if not isinstance(cs, dict):
+        return "climateShift must be an object"
+    for k in ("warmerC", "cityHeatC"):
+        if k in cs and cs[k] is not None:
+            v = cs[k]
+            if type(v) is bool or not isinstance(v, (int, float)) or not math.isfinite(v) or not (0.0 <= v <= 8.0):
+                return f"climateShift.{k} must be between 0 and 8"
+    if "source" in cs and cs["source"] is not None:
+        if not isinstance(cs["source"], str) or len(cs["source"]) > 160:
+            return "climateShift.source must be a string up to 160 characters"
+    if "yearMode" in cs and cs["yearMode"] not in (None, "", "default", "hot", "cool"):
+        return "climateShift.yearMode must be default, hot, or cool"
+    if "year" in cs and cs["year"] is not None:
+        y = cs["year"]
+        if type(y) is bool or not isinstance(y, int) or not (1940 <= y <= 2100):
+            return "climateShift.year must be a valid year"
+    return None
+
+
+def _validate_energy_settings(energy):
+    """Validate optional project.energy overrides (T-063)."""
+    if energy is None:
+        return None
+    if not isinstance(energy, dict):
+        return "energy settings must be an object"
+    bounds = {   # the same limits as ENERGY_LIMITS in web/js/sim/energy.js
+        "u_wall": (0.0, 6.0), "u_window": (0.0, 7.0), "u_roof": (0.0, 6.0), "u_floor": (0.0, 6.0),
+        "g_value": (0.0, 1.0), "shading": (0.0, 1.0), "ach": (0.0, 10.0), "night_ach": (0.0, 15.0),
+        "heat_sp": (0.0, 30.0), "cool_sp": (10.0, 40.0), "mass_kj": (20.0, 800.0),
+        "gains_res": (0.0, 50.0), "gains_office": (0.0, 80.0), "gains_retail": (0.0, 100.0),
+        "comfort_threshold": (15.0, 45.0),
+    }
+    for k, v in energy.items():
+        if k in bounds:
+            lo, hi = bounds[k]
+            if type(v) is bool or not isinstance(v, (int, float)) or not math.isfinite(v) or not (lo <= v <= hi):
+                return f"energy.{k} must be a number between {lo} and {hi}"
+    return None
+
+
+def _validate_noise_extras(sources, walls):
+    """User-placed point/line noise sources and noise walls (T-062)."""
+    num = lambda v, lo, hi: type(v) is not bool and isinstance(v, (int, float)) and math.isfinite(v) and lo <= v <= hi
+    if sources is not None:
+        if not isinstance(sources, list) or len(sources) > 40:
+            return "noiseSources must be a list of at most 40"
+        for s in sources:
+            if not isinstance(s, dict) or not isinstance(s.get("id"), str) or not 1 <= len(s["id"]) <= 40:
+                return "each noise source needs an id"
+            if s.get("kind") not in ("point", "line"):
+                return "noise source kind must be point or line"
+            if not num(s.get("levelDb"), 20, 160):
+                return "noise source levelDb must be 20 to 160"
+            pts = s.get("pts")
+            min_pts = 1 if s["kind"] == "point" else 2
+            if not isinstance(pts, list) or not min_pts <= len(pts) <= 60 or any(not isinstance(p, list) or len(p) != 2 or not all(num(v, -1e6, 1e6) for v in p) for p in pts):
+                return "noise source pts are invalid"
+    if walls is not None:
+        if not isinstance(walls, list) or len(walls) > 40:
+            return "noiseWalls must be a list of at most 40"
+        for w in walls:
+            if not isinstance(w, dict) or not isinstance(w.get("id"), str) or not 1 <= len(w["id"]) <= 40:
+                return "each noise wall needs an id"
+            if not num(w.get("height"), 0.5, 20):
+                return "noise wall height must be 0.5 to 20 m"
+            pts = w.get("pts")
+            if not isinstance(pts, list) or not 2 <= len(pts) <= 60 or any(not isinstance(p, list) or len(p) != 2 or not all(num(v, -1e6, 1e6) for v in p) for p in pts):
+                return "noise wall pts are invalid"
+    return None
+
+
+def _validate_reference_models(models):
+    """Imported OBJ/IFC reference model metadata (outline + height only; mesh stays client-side)."""
+    if models is None:
+        return None
+    if not isinstance(models, list) or len(models) > 20:
+        return "referenceModels must be a list of at most 20"
+    num = lambda v: type(v) is not bool and isinstance(v, (int, float)) and math.isfinite(v) and -1e6 <= v <= 1e6
+    for rm in models:
+        if not isinstance(rm, dict):
+            return "each reference model must be an object"
+        if not isinstance(rm.get("id"), str) or not 1 <= len(rm["id"]) <= 40:
+            return "each reference model needs an id"
+        if not isinstance(rm.get("name", ""), str) or len(rm.get("name", "")) > 120:
+            return "reference model name is invalid"
+        if rm.get("format") not in ("obj", "ifc"):
+            return "reference model format must be obj or ifc"
+        pos = rm.get("pos", [0, 0, 0])
+        if not isinstance(pos, list) or len(pos) != 3 or not all(num(v) for v in pos):
+            return "reference model pos must be three numbers"
+        if not num(rm.get("rotDeg", 0)):
+            return "reference model rotDeg must be a number"
+        if not num(rm.get("height", 0)) or rm.get("height", 0) < 0:
+            return "reference model height must be non-negative"
+        outer = rm.get("outer", [])
+        if not isinstance(outer, list) or len(outer) > 64 or any(not isinstance(p, list) or len(p) != 2 or not all(num(v) for v in p) for p in outer):
+            return "reference model outer must be up to 64 2D points"
+        if not isinstance(rm.get("visible", True), bool) or not isinstance(rm.get("asNeighbour", False), bool):
+            return "reference model visible and asNeighbour must be booleans"
+    return None
+
+
 def _validate_comments(comments):
     """Model-pinned comments (web/js/comments.js holds the same limits)."""
     if comments is None:
@@ -1303,7 +1478,16 @@ def _validate_project_document(doc):
     name = doc.get("name")
     if name is not None and (not isinstance(name, str) or len(name) > 300):
         return "project name must be a string up to 300 characters"
-    comment_err = _validate_comments(doc.get("comments"))
+    comment_err = (
+        _validate_comments(doc.get("comments"))
+        or _validate_reference_models(doc.get("referenceModels"))
+        or _validate_noise_extras(doc.get("noiseSources"), doc.get("noiseWalls"))
+        or _validate_energy_settings(doc.get("energy"))
+        or _validate_climate_shift(doc.get("climateShift"))
+        or _validate_wind_filter(doc.get("windFilter"))
+        or _validate_zero_point(doc.get("site"))
+        or _validate_roof_uses(doc.get("roofZones"))
+    )
     if comment_err:
         return comment_err
     if "confidential" in doc and type(doc.get("confidential")) is not bool:
@@ -2142,6 +2326,44 @@ class Handler(SimpleHTTPRequestHandler):
                 lat, lon = round(float(q["lat"][0]), 2), round(float(q["lon"][0]), 2)
             except Exception:
                 return self._err(400, "lat and lon are required")
+            if (q.get("years") or [""])[0] == "10":
+                if not (math.isfinite(lat) and math.isfinite(lon) and -90 <= lat <= 90 and -180 <= lon <= 180):
+                    return self._err(400, "Valid coordinates are required")
+                y1 = time.gmtime().tm_year - 1
+                y0 = y1 - 9
+                fn10 = os.path.join(CLIMATE, f"{lat}_{lon}_years10_{y0}_{y1}.json")
+                if os.path.exists(fn10):
+                    with open(fn10, encoding="utf-8") as fh:
+                        return self._json(200, json.load(fh))
+                url10 = ARCHIVE + "?" + urllib.parse.urlencode({
+                    "latitude": lat, "longitude": lon,
+                    "start_date": f"{y0}-01-01", "end_date": f"{y1}-12-31",
+                    "daily": "temperature_2m_mean", "timezone": "auto",
+                })
+                try:
+                    req = urllib.request.Request(url10, headers={"User-Agent": UA})
+                    with urllib.request.urlopen(req, timeout=60) as r:
+                        d10 = json.loads(r.read().decode("utf-8"))
+                    daily = d10.get("daily") or {}
+                    times, temps = daily.get("time", []), daily.get("temperature_2m_mean", [])
+                    by_y = {}
+                    for ts, tv in zip(times, temps):
+                        if tv is None:
+                            continue
+                        yr = int(ts[:4])
+                        by_y.setdefault(yr, []).append(float(tv))
+                    years_list = [{"year": yr, "mean_t": round(sum(vs) / len(vs), 2)} for yr, vs in sorted(by_y.items()) if len(vs) >= 350]
+                    if not years_list:
+                        raise ValueError("no full years returned")
+                    hottest = max(years_list, key=lambda x: x["mean_t"])
+                    coolest = min(years_list, key=lambda x: x["mean_t"])
+                    out10 = {"lat": lat, "lon": lon, "years": years_list, "hottest": hottest, "coolest": coolest, "source": "Open-Meteo historical weather (ERA5)"}
+                    os.makedirs(CLIMATE, exist_ok=True)
+                    with open(fn10, "w", encoding="utf-8") as fh:
+                        json.dump(out10, fh)
+                    return self._json(200, out10)
+                except Exception as e:
+                    return self._err(502, f"10-year climate summary failed ({type(e).__name__}).")
             try:
                 year = int((q.get("year") or ["2023"])[0])
                 if not (math.isfinite(lat) and math.isfinite(lon) and -90 <= lat <= 90 and -180 <= lon <= 180 and 1940 <= year <= time.gmtime().tm_year - 1):
@@ -3207,6 +3429,10 @@ class Handler(SimpleHTTPRequestHandler):
             if 'project' in body:
                 try:
                     val_err = _validate_project_document(body['project'])
+                    if val_err and val_err.startswith("energy."):
+                        # saved before these limits existed: energy values that did not change must not block saving other work
+                        if (_read(pid).get("project") or {}).get("energy") == body["project"].get("energy"):
+                            val_err = _validate_project_document({**body["project"], "energy": None})
                 except Exception as e:
                     return self._err(400, f"Malformed project document: {e}")
                 if val_err:

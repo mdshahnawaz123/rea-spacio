@@ -15,7 +15,9 @@ import { H, N } from './util.js';
 import { hasRoofShape, roofShape, roofSurfaceAt } from './roof-shapes.js';
 import { hasFacadeSystem } from './facade-system.js';
 import { ZONE_KINDS } from './landscape.js';
-import { BANDS } from './streets.js';
+import { BANDS, streetTrees } from './streets.js';
+import { buildStreetPlanView, streetCrown } from './street-section.js';
+import { buildAccessDiagram } from './access-diagram.js';
 
 export const PAPER_SIZES = Object.freeze({
   A3: Object.freeze({ name: 'A3', w: 420, h: 297, margin: 6, titleW: 74 }),
@@ -1127,6 +1129,59 @@ export function buildSheets(project, D, opts = {}) {
     const prims = [{ t: 'poly', pts: ramp.profile, closed: false, cls: 'outline' }, { t: 'text', p: [0, 2], s: `Inclination 1:${N(ramp.ratio)} · ${N(ramp.grade, 2)}% · main run ${N(ramp.run, 2)} m`, size: 3, anchor: 'start', rot: 0 }, { t: 'text', p: [0, 4], s: `Drop ${N(ramp.drop, 2)} m · total ${N(ramp.length, 2)} m · landings ${N(ramp.landing, 2)} m · easing ${N(ramp.transition || 0, 2)} m each`, size: 3, anchor: 'start', rot: 0 }, { t: 'text', p: [0, -ramp.drop - 2], s: ramp.valid ? (ramp.connected ? `Aisle connection: ${ramp.servedBays} served bays · steering / overhead geometry not checked` : ramp.connectionIssue) : ramp.issue, size: 2.8, anchor: 'start', rot: 0 }];
     if (ramp.clearance?.enabled) prims.push({ t: 'text', p: [0, -ramp.drop - 4], s: `Underside ${N(ramp.clearance.minimumBottom * 1000, 0)} mm after margin · declared roof allowance ${N(ramp.clearance.roofClearance, 2)} m · no overhead survey`, size: 2.8, anchor: 'start', rot: 0 });
     add('A-103', 'First-basement ramp section', [{ title: 'Concept ramp profile · declared clearance requires independent verification', prims, plan: false }]);
+  }
+
+  const activeAlt = project.alternatives?.find((a) => a.id === project.activeAlt) || { streets: D.streets || [] };
+  const spView = buildStreetPlanView(project, D, activeAlt);
+  if (spView) {
+    const prims = [...ringPrims(D.plot, 'plot')];
+    for (const st of spView.streets) {
+      for (const b of st.bands) {
+        const col = BANDS[b.kind]?.css || '#cbd5e1';
+        for (const s of b.region) prims.push(shapeFill(s, 'unit', col));
+      }
+      const midBand = st.bands[Math.floor(st.bands.length / 2)];
+      if (midBand?.region?.[0]) {
+        prims.push({ t: 'text', p: P.regionCentroid(midBand.region), s: `${st.name} (${N(st.width, 1)} m)`, size: 2.8, rot: 0 });
+      }
+    }
+    for (const tr of streetTrees(activeAlt, streetCrown)) {
+      prims.push({ t: 'circle', c: [tr.x, tr.y], r: tr.canopy / 2, cls: 'outline' });
+    }
+    if (spView.hasTerrain) {
+      for (const c of spView.contours) {
+        for (const seg of c.segs) prims.push({ t: 'poly', pts: seg, closed: false, cls: c.major ? 'contourMajor' : 'contour' });
+        prims.push({ t: 'text', p: c.segs[Math.floor(c.segs.length / 2)][0], s: N(c.level, 1), size: 2.0, color: '#8a7f65' });
+      }
+    }
+    const legNames = [...new Set(spView.streets.flatMap((s) => s.bands.map((b) => `${b.kind} ${N(b.w, 1)}m`)))].slice(0, 8).join(' · ');
+    prims.push({ t: 'text', p: [pb.x0, pb.y0 - 4], s: `Legend: ${legNames}${spView.hasTerrain ? ' · Ground height lines (m)' : ''}`, size: 2.5, anchor: 'start', rot: 0 });
+    add('L-100', 'Street plan', [{ title: `Street plan (${spView.streets.length} street${spView.streets.length > 1 ? 's' : ''})`, prims, plan: true }]);
+  }
+
+  // T-067B: Access diagram sheet (entrances, cores, walking routes, car entry & ramp if basement, planted areas)
+  if (D.masses?.length) {
+    const accDiag = buildAccessDiagram(project, D);
+    const prims = [...ringPrims(D.plot, 'plot')];
+    for (const s of accDiag.planted) prims.push(shapeFill(s, 'unit', '#c5ddb3'));
+    for (const x of D.masses) prims.push(...ringPrims(x.m.shapes, 'outline'));
+    for (const c of accDiag.cores) prims.push(shapeFill(c, 'core'));
+    for (const s of accDiag.ramp) prims.push(shapeFill(s, 'ramp'));
+    for (const r of accDiag.walkRoutes) prims.push({ t: 'poly', pts: r.pts, closed: false, cls: 'stairPath' });
+    for (const pts of accDiag.manualWalks) prims.push({ t: 'poly', pts, closed: false, cls: 'stairPath' });
+    for (const e of accDiag.entrances) {
+      prims.push({ t: 'circle', c: e.p, r: 1.4, cls: 'cutline' });
+      prims.push({ t: 'text', p: [e.p[0], e.p[1] + 2.2], s: `IN: ${e.name}${e.assumed ? ' (assumed)' : ''}`, size: 2.3, rot: 0 });
+    }
+    if (accDiag.carEntry) {
+      prims.push({ t: 'circle', c: accDiag.carEntry, r: 1.8, cls: 'outline' });
+      prims.push({ t: 'text', p: [accDiag.carEntry[0], accDiag.carEntry[1] - 2.4], s: 'CAR ENTRY', size: 2.3, rot: 0 });
+    }
+    if (accDiag.hasRamp) prims.push({ t: 'text', p: P.regionCentroid(accDiag.ramp), s: 'BASEMENT RAMP', size: 2.3, rot: 0 });
+    const assumed = accDiag.entrances.filter((e) => e.assumed).length, lost = accDiag.noRoute.length;
+    const leg = `Legend: Entrances (${accDiag.entrances.length}${assumed ? `, ${assumed} assumed: no entrance door chosen` : ''}) · Stair and lift cores (${accDiag.cores.length}) · Walking routes${lost ? ` (${lost} not found)` : ''}${accDiag.planted.length ? ' · Planted areas' : ''}${accDiag.hasRamp ? ' · Basement ramp' : ''}`;
+    prims.push({ t: 'text', p: [pb.x0, pb.y0 - 4], s: leg, size: 2.5, anchor: 'start', rot: 0 });
+    add('A-105', 'Access diagram', [{ title: 'Site access & circulation diagram', prims, plan: true }], { accessDiagram: accDiag });
   }
 
   const roofSpaces = D.masses.filter((x) => x.roofSpace);

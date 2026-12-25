@@ -1,0 +1,7 @@
+# Tests that need something that is never in the repository. On any other computer they are reported as "not possible here",
+# never as passed. One per line: test, what it needs (a path in this folder, or an environment variable), why.
+tests/residential_masterplan_recheck.mjs | output/parcel-review | drawings of a real plot (private)
+tests/residential_workflow.mjs | output/parcel-review | drawings of a real plot (private)
+tests/test_release_blockers_recheck.mjs | output/parcel-review | drawings of a real plot (private)
+tests/test_corridor_tiling.mjs | tests/test_corridor_tiling.mjs | made with a private plan; the file itself is not in the public repository
+tests/test_backend.py::BackendTests::test_expo_generative_endpoint | $SPACIO_EXPO_DIR | the separate ExpoDesignAI program (optional)

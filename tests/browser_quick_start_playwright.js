@@ -30,7 +30,7 @@ function pdf(lines) {
       await page.goto(`${base}/`, { waitUntil: 'domcontentloaded' });
       await page.waitForFunction(() => document.querySelector('#projectsGrid, .project-card, #cardQuickAdd'));
       await page.click('#btnOpenNewModal'); await page.fill('#inputProjectName', name); await page.click('#btnSubmitNewProject');
-      await page.waitForSelector('#quick-start', { timeout: 60000 });
+      await page.click('#site-start [data-ss="size"]', { timeout: 60000 }); await page.waitForSelector('#quick-start');      // a new project asks for the place first
     };
     const fits = (sel) => page.evaluate((q) => { const e = document.querySelector(q); return e.scrollWidth <= e.clientWidth + 1; }, sel);
 

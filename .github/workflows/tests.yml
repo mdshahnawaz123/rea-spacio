@@ -1,0 +1,58 @@
+# Runs all automatic tests on every change. What each one protects: docs/AUTOMATIC_TESTS.md. It never deploys anything.
+name: Tests
+on:
+  push: { branches: [main, stage-1] }
+  pull_request:
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "tests-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  figures:
+    name: Figures, privacy, deliberate mistakes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: python tools/checks/run.py quick
+        env: { PRIVATE_WORDS: "${{ secrets.PRIVATE_WORDS }}" }
+      - run: python tools/checks/deliberate_errors.py
+  unit:
+    name: Calculations and server
+    needs: figures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { part: ["1/2", "2/2"] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r tests/requirements.txt
+      - run: python tools/checks/run.py unit server --part ${{ matrix.part }}
+        env: { PRIVATE_WORDS: "${{ secrets.PRIVATE_WORDS }}" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "report-unit-${{ strategy.job-index }}", path: output/checks/report.md }
+  browser:
+    name: The app in a browser
+    needs: figures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy: { fail-fast: false, matrix: { part: ["1/3", "2/3", "3/3"] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" @playwright/test@1.64.1 && "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+      - run: PLAYWRIGHT_PATH="$RUNNER_TEMP/pw" python tools/checks/run.py browser --part ${{ matrix.part }}
+        env: { PRIVATE_WORDS: "${{ secrets.PRIVATE_WORDS }}" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "report-browser-${{ strategy.job-index }}", path: output/checks/report.md }

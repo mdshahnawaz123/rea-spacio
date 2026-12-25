@@ -27,6 +27,7 @@ export function bboxAround(origin, radius) {
 const ROAD_W = { motorway: 24, trunk: 20, primary: 16, secondary: 13, tertiary: 10, unclassified: 8, residential: 8, living_street: 6, service: 5, pedestrian: 6, footway: 2.5, cycleway: 2.5, path: 2, steps: 2 };
 const closed = (g) => g.length > 3 && g[0].lat === g[g.length - 1].lat && g[0].lon === g[g.length - 1].lon;
 
+const saysHeight = (t) => /\d/.test(`${t.height || ''}${t['building:levels'] || ''}`);
 function heightOf(t) {
   const num = (v) => { const m = String(v || '').match(/[\d.]+/); return m ? parseFloat(m[0]) : NaN; };
   let h = num(t.height);
@@ -52,7 +53,7 @@ export function parseOSM(data, origin, plot) {
       const g = el.geometry;
       if (t.building && closed(g)) {
         const r = L(g).slice(0, -1);
-        if (r.length >= 3 && !onPlot(r)) ctx.buildings.push({ outer: P.ccw(r), h: heightOf(t), name: t.name || '', osm: el.id });
+        if (r.length >= 3 && !onPlot(r)) ctx.buildings.push({ outer: P.ccw(r), h: heightOf(t), name: t.name || '', osm: el.id, ...(saysHeight(t) ? {} : { assumed: true }) });
       } else if (t.highway && !closed(g)) {
         ctx.roads.push({ pts: L(g), kind: t.highway, name: t.name || '', width: ROAD_W[t.highway] || 6 });
       } else if (closed(g) && (/park|garden|pitch|playground/.test(t.leisure || '') || /grass|forest|meadow|recreation_ground|village_green/.test(t.landuse || '') || /wood|scrub|grassland/.test(t.natural || ''))) {
@@ -64,7 +65,7 @@ export function parseOSM(data, origin, plot) {
       const outers = el.members.filter((m) => m.role === 'outer' && m.geometry && closed(m.geometry));
       for (const m of outers) {
         const r = L(m.geometry);
-        if (t.building) { const rr = r.slice(0, -1); if (!onPlot(rr)) ctx.buildings.push({ outer: P.ccw(rr), h: heightOf(t), name: t.name || '' }); }
+        if (t.building) { const rr = r.slice(0, -1); if (!onPlot(rr)) ctx.buildings.push({ outer: P.ccw(rr), h: heightOf(t), name: t.name || '', ...(saysHeight(t) ? {} : { assumed: true }) }); }
         else if (t.natural === 'water' || t.water) addArea(ctx.waters, r);
       }
     }

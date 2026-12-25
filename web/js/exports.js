@@ -19,6 +19,7 @@ import { buildingGrid } from './structure.js';
 import { assertIFC } from './ifc-validate.js';
 import { roofLightOpening } from './ifc-roof-lights.js';
 import { parkingModel, BASEMENT, streetsModel, STREET_SURFACE_THICKNESS } from './export-site.js';
+import { hasZeroPoint, zeroOffset } from './street-section.js';
 import { coreItems, stairSolids, itemFootprint, itemKey } from './export-cores.js';
 import { homeDoors, HOME_DOOR } from './export-doors.js';
 import { modelParts, prismTriangles } from './export-solids.js';
@@ -49,6 +50,12 @@ export function toIFC(project, D, altName, opts = {}) {
   const X = dir(1, 0, 0), Z = dir(0, 0, 1), O = pt3(0, 0, 0);
   const ax0 = e(`IFCAXIS2PLACEMENT3D(${O},${Z},${X})`);
   const ctx = e(`IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,${ax0},$)`);
+  const zp = project.site?.zeroPoint;
+  if (hasZeroPoint(zp)) {
+    const zOff = zeroOffset(zp);
+    const crs = e(`IFCPROJECTEDCRS(${q(zp.label || 'Local')},$,$,$,$,$,$)`);
+    e(`IFCMAPCONVERSION(${ctx},${crs},${f(zOff.dx)},${f(zOff.dy)},${f(zOff.dz)},1.,0.,1.)`);
+  }
   const body = e(`IFCGEOMETRICREPRESENTATIONSUBCONTEXT('Body','Model',*,*,*,*,${ctx},$,.MODEL_VIEW.,$)`);
   const units = e(`IFCUNITASSIGNMENT((${e('IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.)')},${e('IFCSIUNIT(*,.AREAUNIT.,$,.SQUARE_METRE.)')},${e('IFCSIUNIT(*,.VOLUMEUNIT.,$,.CUBIC_METRE.)')},${e('IFCSIUNIT(*,.PLANEANGLEUNIT.,$,.RADIAN.)')}))`);
   const proj = e(`IFCPROJECT('${guid()}',${oh},${q(project.name)},${q(altName || '')},$,$,$,(${ctx}),${units})`);
@@ -525,44 +532,47 @@ export function toOBJ(project, D) {
 
 export function toDXF3D(project, D) {
   const dx = new DXF();
+  const zOff = zeroOffset(project.site?.zeroPoint);
+  const sh2 = (ring) => (zOff.dx || zOff.dy) ? ring.map((p) => [p[0] + zOff.dx, p[1] + zOff.dy]) : ring;
+  const sh3 = (p) => [p[0] + zOff.dx, p[1] + zOff.dy, p[2] + zOff.dz];
   for (const s of D.plot) {
-    dx.poly(s.outer, true, dx.layer('SITE-PLOT', 1));
-    for (const h of s.holes || []) dx.poly(h, true, dx.layer('SITE-PLOT', 1));
+    dx.poly(sh2(s.outer), true, dx.layer('SITE-PLOT', 1), zOff.dz);
+    for (const h of s.holes || []) dx.poly(sh2(h), true, dx.layer('SITE-PLOT', 1), zOff.dz);
   }
   for (const s of D.buildable) {
-    dx.poly(s.outer, true, dx.layer('SITE-SETBACK', 2));
-    for (const h of s.holes || []) dx.poly(h, true, dx.layer('SITE-SETBACK', 2));
+    dx.poly(sh2(s.outer), true, dx.layer('SITE-SETBACK', 2), zOff.dz);
+    for (const h of s.holes || []) dx.poly(sh2(h), true, dx.layer('SITE-SETBACK', 2), zOff.dz);
   }
-  for (const b of project.site.context?.buildings || []) dx.poly(b.outer, true, dx.layer('CONTEXT', 8));
+  for (const b of project.site.context?.buildings || []) dx.poly(sh2(b.outer), true, dx.layer('CONTEXT', 8), zOff.dz);
   const colors = { residential: 30, office: 5, retail: 6, hotel: 200, parking: 8 };
   for (const { x, pos } of massGeometries(D)) {
     const ly = dx.layer(`MASS-${x.m.use.toUpperCase()}`, colors[x.m.use] || 7);
-    for (let k = 0; k < pos.length; k += 9) dx.face([pos[k], pos[k + 1], pos[k + 2]], [pos[k + 3], pos[k + 4], pos[k + 5]], [pos[k + 6], pos[k + 7], pos[k + 8]], null, ly);
+    for (let k = 0; k < pos.length; k += 9) dx.face(sh3([pos[k], pos[k + 1], pos[k + 2]]), sh3([pos[k + 3], pos[k + 4], pos[k + 5]]), sh3([pos[k + 6], pos[k + 7], pos[k + 8]]), null, ly);
   }
   const cache = new Map();
   for (const part of modelParts(project, D)) {
     const name = part.kind === 'Home' ? `HOMES-${part.info.HomeType}` : part.kind === 'Parking bay' ? 'PARKING-BAYS' : part.kind;
     const ly = dx.layer(name.toUpperCase().replace(/[^A-Z0-9]+/g, '-'), { Home: 40, Core: 1, Corridor: 9, Stair: 3, 'Lift shaft': 4, 'Parking bay': 2 }[part.kind] || 8);
     const { pos } = prismTriangles(THREE, part, cache);
-    for (let k = 0; k < pos.length; k += 9) dx.face(...[0, 3, 6].map((o) => [pos[k + o], pos[k + o + 1], pos[k + o + 2] + part.z0]), null, ly);
+    for (let k = 0; k < pos.length; k += 9) dx.face(...[0, 3, 6].map((o) => sh3([pos[k + o], pos[k + o + 1], pos[k + o + 2] + part.z0])), null, ly);
   }
-  for(const x of D.masses) for(let k=1;k<x.m.floors;k++) for(const s of x.m.shapes) dx.poly(s.outer,true,dx.layer('FLOOR-LINES',9),floorBase(x.m,k));
+  for(const x of D.masses) for(let k=1;k<x.m.floors;k++) for(const s of x.m.shapes) dx.poly(sh2(s.outer),true,dx.layer('FLOOR-LINES',9),floorBase(x.m,k)+zOff.dz);
   const streets = streetsModel(project, D);
   if (!streets.empty) {
-    const z0 = 0;                 // same zero as the buildings
+    const z0 = zOff.dz;                 // same zero as the buildings
     for (const strip of streets.strips) {
       const ly = dx.layer(strip.dxfLayer.layer, strip.dxfLayer.color);
       for (const s of strip.region) {
-        if (s.outer?.length >= 3) dx.poly(P.ccw(s.outer), true, ly, z0);
-        for (const h of s.holes || []) if (h?.length >= 3) dx.poly(P.cw(h), true, ly, z0);
+        if (s.outer?.length >= 3) dx.poly(sh2(P.ccw(s.outer)), true, ly, z0);
+        for (const h of s.holes || []) if (h?.length >= 3) dx.poly(sh2(P.cw(h)), true, ly, z0);
       }
     }
     const markLy = dx.layer('STREET-MARKING', 7);
-    for (const [a, b] of streets.markings) dx.line([a[0], a[1], z0], [b[0], b[1], z0], markLy);
+    for (const [a, b] of streets.markings) dx.line(sh3([a[0], a[1], 0]), sh3([b[0], b[1], 0]), markLy);
     const centreLy = dx.layer('STREET-CENTRE', 1);
-    for (const c of streets.centres) dx.poly(c.points, false, centreLy, z0);
+    for (const c of streets.centres) dx.poly(sh2(c.points), false, centreLy, z0);
     const treeLy = dx.layer('STREET-TREE', 3);
-    for (const tr of streets.trees) dx.circle(tr.x, tr.y, Math.max(0.5, tr.crownWidth / 2), treeLy, z0);
+    for (const tr of streets.trees) dx.circle(tr.x + zOff.dx, tr.y + zOff.dy, Math.max(0.5, tr.crownWidth / 2), treeLy, z0);
   }
   return dx.toString();
 }
@@ -708,7 +718,8 @@ export async function toRhino(project, D, altName) {
     const L = new rh.Layer(); L.name = name; L.color = { r: rgb[0], g: rgb[1], b: rgb[2], a: 255 };
     return (layers[name] = doc.layers().add(L));
   };
-  const curve = (ring, z) => { const pl = new rh.Polyline(ring.length + 1); for (const p of [...ring, ring[0]]) pl.add(p[0], p[1], z); return pl.toNurbsCurve(); };
+  const zOff = zeroOffset(project.site?.zeroPoint);
+  const curve = (ring, z) => { const pl = new rh.Polyline(ring.length + 1); for (const p of [...ring, ring[0]]) pl.add(p[0] + zOff.dx, p[1] + zOff.dy, z + zOff.dz); return pl.toNurbsCurve(); };
   const add = (geo, li, name, user = {}) => { const a = new rh.ObjectAttributes(); a.layerIndex = li; a.name = name; for (const [k, v] of Object.entries(user)) a.setUserString(k, String(v)); doc.objects().add(geo, a); };
   const site = layer('Site', [200, 60, 50]), setb = layer('Setback', [210, 160, 40]), ctxL = layer('Context', [160, 160, 160]), floorsL = layer('Floor outlines', [120, 120, 120]);
   for (const s of D.plot) {

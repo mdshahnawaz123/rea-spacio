@@ -1,7 +1,7 @@
 {
   "_meta": {
     "note": "Every Arabic string starts with reviewed=false for native UAE AEC reviewer sign-off before production launch.",
-    "total_strings": 2231
+    "total_strings": 2479
   },
   "strings": {
     "app.title": {
@@ -10559,11 +10559,6 @@
       "ar": "تعذر تحميل خريطة الشوارع. تحقق من الاتصال بالإنترنت.",
       "reviewed": false
     },
-    "gmap.flat": {
-      "en": "The street map lies flat. On sloping ground parts of it are hidden.",
-      "ar": "خريطة الشوارع مسطحة. على الأرض المنحدرة تختفي أجزاء منها.",
-      "reviewed": false
-    },
     "gmap.search_off": {
       "en": "The address search did not answer. Try again, or open the map and find the place by hand.",
       "ar": "لم يُجب البحث عن العنوان. حاول مرة أخرى، أو افتح الخريطة وابحث عن المكان يدوياً.",
@@ -11157,6 +11152,1404 @@
     "comments.me": {
       "en": "Me",
       "ar": "أنا",
+      "reviewed": false
+    },
+    "refmodel.button": {
+      "en": "Reference model",
+      "ar": "نموذج مرجعي",
+      "reviewed": false
+    },
+    "refmodel.title": {
+      "en": "Reference model (OBJ / IFC)",
+      "ar": "نموذج مرجعي (OBJ / IFC)",
+      "reviewed": false
+    },
+    "refmodel.close": {
+      "en": "Close",
+      "ar": "إغلاق",
+      "reviewed": false
+    },
+    "refmodel.session_note": {
+      "en": "Read in your browser only (never uploaded). Full mesh stays for this session only; a simplified outline and height are saved with the project. Never counted in GFA, homes, cost or checks.",
+      "ar": "يُقرأ في المتصفح فقط (لا يُرفع للخادم). تبقى الشبكة الكاملة لهذه الجلسة فقط؛ ويُحفظ المخطط المبسط والارتفاع مع المشروع. لا يُحسب أبداً في المساحة الطابقية أو الوحدات أو التكلفة أو الفحوصات.",
+      "reviewed": false
+    },
+    "refmodel.obj_units": {
+      "en": "OBJ units",
+      "ar": "وحدات OBJ",
+      "reviewed": false
+    },
+    "refmodel.obj_up": {
+      "en": "OBJ up axis",
+      "ar": "المحور العلوي لـ OBJ",
+      "reviewed": false
+    },
+    "refmodel.choose_file": {
+      "en": "Import OBJ or IFC…",
+      "ar": "استيراد OBJ أو IFC…",
+      "reviewed": false
+    },
+    "refmodel.reading": {
+      "en": "Reading model…",
+      "ar": "جارٍ قراءة النموذج…",
+      "reviewed": false
+    },
+    "refmodel.imported": {
+      "en": "Reference model loaded.",
+      "ar": "تم تحميل النموذج المرجعي.",
+      "reviewed": false
+    },
+    "refmodel.limit_reached": {
+      "en": "Maximum of 20 reference models reached.",
+      "ar": "تم بلوغ الحد الأقصى البالغ 20 نموذجاً مرجعياً.",
+      "reviewed": false
+    },
+    "refmodel.parse_failed": {
+      "en": "Could not read this model file.",
+      "ar": "تعذرت قراءة ملف النموذج.",
+      "reviewed": false
+    },
+    "refmodel.elements_read": {
+      "en": "elements read",
+      "ar": "عنصر مقروء",
+      "reviewed": false
+    },
+    "refmodel.triangles": {
+      "en": "triangles",
+      "ar": "مثلث",
+      "reviewed": false
+    },
+    "refmodel.outline_only": {
+      "en": "saved outline only",
+      "ar": "مخطط محفوظ فقط",
+      "reviewed": false
+    },
+    "refmodel.turn_deg": {
+      "en": "Turn (°)",
+      "ar": "الدوران (°)",
+      "reviewed": false
+    },
+    "refmodel.as_neighbour": {
+      "en": "Counts as a neighbour for sun and views",
+      "ar": "يُحسب كمجاور للشمس والإطلالات",
+      "reviewed": false
+    },
+    "refmodel.hide": {
+      "en": "Hide",
+      "ar": "إخفاء",
+      "reviewed": false
+    },
+    "refmodel.show": {
+      "en": "Show",
+      "ar": "إظهار",
+      "reviewed": false
+    },
+    "refmodel.remove": {
+      "en": "Remove",
+      "ar": "إزالة",
+      "reviewed": false
+    },
+    "refmodel.empty": {
+      "en": "No reference models loaded yet.",
+      "ar": "لم يتم تحميل نماذج مرجعية بعد.",
+      "reviewed": false
+    },
+    "rain.allowed_out": {
+      "en": "Max leaving plot (m³)",
+      "ar": "الحد الأقصى المغادر للأرض (م³)",
+      "reviewed": false
+    },
+    "rain.allowed_placeholder": {
+      "en": "Optional limit…",
+      "ar": "حد اختياري…",
+      "reviewed": false
+    },
+    "rain.tank_depth": {
+      "en": "Tank depth (m)",
+      "ar": "عمق الخزان (م)",
+      "reviewed": false
+    },
+    "rain.bare_ground": {
+      "en": "Ground today (bare)",
+      "ar": "الأرض الحالية (جرداء)",
+      "reviewed": false
+    },
+    "rain.before_after": {
+      "en": "Before (bare ground) vs. Design",
+      "ar": "قبل (الأرض الجرداء) مقابل التصميم",
+      "reviewed": false
+    },
+    "rain.storage_title": {
+      "en": "Storage size",
+      "ar": "حجم التخزين",
+      "reviewed": false
+    },
+    "rain.storage_needed": {
+      "en": "Storage needed",
+      "ar": "التخزين المطلوب",
+      "reviewed": false
+    },
+    "rain.tank_area": {
+      "en": "Tank area at {d} m depth",
+      "ar": "مساحة الخزان بعمق {d} م",
+      "reviewed": false
+    },
+    "rain.storage_prompt": {
+      "en": "Type the most water allowed to leave the plot (m³) above to size storage.",
+      "ar": "أدخل أقصى كمية مسموح بمغادرتها للأرض (م³) أعلاه لحساب حجم التخزين.",
+      "reviewed": false
+    },
+    "rain.doors_title": {
+      "en": "Doors and basements",
+      "ar": "الأبواب والأقبية",
+      "reviewed": false
+    },
+    "rain.status_dry": {
+      "en": "dry",
+      "ar": "جاف",
+      "reviewed": false
+    },
+    "rain.status_at": {
+      "en": "water at the door",
+      "ar": "مياه عند الباب",
+      "reviewed": false
+    },
+    "rain.status_in": {
+      "en": "water comes in",
+      "ar": "دخول مياه",
+      "reviewed": false
+    },
+    "rain.threshold_cm": {
+      "en": "Threshold cm",
+      "ar": "العتبة سم",
+      "reviewed": false
+    },
+    "rain.help_title": {
+      "en": "What could help (calculated, not applied)",
+      "ar": "ما قد يساعد (محسوب، غير مطبّق)",
+      "reviewed": false
+    },
+    "rain.help_thr15": {
+      "en": "Thresholds +15 cm: {a} of {b} doors with water coming in",
+      "ar": "رفع العتبات +15 سم: {a} من {b} أبواب بدخول مياه",
+      "reviewed": false
+    },
+    "rain.help_thr30": {
+      "en": "Thresholds +30 cm: {a} of {b} doors with water coming in",
+      "ar": "رفع العتبات +30 سم: {a} من {b} أبواب بدخول مياه",
+      "reviewed": false
+    },
+    "rain.help_paving": {
+      "en": "25% paving to planting: {v} m³ leaving ({r} m³ less)",
+      "ar": "تحويل 25% أرصفة لمزروعات: {v} م³ مغادرة ({r} م³ أقل)",
+      "reviewed": false
+    },
+    "rain.help_storage": {
+      "en": "Storage ({s} m³): {v} m³ leaving plot",
+      "ar": "تخزين ({s} م³): {v} م³ مغادرة للأرض",
+      "reviewed": false
+    },
+    "noise.button": {
+      "en": "Noise sources",
+      "ar": "مصادر الضوضاء",
+      "reviewed": false
+    },
+    "noise.panel_title": {
+      "en": "Noise sources & barriers",
+      "ar": "مصادر الضوضاء والحواجز",
+      "reviewed": false
+    },
+    "noise.close": {
+      "en": "Close",
+      "ar": "إغلاق",
+      "reviewed": false
+    },
+    "noise.run": {
+      "en": "Run noise",
+      "ar": "تشغيل الضوضاء",
+      "reviewed": false
+    },
+    "noise.ask_wall": {
+      "en": "Ask a wall",
+      "ar": "اسأل جداراً",
+      "reviewed": false
+    },
+    "noise.click_wall_hint": {
+      "en": "Click a building wall to inspect its noise sources.",
+      "ar": "انقر على جدار مبنى لفحص مصادر الضوضاء عليه.",
+      "reviewed": false
+    },
+    "noise.click_point_hint": {
+      "en": "Click the ground to place the point source.",
+      "ar": "انقر على الأرض لوضع مصدر الضوضاء النقطي.",
+      "reviewed": false
+    },
+    "noise.click_first_hint": {
+      "en": "Click the start point on the ground.",
+      "ar": "انقر نقطة البداية على الأرض.",
+      "reviewed": false
+    },
+    "noise.click_second_hint": {
+      "en": "Click the second point to finish.",
+      "ar": "انقر النقطة الثانية للإنهاء.",
+      "reviewed": false
+    },
+    "noise.point_total": {
+      "en": "Clicked wall: {db} dB(A)",
+      "ar": "الجدار المختار: {db} ديسيبل",
+      "reviewed": false
+    },
+    "noise.no_sources": {
+      "en": "No active noise sources reach this wall.",
+      "ar": "لا تصل مصادر ضوضاء نشطة إلى هذا الجدار.",
+      "reviewed": false
+    },
+    "noise.add_title": {
+      "en": "Other sources & noise wall",
+      "ar": "مصادر أخرى وحاجز صوتي",
+      "reviewed": false
+    },
+    "noise.name": {
+      "en": "Name",
+      "ar": "الاسم",
+      "reviewed": false
+    },
+    "noise.name_ph": {
+      "en": "e.g. Chiller / Rail",
+      "ar": "مثال: مبرد / قطار",
+      "reviewed": false
+    },
+    "noise.level_db": {
+      "en": "Level dB(A)",
+      "ar": "المستوى ديسيبل",
+      "reviewed": false
+    },
+    "noise.level_ph": {
+      "en": "Lw or L25…",
+      "ar": "Lw أو L25…",
+      "reviewed": false
+    },
+    "noise.place_point": {
+      "en": "Place point (Lw)",
+      "ar": "وضع مصدر نقطي (Lw)",
+      "reviewed": false
+    },
+    "noise.draw_line": {
+      "en": "Draw line (L25)",
+      "ar": "رسم مصدر خطي (L25)",
+      "reviewed": false
+    },
+    "noise.wall_h_ph": {
+      "en": "Wall height (m)…",
+      "ar": "ارتفاع الحاجز (م)…",
+      "reviewed": false
+    },
+    "noise.draw_wall": {
+      "en": "Draw noise wall",
+      "ar": "رسم حاجز صوتي",
+      "reviewed": false
+    },
+    "noise.source_added": {
+      "en": "Noise source placed.",
+      "ar": "تم وضع مصدر الضوضاء.",
+      "reviewed": false
+    },
+    "noise.wall_added": {
+      "en": "Noise wall added.",
+      "ar": "تمت إضافة الحاجز الصوتي.",
+      "reviewed": false
+    },
+    "noise.before_after": {
+      "en": "Before vs. After",
+      "ar": "قبل مقابل بعد",
+      "reviewed": false
+    },
+    "noise.save_before": {
+      "en": "Save run as Before",
+      "ar": "حفظ النتيجة كـ قبل",
+      "reviewed": false
+    },
+    "noise.update_before": {
+      "en": "Update Before",
+      "ar": "تحديث قبل",
+      "reviewed": false
+    },
+    "noise.before_saved": {
+      "en": "Saved current run as Before.",
+      "ar": "تم حفظ التشغيل الحالي كـ قبل.",
+      "reviewed": false
+    },
+    "noise.limit_ph": {
+      "en": "Limit dB(A)…",
+      "ar": "الحد ديسيبل…",
+      "reviewed": false
+    },
+    "noise.better": {
+      "en": "Better",
+      "ar": "أفضل",
+      "reviewed": false
+    },
+    "noise.same": {
+      "en": "Same (±1 dB)",
+      "ar": "نفس المستوى (±1 ديسيبل)",
+      "reviewed": false
+    },
+    "noise.worse": {
+      "en": "Worse",
+      "ar": "أسوأ",
+      "reviewed": false
+    },
+    "noise.above_limit": {
+      "en": "Homes above {l} dB(A): {b} → {a}",
+      "ar": "الوحدات فوق {l} ديسيبل: {b} ← {a}",
+      "reviewed": false
+    },
+    "noise.formulas_title": {
+      "en": "Formulas used",
+      "ar": "المعادلات المستخدمة",
+      "reviewed": false
+    },
+    "eb.button": {
+      "en": "Heat balance",
+      "ar": "توازن الحرارة",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.title": {
+      "en": "Heat balance & energy ideas",
+      "ar": "توازن الحرارة وأفكار الطاقة",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.close": {
+      "en": "Close",
+      "ar": "إغلاق",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.run": {
+      "en": "Run heat balance & ideas",
+      "ar": "تشغيل توازن الحرارة والأفكار",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.running": {
+      "en": "Calculating…",
+      "ar": "جارٍ الحساب…",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.stale": {
+      "en": "Design changed",
+      "ar": "تغيّر التصميم",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.no_masses": {
+      "en": "Add a building first to run the energy balance.",
+      "ar": "أضف مبنى أولاً لتشغيل توازن الطاقة.",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.cooling_yr": {
+      "en": "Annual cooling",
+      "ar": "التبريد السنوي",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.peak_cool": {
+      "en": "Peak cooling",
+      "ar": "ذروة التبريد",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.no_grade_note": {
+      "en": "Values in kWh/m²/yr compared to your present design (no official A–G rating).",
+      "ar": "القيم بالكيلوواط ساعة/م²/سنة مقارنة بالتصميم الحالي (دون تصنيف رسمي A–G).",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.monthly_title": {
+      "en": "Monthly heat balance (kWh/m²)",
+      "ar": "توازن الحرارة الشهري (ك.و.س/م²)",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.chart_label": {
+      "en": "Monthly heat balance chart",
+      "ar": "مخطط توازن الحرارة الشهري",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.leg_solar": {
+      "en": "Sun",
+      "ar": "الشمس",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.leg_internal": {
+      "en": "People & equip.",
+      "ar": "الأشخاص والمعدات",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.leg_env": {
+      "en": "Walls & roof",
+      "ar": "الجدران والسقف",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.leg_vent": {
+      "en": "Fresh air",
+      "ar": "الهواء النقي",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.leg_cool": {
+      "en": "Cooling",
+      "ar": "التبريد",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.monthly_table": {
+      "en": "Monthly table",
+      "ar": "الجدول الشهري",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.col_mo": {
+      "en": "Mo",
+      "ar": "الشهر",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.col_sun": {
+      "en": "Sun",
+      "ar": "شمس",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.col_env": {
+      "en": "Walls",
+      "ar": "جدران",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.col_int": {
+      "en": "Int.",
+      "ar": "داخلي",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.col_vent": {
+      "en": "Air",
+      "ar": "هواء",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.col_cool": {
+      "en": "Cool",
+      "ar": "تبريد",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.col_year": {
+      "en": "Year",
+      "ar": "السنة",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.ideas_title": {
+      "en": "Try an idea",
+      "ar": "جرّب فكرة",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.ideas_note": {
+      "en": "Each starting value is an editable assumption.",
+      "ar": "كل قيمة ابتدائية هي افتراض قابل للتعديل.",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.assumption": {
+      "en": "assumption",
+      "ar": "افتراض",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.idea_glass": {
+      "en": "Better glass (solar factor g)",
+      "ar": "زجاج أفضل (معامل الشمس g)",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.idea_shading": {
+      "en": "More shading (factor)",
+      "ar": "تظليل أكبر (معامل)",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.idea_wwr": {
+      "en": "Less window (WWR)",
+      "ar": "نوافذ أقل (نسبة الزجاج)",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.idea_walls": {
+      "en": "Better walls (U-value)",
+      "ar": "جدران أفضل (معامل U)",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.idea_ach": {
+      "en": "Less air leakage (ACH)",
+      "ar": "تسرب هواء أقل (تبديل/ساعة)",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.idea_night": {
+      "en": "Night ventilation (extra ACH)",
+      "ar": "تهوية ليلية (تبديل إضافي)",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.idea_mass": {
+      "en": "More heavy material inside",
+      "ar": "كتلة حرارية داخلية أكبر",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.peak_short": {
+      "en": "Peak",
+      "ar": "الذروة",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.use_this": {
+      "en": "Use this",
+      "ar": "استخدم هذا",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.applied": {
+      "en": "Applied \"{name}\" ({val}). Undo with Ctrl+Z.",
+      "ar": "تم تطبيق \"{name}\" ({val}). تراجع عبر Ctrl+Z.",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.comfort_title": {
+      "en": "Comfort without cooling (by side)",
+      "ar": "الراحة دون تبريد (حسب الواجهة)",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.above_temp": {
+      "en": "Above °C",
+      "ar": "أعلى من °م",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.col_side": {
+      "en": "Side",
+      "ar": "الواجهة",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.col_hours": {
+      "en": "Hours above",
+      "ar": "ساعات التجاوز",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.col_hottest": {
+      "en": "Hottest month",
+      "ar": "أحر شهر",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "eb.empty_hint": {
+      "en": "Run the heat balance to see monthly gains vs. cooling, test design ideas, and check free-running comfort by facade side.",
+      "ar": "شغّل توازن الحرارة لعرض المكاسب الشهرية مقابل التبريد وتجربة أفكار التصميم وفحص الراحة دون تبريد حسب الواجهة.",
+      "reviewed": false,
+      "notes": "T-063 energy balance & ideas"
+    },
+    "cs.button": {
+      "en": "Hotter climate",
+      "ar": "مناخ أكثر حرارة",
+      "reviewed": false,
+      "notes": "T-064 hotter climate & city heat"
+    },
+    "cs.title": {
+      "en": "Hotter climate & city heat",
+      "ar": "مناخ أكثر حرارة وحرارة المدينة",
+      "reviewed": false,
+      "notes": "T-064 hotter climate & city heat"
+    },
+    "cs.close": {
+      "en": "Close",
+      "ar": "إغلاق",
+      "reviewed": false,
+      "notes": "T-064 hotter climate & city heat"
+    },
+    "cs.active": {
+      "en": "Active",
+      "ar": "نشط",
+      "reviewed": false,
+      "notes": "T-064 hotter climate & city heat"
+    },
+    "cs.warmer_label": {
+      "en": "Warmer climate (+°C, all hours, 0–8)",
+      "ar": "مناخ أكثر دفئاً (+°م، كل الساعات، 0–8)",
+      "reviewed": false,
+      "notes": "T-064 hotter climate & city heat"
+    },
+    "cs.city_label": {
+      "en": "City heat (+°C, night only sunset–sunrise, 0–8)",
+      "ar": "حرارة المدينة (+°م، ليلاً فقط من الغروب إلى الشروق، 0–8)",
+      "reviewed": false,
+      "notes": "T-064 hotter climate & city heat"
+    },
+    "cs.empty_ph": {
+      "en": "Empty = today’s weather",
+      "ar": "فارغ = طقس اليوم",
+      "reviewed": false,
+      "notes": "T-064 hotter climate & city heat"
+    },
+    "cs.source_label": {
+      "en": "Source / label (optional)",
+      "ar": "المصدر / التسمية (اختياري)",
+      "reviewed": false,
+      "notes": "T-064 hotter climate & city heat"
+    },
+    "cs.source_ph": {
+      "en": "e.g. Client brief 2050",
+      "ar": "مثال: متطلبات العميل 2050",
+      "reviewed": false,
+      "notes": "T-064 hotter climate & city heat"
+    },
+    "cs.rh_note": {
+      "en": "Relative humidity is adjusted to keep the water content of the air the same when temperature rises.",
+      "ar": "تُعدَّل الرطوبة النسبية للحفاظ على محتوى الماء في الهواء ثابتاً عند ارتفاع الحرارة.",
+      "reviewed": false,
+      "notes": "T-064 hotter climate & city heat"
+    },
+    "cs.year_title": {
+      "en": "Hot year / cool year (last 10 full years)",
+      "ar": "سنة حارة / سنة معتدلة (آخر 10 سنوات كاملة)",
+      "reviewed": false,
+      "notes": "T-064 hotter climate & city heat"
+    },
+    "cs.year_default": {
+      "en": "Default weather year",
+      "ar": "سنة الطقس الافتراضية",
+      "reviewed": false,
+      "notes": "T-064 hotter climate & city heat"
+    },
+    "cs.year_hot": {
+      "en": "Hottest of last 10 years",
+      "ar": "الأحر في آخر 10 سنوات",
+      "reviewed": false,
+      "notes": "T-064 hotter climate & city heat"
+    },
+    "cs.year_cool": {
+      "en": "Coolest of last 10 years",
+      "ar": "الأبرد في آخر 10 سنوات",
+      "reviewed": false,
+      "notes": "T-064 hotter climate & city heat"
+    },
+    "cs.load_10": {
+      "en": "Check 10 years",
+      "ar": "فحص 10 سنوات",
+      "reviewed": false,
+      "notes": "T-064 hotter climate & city heat"
+    },
+    "cs.loading": {
+      "en": "Loading…",
+      "ar": "جارٍ التحميل…",
+      "reviewed": false,
+      "notes": "T-064 hotter climate & city heat"
+    },
+    "cs.ten_summary": {
+      "en": "Hottest: {hy} ({ht} °C) · Coolest: {cy} ({ct} °C)",
+      "ar": "الأحر: {hy} ({ht} °م) · الأبرد: {cy} ({ct} °م)",
+      "reviewed": false,
+      "notes": "T-064 hotter climate & city heat"
+    },
+    "cs.apply": {
+      "en": "Apply to studies",
+      "ar": "تطبيق على الدراسات",
+      "reviewed": false,
+      "notes": "T-064 hotter climate & city heat"
+    },
+    "cs.clear": {
+      "en": "Reset",
+      "ar": "إعادة ضبط",
+      "reviewed": false,
+      "notes": "T-064 hotter climate & city heat"
+    },
+    "cs.need_origin": {
+      "en": "Set the site on the map first.",
+      "ar": "حدد موقع الأرض على الخريطة أولاً.",
+      "reviewed": false,
+      "notes": "T-064 hotter climate & city heat"
+    },
+    "cs.applied": {
+      "en": "Climate shift applied. Re-run energy or heat stress to update.",
+      "ar": "تم تطبيق تعديل المناخ. أعد تشغيل الطاقة أو الإجهاد الحراري للتحديث.",
+      "reviewed": false,
+      "notes": "T-064 hotter climate & city heat"
+    },
+    "cs.cleared": {
+      "en": "Returned to today’s weather.",
+      "ar": "تم الرجوع إلى طقس اليوم.",
+      "reviewed": false,
+      "notes": "T-064 hotter climate & city heat"
+    },
+    "wf.button": {
+      "en": "Wind filters",
+      "ar": "فلاتر الرياح",
+      "reviewed": false,
+      "notes": "T-065 wind comfort filters"
+    },
+    "wf.title": {
+      "en": "Wind comfort filters",
+      "ar": "فلاتر راحة الرياح",
+      "reviewed": false,
+      "notes": "T-065 wind comfort filters"
+    },
+    "wf.close": {
+      "en": "Close",
+      "ar": "إغلاق",
+      "reviewed": false,
+      "notes": "T-065 wind comfort filters"
+    },
+    "wf.limit_note": {
+      "en": "Flat 2D calculation at walking height (1.5 m). Does not show wind coming down tall facades.",
+      "ar": "حساب ثنائي الأبعاد مسطح على ارتفاع المشي (1.5 م). لا يوضح الرياح الهابطة على الواجهات العالية.",
+      "reviewed": false,
+      "notes": "T-065 wind comfort filters"
+    },
+    "wf.directions": {
+      "en": "Wind directions",
+      "ar": "اتجاهات الرياح",
+      "reviewed": false,
+      "notes": "T-065 wind comfort filters"
+    },
+    "wf.preset_year": {
+      "en": "Whole year",
+      "ar": "السنة كاملة",
+      "reviewed": false,
+      "notes": "T-065 wind comfort filters"
+    },
+    "wf.preset_winter": {
+      "en": "Winter evenings",
+      "ar": "مساءات الشتاء",
+      "reviewed": false,
+      "notes": "T-065 wind comfort filters"
+    },
+    "wf.preset_summer": {
+      "en": "Summer",
+      "ar": "الصيف",
+      "reviewed": false,
+      "notes": "T-065 wind comfort filters"
+    },
+    "wf.months": {
+      "en": "Months",
+      "ar": "الأشهر",
+      "reviewed": false,
+      "notes": "T-065 wind comfort filters"
+    },
+    "wf.hours": {
+      "en": "Hours",
+      "ar": "الساعات",
+      "reviewed": false,
+      "notes": "T-065 wind comfort filters"
+    },
+    "wf.ws_range": {
+      "en": "Wind (m/s)",
+      "ar": "الرياح (م/ث)",
+      "reviewed": false,
+      "notes": "T-065 wind comfort filters"
+    },
+    "wf.t_range": {
+      "en": "Air temp (°C)",
+      "ar": "حرارة الهواء (°م)",
+      "reviewed": false,
+      "notes": "T-065 wind comfort filters"
+    },
+    "wf.rose_label": {
+      "en": "Filtered wind rose",
+      "ar": "وردة الرياح المفلترة",
+      "reviewed": false,
+      "notes": "T-065 wind comfort filters"
+    },
+    "wf.matching_hours": {
+      "en": "{n} hours pass filter",
+      "ar": "{n} ساعة تطابق الفلتر",
+      "reviewed": false,
+      "notes": "T-065 wind comfort filters"
+    },
+    "wf.mean_ws": {
+      "en": "Mean wind: {u} m/s",
+      "ar": "متوسط الرياح: {u} م/ث",
+      "reviewed": false,
+      "notes": "T-065 wind comfort filters"
+    },
+    "wf.dir_sum": {
+      "en": "{k} directions (100% total)",
+      "ar": "{k} اتجاهات (المجموع 100%)",
+      "reviewed": false,
+      "notes": "T-065 wind comfort filters"
+    },
+    "wf.too_few": {
+      "en": "Too few hours for a fair result (under {n} hours).",
+      "ar": "عدد الساعات قليل جداً لنتيجة عادلة (أقل من {n} ساعة).",
+      "reviewed": false,
+      "notes": "T-065 wind comfort filters"
+    },
+    "wf.run": {
+      "en": "Run wind comfort",
+      "ar": "تشغيل راحة الرياح",
+      "reviewed": false,
+      "notes": "T-065 wind comfort filters"
+    },
+    "wf.ask_point": {
+      "en": "Ask a point",
+      "ar": "اسأل نقطة",
+      "reviewed": false,
+      "notes": "T-065 wind comfort filters"
+    },
+    "wf.ask_hint": {
+      "en": "Click any open ground point to see wind exceedance by direction.",
+      "ar": "انقر أي نقطة أرض مفتوحة لعرض تجاوز الرياح حسب الاتجاه.",
+      "reviewed": false,
+      "notes": "T-065 wind comfort filters"
+    },
+    "wf.run_first": {
+      "en": "Run the wind comfort study first before asking a point.",
+      "ar": "شغّل دراسة راحة الرياح أولاً قبل سؤال نقطة.",
+      "reviewed": false,
+      "notes": "T-065 wind comfort filters"
+    },
+    "wf.comfort_speed": {
+      "en": "Comfort speed (m/s)",
+      "ar": "سرعة الراحة (م/ث)",
+      "reviewed": false,
+      "notes": "T-065 wind comfort filters"
+    },
+    "wf.inside_building": {
+      "en": "Clicked point is inside a building footprint.",
+      "ar": "النقطة المختارة داخل بصمة مبنى.",
+      "reviewed": false,
+      "notes": "T-065 wind comfort filters"
+    },
+    "wf.exceed_total": {
+      "en": "Above {v} m/s: {p}% of filtered hours",
+      "ar": "أعلى من {v} م/ث: {p}% من الساعات المفلترة",
+      "reviewed": false,
+      "notes": "T-065 wind comfort filters"
+    },
+    "ss.button": {
+      "en": "Street section",
+      "ar": "مقطع الشارع",
+      "reviewed": false,
+      "notes": "T-066 street section & zero point"
+    },
+    "ss.title": {
+      "en": "Street section & zero point",
+      "ar": "مقطع الشارع ونقطة الصفر",
+      "reviewed": false,
+      "notes": "T-066 street section & zero point"
+    },
+    "ss.close": {
+      "en": "Close",
+      "ar": "إغلاق",
+      "reviewed": false,
+      "notes": "T-066 street section & zero point"
+    },
+    "ss.section_title": {
+      "en": "Street cross-section",
+      "ar": "مقطع عرضي للشارع",
+      "reviewed": false,
+      "notes": "T-066 street section & zero point"
+    },
+    "ss.cut_pos": {
+      "en": "Cut position along street: {d} m / {l} m",
+      "ar": "موقع القطع على طول الشارع: {d} م / {l} م",
+      "reviewed": false,
+      "notes": "T-066 street section & zero point"
+    },
+    "ss.kerb_title": {
+      "en": "Kerb height per strip (0–300 mm):",
+      "ar": "ارتفاع الرصيف لكل شريط (0–300 مم):",
+      "reviewed": false,
+      "notes": "T-066 street section & zero point"
+    },
+    "ss.assumption": {
+      "en": "assumption",
+      "ar": "افتراض",
+      "reviewed": false,
+      "notes": "T-066 street section & zero point"
+    },
+    "ss.no_streets": {
+      "en": "Draw a street in the Streets tool first to view its cross-section and street plan sheet.",
+      "ar": "ارسم شارعاً في أداة الشوارع أولاً لعرض مقطعه ولوحة مخطط الشوارع.",
+      "reviewed": false,
+      "notes": "T-066 street section & zero point"
+    },
+    "ss.kerb_range": {
+      "en": "Kerb height must be between 0 and 300 mm.",
+      "ar": "يجب أن يكون ارتفاع الرصيف بين 0 و300 مم.",
+      "reviewed": false,
+      "notes": "T-066 street section & zero point"
+    },
+    "ss.zp_title": {
+      "en": "One zero point (IFC4, DXF & Rhino)",
+      "ar": "نقطة صفر واحدة (IFC4 وDXF وRhino)",
+      "reviewed": false,
+      "notes": "T-066 street section & zero point"
+    },
+    "ss.zp_hint": {
+      "en": "Empty = unchanged local coordinates. Set a point on the plot to align IFC4 (MapConversion), DXF, and Rhino exports within 1 mm.",
+      "ar": "فارغ = إحداثيات محلية دون تغيير. حدد نقطة على الأرض لمحاذاة تصدير IFC4 وDXF وRhino بدقة 1 مم.",
+      "reviewed": false,
+      "notes": "T-066 street section & zero point"
+    },
+    "ss.zp_pick": {
+      "en": "Pick on plot",
+      "ar": "اختر على الأرض",
+      "reviewed": false,
+      "notes": "T-066 street section & zero point"
+    },
+    "ss.zp_pick_hint": {
+      "en": "Click a point on the plot to set its local X/Y.",
+      "ar": "انقر نقطة على الأرض لتعيين X/Y المحلي.",
+      "reviewed": false,
+      "notes": "T-066 street section & zero point"
+    },
+    "ss.zp_picked": {
+      "en": "Picked plot point ({x}, {y}). Click Save zero point.",
+      "ar": "تم اختيار النقطة ({x}، {y}). انقر حفظ نقطة الصفر.",
+      "reviewed": false,
+      "notes": "T-066 street section & zero point"
+    },
+    "ss.zp_active": {
+      "en": "Active",
+      "ar": "نشط",
+      "reviewed": false,
+      "notes": "T-066 street section & zero point"
+    },
+    "ss.zp_easting": {
+      "en": "Easting (m)",
+      "ar": "الشرقيات (م)",
+      "reviewed": false,
+      "notes": "T-066 street section & zero point"
+    },
+    "ss.zp_northing": {
+      "en": "Northing (m)",
+      "ar": "الشماليات (م)",
+      "reviewed": false,
+      "notes": "T-066 street section & zero point"
+    },
+    "ss.zp_height": {
+      "en": "Height (m)",
+      "ar": "الارتفاع (م)",
+      "reviewed": false,
+      "notes": "T-066 street section & zero point"
+    },
+    "ss.zp_label": {
+      "en": "Label",
+      "ar": "التسمية",
+      "reviewed": false,
+      "notes": "T-066 street section & zero point"
+    },
+    "ss.zp_save": {
+      "en": "Save zero point",
+      "ar": "حفظ نقطة الصفر",
+      "reviewed": false,
+      "notes": "T-066 street section & zero point"
+    },
+    "ss.zp_clear": {
+      "en": "Clear",
+      "ar": "مسح",
+      "reviewed": false,
+      "notes": "T-066 street section & zero point"
+    },
+    "ss.zp_saved": {
+      "en": "Zero point saved for IFC4, DXF and Rhino exports.",
+      "ar": "تم حفظ نقطة الصفر لتصدير IFC4 وDXF وRhino.",
+      "reviewed": false,
+      "notes": "T-066 street section & zero point"
+    },
+    "ss.zp_cleared": {
+      "en": "Zero point cleared.",
+      "ar": "تم مسح نقطة الصفر.",
+      "reviewed": false,
+      "notes": "T-066 street section & zero point"
+    },
+    "ru.button": {
+      "en": "Roof uses",
+      "ar": "استخدامات السطح",
+      "reviewed": false,
+      "notes": "T-067A roof uses"
+    },
+    "ru.title": {
+      "en": "Roof uses",
+      "ar": "استخدامات السطح",
+      "reviewed": false,
+      "notes": "T-067A roof uses"
+    },
+    "ru.close": {
+      "en": "Close",
+      "ar": "إغلاق",
+      "reviewed": false,
+      "notes": "T-067A roof uses"
+    },
+    "ru.building": {
+      "en": "Building",
+      "ar": "المبنى",
+      "reviewed": false,
+      "notes": "T-067A roof uses"
+    },
+    "ru.usable_area": {
+      "en": "Usable flat roof: {a} m² (inside edge, off cores)",
+      "ar": "السطح المستوي القابل للاستخدام: {a} م² (داخل الحافة وخارج النوى)",
+      "reviewed": false,
+      "notes": "T-067A roof uses"
+    },
+    "ru.kind_garden": {
+      "en": "Garden",
+      "ar": "حديقة",
+      "reviewed": false,
+      "notes": "T-067A roof uses"
+    },
+    "ru.kind_terrace": {
+      "en": "Residents terrace",
+      "ar": "تراس السكان",
+      "reviewed": false,
+      "notes": "T-067A roof uses"
+    },
+    "ru.kind_pool": {
+      "en": "Pool deck",
+      "ar": "سطح المسبح",
+      "reviewed": false,
+      "notes": "T-067A roof uses"
+    },
+    "ru.kind_play": {
+      "en": "Play area",
+      "ar": "منطقة لعب",
+      "reviewed": false,
+      "notes": "T-067A roof uses"
+    },
+    "ru.kind_solar": {
+      "en": "Solar panels",
+      "ar": "ألواح شمسية",
+      "reviewed": false,
+      "notes": "T-067A roof uses"
+    },
+    "ru.kind_plant": {
+      "en": "Plant (machines)",
+      "ar": "معدات ميكانيكية",
+      "reviewed": false,
+      "notes": "T-067A roof uses"
+    },
+    "ru.rate_ph": {
+      "en": "rate/m²",
+      "ar": "سعر/م²",
+      "reviewed": false,
+      "notes": "T-067A roof uses"
+    },
+    "ru.apply_split": {
+      "en": "Split roof into areas",
+      "ar": "تقسيم السطح إلى مناطق",
+      "reviewed": false,
+      "notes": "T-067A roof uses"
+    },
+    "ru.clear": {
+      "en": "Clear",
+      "ar": "مسح",
+      "reviewed": false,
+      "notes": "T-067A roof uses"
+    },
+    "ru.area_list": {
+      "en": "Roof area list",
+      "ar": "قائمة مساحات السطح",
+      "reviewed": false,
+      "notes": "T-067A roof uses"
+    },
+    "ru.total_line": {
+      "en": "Total: {a} m²",
+      "ar": "الإجمالي: {a} م²",
+      "reviewed": false,
+      "notes": "T-067A roof uses"
+    },
+    "ru.solar_line": {
+      "en": "Solar area: {s} m²",
+      "ar": "مساحة الطاقة الشمسية: {s} م²",
+      "reviewed": false,
+      "notes": "T-067A roof uses"
+    },
+    "ru.cost_line": {
+      "en": "Cost: {c}",
+      "ar": "التكلفة: {c}",
+      "reviewed": false,
+      "notes": "T-067A roof uses"
+    },
+    "ru.no_buildings": {
+      "en": "Add a building first to plan flat-roof uses.",
+      "ar": "أضف مبنى أولاً لتخطيط استخدامات السطح.",
+      "reviewed": false,
+      "notes": "T-067A roof uses"
+    },
+    "ru.saved": {
+      "en": "Roof areas updated. Undo with Ctrl+Z.",
+      "ar": "تم تحديث مناطق السطح. تراجع عبر Ctrl+Z.",
+      "reviewed": false,
+      "notes": "T-067A roof uses"
+    },
+    "help.button": {
+      "en": "Help",
+      "ar": "مساعدة",
+      "reviewed": false,
+      "notes": "T-067C help in app"
+    },
+    "help.title": {
+      "en": "Help",
+      "ar": "المساعدة",
+      "reviewed": false,
+      "notes": "T-067C help in app"
+    },
+    "help.close": {
+      "en": "Close",
+      "ar": "إغلاق",
+      "reviewed": false,
+      "notes": "T-067C help in app"
+    },
+    "help.search_ph": {
+      "en": "Search tools and steps…",
+      "ar": "ابحث في الأدوات والخطوات…",
+      "reviewed": false,
+      "notes": "T-067C help in app"
+    },
+    "help.what": {
+      "en": "What it does",
+      "ar": "ما الذي تفعله",
+      "reviewed": false,
+      "notes": "T-067C help in app"
+    },
+    "help.steps": {
+      "en": "Steps",
+      "ar": "الخطوات",
+      "reviewed": false,
+      "notes": "T-067C help in app"
+    },
+    "help.not_do": {
+      "en": "What it does not do",
+      "ar": "ما لا تفعله",
+      "reviewed": false,
+      "notes": "T-067C help in app"
+    },
+    "help.no_match": {
+      "en": "No help page matches your search.",
+      "ar": "لا توجد صفحة مساعدة تطابق بحثك.",
+      "reviewed": false,
+      "notes": "T-067C help in app"
+    },
+    "help.contact_support": {
+      "en": "Contact support",
+      "ar": "تواصل مع الدعم",
+      "reviewed": false,
+      "notes": "T-067C help in app"
+    },
+    "help.p_plot_t": {
+      "en": "Plot & setbacks",
+      "ar": "الأرض والارتدادات",
+      "reviewed": false,
+      "notes": "T-067C help in app"
+    },
+    "help.p_building_t": {
+      "en": "Buildings & massing",
+      "ar": "المباني والكتل",
+      "reviewed": false,
+      "notes": "T-067C help in app"
+    },
+    "help.p_streets_t": {
+      "en": "Streets & cross-section",
+      "ar": "الشوارع والمقطع العرضي",
+      "reviewed": false,
+      "notes": "T-067C help in app"
+    },
+    "help.p_rain_t": {
+      "en": "Rain water & storage",
+      "ar": "مياه الأمطار والتخزين",
+      "reviewed": false,
+      "notes": "T-067C help in app"
+    },
+    "help.p_noise_t": {
+      "en": "Noise sources & barriers",
+      "ar": "مصادر الضوضاء والحواجز",
+      "reviewed": false,
+      "notes": "T-067C help in app"
+    },
+    "help.p_energy_t": {
+      "en": "Heat balance & energy ideas",
+      "ar": "توازن الحرارة وأفكار الطاقة",
+      "reviewed": false,
+      "notes": "T-067C help in app"
+    },
+    "help.p_climate_t": {
+      "en": "Hotter climate & city heat",
+      "ar": "مناخ أكثر حرارة وحرارة المدينة",
+      "reviewed": false,
+      "notes": "T-067C help in app"
+    },
+    "help.p_wind_t": {
+      "en": "Wind comfort filters",
+      "ar": "فلاتر راحة الرياح",
+      "reviewed": false,
+      "notes": "T-067C help in app"
+    },
+    "help.p_roof_t": {
+      "en": "Roof uses",
+      "ar": "استخدامات السطح",
+      "reviewed": false,
+      "notes": "T-067C help in app"
+    },
+    "help.p_refmodel_t": {
+      "en": "Reference models (OBJ & IFC)",
+      "ar": "نماذج مرجعية (OBJ وIFC)",
+      "reviewed": false,
+      "notes": "T-067C help in app"
+    },
+    "help.p_money_t": {
+      "en": "Money & client report",
+      "ar": "المالية وتقرير العميل",
+      "reviewed": false,
+      "notes": "T-067C help in app"
+    },
+    "noise.new_homes": {
+      "en": "New homes, not compared",
+      "ar": "وحدات جديدة، لم تُقارن",
+      "reviewed": false
+    },
+    "eb.idea_facade": {
+      "en": "Not possible here: the windows come from the facade design. Change them there.",
+      "ar": "غير ممكن هنا: النوافذ محددة في تصميم الواجهة. غيّرها هناك.",
+      "reviewed": false
+    },
+    "eb.idea_partly": {
+      "en": "only buildings without a facade design",
+      "ar": "فقط المباني التي ليس لها تصميم واجهة",
+      "reviewed": false
+    },
+    "refmodel.outline_wide": {
+      "en": "The saved outline is wider than the model, so its shadow as a neighbour can be too large.",
+      "ar": "الحدود المحفوظة أوسع من النموذج، لذلك قد يكون ظله كمبنى مجاور أكبر من الواقع.",
+      "reviewed": false
+    },
+    "energy.out_of_range": {
+      "en": "Use a value from {lo} to {hi}.",
+      "ar": "استخدم قيمة من {lo} إلى {hi}.",
+      "reviewed": false
+    },
+    "start.title": {
+      "en": "Where is your plot?",
+      "ar": "أين تقع قطعة أرضك؟",
+      "reviewed": false
+    },
+    "start.lead": {
+      "en": "Find the place, then draw the plot. The roads and buildings around it are brought in for you.",
+      "ar": "ابحث عن المكان ثم ارسم القطعة. تُضاف الطرق والمباني المحيطة تلقائيًا.",
+      "reviewed": false
+    },
+    "start.find_hint": {
+      "en": "Address, area, or 25.08, 55.14",
+      "ar": "عنوان أو منطقة أو 25.08, 55.14",
+      "reviewed": false
+    },
+    "start.find": {
+      "en": "Address or place",
+      "ar": "العنوان أو المكان",
+      "reviewed": false
+    },
+    "start.search": {
+      "en": "Search",
+      "ar": "بحث",
+      "reviewed": false
+    },
+    "start.draw": {
+      "en": "Draw the plot",
+      "ar": "ارسم القطعة",
+      "reviewed": false
+    },
+    "start.size": {
+      "en": "I only know the size",
+      "ar": "أعرف المساحة فقط",
+      "reviewed": false
+    },
+    "start.skip": {
+      "en": "Skip",
+      "ar": "تخطٍّ",
+      "reviewed": false
+    },
+    "start.now_draw": {
+      "en": "Move the map to your plot, then press \"Draw the plot\".",
+      "ar": "حرّك الخريطة إلى قطعتك ثم اضغط \"ارسم القطعة\".",
+      "reviewed": false
+    },
+    "start.searching": {
+      "en": "Searching…",
+      "ar": "جارٍ البحث…",
+      "reviewed": false
+    },
+    "start.again": {
+      "en": "Start the outline again",
+      "ar": "ابدأ الرسم من جديد",
+      "reviewed": false
+    },
+    "start.corners": {
+      "en": "Click each corner of the plot. Double-click the last one, or press \"Finish plot\".",
+      "ar": "انقر كل زاوية من زوايا القطعة. انقر مرتين على الأخيرة أو اضغط زر إنهاء القطعة.",
+      "reviewed": false
+    },
+    "start.done": {
+      "en": "Plot {area} m². Around it: {b} buildings and {r} roads.",
+      "ar": "القطعة {area} م². حولها: {b} مبنى و{r} طريق.",
+      "reviewed": false
+    },
+    "start.no_context": {
+      "en": "Plot {area} m². The roads and buildings around it did not load.",
+      "ar": "القطعة {area} م². لم تُحمَّل الطرق والمباني المحيطة.",
+      "reviewed": false
+    },
+    "start.assumed": {
+      "en": "{n} of the buildings have no height on the map and stand at an assumed one.",
+      "ar": "{n} من المباني بلا ارتفاع على الخريطة، وتظهر بارتفاع مفترض.",
+      "reviewed": false
+    },
+    "start.retry": {
+      "en": "Try again",
+      "ar": "حاول مرة أخرى",
+      "reviewed": false
+    },
+    "start.options": {
+      "en": "Show buildings that fit",
+      "ar": "أظهر مباني مناسبة",
+      "reviewed": false
+    },
+    "start.own": {
+      "en": "Draw my own",
+      "ar": "أرسم بنفسي",
+      "reviewed": false
+    },
+    "start.flat": {
+      "en": "The ground levels did not load: the ground is drawn flat.",
+      "ar": "لم تُحمَّل مناسيب الأرض، لذلك تظهر الأرض مستوية.",
+      "reviewed": false
+    },
+    "start.loading": {
+      "en": "Bringing in the roads and buildings around your plot…",
+      "ar": "جارٍ إحضار الطرق والمباني حول قطعتك…",
       "reviewed": false
     }
   }

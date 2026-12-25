@@ -7,10 +7,11 @@ import {
   RUNOFF_ASSUMPTIONS,
   RAIN_HONEST_LIMIT,
   RAIN_FLAT_MESSAGE,
-  buildRainGridInput,
-  solveRainGrid,
-  findWetAccessPoints,
 } from './rain-water.js';
+import {
+  BARE_GROUND_RUNOFF_DEFAULT,
+  computeRainStorageStudy,
+} from './rain-storage.js';
 
 const DEPTH_BANDS = [
   { min: 0.005, max: 0.05, color: 0x7dd3fc, css: '#7dd3fc', label: '0.5–5 cm' },
@@ -75,8 +76,13 @@ export function mountRainWater({ S, scene, toast }) {
   let busy = false;
   let rainMmStr = ''; // Empty at start — never a built-in storm value
   let eventLabel = '';
+  let bareRunoff = BARE_GROUND_RUNOFF_DEFAULT.value;
+  let allowedLeavingStr = ''; // Empty at start — no built-in authority limit
+  let tankDepthStr = '2'; // Editable tank depth assumption (m)
+  const thresholdsM = {}; // id -> threshold height in metres (default 0, assumption)
   const runoff = Object.fromEntries(Object.entries(RUNOFF_ASSUMPTIONS).map(([k, v]) => [k, v.value]));
   let lastRes = null;
+  let lastStudy = null;
   let ranFor = '';         // the design the result belongs to
   let overlayGroup = null;
 
@@ -161,22 +167,22 @@ export function mountRainWater({ S, scene, toast }) {
     }
     busy = true;
     ranFor = S.hash;
-    const input = buildRainGridInput(S.project, S.D, { rainMm: mm, runoff, maxCells: 100 });
-    if (input.flat) {
-      lastRes = { flat: true, message: tr('rain.flat_ground', RAIN_FLAT_MESSAGE), wetAccess: [] };
-      clearOverlay();
-      busy = false;
-      renderPanel();
-      return;
-    }
-    const solved = solveRainGrid(input);
-    if (solved.flat) {
+    const study = computeRainStorageStudy(S.project, S.D, {
+      rainMm: mm,
+      runoff,
+      bareRunoff,
+      allowedLeavingM3: allowedLeavingStr.trim() === '' ? null : parseFloat(allowedLeavingStr),
+      tankDepthM: tankDepthStr.trim() === '' ? null : parseFloat(tankDepthStr),
+      thresholdsM,
+      maxCells: 100,
+    });
+    lastStudy = study;
+    if (study.flat) {
       lastRes = { flat: true, message: tr('rain.flat_ground', RAIN_FLAT_MESSAGE), wetAccess: [] };
       clearOverlay();
     } else {
-      solved.wetAccess = findWetAccessPoints(S.project, S.D, solved);
-      lastRes = solved;
-      drawOverlay(solved);
+      lastRes = study.after;
+      drawOverlay(study.after);
     }
     busy = false;
     renderPanel();
@@ -190,22 +196,69 @@ export function mountRainWater({ S, scene, toast }) {
       : '';
 
     let resHtml = '';
-    if (lastRes && !lastRes.flat) {
-      const wetHtml = lastRes.wetAccess?.length
-        ? `<div class="rw-warn" id="rw-wet-list"><b>${H(tr('rain.wet_access', 'Entrances & ramps in water'))}</b><ul style="margin:4px 0 0;padding-inline-start:16px">${lastRes.wetAccess.map((w) => `<li>${H(w.kind === 'ramp' ? tr('rain.ramp', 'Basement ramp') : tr('rain.entrance', 'Entrance of {name}', { name: w.label }))}: <b>${N(w.depthM * 100, 1)} cm</b> (${N(w.depthM * 1000, 0)} mm)</li>`).join('')}</ul></div>`
-        : `<div class="rw-note" id="rw-wet-list">${H(tr('rain.no_wet_access', 'No building entrances or basement ramps stand in pooled water.'))}</div>`;
+    if (lastStudy) {
+      const st = lastStudy;
+      const fmtDelta = (v) => `${v >= 0 ? '+' : ''}${N(v, 1)} m³`;
+      const beforeAfterHtml = `
+        <div class="rw-card" id="rw-before-after">
+          <b>${H(tr('rain.before_after', 'Before (bare ground) vs. Design'))}</b>
+          <div class="rw-row"><span style="flex:1;color:#64748b">${H(tr('rain.pooled', 'Water that pools'))}</span><span>${N(st.before.pooledM3, 1)} → <b>${N(st.after.pooledM3, 1)} m³</b> (${H(fmtDelta(st.delta.pooledM3))})</span></div>
+          <div class="rw-row"><span style="flex:1;color:#64748b">${H(tr('rain.leaving', 'Water leaving plot'))}</span><span>${N(st.before.leavingM3, 1)} → <b>${N(st.after.leavingM3, 1)} m³</b> (${H(fmtDelta(st.delta.leavingM3))})</span></div>
+          <div class="rw-row"><span style="flex:1;color:#64748b">${H(tr('rain.kept', 'Kept by surfaces'))}</span><span>${N(st.before.keptM3, 1)} → <b>${N(st.after.keptM3, 1)} m³</b> (${H(fmtDelta(st.delta.keptM3))})</span></div>
+        </div>`;
+
+      const storageHtml = `
+        <div class="rw-card" id="rw-storage-card">
+          <b>${H(tr('rain.storage_title', 'Storage size'))}</b>
+          ${st.storage.storageM3 != null
+            ? `<div class="rw-row"><span style="flex:1;color:#64748b">${H(tr('rain.storage_needed', 'Storage needed'))}</span><b style="color:#0f4c4a">${N(st.storage.storageM3, 1)} m³</b></div>
+               ${st.storage.tankAreaM2 != null ? `<div class="rw-row"><span style="flex:1;color:#64748b">${H(tr('rain.tank_area', 'Tank area at {d} m depth', { d: N(st.storage.tankDepthM, 1) }))}</span><b>${N(st.storage.tankAreaM2, 1)} m²</b></div>` : ''}`
+            : `<div style="color:#64748b">${H(tr('rain.storage_prompt', 'Type the most water allowed to leave the plot (m³) above to size storage.'))}</div>`}
+        </div>`;
+
+      const doorStatusText = (d) => {
+        if (d.status === 'comes_in') return `${tr('rain.status_in', 'water comes in')} (${N(d.depthM * 100, 1)} cm)`;
+        if (d.status === 'at_door') return `${tr('rain.status_at', 'water at the door')} (${N(d.depthM * 100, 1)} cm)`;
+        return tr('rain.status_dry', 'dry');
+      };
+      const doorsHtml = !st.flat && st.doors?.length ? `
+        <div class="rw-card" id="rw-doors-card">
+          <b>${H(tr('rain.doors_title', 'Doors and basements'))}</b>
+          ${st.doors.map((d) => `
+            <div class="rw-row" style="justify-content:space-between;border-top:1px solid #e2e8f0;padding-top:4px">
+              <div style="flex:1;min-width:120px">
+                <div><b>${H(d.kind === 'ramp' ? tr('rain.ramp', 'Basement ramp') : tr('rain.entrance', 'Entrance of {name}', { name: d.label }))}</b></div>
+                <div style="color:${d.status === 'comes_in' ? '#b91c1c' : d.status === 'at_door' ? '#92400e' : '#166534'}">${H(doorStatusText(d))}</div>
+              </div>
+              <label style="font-size:10.5px;color:#475569;width:96px">${H(tr('rain.threshold_cm', 'Threshold cm'))} (${H(tr('rain.assumption', 'assumption'))})
+                <input class="rw-input" data-rw-thr="${H(d.id)}" type="number" min="0" max="200" step="5" value="${Math.round(d.thresholdM * 100)}">
+              </label>
+            </div>`).join('')}
+        </div>` : '';
+
+      const helpHtml = `
+        <div class="rw-card" id="rw-help-card">
+          <b>${H(tr('rain.help_title', 'What could help (calculated, not applied)'))}</b>
+          ${!st.flat ? `<div>• ${H(tr('rain.help_thr15', 'Thresholds +15 cm: {a} of {b} doors with water coming in', { a: st.help.thresholds15.comesInAfter, b: st.doors.length }))}</div>
+          <div>• ${H(tr('rain.help_thr30', 'Thresholds +30 cm: {a} of {b} doors with water coming in', { a: st.help.thresholds30.comesInAfter, b: st.doors.length }))}</div>` : ''}
+          <div>• ${H(tr('rain.help_paving', '25% paving to planting: {v} m³ leaving ({r} m³ less)', { v: N(st.help.paving25.leavingM3, 1), r: N(st.help.paving25.leavingReductionM3, 1) }))}</div>
+          ${st.help.withStorage ? `<div>• ${H(tr('rain.help_storage', 'Storage ({s} m³): {v} m³ leaving plot', { s: N(st.help.withStorage.storageM3, 1), v: N(st.help.withStorage.leavingAfterStorageM3, 1) }))}</div>` : ''}
+        </div>`;
 
       resHtml = `
         <div class="rw-card" id="rw-results">
           ${eventLabel.trim() ? `<div style="font-weight:700">${H(eventLabel.trim())} · ${H(rainMmStr)} mm</div>` : ''}
-          <div class="rw-row"><span style="flex:1;color:#64748b">${H(tr('rain.total_in', 'Total rain on plot'))}</span><b>${N(lastRes.waterInM3, 1)} m³</b></div>
-          <div class="rw-row"><span style="flex:1;color:#64748b">${H(tr('rain.pooled', 'Water that pools'))}</span><b style="color:#1d4ed8">${N(lastRes.pooledM3, 1)} m³</b></div>
-          <div class="rw-row"><span style="flex:1;color:#64748b">${H(tr('rain.leaving', 'Water leaving plot'))}</span><b>${N(lastRes.leavingM3, 1)} m³</b></div>
-          <div class="rw-row"><span style="flex:1;color:#64748b">${H(tr('rain.kept', 'Kept by surfaces'))}</span><b>${N(lastRes.keptM3, 1)} m³</b></div>
-          <div class="rw-row"><span style="flex:1;color:#64748b">${H(tr('rain.max_depth', 'Deepest pool'))}</span><b>${N(lastRes.maxDepthM * 100, 1)} cm</b></div>
-          <div class="rw-legend" style="margin-top:4px">${DEPTH_BANDS.map((b) => `<span><i class="rw-swatch" style="background:${b.css}"></i>${H(b.label)}</span>`).join('')}</div>
+          <div class="rw-row"><span style="flex:1;color:#64748b">${H(tr('rain.total_in', 'Total rain on plot'))}</span><b>${N(st.after.waterInM3, 1)} m³</b></div>
+          ${!st.flat ? `<div class="rw-row"><span style="flex:1;color:#64748b">${H(tr('rain.pooled', 'Water that pools'))}</span><b style="color:#1d4ed8">${N(st.after.pooledM3, 1)} m³</b></div>` : ''}
+          <div class="rw-row"><span style="flex:1;color:#64748b">${H(tr('rain.leaving', 'Water leaving plot'))}</span><b>${N(st.after.leavingM3, 1)} m³</b></div>
+          <div class="rw-row"><span style="flex:1;color:#64748b">${H(tr('rain.kept', 'Kept by surfaces'))}</span><b>${N(st.after.keptM3, 1)} m³</b></div>
+          ${!st.flat ? `<div class="rw-row"><span style="flex:1;color:#64748b">${H(tr('rain.max_depth', 'Deepest pool'))}</span><b>${N(st.after.maxDepthM * 100, 1)} cm</b></div>
+          <div class="rw-legend" style="margin-top:4px">${DEPTH_BANDS.map((b) => `<span><i class="rw-swatch" style="background:${b.css}"></i>${H(b.label)}</span>`).join('')}</div>` : ''}
         </div>
-        ${wetHtml}`;
+        ${beforeAfterHtml}
+        ${storageHtml}
+        ${doorsHtml}
+        ${helpHtml}`;
     }
 
     panel.innerHTML = `
@@ -223,10 +276,19 @@ export function mountRainWater({ S, scene, toast }) {
           <label style="font-size:11.5px;color:#475569">${H(tr('rain.label', 'Label (optional)'))}
             <input class="rw-input" id="rw-label" type="text" maxlength="60" value="${H(eventLabel)}" placeholder="${H(tr('rain.label_placeholder', 'e.g. 10-yr event'))}">
           </label>
+          <label style="font-size:11.5px;color:#475569">${H(tr('rain.allowed_out', 'Max leaving plot (m³)'))}
+            <input class="rw-input" id="rw-allowed" type="number" min="0" step="1" value="${H(allowedLeavingStr)}" placeholder="${H(tr('rain.allowed_placeholder', 'Optional limit…'))}">
+          </label>
+          <label style="font-size:11.5px;color:#475569">${H(tr('rain.tank_depth', 'Tank depth (m)'))} <span style="color:#94a3b8">(${H(tr('rain.assumption', 'assumption'))})</span>
+            <input class="rw-input" id="rw-tank-depth" type="number" min="0.2" max="10" step="0.2" value="${H(tankDepthStr)}">
+          </label>
         </div>
         <details style="font-size:12px">
           <summary style="cursor:pointer;font-weight:600;color:#334155">${H(tr('rain.runoff_title', 'Runoff share by surface (editable assumptions)'))}</summary>
           <div class="rw-grid" style="margin-top:6px">
+            <label style="font-size:11px;color:#475569">${H(tr('rain.bare_ground', 'Ground today (bare)'))} <span style="color:#94a3b8">(${H(tr('rain.assumption', 'assumption'))})</span>
+              <input class="rw-input" id="rw-bare" type="number" min="0" max="1" step="0.05" value="${bareRunoff}">
+            </label>
             ${SURFACE_KEYS.map(([k, en]) => `
               <label style="font-size:11px;color:#475569">${H(tr(`rain.surf_${k}`, en))} <span style="color:#94a3b8">(${H(tr('rain.assumption', 'assumption'))})</span>
                 <input class="rw-input" data-rw-runoff="${k}" type="number" min="0" max="1" step="0.05" value="${runoff[k]}">
@@ -250,6 +312,15 @@ export function mountRainWater({ S, scene, toast }) {
     panel.querySelector('#rw-mm').oninput = (e) => { rainMmStr = e.target.value; };
     panel.querySelector('#rw-mm').onkeydown = (e) => { if (e.key === 'Enter') runStudy(); };
     panel.querySelector('#rw-label').oninput = (e) => { eventLabel = e.target.value; };
+    panel.querySelector('#rw-allowed').oninput = (e) => { allowedLeavingStr = e.target.value; };
+    panel.querySelector('#rw-tank-depth').oninput = (e) => { tankDepthStr = e.target.value; };
+    panel.querySelector('#rw-bare').onchange = (e) => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) bareRunoff = Math.max(0, Math.min(1, v)); };
+    panel.querySelectorAll('[data-rw-thr]').forEach((inp) => {
+      inp.onchange = () => {
+        const cm = parseFloat(inp.value);
+        if (Number.isFinite(cm)) { thresholdsM[inp.dataset.rwThr] = Math.max(0, cm / 100); if (lastStudy) runStudy(); }
+      };
+    });
     panel.querySelectorAll('[data-rw-runoff]').forEach((inp) => {
       inp.onchange = () => {
         const v = parseFloat(inp.value);
@@ -259,6 +330,7 @@ export function mountRainWater({ S, scene, toast }) {
     panel.querySelector('#rw-run').onclick = () => runStudy();
     panel.querySelector('#rw-clear').onclick = () => {
       lastRes = null;
+      lastStudy = null;
       clearOverlay();
       renderPanel();
     };
@@ -280,13 +352,14 @@ export function mountRainWater({ S, scene, toast }) {
     },
     refresh() {
       if (lastRes && ranFor !== S.hash) {      // the design has changed: an old answer must not stay on it
-        lastRes = null; clearOverlay();
+        lastRes = null; lastStudy = null; clearOverlay();
         if (open) toast?.(tr('rain.changed', 'The design changed. Calculate the rain water again.'));
       }
       if (open && !panel.contains(document.activeElement)) renderPanel();
     },
     runStudy,
     getResult: () => lastRes,
+    getStudy: () => lastStudy,
     isOpen: () => open,
   };
 }

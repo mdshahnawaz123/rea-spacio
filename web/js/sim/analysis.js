@@ -5,6 +5,7 @@ import { floorBase, bodyHeight, storeyHeight, buildingParts, roofElevation, floo
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 import * as P from '../poly.js';
+import { wallAttenuationDb, pointSourceDb, lineSourceDb } from '../noise-sources.js';
 import { sunVector, sunriseSunset, daysInMonth } from './sun.js';
 import { massTop } from '../model.js';
 import { heightAt } from '../terrain.js';
@@ -311,78 +312,140 @@ export function crtnBasic(q, v, p) {
   return 29.1 + 10 * Math.log10(q) + 33 * Math.log10(v + 40 + 500 / v) + 10 * Math.log10(1 + (5 * p) / v) - 68.8;
 }
 export async function noise(ctx, onProgress) {
-  const { bvh, samples, receptors, roads, greens = [] } = ctx;
+  const evalFn = buildNoiseEvaluator(ctx);
+  const { samples, receptors } = ctx;
+  const vals = new Float32Array(samples.length).fill(NaN);
+  for (let i = 0; i < samples.length; i++) {
+    const s = samples[i];
+    if (s.kind !== 'roof') vals[i] = evalFn.at(s.kind === 'ground' ? [s.p[0], 1.5, s.p[2]] : s.p, s.kind === 'facade');
+    if (i % 40 === 0) { onProgress?.(0.8 * i / samples.length); await tick(); }
+  }
+  const units = [];
+  for (let i = 0; i < receptors.length; i++) {
+    units.push({ ...receptors[i], level: evalFn.at(receptors[i].p, true) });
+    if (i % 40 === 0) { onProgress?.(0.8 + 0.2 * i / receptors.length); await tick(); }
+  }
+  const lim = ctx.limit;
+  return { vals, units, sources: evalFn.segmentCount, method: 'CRTN', passShare: units.length ? (100 * units.filter((u) => u.level <= lim).length) / units.length : 0,
+    maxLevel: units.reduce((t, u) => Math.max(t, u.level), 0), quietSide: units.length ? (100 * units.filter((u) => u.level <= lim - 5).length) / units.length : 0 };
+}
+
+/** Build a reusable noise evaluator (CRTN roads + optional T-062 point/line sources & noise walls). */
+export function buildNoiseEvaluator(ctx) {
+  const { bvh, roads = [], greens = [], noiseSources = [], noiseWalls = [] } = ctx;
   const gB = greens.map((r) => ({ r, b: P.bbox(r) }));
   const soft = (x, y) => gB.some(({ r, b }) => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1 && P.inRing([x, y], r));
-  // segments of ~10 m; the source line is 3.5 m in from the nearside kerb, 0.5 m above the road
   const segs = [];
-  for (const r of roads) {
+  roads.forEach((r, ri) => {
     const t = trafficOf(r), L10 = crtnBasic(t.q, t.v, t.p);
-    if (!isFinite(L10)) continue;
+    if (!isFinite(L10)) return;
+    const roadId = `road:${ri}`;
+    const roadName = r.name || `${r.kind || 'Road'} ${ri + 1}`;
     for (let i = 0; i < r.pts.length - 1; i++) {
       const a = r.pts[i], b = r.pts[i + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
       const n = Math.max(1, Math.round(len / 10));
       for (let k = 0; k < n; k++) {
         const p0 = [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n], p1 = [a[0] + (b[0] - a[0]) * (k + 1) / n, a[1] + (b[1] - a[1]) * (k + 1) / n];
-        segs.push({ p0, p1, m: [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2], L10, half: (r.width || 7) / 2 });
+        segs.push({ roadId, roadName, p0, p1, m: [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2], L10, half: (r.width || 7) / 2 });
       }
     }
-  }
+  });
   const ray = new THREE.Ray();
   const top = (x, z) => { ray.origin.set(x, 2000, z); ray.direction.set(0, -1, 0); const h = bvh && bvh.raycastFirst(ray, THREE.DoubleSide, 0, 4000); return h ? h.point.y : 0; };
-  const at = (p, facade) => {
-    let e = 0;
+  const bvhAtten = (src, p) => {
+    const dx = src[0] - p[0], dy = src[1] - p[1], dz = src[2] - p[2], c = Math.hypot(dx, dy, dz);
+    if (!(c > 1)) return 0;
+    const dir = [dx / c, dy / c, dz / c];
+    const hb = hitDist(bvh, p, dir, c - 0.3);
+    if (!(hb < c - 0.3)) return 0;
+    const hx = p[0] + dir[0] * hb, hz = p[2] + dir[2] * hb, ty = top(hx, hz) + 0.01;
+    const a = Math.hypot(src[0] - hx, src[1] - ty, src[2] - hz), b = Math.hypot(p[0] - hx, p[1] - ty, p[2] - hz);
+    const delta = Math.max(0, a + b - c), N = (2 * delta) / 0.686;
+    return Math.min(20, 10 * Math.log10(3 + 20 * N));
+  };
+
+  const evaluateDetailed = (p, facade) => {
     const rx = p[0], ry = -p[2], rh = p[1];
+    const roadE = new Map();
+    let eRoadTotal = 0;
+    const facAdj = (facade ? 2.5 : 0) - 2; // LAeq,16h ≈ L10,18h + facade - 2 dB
     for (const s of segs) {
-      // angle of view of the segment
       const a0 = Math.atan2(s.p0[1] - ry, s.p0[0] - rx), a1 = Math.atan2(s.p1[1] - ry, s.p1[0] - rx);
       let dA = Math.abs(a1 - a0); if (dA > Math.PI) dA = 2 * Math.PI - dA;
       if (dA < 1e-4) continue;
       const dm = Math.hypot(s.m[0] - rx, s.m[1] - ry);
       if (dm > 600) continue;
-      const d = Math.max(0.5, dm - s.half);                     // from the nearside kerb
+      const d = Math.max(0.5, dm - s.half);
       const h = Math.max(0, rh - 0.5);
       const d2 = Math.hypot(d + 3.5, h);
       let L = s.L10 - 10 * Math.log10(d2 / 13.5) + 10 * Math.log10((dA * 180 / Math.PI) / 180);
-      // soft ground between road and receiver (parks, gardens)
       let I = 0; for (let k = 1; k <= 4; k++) { const t = k / 5; if (soft(rx + (s.m[0] - rx) * t, ry + (s.m[1] - ry) * t)) I += 0.25; }
       if (I > 0) {
         if (h < 0.75) L += 5.2 * I * Math.log10(6 / (d + 3.5));
         else if (h <= (d + 5) / 3) L += 5.2 * I * Math.log10((3 * h) / (d + 3.5));
       }
-      // screening by buildings or terrain: path difference over the obstruction (Maekawa)
       const src = [s.m[0], 0.5 + (ctx.srcLevel ? ctx.srcLevel(s.m[0], s.m[1]) : 0), -s.m[1]];
-      const dx = src[0] - p[0], dy = src[1] - p[1], dz = src[2] - p[2], c = Math.hypot(dx, dy, dz);
-      if (c > 1) {
-        const dir = [dx / c, dy / c, dz / c];
-        const hb = hitDist(bvh, p, dir, c - 0.3);
-        if (hb < c - 0.3) {
-          const hx = p[0] + dir[0] * hb, hz = p[2] + dir[2] * hb, ty = top(hx, hz) + 0.01;
-          const a = Math.hypot(src[0] - hx, src[1] - ty, src[2] - hz), b = Math.hypot(p[0] - hx, p[1] - ty, p[2] - hz);
-          const delta = Math.max(0, a + b - c), N = (2 * delta) / 0.686;
-          L -= Math.min(20, 10 * Math.log10(3 + 20 * N));
+      const att = Math.max(bvhAtten(src, p), wallAttenuationDb(src, p, noiseWalls));
+      L -= att;
+      const ek = Math.pow(10, L / 10);
+      eRoadTotal += ek;
+      let rec = roadE.get(s.roadId);
+      if (!rec) { rec = { id: s.roadId, name: s.roadName, kind: 'road', e: 0, bestSegE: -1, hottestPt: src }; roadE.set(s.roadId, rec); }
+      rec.e += ek;
+      if (ek > rec.bestSegE) { rec.bestSegE = ek; rec.hottestPt = src; }
+    }
+
+    // Road-only fast path preserves exact floating-point result of pre-T-062 CRTN
+    if (!noiseSources.length) {
+      const totalDb = eRoadTotal > 0 ? 10 * Math.log10(eRoadTotal) + facAdj : 0;
+      const sources = [...roadE.values()]
+        .filter((r) => r.e > 0)
+        .map((r) => ({ id: r.id, name: r.name, kind: 'road', db: 10 * Math.log10(r.e) + facAdj, sharePct: (100 * r.e) / eRoadTotal, hottestPt: r.hottestPt }))
+        .sort((a, b) => b.db - a.db);
+      return { totalDb, sources, loudestPt: sources[0]?.hottestPt || null };
+    }
+
+    // Convert road energy to LAeq scale and combine with user point/line sources by energy
+    const items = [];
+    let totalE = 0;
+    for (const r of roadE.values()) {
+      if (!(r.e > 0)) continue;
+      const db = 10 * Math.log10(r.e) + facAdj;
+      const eEq = Math.pow(10, db / 10);
+      totalE += eEq;
+      items.push({ id: r.id, name: r.name, kind: 'road', db, e: eEq, hottestPt: r.hottestPt });
+    }
+    const facRefl = facade ? 2.5 : 0;
+    for (const src of noiseSources) {
+      if (src.kind === 'point') {
+        const L = pointSourceDb(src, p, noiseWalls, bvhAtten) + facRefl;
+        if (Number.isFinite(L) && L > -100) {
+          const eEq = Math.pow(10, L / 10);
+          totalE += eEq;
+          items.push({ id: src.id, name: src.name, kind: 'point', db: L, e: eEq, hottestPt: [src.pts[0][0], src.height ?? 1.5, -src.pts[0][1]] });
+        }
+      } else if (src.kind === 'line') {
+        const r = lineSourceDb(src, p, noiseWalls, bvhAtten);
+        if (Number.isFinite(r.db) && r.db > -100) {
+          const L = r.db + facRefl;
+          const eEq = Math.pow(10, L / 10);
+          totalE += eEq;
+          items.push({ id: src.id, name: src.name, kind: 'line', db: L, e: eEq, hottestPt: r.hottestPt });
         }
       }
-      e += Math.pow(10, L / 10);
     }
-    if (e <= 0) return 0;
-    const L10 = 10 * Math.log10(e) + (facade ? 2.5 : 0);
-    return L10 - 2;                                             // LAeq,16h ≈ L10,18h − 2 dB
+    const totalDb = totalE > 0 ? 10 * Math.log10(totalE) : 0;
+    const sources = items
+      .map((it) => ({ id: it.id, name: it.name, kind: it.kind, db: it.db, sharePct: totalE > 0 ? (100 * it.e) / totalE : 0, hottestPt: it.hottestPt }))
+      .sort((a, b) => b.db - a.db);
+    return { totalDb, sources, loudestPt: sources[0]?.hottestPt || null };
   };
-  const vals = new Float32Array(samples.length).fill(NaN);
-  for (let i = 0; i < samples.length; i++) {
-    const s = samples[i];
-    if (s.kind !== 'roof') vals[i] = at(s.kind === 'ground' ? [s.p[0], 1.5, s.p[2]] : s.p, s.kind === 'facade');
-    if (i % 40 === 0) { onProgress?.(0.8 * i / samples.length); await tick(); }
-  }
-  const units = [];
-  for (let i = 0; i < receptors.length; i++) {
-    units.push({ ...receptors[i], level: at(receptors[i].p, true) });
-    if (i % 40 === 0) { onProgress?.(0.8 + 0.2 * i / receptors.length); await tick(); }
-  }
-  const lim = ctx.limit;
-  return { vals, units, sources: segs.length, method: 'CRTN', passShare: units.length ? (100 * units.filter((u) => u.level <= lim).length) / units.length : 0,
-    maxLevel: units.reduce((t, u) => Math.max(t, u.level), 0), quietSide: units.length ? (100 * units.filter((u) => u.level <= lim - 5).length) / units.length : 0 };
+
+  return {
+    segmentCount: segs.length + noiseSources.length,
+    at: (p, facade) => evaluateDetailed(p, facade).totalDb,
+    explain: (p, facade = true) => evaluateDetailed(p, facade),
+  };
 }
 
 // ------------------------------------------------------------------ overlay mesh

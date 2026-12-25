@@ -3,7 +3,7 @@
 // Result is never used in any check, cost, or report.
 import * as P from './poly.js';
 import { heightAt } from './terrain.js';
-import { entryDoor } from './door-access.js';
+import { mainEntrance, rampTop } from './door-access.js';
 
 export const RAIN_HONEST_LIMIT =
   'First look only. It has no drains, pipes or infiltration over time, does not count water that comes from outside the plot, and is not a drainage design.';
@@ -318,7 +318,7 @@ export function solveRainGrid({ nx, ny, dx, x0, y0, inPlot, building, z, runoff,
 /** Map landscape zone kind to one of the 6 runoff assumption keys. */
 function surfaceKeyForZone(kind) {
   if (kind === 'road') return 'road';
-  if (kind === 'paving' || kind === 'play' || kind === 'pool_deck') return 'paving';
+  if (kind === 'paving' || kind === 'play' || kind === 'pool') return 'paving';
   if (kind === 'lawn') return 'lawn';
   if (kind === 'planting') return 'planting';
   if (kind === 'water') return 'paving';
@@ -413,17 +413,7 @@ export function findWetAccessPoints(project, D, res) {
   for (const [idx, x] of (D?.masses || []).entries()) {
     const m = x?.m;
     if (!m) continue;
-    let pt = null;
-    try {
-      const door = entryDoor(m);
-      if (door && !door.error && Number.isFinite(door.x) && Number.isFinite(door.y)) {
-        pt = [door.x, door.y];
-      }
-    } catch (_) {}
-    if (!pt && m.shapes?.[0]?.outer?.length >= 2) {
-      const r = m.shapes[0].outer;
-      pt = [(r[0][0] + r[1][0]) / 2, (r[0][1] + r[1][1]) / 2];
-    }
+    const way = mainEntrance(x, project?.site), pt = way?.point || null;
     if (pt) {
       const d = depthAtPoint(res, pt);
       if (d > 0.005) {
@@ -436,14 +426,14 @@ export function findWetAccessPoints(project, D, res) {
       }
     }
   }
-  const pPts = project?.parking?.entry;
-  if (Array.isArray(pPts) && pPts.length >= 2 && Array.isArray(pPts[0]) && pPts[0].length === 2) {
-    const d = depthAtPoint(res, pPts[0]);
+  const ramp = rampTop(D);
+  if (ramp) {
+    const d = depthAtPoint(res, ramp);
     if (d > 0.005) {
       wet.push({
         kind: 'ramp',
         label: 'Basement ramp entry',
-        point: pPts[0],
+        point: ramp,
         depthM: d,
       });
     }

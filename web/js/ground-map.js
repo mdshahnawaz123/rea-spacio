@@ -7,7 +7,7 @@ const tileOf = (lat, lon, z) => { const n = 2 ** z, r = lat * Math.PI / 180; ret
 const latLonOf = (x, y, z) => { const n = 2 ** z; return [Math.atan(Math.sinh(Math.PI * (1 - 2 * y / n))) * 180 / Math.PI, x / n * 360 - 180]; };
 
 /** Tiles that cover `reach` metres round the plot, at the sharpest zoom that needs at most `max` tiles; places are local metres. */
-export function groundTiles(site, { reach = 120, max = 36 } = {}) {
+export function groundTiles(site, { reach = 250, max = 36 } = {}) {
   if (!site?.origin || !(site.plot?.length >= 3)) return null;
   const b = P.bbox(site.plot), a = toLatLon(site.origin, b.x0 - reach, b.y1 + reach), c = toLatLon(site.origin, b.x1 + reach, b.y0 - reach);
   for (let z = 19; z >= 12; z--) {

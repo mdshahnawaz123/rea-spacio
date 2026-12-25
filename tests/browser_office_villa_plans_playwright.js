@@ -21,6 +21,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
       await page.goto(`${base}/`, { waitUntil: 'domcontentloaded' });
       await page.waitForFunction(() => document.querySelector('#projectsGrid, .project-card, #cardQuickAdd'));
       await page.click('#btnOpenNewModal'); await page.fill('#inputProjectName', name); await page.click('#btnSubmitNewProject');
+      await page.click('#site-start [data-ss="size"]', { timeout: 60000 });
       await page.waitForSelector('#quick-start', { timeout: 60000 });
       await page.check(`[name="qs-build"][value="${build}"]`, { force: true });
       for (const [k, v] of Object.entries(more)) if (k === 'beds') await page.selectOption('#qs-beds', v); else await page.fill(`#qs-${k}`, v);

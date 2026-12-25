@@ -1,13 +1,28 @@
 // Weather for the site: one year of hourly data (Open-Meteo / ERA5) through the local server,
 // reduced to a wind rose and monthly / hourly series for the comfort and energy study.
 import { api } from '../util.js';
+import { applyClimateShift } from '../climate-shift.js';
 
 const cache = new Map();
-export async function loadClimate(origin) {
+export async function loadClimate(origin, opts = null) {
+  if (!origin) throw new Error('Set the site on the map first: the weather comes from its location.');
+  const year = opts?.year && Number.isInteger(Number(opts.year)) ? Number(opts.year) : null;
+  const key = `${origin.lat.toFixed(2)},${origin.lon.toFixed(2)},${year || 'default'}`;
+  const qs = `lat=${origin.lat.toFixed(4)}&lon=${origin.lon.toFixed(4)}${year ? `&year=${year}` : ''}`;
+  if (!cache.has(key)) cache.set(key, api(`/api/climate?${qs}`).catch((e) => { cache.delete(key); throw e; }));
+  const raw = await cache.get(key);
+  if (opts?.shift) return applyClimateShift(raw, opts.shift, opts.lat ?? origin.lat);
+  return raw;
+}
+
+const summaryCache = new Map();
+export async function loadTenYearSummary(origin) {
   if (!origin) throw new Error('Set the site on the map first: the weather comes from its location.');
   const key = `${origin.lat.toFixed(2)},${origin.lon.toFixed(2)}`;
-  if (!cache.has(key)) cache.set(key, api(`/api/climate?lat=${origin.lat.toFixed(4)}&lon=${origin.lon.toFixed(4)}`).catch((e) => { cache.delete(key); throw e; }));
-  return cache.get(key);
+  if (!summaryCache.has(key)) {
+    summaryCache.set(key, api(`/api/climate?lat=${origin.lat.toFixed(4)}&lon=${origin.lon.toFixed(4)}&years=10`).catch((e) => { summaryCache.delete(key); throw e; }));
+  }
+  return summaryCache.get(key);
 }
 
 /** Wind rose: per sector (direction the wind comes from) its frequency and the speed distribution. */

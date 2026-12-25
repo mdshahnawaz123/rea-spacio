@@ -274,3 +274,30 @@ body.ai-off :is(#dock-btn-chatbot, #btn-top-ai, #ai-key-badge, .ai-mode-tab[data
   .mapwrap .leaflet-bottom { bottom: 64px; }
 }
 body.ai-off #btn-top-ai#btn-top-ai#btn-top-ai { display: none !important; }
+
+/* The start of a new project: find the place, draw the plot */
+#site-start { position: absolute; z-index: 1100; top: 122px; inset-inline-start: 92px; width: min(380px, calc(100vw - 24px)); background: #fff; border-radius: 14px; padding: 18px; box-shadow: 0 12px 40px rgba(20,30,40,.22); display: grid; gap: 10px; }
+#site-start h2 { margin: 0; font-size: 20px; color: #10483f; }
+#site-start p { margin: 0; color: #55606b; line-height: 1.45; }
+#site-start form { display: flex; gap: 8px; }
+#site-start input { flex: 1; min-width: 0; min-height: 40px; }
+#site-start .btn { min-height: 40px; justify-content: center; }
+#site-start .ss-list { display: grid; gap: 6px; max-height: 260px; overflow: auto; }
+#site-start .ss-list:empty { display: none; }
+#site-start .ss-place { text-align: start; padding: 9px 10px; border: 1px solid #d9dfe3; border-radius: 8px; background: #f8faf9; cursor: pointer; font: inherit; line-height: 1.35; }
+#site-start .ss-place:hover, #site-start .ss-place:focus-visible { border-color: #0f766e; background: #eef7f4; }
+#site-start .ss-more { display: flex; gap: 8px; }
+#site-start .ss-more .btn:first-child { flex: 1; }
+#site-start.drawing > p, #site-start.drawing form { display: none; }
+#next-step { position: absolute; z-index: 40; bottom: 92px; inset-inline: 0; margin: 0 auto; width: fit-content; max-width: calc(100vw - 24px); background: #fff; border-radius: 12px; padding: 10px 12px; box-shadow: 0 10px 30px rgba(20,30,40,.2); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#next-step > div { display: grid; gap: 2px; max-width: 420px; }
+#next-step .small { color: #6b5a1e; }
+#next-step .btn { min-height: 40px; }
+@media (max-width: 760px) {
+  #site-start { top: auto; bottom: 12px; inset-inline: 12px; width: auto; padding: 14px; }
+  #site-start.drawing { padding: 10px 14px; }
+  #next-step { bottom: 84px; }
+}
+.mapwrap:has(#site-start) .maptools [data-a="draw"], .mapwrap:has(#site-start:not(.drawing)) .maptools :is([data-a="clear"], [data-a="basemap"]) { display: none; }
+@media (max-width: 760px) { #site-start { bottom: 74px; } }
+#site-start:focus { outline: none; }

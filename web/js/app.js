@@ -4,6 +4,16 @@ import { mountShapeEdit } from './shape-edit.js';
 import { mountStreets } from './streets-panel.js';
 import { mountComments } from './comments-panel.js';
 import { mountRainWater } from './rain-water-panel.js';
+import { mountModelImport } from './model-import-panel.js';
+import { mountNoisePanel } from './noise-panel.js';
+import { mountEnergyBalancePanel } from './energy-balance-panel.js';
+import { mountClimateShiftPanel } from './climate-shift-panel.js';
+import { formatClimateShiftBadge, shiftUtciInputs } from './climate-shift.js';
+import { mountWindFilterPanel } from './wind-filter-panel.js';
+import { filteredWindRose } from './wind-filters.js';
+import { mountStreetSectionPanel } from './street-section-panel.js';
+import { mountRoofUsesPanel } from './roof-uses-panel.js';
+import { mountHelpPanel } from './help-panel.js';
 import { mergeProjects, tidyMerged, same } from './merge.js';
 import { mountTeam, mountTags } from './team-panel.js';
 import { keepWalls } from './facade-rules.js';
@@ -69,7 +79,7 @@ import { buildable, plotArea, plotHolesArea, plotNetArea, validPlotHoles, clipPl
 import { plotRing, edgeLength, setPlotEdgeLength, addPlotCorner, deletePlotCorner, reverseEdgeSetbacks, frontEdgeAngle, roadFrameAngle, plotFromDimensions, PLOT_SHAPES } from './plot-edit.js';
 import { generateAll, selectThreeConcepts } from './generate.js';
 import { runJob, cancelled } from './design-jobs.js';
-import { computeDesign, settleBases, designHash, standsOn } from './metrics.js';
+import { computeDesign, settleBases, designHash, standsOn, studyKey } from './metrics.js';
 import { failCount, limitFails } from './checks.js';
 import { unitLabel } from './layout.js';
 import { Scene3D, W } from './scene.js';
@@ -85,7 +95,7 @@ import * as A from './sim/analysis.js';
 import { runUtciStudy, UTCI_RAMP } from './sim/utci.js';
 import { sunVector, sunriseSunset, setSunSite, clockFromSolar } from './sim/sun.js';
 import { loadClimate, windRose, exceed } from './sim/climate.js';
-import { simulate, ENERGY_DEFAULTS, ENERGY_FIELDS } from './sim/energy.js';
+import { simulate, ENERGY_DEFAULTS, ENERGY_FIELDS, ENERGY_LIMITS } from './sim/energy.js';
 import { buildSheets, sheetSVG, sheetsDXF, levels, paperConfig } from './drawings.js';
 import { toIFC, toOBJ, toDXF3D, toDotBIM, toXLSX, toRhino } from './exports.js';
 import { CadInspector } from './cad-inspector.js';
@@ -93,6 +103,8 @@ import { ResidentialWorkflow } from './residential-workflow.js';
 import { FloorPlanGenerator } from './floor-plans.js';
 import { setupWhatIf } from './what-if-panel.js';
 import { setupLandscape } from './landscape-panel.js';
+import { openSiteStart, closeSiteStart, siteStartOpen, showNextStep, showLoading } from './site-start.js';
+import { heightsKnown } from './real-roads.js';
 import { setupConfidential, isConfidential } from './confidential.js';
 import {
   computeHomeScorecard, createLandmark, createTier, buildTierMassingOverlay,
@@ -200,7 +212,15 @@ const snap = () => JSON.stringify({
   feasibility: S.project?.feasibility,
   landscape: S.project?.landscape ?? null,
   targets: S.project?.targets ?? null,
-  comments: S.project?.comments ?? null
+  comments: S.project?.comments ?? null,
+  referenceModels: S.project?.referenceModels ?? null,
+  noiseSources: S.project?.noiseSources ?? null,
+  noiseWalls: S.project?.noiseWalls ?? null,
+  energy: S.project?.energy ?? null,
+  wwr: S.project?.units?.wwr ?? null,
+  climateShift: S.project?.climateShift ?? null,
+  windFilter: S.project?.windFilter ?? null,
+  roofZones: S.project?.roofZones ?? null
 });
 function pushUndo(s) { S.undo.push(s ?? snap()); if (S.undo.length > 150) S.undo.shift(); S.redo = []; }
 function restore(s) {
@@ -219,6 +239,14 @@ function restore(s) {
   if ('landscape' in o) { if (o.landscape) S.project.landscape = o.landscape; else delete S.project.landscape; }
   if ('targets' in o) { if (o.targets) S.project.targets = o.targets; else delete S.project.targets; }
   if ('comments' in o) { if (o.comments) S.project.comments = o.comments; else delete S.project.comments; }
+  if ('referenceModels' in o) { if (o.referenceModels) S.project.referenceModels = o.referenceModels; else delete S.project.referenceModels; }
+  if ('noiseSources' in o) { if (o.noiseSources) S.project.noiseSources = o.noiseSources; else delete S.project.noiseSources; }
+  if ('noiseWalls' in o) { if (o.noiseWalls) S.project.noiseWalls = o.noiseWalls; else delete S.project.noiseWalls; }
+  if ('energy' in o) { if (o.energy) S.project.energy = o.energy; else delete S.project.energy; }
+  if ('wwr' in o && S.project.units) { if (o.wwr != null) S.project.units.wwr = o.wwr; else delete S.project.units.wwr; }
+  if ('climateShift' in o) { if (o.climateShift) S.project.climateShift = o.climateShift; else delete S.project.climateShift; }
+  if ('windFilter' in o) { if (o.windFilter) S.project.windFilter = o.windFilter; else delete S.project.windFilter; }
+  if ('roofZones' in o) { if (o.roofZones) S.project.roofZones = o.roofZones; else delete S.project.roofZones; }
   if (o.altId) {
     S.altId = o.altId;
     S.project.activeAlt = o.altId;
@@ -243,12 +271,12 @@ function redo() { if (!S.redo.length) return; S.undo.push(snap()); restore(S.red
 
 function analysisSummary() {
   const out = {};
-  for (const [k, v] of Object.entries(S.analysis)) if (v.alt === S.altId && S.preview == null) out[k] = { ...v.result, stale: v.hash !== S.hash };
+  for (const [k, v] of Object.entries(S.analysis)) if (v.alt === S.altId && S.preview == null) out[k] = { ...v.result, stale: v.hash !== studyKey(k, S.hash, S.project) };
   return out;
 }
 
 // ================================================================== recompute
-let siteDirty = true;
+let siteDirty = true, usePlainModel = () => {};
 let revitLive = null;
 let revitChangesBtn = null;
 let revitLiveChip = null;
@@ -1466,26 +1494,50 @@ async function importGisPlot(f) {
 function openMap() {
   if (!window.L) { toast('The map library did not load.'); return; }
   if (!map) map = new SiteMap(vp, {
-    plot: async (pts) => { const r = plotFromLatLon(pts); setPlot(r.origin, r.plot); await importContext(250); importTerrain(250); },
-    close: () => { map.show(false); refresh(); },
+    plot: async (pts) => {
+      const r = plotFromLatLon(pts), first = siteStartOpen(); setPlot(r.origin, r.plot);
+      if (first) { closeSiteStart(); usePlainModel(true); toSite(); }
+      if (first) showLoading(vp);
+      showGroundMap(true); await around({ quiet: first });
+      if (first) nextStep();
+    },
+    close: () => { closeSiteStart(); map.show(false); refresh(); },
     pick: () => {},
   });
   S.map = map;
   map.show(true);
   if (S.project.site.origin) map.showSite(S.project.site);
 }
+const toSite = () => { map.show(false); refresh(); scene.fit(); };
+/** The new project: the map with one question. The short form with width and depth is one click away. */
+function startOnMap() {
+  openMap(); if (!map) { openQuickStart(); return; }
+  openSiteStart({
+    host: map.wrap, goTo: (lat, lon) => map.goTo(lat, lon, 18), draw: () => map.startDraw(), place: (name) => { S.project.site.address = name; markDirty(); },
+    size: () => { map.show(false); refresh(); openQuickStart(); },
+    skip: () => { map.show(false); refresh(); S.project.quickStart = { ...S.project.quickStart, skipped: true }; markDirty(); },
+  });
+}
+const around = (o) => Promise.all([importContext(250, o), importTerrain(250, o)]);
+/** A step back, so that the plot is seen among its neighbours. */
+function viewAround() { scene.fit(); if (S.project.site.context?.buildings?.length) { scene.orbit.r *= 1.9; scene.orbit.ph = Math.min(scene.orbit.ph, 0.95); scene.place(); } }
+function nextStep() {
+  const s = S.project.site, c = s.context || {}, got = s.imported ? { buildings: c.buildings.length, roads: c.roads.length, assumed: heightsKnown(c.buildings).assumed } : null;
+  viewAround();
+  showNextStep(vp, { area: plotArea(s), got, flat: !s.terrain, options: openQuickStart, own: () => document.getElementById('btool-building')?.click(), retry: async () => { showLoading(vp); await around({ quiet: true }); nextStep(); } });
+}
 /** The street map under the 3D model: on, off, or drawn again after the plot has moved. */
 let groundKey = '';
 async function showGroundMap(on) {
   const s = S.project.site, btn = document.getElementById('gmap-under'), credit = document.getElementById('gmap-credit'), set = (v) => { btn?.setAttribute('aria-pressed', String(v)); vp.append(credit); credit.hidden = !v; };
-  if (!on) { groundKey = ''; scene.setGroundMap(null); set(false); return; }
+  const keep = (v) => { if (!!S.project.display?.ground_map !== v) { S.project.display = { ...S.project.display, ground_map: v }; markDirty(); } };     // so that it is there when the project opens again
+  if (!on) { groundKey = ''; scene.setGroundMap(null); set(false); keep(false); return; }
   if (!s.origin) { toast(tr('gmap.no_place', 'This plot has no place on the map yet. Open the map and draw it there first.'), 5000); return; }
   const key = groundKey = JSON.stringify([s.origin, s.plot]);
   const pic = await groundPicture(s);
   if (groundKey !== key) return;                                   // switched off or moved while it loaded
   if (!pic) { groundKey = ''; scene.setGroundMap(null); set(false); toast(tr('gmap.not_loaded', 'The street map could not be loaded. Check the internet connection.'), 5000); return; }
-  scene.setGroundMap(pic); set(true);
-  if (s.terrain) toast(tr('gmap.flat', 'The street map lies flat. On sloping ground parts of it are hidden.'), 5000);
+  scene.setGroundMap(pic); set(true); keep(true);
 }
 function setPlot(origin, plot, label, holes = []) {
   if (!Array.isArray(plot) || plot.length < 3 || plot.some((p) => !p.every(Number.isFinite)) || !P.isSimple(plot) || P.ringArea(plot) < 1) { toast('Use a valid closed plot of at least 1 m².'); return; }
@@ -1501,10 +1553,10 @@ function setPlot(origin, plot, label, holes = []) {
   siteDirty = true; markDirty(); refresh(); scene.fit();
   if (label) toast(`Plot set: ${label}, ${N(P.ringArea(s.plot))} m²`);
 }
-async function importTerrain(radius) {
+async function importTerrain(radius, { quiet = false } = {}) {
   const s = S.project.site;
   if (!s.origin) { toast('Draw the plot on the map first.'); return; }
-  toast('Importing ground levels…', 8000);
+  if (!quiet) toast('Importing ground levels…', 8000);
   try {
     const g = gridPoints(s.origin, Math.max(150, radius), 33);
     const r = await api('/api/elevation', { method: 'POST', body: JSON.stringify({ lats: g.pts.map((p) => p.lat), lons: g.pts.map((p) => p.lon) }) });
@@ -1513,8 +1565,8 @@ async function importTerrain(radius) {
     s.platform = null;
     siteDirty = true; S.analysis = {}; bvhCache = null; markDirty(); refresh();
     const e = S.D.earth;
-    toast(`Terrain imported: plot ground ${N(e.min, 1)}–${N(e.max, 1)} m, platform ${N(e.platform, 2)} m`);
-  } catch (e) { toast(e.message, 5000); }
+    if (!quiet) toast(`Terrain imported: plot ground ${N(e.min, 1)}–${N(e.max, 1)} m, platform ${N(e.platform, 2)} m`);
+  } catch (e) { if (!quiet) toast(e.message, 5000); }
 }
 function openSyntheticTerrainModal() {
   const s = S.project.site;
@@ -1626,10 +1678,10 @@ function showEarth() {
   scene.setOverlay(A.overlayMesh(samples, vals, ramp, -m, m));
   renderLegend({ title: hasPads ? 'Earthworks: natural minus graded pads (m)' : 'Earthworks: ground minus platform (m)', ramp, min: `fill ${N(m, 1)}`, max: `cut ${N(m, 1)}`, note: `Cut ${N(S.D.earth.cut)} m³ · fill ${N(S.D.earth.fill)} m³` });
 }
-async function importContext(radius) {
+async function importContext(radius, { quiet = false } = {}) {
   const s = S.project.site;
   if (!s.origin) { toast('Draw the plot on the map first.'); return; }
-  toast('Importing surroundings from OpenStreetMap…', 8000);
+  if (!quiet) toast('Importing surroundings from OpenStreetMap…', 8000);
   try {
     const data = await api('/api/osm', { method: 'POST', body: JSON.stringify(bboxAround(s.origin, radius)) });
     s.context = parseOSM(data, s.origin, s.plot);
@@ -1645,8 +1697,8 @@ async function importContext(radius) {
     if (fronts.length) s.frontEdges = fronts;
     siteDirty = true; S.analysis = {}; markDirty(); refresh();
     if (map) map.showSite(s);
-    toast(`Imported ${s.context.buildings.length} buildings, ${s.context.roads.length} roads, ${s.context.greens.length} green and ${s.context.waters.length} water areas`);
-  } catch (e) { toast(e.message, 5000); }
+    if (!quiet) toast(`Imported ${s.context.buildings.length} buildings, ${s.context.roads.length} roads, ${s.context.greens.length} green and ${s.context.waters.length} water areas`);
+  } catch (e) { if (!quiet) toast(e.message, 5000); }
 }
 
 // ---------------------------------------------------------------- brief
@@ -2406,7 +2458,7 @@ function trafficEditor() {
     </table><div class="small muted">Defaults are typical values for the road class. Run the study again after changes.</div></details>`;
 }
 function bindAnalyse() {
-  $$('[data-en]').forEach((inp) => (inp.onchange = () => { const v = parseFloat(inp.value); if (!isFinite(v)) return; S.project.energy = { ...(S.project.energy || {}), [inp.dataset.en]: v }; if (S.analysis.energy) S.analysis.energy.hash = 'changed'; markDirty(); }));
+  $$('[data-en]').forEach((inp) => (inp.onchange = () => { const v = parseFloat(inp.value); if (!isFinite(v)) return; const [lo, hi] = ENERGY_LIMITS[inp.dataset.en] || [-Infinity, Infinity]; if (v < lo || v > hi) { toast(tr('energy.out_of_range', 'Use a value from {lo} to {hi}.', { lo, hi })); inp.value = ({ ...ENERGY_DEFAULTS, ...(S.project.energy || {}) })[inp.dataset.en]; return; } S.project.energy = { ...(S.project.energy || {}), [inp.dataset.en]: v }; if (S.analysis.energy) S.analysis.energy.hash = 'changed'; markDirty(); }));
   $$('[data-road]').forEach((inp) => (inp.onchange = () => { const v = parseFloat(inp.value); if (!isFinite(v)) return; for (const i of inp.dataset.road.split(',')) S.project.site.context.roads[+i][inp.dataset.f] = v; if (S.analysis.noise) S.analysis.noise.hash = 'changed'; markDirty(); }));
   $$('#left [data-a]').forEach((i) => (i.onchange = () => { const k = i.dataset.a; S.project.analysis[k] = parseFloat(i.value); markDirty(); updateSun(); }));
   $('#liveA').onchange = (e) => { S.project.analysis.live = e.target.checked; markDirty(); };
@@ -2598,7 +2650,7 @@ async function runAnalysis(k, quiet) {
   if (running) return;
   running = k;
   const launchAlt = S.altId;
-  const launchHash = S.hash;
+  const launchHash = studyKey(k, S.hash, S.project);
   const label = ANALYSES.find((x) => x[0] === k)[1];
   const prog = (p) => setBusy(`${label}…`, p);
   prog(0);
@@ -2629,20 +2681,11 @@ async function runAnalysis(k, quiet) {
       samples = A.buildSamples(ms, D, { cell: 3.5, rowsPerFloor: true, groundCell: 1e9 }).filter((s) => s.kind === 'facade');
       result = await A.views({ bvh, samples, receptors: A.unitReceptors(D), greens: ctx.greens || [], waters: ctx.waters || [], terrain: S.project.site.terrain, platform: D.platform, plot: D.plot }, prog);
     } else if (k === 'noise') {
-      let roads = (ctx.roads || []).filter((r) => A.ROAD_LEVEL[r.kind]);
-      let assumed = false;
-      if (!roads.length) {
-        // no imported roads: assume a secondary road 8 m outside each road edge of the plot
-        const { ring, roles } = edgeRoles(S.project.site);
-        roads = ring.map((p0, i) => [p0, ring[(i + 1) % ring.length], roles[i]]).filter((x) => x[2] === 'front').map(([p0, p1]) => {
-          const L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), nx = (p1[1] - p0[1]) / L * 8, ny = -(p1[0] - p0[0]) / L * 8, ux = (p1[0] - p0[0]) / L * 40, uy = (p1[1] - p0[1]) / L * 40;
-          return { kind: 'secondary', pts: [[p0[0] + nx - ux, p0[1] + ny - uy], [p1[0] + nx + ux, p1[1] + ny + uy]] };
-        });
-        assumed = true;
-      }
+      const { roads, assumed } = noiseRoads();
       samples = A.buildSamples(ms, D, { cell: 4, rowsPerFloor: false, groundCell: 5 }).filter((s) => s.kind !== 'roof');
       const T = S.project.site.terrain;
       result = await A.noise({ bvh, samples, receptors: A.unitReceptors(D), roads, greens: ctx.greens || [], limit: S.project.rules.noise_limit,
+        noiseSources: S.project.noiseSources || [], noiseWalls: S.project.noiseWalls || [],
         srcLevel: T ? (x, y) => (P.inRegion([x, y], D.plot) ? 0 : heightAt(T, x, y) - D.platform) : null }, prog);
       result.assumed = assumed;
     } else if (k === 'wind') {
@@ -2651,9 +2694,11 @@ async function runAnalysis(k, quiet) {
       samples = A.buildSamples(ms, D, { cell: 1e9, groundCell: 2.5 }).filter((q) => q.kind === 'ground');
       let ta = a.utci_ta ?? 32, rh = a.utci_rh ?? 45, ws = a.wind_speed ?? 3.0, source = 'Design-day inputs';
       const hour = a.utci_hour ?? a.hour ?? 14;
+      const cs = S.project.climateShift;
+      let ownYear = false;                                     // the chosen hot or cool year is only named when its weather was really used
       if (S.project.site.origin && a.utci_ta == null) {
         try {
-          const clim = await loadClimate(S.project.site.origin);
+          const clim = await loadClimate(S.project.site.origin, cs?.year ? { year: cs.year } : null);
           if (clim?.time?.length && clim?.t?.length) {
             const moStr = `-${String(a.month || 6).padStart(2, '0')}-`;
             const hrStr = `T${String(Math.round(hour)).padStart(2, '0')}:`;
@@ -2663,18 +2708,23 @@ async function runAnalysis(k, quiet) {
               ta = Math.round((idxs.reduce((s2, i) => s2 + (clim.t[i] ?? ta), 0) / idxs.length) * 10) / 10;
               if (clim.rh?.length) rh = Math.round(idxs.reduce((s2, i) => s2 + (clim.rh[i] ?? rh), 0) / idxs.length);
               if (clim.ws?.length) ws = Math.round((idxs.reduce((s2, i) => s2 + (clim.ws[i] ?? ws), 0) / idxs.length) * 10) / 10;
-              source = 'ERA5 monthly mean at selected hour';
+              source = 'ERA5 monthly mean at selected hour'; ownYear = Boolean(cs?.year);
             }
           }
         } catch (_) {}
       }
+      const shifted = shiftUtciInputs({ ta, rh, hour, month: a.month || 3, day: a.day || 21, lat: lat() }, ownYear || !cs ? cs : { ...cs, yearMode: 'default', year: undefined });
+      ta = shifted.ta; rh = shifted.rh;
+      if (shifted.badge) source = `${source} · ${shifted.badge}`;
       result = await runUtciStudy({
         bvh, samples, lat: lat(), month: a.month || 3, day: a.day || 21, hour,
         ta, rh, windSpeed: ws, albedo: a.utci_albedo ?? 0.25, source,
       }, prog);
+      if (shifted.badge) result.climateShiftBadge = shifted.badge;
     } else if (k === 'energy') {
       prog(0.05);
-      const clim = await loadClimate(S.project.site.origin);
+      const cs = S.project.climateShift;
+      const clim = await loadClimate(S.project.site.origin, cs ? { year: cs.year, shift: cs, lat: lat() } : null);
       prog(0.3);
       const list = D.masses.map((x) => {
         const above = D.masses.filter((o) => o !== x && Math.abs(o.m.base - x.top) < 0.06);
@@ -2682,11 +2732,13 @@ async function runAnalysis(k, quiet) {
         return { m: x.m, roofExposed: Math.max(0, x.area - covered) };
       });
       result = simulate(list, clim, S.project, lat());
+      const csBadge = formatClimateShiftBadge(cs);
+      if (csBadge) result.climateShiftBadge = csBadge;
       samples = A.buildSamples(ms, D, { cell: 4, groundCell: 1e9 }).filter((q) => q.kind !== 'ground');
       const byId = new Map(result.buildings.map((b) => [b.id, b]));
       result.vals = samples.map((q) => byId.get(q.mass)?.cooling ?? NaN);
     }
-    if (S.altId !== launchAlt || S.hash !== launchHash) {
+    if (S.altId !== launchAlt || studyKey(k, S.hash, S.project) !== launchHash) {
       S.analysis[k] = { alt: launchAlt, hash: launchHash, result: { ...result, samples, stale: true }, ms: performance.now() - t0 };
       setBusy(null); running = null;
       return;
@@ -2717,7 +2769,7 @@ async function runWind(prog) {
   // wind climate of the site (one year of hourly ERA5 data) unless a single direction is asked for
   let rose = null;
   if (a.wind_mode !== 'single' && S.project.site.origin) {
-    try { prog(0.01); const clim = await loadClimate(S.project.site.origin); rose = windRose(clim, 8); a.windRoseInfo = { mean: rose.mean, sectors: rose.sectors.map((x) => ({ dir: x.dir, freq: x.freq, mean: x.mean })) }; }
+    try { prog(0.01); const clim = await loadClimate(S.project.site.origin); const wf = S.project.windFilter; rose = wf ? filteredWindRose(clim, wf) : windRose(clim, 8); a.windRoseInfo = { mean: rose.mean, hours: rose.hours, tooFewHours: rose.hours < 200, sectors: rose.sectors.map((x) => ({ dir: x.dir, freq: x.freq, mean: x.mean })) }; }
     catch (e) { toast(`${e.message} Using one wind direction instead.`, 5000); }
   }
   const dirs = rose ? rose.sectors.filter((x) => x.freq >= 0.02) : [{ dir: a.wind_dir, freq: 1 }];
@@ -2760,7 +2812,8 @@ async function runWind(prog) {
     if (P.inRegion([x, y], D.openRegion)) { n++; if (c <= 1) ok++; if (uns) unsafeArea += step * step; }
   }
   return { grid: { NX, NY, X0: bounds.x0, Y0: bounds.y0, dx: step, cls, unsafe }, comfortShare: n ? (100 * ok) / n : 0, unsafeArea, maxRatio: mx,
-    mode: rose ? 'rose' : 'single', directions: dirs.length, meanWind: rose ? rose.mean : a.wind_speed };
+    mode: rose ? 'rose' : 'single', directions: dirs.length, meanWind: rose ? rose.mean : a.wind_speed,
+    hours: rose?.hours ?? null, tooFewHours: rose ? rose.hours < 200 : false, dirs, grids, rose };
 }
 const WIND_CLASSES = [['Sitting', '#2c7bb6'], ['Standing', '#7fc97f'], ['Strolling', '#ffd84d'], ['Walking', '#fd8d3c'], ['Uncomfortable', '#e31a1c']];
 function windMesh(g) {
@@ -2832,7 +2885,7 @@ function renderLegend(l) {
 const liveAnalysis = debounce(() => {
   if (!S.project.analysis.live || !S.overlay || ['shadow', 'wind', 'radiation', 'energy', 'earth'].includes(S.overlay)) return;
   const st = S.analysis[S.overlay];
-  if (st && st.hash !== S.hash) runAnalysis(S.overlay, true);
+  if (st && st.hash !== studyKey(S.overlay, S.hash, S.project)) runAnalysis(S.overlay, true);
 }, 700);
 
 // ---------------------------------------------------------------- checks
@@ -3987,13 +4040,58 @@ function presetInspector(m) {
   return `<div class="sec"><h3>Shape dimensions</h3><div class="fields"><label class="field full">Shape<select id="editShapeKind">${SHAPE_PRESETS.map(([k,l])=>`<option value="${k}" ${k===f.kind?'selected':''}>${l}</option>`).join('')}</select></label><label class="field">Overall width (m)<input id="shapeWidth" type="number" min="4" max="1000" value="${f.width}"></label><label class="field">Overall depth (m)<input id="shapeDepth" type="number" min="4" max="1000" value="${f.depth}"></label><label class="field">Wing thickness (m)<input id="shapeWing" type="number" min="2" step="0.5" value="${f.wing}"></label><label class="field">Rotation (degrees)<input id="shapeAngle" type="number" step="15" value="${Math.round((f.angle||0)*180/Math.PI*100)/100}"></label></div><button class="btn sm primary" id="applyShape" style="margin-top:8px">Apply shape dimensions</button><div class="note" style="margin-top:8px">Keeps this preset's centre. Custom face, corner or curve edits detach the preset dimensions. Shared building parameters remain linked; each footprint is independent.</div></div>`;
 }
 /** The edit bar for walls and roofs (shape-edit.js). */
-let shapeEdit = null, streets = null, commentsUi = null, rainUi = null;
+let shapeEdit = null, streets = null, commentsUi = null, rainUi = null, refModelsUi = null, noiseUi = null, energyBalanceUi = null, climateShiftUi = null, windFilterUi = null, streetSectionUi = null, roofUsesUi = null, helpUi = null;
+async function getEnergyInputs() {
+  const D = S.D;
+  if (!D?.masses?.length) return null;
+  const cs = S.project.climateShift;
+  const clim = await loadClimate(S.project.site.origin, cs ? { year: cs.year, shift: cs, lat: lat() } : null);
+  const list = D.masses.map((x) => {
+    const above = D.masses.filter((o) => o !== x && Math.abs(o.m.base - x.top) < 0.06);
+    const covered = above.length ? P.regionArea(P.intersect(x.m.shapes, P.unionAll(above.map((o) => o.m.shapes)))) : 0;
+    return { m: x.m, roofExposed: Math.max(0, x.area - covered) };
+  });
+  return { masses: list, clim, lat: lat() };
+}
+/** The roads of the noise study: the ones from the map, else a secondary road assumed outside each road edge of the plot. */
+function noiseRoads() {
+  const ctx = S.project.site.context || {};
+  let roads = (ctx.roads || []).filter((r) => A.ROAD_LEVEL[r.kind]);
+  let assumed = false;
+  if (!roads.length) {
+    // no imported roads: assume a secondary road 8 m outside each road edge of the plot
+    const { ring, roles } = edgeRoles(S.project.site);
+    roads = ring.map((p0, i) => [p0, ring[(i + 1) % ring.length], roles[i]]).filter((x) => x[2] === 'front').map(([p0, p1]) => {
+      const L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), nx = (p1[1] - p0[1]) / L * 8, ny = -(p1[0] - p0[0]) / L * 8, ux = (p1[0] - p0[0]) / L * 40, uy = (p1[1] - p0[1]) / L * 40;
+      return { kind: 'secondary', pts: [[p0[0] + nx - ux, p0[1] + ny - uy], [p1[0] + nx + ux, p1[1] + ny + uy]] };
+    });
+    assumed = true;
+  }
+  return { roads, assumed };
+}
+function currentNoiseCtx() {
+  const ctx = S.project.site.context || {}, D = S.D, ms = masses();
+  if (!D) return null;
+  const { bvh } = analysisCtx();
+  const { roads } = noiseRoads();
+  const T = S.project.site.terrain;
+  return { bvh, roads, greens: ctx.greens || [], noiseSources: S.project.noiseSources || [], noiseWalls: S.project.noiseWalls || [],
+    srcLevel: T ? (x, y) => (P.inRegion([x, y], D.plot) ? 0 : heightAt(T, x, y) - D.platform) : null };
+}
 function updateFaceBar() {
   streets ||= window.__streets = mountStreets({ S, scene, alt, requireAlt, pushUndo, commit, setTool, toast });
   commentsUi ||= window.__comments = mountComments({ S, scene, alt, pushUndo, markDirty, toast });
   rainUi ||= window.__rainWater = mountRainWater({ S, scene, toast });
+  refModelsUi ||= window.__refModels = mountModelImport({ S, scene, pushUndo, markDirty, commit, toast });
+  noiseUi ||= window.__noisePanel = mountNoisePanel({ S, scene, getNoiseCtx: currentNoiseCtx, runNoiseStudy: () => runAnalysis('noise'), pushUndo, markDirty, toast });
+  energyBalanceUi ||= window.__energyBalance = mountEnergyBalancePanel({ S, getEnergyInputs, runEnergyStudy: () => runAnalysis('energy'), pushUndo, markDirty, commit, toast });
+  climateShiftUi ||= window.__climateShift = mountClimateShiftPanel({ S, pushUndo, markDirty, commit, toast });
+  windFilterUi ||= window.__windFilter = mountWindFilterPanel({ S, scene, runWindStudy: () => runAnalysis('wind'), pushUndo, markDirty, commit, toast });
+  streetSectionUi ||= window.__streetSection = mountStreetSectionPanel({ S, scene, alt, pushUndo, markDirty, commit, toast });
+  roofUsesUi ||= window.__roofUses = mountRoofUsesPanel({ S, scene, pushUndo, markDirty, commit, toast });
+  helpUi ||= window.__helpPanel = mountHelpPanel();
   shapeEdit ||= window.__shapeEdit = mountShapeEdit({ S, scene, selected, ridersOf, requireAlt, pushUndo, commit, live: liveRefresh, applyParts: applyFloorRangeResult, setFloors, toast, uid, buildingGroup });
-  shapeEdit.refresh(); streets.refresh(); commentsUi.refresh(); rainUi.refresh();
+  shapeEdit.refresh(); streets.refresh(); commentsUi.refresh(); rainUi.refresh(); refModelsUi.refresh(); noiseUi.refresh(); energyBalanceUi.refresh(); climateShiftUi.refresh(); windFilterUi.refresh(); streetSectionUi.refresh(); roofUsesUi.refresh(); helpUi.refresh();
 }
 /** Replace a building by the stacked volumes of a floor-range edit (shared by the inspector form and the face drag). */
 function applyFloorRangeResult(m,result) {
@@ -4549,7 +4647,8 @@ async function setupI18nAndGuide() {
   const dismissed = await readGuideDismissed({ hosted });
   const query = new URLSearchParams(location.search);
   // a new empty project starts with the short form (always after "New project"; otherwise unless help was switched off)
-  if (isNewEmpty(S.project) && !S.project.quickStart?.skipped && !query.has('noguide') && !document.querySelector('.modal-bg,#over') && (query.has('start') || !dismissed)) { openQuickStart(); return; }
+  if (isNewEmpty(S.project) && !S.project.quickStart?.skipped && !query.has('noguide') && !document.querySelector('.modal-bg,#over') && (query.has('start') || !dismissed)) { startOnMap(); return; }
+  if (S.project.display?.ground_map && S.project.site.origin && !isConfidential(S.project)) showGroundMap(true);      // a confidential place is not asked for on the map server by itself
   if (S.panel === 'site' && !S.project.site.origin && !S.project.alternatives.length) toast('Start by finding the site: search the address, then draw the plot on the map.', 5000);
   let seen = false; try { seen = localStorage.getItem('rea_guide_seen') === '1'; localStorage.setItem('rea_guide_seen', '1'); } catch { /* private window */ }
   // the tour opens by itself once; after that it is in the top menu
@@ -8219,6 +8318,14 @@ function setupSpacioControls() {
   document.getElementById('btool-roads')?.addEventListener('click', () => { updateFaceBar(); streets.toggle(); });
   document.getElementById('btool-comment')?.addEventListener('click', () => { updateFaceBar(); commentsUi.toggle(); });
   document.getElementById('btool-rain')?.addEventListener('click', () => { updateFaceBar(); rainUi.toggle(); });
+  document.getElementById('btool-ref-model')?.addEventListener('click', () => { updateFaceBar(); refModelsUi.toggle(); });
+  document.getElementById('btool-noise')?.addEventListener('click', () => { updateFaceBar(); noiseUi.toggle(); });
+  document.getElementById('btool-energy-balance')?.addEventListener('click', () => { updateFaceBar(); energyBalanceUi.toggle(); });
+  document.getElementById('btool-climate-shift')?.addEventListener('click', () => { updateFaceBar(); climateShiftUi.toggle(); });
+  document.getElementById('btool-wind-filter')?.addEventListener('click', () => { updateFaceBar(); windFilterUi.toggle(); });
+  document.getElementById('btool-street-section')?.addEventListener('click', () => { updateFaceBar(); streetSectionUi.toggle(); });
+  document.getElementById('btool-roof-uses')?.addEventListener('click', () => { updateFaceBar(); roofUsesUi.toggle(); });
+  document.getElementById('btn-help')?.addEventListener('click', () => { updateFaceBar(); helpUi.toggle(); });
   document.getElementById('btool-terrain')?.addEventListener('click', () => {
     activateDockBtn('btool-terrain');
     if (S.project.site.terrain) {
@@ -8442,7 +8549,7 @@ function setupSpacioControls() {
     toast(scene.gContext.visible ? 'Site context layers visible' : 'Site context layers hidden');
   });
   // White model: how the buildings are drawn, never what they are
-  let plainFacades = false;
+  let plainFacades = !!S.project?.display?.plain_model;
   const rebuild = scene.rebuild.bind(scene);
   scene.rebuild = () => {
     if (!plainFacades) rebuild();
@@ -8456,11 +8563,14 @@ function setupSpacioControls() {
   };
   const handles = scene.buildHandles.bind(scene);
   scene.buildHandles = () => { handles(); if (S.cut != null) scene.gHandles?.clear(); };
-  document.getElementById('btn-lod-mode')?.addEventListener('click', (e) => {
-    plainFacades = !plainFacades;
-    e.currentTarget.classList.toggle('active', plainFacades);
-    scene.rebuild();
-    scene.need = true;
+  usePlainModel = (on) => {
+    plainFacades = on; document.getElementById('btn-lod-mode')?.classList.toggle('active', on);
+    if (S.project && !!S.project.display?.plain_model !== on) { S.project.display = { ...S.project.display, plain_model: on }; markDirty(); }
+    scene.rebuild(); scene.need = true;
+  };
+  if (plainFacades) usePlainModel(true);
+  document.getElementById('btn-lod-mode')?.addEventListener('click', () => {
+    usePlainModel(!plainFacades);
     toast(plainFacades ? tr('view.white_on', 'White model. The design is not changed.') : tr('view.white_off', 'Windows and balconies shown.'));
   });
 }

@@ -9,7 +9,7 @@
 
 ## Executive Summary & Verification Baseline
 
-Following the independent residential masterplan audit (`docs/RESIDENTIAL_MASTER_RECHECK_2026-10-27.md` and `docs/residential-master-recheck-probes-2026-10-27.json`), all core workflow modules have been audited, fixed, and verified against the original user CAD masterplan (`output/parcel-review/cad-output/masterplan.dxf`, $43\text{ MB}$, converted from `C3082-PLP-7SI0564-MP-1000032 (1).dwg`).
+Following the independent residential masterplan audit (`docs/RESIDENTIAL_MASTER_RECHECK_2026-10-27.md` and `docs/residential-master-recheck-probes-2026-10-27.json`), all core workflow modules have been audited, fixed, and verified against the original user CAD masterplan (a large private DXF, kept outside the repository).
 
 ### Verification Suite Results
 - **Syntax Verification:** `150 / 150` files and scripts passed (`tests/check_syntax.py`).
@@ -24,13 +24,13 @@ Following the independent residential masterplan audit (`docs/RESIDENTIAL_MASTER
 ## Verified Audit Resolutions
 
 ### 1. Original CAD Masterplan Ingestion (Probe 1)
-- **Problem:** The DXF parser previously dropped closed boundary polylines marked with Civil 3D 3D polyline flags (`group 70 & 8`), failing to detect target parcel handle `27B348` (layer `MP_MSCP`). It also omitted utility corridor `HATCH` entities (`AcDbHatch`) on layer `MP_Utility Corridor`.
+- **Problem:** The DXF parser previously dropped closed boundary polylines marked with Civil 3D 3D polyline flags (`group 70 & 8`), failing to detect target parcel handle (private) (layer `MP_MSCP`). It also omitted utility corridor `HATCH` entities (`AcDbHatch`) on layer `MP_Utility Corridor`.
 - **Implementation:**
   - Implemented an index-based streaming line reader in `web/js/geo.js` (`parseDXFStreaming`), reducing parse time of the $43\text{ MB}$ masterplan from $32\text{s}$ to $4.5\text{s}$.
   - Updated polyline mask: preserved 3D polylines (`flag 8`) by projecting $(X, Y)$ plane coordinates while strictly filtering out polyface meshes (`16 | 64`).
   - Added full boundary loop parser for `HATCH` entities, converting both line edges (`72 = 1`) and curved arc edges (`72 = 2`) into smooth planar polygons.
 - **Verification Evidence:**
-  - Target parcel handle `27B348` (`MP_MSCP`) detected with exact area **$37,710.625\text{ m}^2$** (matching CAD measurement within $< 0.001\%$).
+  - Target parcel handle (private) (`MP_MSCP`) detected with exact area **as measured in CAD** (matching CAD measurement within $< 0.001\%$).
   - Utility corridor handle `26117A` (`MP_Utility Corridor`) extracted with exact area **$3,785.27\text{ m}^2$**.
   - Building overlap with utility corridor: **$0.00\text{ m}^2$** (Pass).
 

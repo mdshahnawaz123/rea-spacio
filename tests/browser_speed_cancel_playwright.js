@@ -21,6 +21,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     await page.goto(`${base}/`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => document.querySelector('#projectsGrid, .project-card, #cardQuickAdd'));
     await page.click('#btnOpenNewModal'); await page.fill('#inputProjectName', 'Large plot'); await page.click('#btnSubmitNewProject');
+    await page.click('#site-start [data-ss="size"]', { timeout: 60000 });
     await page.waitForSelector('#quick-start', { timeout: 60000 });
     for (const [k, v] of [['width', '140'], ['depth', '100'], ['far', '4'], ['floors', '18']]) await page.fill(`#qs-${k}`, v);
     // the longest time the page did not answer

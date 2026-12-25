@@ -26,3 +26,39 @@ export function doorAccessReport(x) {
   const rows=state.doors.map(d=>{const L=x.floorData[d.floor].layout,R=[...L.cores,...L.corridor],distance=P.inRegion(d.point,R)?0:Math.min(Infinity,...R.flatMap(s=>[s.outer,...(s.holes||[])].map(r=>P.ringDist(d.point,r))));return {...d,distance,connected:distance<=.25};});
   return {rows,issues:state.issues,detached:rows.filter(d=>!d.connected).length};
 }
+
+/**
+ * The main way into a building, just outside its wall: the entrance door the user chose, else the way in the floor plan drew,
+ * else the middle of the ground-floor wall nearest to a road edge of the plot (assumed: true).
+ */
+export function mainEntrance(x, site) {
+  const m = x?.m || x, L = x?.floorData?.[0]?.layout || x?.layout;
+  let door = null;
+  try { door = entryDoor(m); } catch (_) { door = null; }
+  if (door && !door.error) return { point: [door.point[0] - door.inward[0] * .5, door.point[1] - door.inward[1] * .5], assumed: false };
+  const drawn = L?.access?.entryPoint || L?.entrance?.door?.p;
+  if (drawn?.length >= 2) return { point: [drawn[0], drawn[1]], assumed: false };
+  const plot = Array.isArray(site?.plot?.[0]) ? site.plot : null, n = plot?.length || 0;
+  const fronts = n ? ((site.frontEdges?.length ? site.frontEdges : plot.map((_, i) => i)).map((i) => [plot[i % n], plot[(i + 1) % n]])) : [];
+  let best = null, least = Infinity;
+  for (const s of m?.shapes || []) for (let i = 0; i < s.outer.length; i++) {
+    const a = s.outer[i], b = s.outer[(i + 1) % s.outer.length], q = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 2) continue;
+    const d = fronts.length ? Math.min(...fronts.map(([u, v]) => P.segDist(q, u, v))) : 0;
+    if (d < least - 1e-6) { least = d; best = q; }
+  }
+  best ||= m?.shapes?.[0]?.outer?.[0] || null;
+  return best ? { point: best, assumed: true } : null;
+}
+
+/** The top of the basement ramp: the middle of its side nearest to the plot edge, or null without a basement ramp. */
+export function rampTop(D) {
+  const ramp = D?.parking?.layout?.ramp, plot = D?.plot;
+  if (!(D?.parking?.basements > 0) || !Number.isFinite(D.parking.basements) || !ramp?.length || !plot?.length) return null;
+  let best = null, least = Infinity;
+  for (const s of ramp) for (let i = 0; i < s.outer.length; i++) {
+    const a = s.outer[i], b = s.outer[(i + 1) % s.outer.length], q = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], d = Math.min(...plot.map((r) => P.ringDist(q, r.outer)));
+    if (d < least) { least = d; best = q; }
+  }
+  return best;
+}

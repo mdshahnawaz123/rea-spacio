@@ -13,6 +13,7 @@ import { USES, massTop } from './model.js';
 import { tr } from './i18n.js';
 import { heightAt, baseOf, contours } from './terrain.js';
 import { ZONE_KINDS } from './landscape.js';
+import { roadNetwork, nearPart } from './real-roads.js';
 import { BANDS, streetMarks, streetLine } from './streets.js';
 import { makeSky, makeHaze, skyLook, fadingGround, glassMaterial } from './scene-sky.js';
 import { buildFacade, buildRoof, garageDoor } from './scene-facade.js';
@@ -105,7 +106,7 @@ export class Scene3D {
   setSite(project, D) {
     const g = this.gContext;
     g.traverse((o) => { o.geometry?.dispose(); if (Array.isArray(o.material)) o.material.forEach((m) => m.dispose()); else o.material?.dispose(); });
-    g.clear();
+    g.clear(); for (const t of this.roadNames || []) t.dispose(); this.roadNames = [];
     const site = project.site, ctx = site.context || {};
     const pts = site.plot;
     this.plotRing = Array.isArray(pts) ? pts.map((q) => [q[0], q[1]]) : null;
@@ -122,6 +123,13 @@ export class Scene3D {
     const plotR = D.plot;
     const useGradedPlot = !!(T && pads.length > 0);
     const relSite = (x, y) => (T && (useGradedPlot || !P.inRegion([x, y], plotR)) ? rel(x, y) : 0);
+    // the drawn ground: straight between its points, and the points inside the plot lie on the platform
+    const knot = T && ((i, j) => (!useGradedPlot && P.inRegion([T.x0 + i * T.dx, T.y0 + j * T.dx], plotR) ? 0 : T.z[j * T.nx + i] - pl)), knots = new Map(), at = (i, j) => { const k = j * T.nx + i; if (!knots.has(k)) knots.set(k, knot(i, j)); return knots.get(k); };
+    const level = (x, y) => {
+      if (!T) return 0;
+      const fx = Math.max(0, Math.min(T.nx - 1.0001, (x - T.x0) / T.dx)), fy = Math.max(0, Math.min(T.ny - 1.0001, (y - T.y0) / T.dx)), i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j;
+      return u + v <= 1 ? at(i, j) + u * (at(i + 1, j) - at(i, j)) + v * (at(i, j + 1) - at(i, j)) : at(i + 1, j + 1) + (1 - u) * (at(i, j + 1) - at(i + 1, j + 1)) + (1 - v) * (at(i + 1, j) - at(i + 1, j + 1));
+    };
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(12000, 12000), fadingGround(0xd9d2c5, this.haze));
     ground.rotation.x = -Math.PI / 2; ground.position.set(cx, T ? Math.min(...T.z) - pl - 0.5 : -0.16, -cy); ground.receiveShadow = true; ground.userData.ground = true;
     g.add(ground);
@@ -129,7 +137,7 @@ export class Scene3D {
     if (T) {
       const geo = new THREE.BufferGeometry(), pos = [], idx = [];
       for (let j = 0; j < T.ny; j++) for (let i = 0; i < T.nx; i++) { const x = T.x0 + i * T.dx, y = T.y0 + j * T.dx; pos.push(x, (!useGradedPlot && P.inRegion([x, y], plotR)) ? -0.06 : T.z[j * T.nx + i] - pl - 0.06, -y); }
-      for (let j = 0; j < T.ny - 1; j++) for (let i = 0; i < T.nx - 1; i++) { const a = j * T.nx + i, b = a + 1, c = a + T.nx, d = c + 1; idx.push(a, c, b, b, c, d); }
+      for (let j = 0; j < T.ny - 1; j++) for (let i = 0; i < T.nx - 1; i++) { const a = j * T.nx + i, b = a + 1, c = a + T.nx, d = c + 1; idx.push(a, b, c, b, d, c); }
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
       const tm = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0xe6e2d8 })); tm.receiveShadow = true; tm.castShadow = true; tm.userData.terrain = true;
       g.add(tm); this.terrainMesh = tm;
@@ -147,11 +155,17 @@ export class Scene3D {
     };
     (ctx.waters || []).forEach((w) => flat([{ outer: w, holes: [] }], 0.0, 0xa9cbe8));
     (ctx.greens || []).forEach((w) => flat([{ outer: w, holes: [] }], 0.01, 0xbcd9a8, 1, true, 'lawn'));
-    (ctx.roads || []).forEach((rd) => { const R = P.strip(rd.pts, rd.width || 7); flat(R, 0.02, 0xc9cdd3, 1, true, 'asphalt'); });
-    // roads from the site data get kerbs and a centre line; without one beside the plot, a plain front street is drawn (indicative)
-    if (!T && (ctx.roads || []).length) this.addRoadLines(g, ctx.roads);
+    // the real roads (real-roads.js); a made-up front street is only drawn when the site has no road data at all
+    const real = (ctx.roads || []).length ? this.realRoads(ctx.roads, D.plot) : null; this.carsOnRoads = real && !T ? real.cars : [];
+    if (real && !T) {
+      flat(real.path, 0.012, 0xe2dbcd, 1, true, 'paving'); flat(real.road, 0.02, 0xc9cdd3, 1, true, 'asphalt');
+      flat(real.walk, 0.015, 0xe7e1d5, 1, true, 'paving');
+      const lines = new Solids(); for (const d of real.dashes) lines.box(d.p[0], d.p[1], 0.045, 0.05, 3, 0.16, d.angle, 0xf7f5ef);
+      if (!lines.empty) { const m = lines.mesh({}, false); Object.assign(m.material, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -30 }); g.add(m); }
+    } else if (real) g.add(this.roadsOnGround(ctx.roads, level, D.plot));
+    if (real) this.addRoadNames(g, real.labels, level);
     this.drives = this.carWays(site, D);
-    this.street = T || (site.underlay?.src && site.underlay.visible !== false) || (site.villaRoads || []).length ? null : streetParts(site, D.plot, this.span * 5 + 260, this.drives);
+    this.street = T || real || (site.underlay?.src && site.underlay.visible !== false) || (site.villaRoads || []).length ? null : streetParts(site, D.plot, this.span * 5 + 260, this.drives);
     if (this.street) {
       const st = this.street, fade = (R, y, color, grain) => { for (const s of R) { const geo = new THREE.ShapeGeometry(shapeOf(s)); geo.rotateX(-Math.PI / 2); const mat = fadingGround(color, this.haze); mat.map = groundTexture(grain); const m = new THREE.Mesh(geo, mat); m.position.y = y; m.receiveShadow = true; m.userData.street = true; g.add(m); } };
       fade(st.road, -0.12, 0xc9cdd3, 'asphalt');
@@ -256,6 +270,7 @@ export class Scene3D {
       g.add(m); this.contextMeshes.push(m);
       g.add(edgeLine);
     });
+    if (this.groundPic) this.setGroundMap(this.groundPic);      // the map lies on the new ground
     this.setUnderlay(site.underlay);
     this.site = site; this.decorKey = null;
     // the first look: three quarters on to the street side (between both streets on a corner plot)
@@ -276,10 +291,35 @@ export class Scene3D {
     for (const e of D.parking?.surface?.entries || []) if (e.points?.length) near(e.points, 6);
     return out;
   }
-  addRoadLines(g, roads) {
-    const k = new Solids();
-    for (const r of roads) { const w = r.width || 7; if (w < 5) continue; for (let i = 1; i < (r.pts || []).length; i++) { const a = r.pts[i - 1], b = r.pts[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), ang = Math.atan2(b[1] - a[1], b[0] - a[0]); for (let x = 3; x < L - 3 && k.p.length < 400000; x += 7) k.box(a[0] + (b[0] - a[0]) * x / L, a[1] + (b[1] - a[1]) * x / L, 0.045, 0.05, 3, 0.13, ang, 0xf7f5ef); } }
-    if (!k.empty) g.add(k.mesh({}, false));
+  /** The road network, worked out again only when the roads or the plot change. */
+  realRoads(roads, plot) {
+    const key = JSON.stringify(plot.map((s) => s.outer)); if (this.roadsMade?.roads !== roads || this.roadsMade.key !== key) this.roadsMade = { roads, key, net: roadNetwork(roads, plot, this.center) };
+    return this.roadsMade.net;
+  }
+  /** Roads on sloping ground: small pieces, each corner at the height of the ground there. */
+  roadsOnGround(roads, level, plot) {
+    const pos = [], uv = [], put = (p) => { pos.push(p[0], level(p[0], p[1]) + 0.05, -p[1]); uv.push(p[0], p[1]); };
+    for (const r of roads) for (const l of nearPart(r.pts, this.center, 520)) for (let i = 1; i < l.length; i++) {
+      const w = (r.width || 7) / 2, L = Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]); if (L < 0.01) continue;
+      const d = [(l[i][0] - l[i - 1][0]) / L, (l[i][1] - l[i - 1][1]) / L], n = Math.ceil(L / 5), across = Math.ceil(w / 2.5), q = (t, o) => [l[i - 1][0] + d[0] * t - d[1] * o, l[i - 1][1] + d[1] * t + d[0] * o];
+      for (let k = 0; k < n && pos.length < 1.5e6; k++) for (let o = 0; o < across; o++) {
+        const t0 = k * L / n - (k ? 0 : w * 0.4), t1 = (k + 1) * L / n + (k + 1 < n ? 0 : w * 0.4), o0 = -w + 2 * w * o / across, o1 = -w + 2 * w * (o + 1) / across, c = [q(t0, o0), q(t1, o0), q(t1, o1), q(t0, o1)];
+        if (P.inRegion(q((t0 + t1) / 2, (o0 + o1) / 2), plot)) continue; for (const v of [0, 1, 2, 0, 2, 3]) put(c[v]);
+      }
+    }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0xc9cdd3, map: groundTexture('asphalt'), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -10 })); m.receiveShadow = true; m.userData.roads = true; return m;
+  }
+  /** Street names lying on the road, as on a map. */
+  addRoadNames(g, labels, level) {
+    for (const l of labels) {
+      const cv = document.createElement('canvas'), c = cv.getContext('2d'), font = '600 44px Inter, "Segoe UI", Tahoma, sans-serif'; c.font = font; const w = Math.ceil(c.measureText(l.text).width) + 24; cv.width = w; cv.height = 64;
+      c.font = font; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 9; c.lineJoin = 'round'; c.strokeStyle = 'rgba(70,74,82,.75)'; c.strokeText(l.text, w / 2, 33); c.fillStyle = '#fff'; c.fillText(l.text, w / 2, 33);
+      const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = this.r.capabilities.getMaxAnisotropy(); this.roadNames.push(map);
+      const geo = new THREE.PlaneGeometry(l.size * w / 64, l.size); geo.rotateX(-Math.PI / 2);
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -60 }));
+      m.position.set(l.p[0], level(l.p[0], l.p[1]) + 0.08, -l.p[1]); m.rotation.y = l.angle; m.renderOrder = 2; m.raycast = () => {}; m.userData.roadName = l.text; g.add(m);
+    }
   }
   setSelectedContext(ctxIdx) {
     this.selCtx = ctxIdx;
@@ -319,13 +359,21 @@ export class Scene3D {
 
   /** The street map under the model (ground-map.js), or null to take it away. */
   setGroundMap(g) {
-    if (this.groundMap) { this.scene.remove(this.groundMap); this.groundMap.geometry.dispose(); this.groundMap.material.map.dispose(); this.groundMap.material.dispose(); this.groundMap = null; }
+    if (this.groundMap) { this.scene.remove(this.groundMap); this.groundMap.geometry.dispose(); this.groundMap.material.dispose(); if (this.groundPic !== g) this.groundMap.material.map.dispose(); }
+    const old = this.groundPic === g ? this.groundMap?.material.map : null; this.groundMap = null; this.groundPic = g;
     if (g) {
-      const map = new THREE.CanvasTexture(g.canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = this.r.capabilities.getMaxAnisotropy();
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(g.w, g.d), new THREE.MeshBasicMaterial({ map, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }));
-      m.rotation.x = -Math.PI / 2; m.position.set(g.x, 0.02, -g.y); m.renderOrder = 0; this.groundMap = m; this.scene.add(m);
+      let map = old; if (!map) { map = new THREE.CanvasTexture(g.canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = this.r.capabilities.getMaxAnisotropy(); }
+      const m = new THREE.Mesh(this.terrain ? this.onGround(g) : new THREE.PlaneGeometry(g.w, g.d).rotateX(-Math.PI / 2).translate(g.x, 0, -g.y), new THREE.MeshBasicMaterial({ map, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
+      m.position.y = this.terrain ? 0.02 : -0.03; m.renderOrder = 0; this.groundMap = m; this.scene.add(m);
     }
     this.need = true;
+  }
+  /** The map picture on the same triangles as the ground, so that it follows the slopes. */
+  onGround(g) {
+    const src = this.terrainMesh.geometry, p = src.attributes.position, uv = [], keep = [], ix = src.index.array, x0 = g.x - g.w / 2, y0 = g.y - g.d / 2;
+    for (let i = 0; i < p.count; i++) uv.push((p.getX(i) - x0) / g.w, (-p.getZ(i) - y0) / g.d);
+    for (let i = 0; i < ix.length; i += 3) if ([ix[i], ix[i + 1], ix[i + 2]].every((k) => uv[2 * k] >= 0 && uv[2 * k] <= 1 && uv[2 * k + 1] >= 0 && uv[2 * k + 1] <= 1)) keep.push(ix[i], ix[i + 1], ix[i + 2]);
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', p.clone()); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(keep); return geo;
   }
 
   updateSunBox() {
@@ -583,7 +631,7 @@ export class Scene3D {
     if (!this.gDecor) return;
     this.gDecor.visible = !this.overlayOn;
     if (!this.site || !this.plotRing) return;
-    const key = JSON.stringify([this.masses.map((m) => [m.id, m.base, m.shapes]), this.bare !== false, this.site.plot, this.site.frontEdges, this.drives?.length]); if (key === this.decorKey) return; this.decorKey = key;
+    const key = JSON.stringify([this.carsOnRoads?.length, this.masses.map((m) => [m.id, m.base, m.shapes]), this.bare !== false, this.site.plot, this.site.frontEdges, this.drives?.length]); if (key === this.decorKey) return; this.decorKey = key;
     const g = this.gDecor; g.traverse((o) => { if (o !== g) { o.geometry?.dispose(); o.material?.dispose(); } }); g.clear();
     if (this.terrain) return;
     const doors = this.mainDoors(), plot = [{ outer: P.ccw(this.plotRing), holes: [] }], solid = this.masses.filter((m) => (m.base || 0) < 1).flatMap((m) => m.shapes), sides = streetSides(this.site);
@@ -591,7 +639,7 @@ export class Scene3D {
     if (drive.length) g.add(new Solids().slab(drive, 0.03, 0.085, 0xb4aea4).mesh({}, false));
     const life = streetLife(this.street, doors, this.drives || [], steady(this.masses.map((m) => m.id).join('/')));
     if (this.bare !== false && this.masses.length && !this.design?.parking?.surface?.bays?.length) this.addForecourt(g, plot, solid, doors, drive, life);
-    for (const m of [...carMeshes(life.cars), ...peopleMeshes(life.people), ...(life.palms.length ? treeMeshes(life.palms, { pale: 1 }) : [])]) g.add(m);
+    for (const m of [...carMeshes([...life.cars, ...(this.carsOnRoads || [])]), ...peopleMeshes(life.people), ...(life.palms.length ? treeMeshes(life.palms, { pale: 1 }) : [])]) g.add(m);
   }
   /** No landscape designed yet: a paved approach and a low green edge, so the building does not stand on a bare sheet. */
   addForecourt(g, plot, solid, doors, drive, life) {
