@@ -48,10 +48,11 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     const before = await page.evaluate(() => ({ proj: JSON.stringify(window.S.project), alt: window.S.altId, orbit: [window.S.scene.orbit.r, window.S.scene.orbit.th, window.S.scene.orbit.ph], clip: window.S.scene.clipH, gfa: window.S.D.gfa, name: window.alt().name }));
 
     // 1. start from the top bar: the interface is hidden, the card shows this option's own figures
-    await page.evaluate(() => document.getElementById('btn-showcase').click());
+    // the first card is read in the page itself: without a graphics card the showcase can move on before a question from here arrives
+    await page.evaluate(() => { const look = new MutationObserver(() => { const t = document.querySelector('#sc-title')?.textContent; if (t) { look.disconnect(); window.__firstCard = [t, document.querySelector('#sc-kicker').textContent]; } }); look.observe(document.body, { childList: true, subtree: true, characterData: true }); document.getElementById('btn-showcase').click(); });
     await page.waitForSelector('#showcase', { state: 'visible', timeout: 20000 /* software drawing without a graphics card */ });
     check(await page.evaluate(() => document.body.classList.contains('showcase-on') && getComputedStyle(document.getElementById('btool-building')).visibility === 'hidden'), 'tool bars are hidden');
-    check((await page.textContent('#sc-title')) === before.name && (await page.textContent('#sc-kicker')).includes('2 of 2'), 'starts on the current option');
+    const first = await page.evaluate(() => window.__firstCard); check(first && first[0] === before.name && first[1].includes('2 of 2'), `starts on the current option: ${first} for ${before.name}`);
     check((await page.textContent('.sc-note')).includes('not for approval'), 'marked as concept design');
     await page.waitForTimeout(1500);
     const mid = await page.evaluate(() => { let h = null; window.S.scene.scene.traverse((o) => { const m = Array.isArray(o.material) ? o.material[0] : o.material; if (h == null && m?.clippingPlanes?.length) h = m.clippingPlanes[0].constant; }); return { h, th: window.S.scene.orbit.th }; });
