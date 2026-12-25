@@ -63,6 +63,9 @@ def main():
         print(f"{'ok    ' if code == 0 else 'FAILED'} {name}  {secs:.0f} s", flush=True)
         if code:
             print("\n".join("       " + s for s in text.strip().splitlines()[-25:]), flush=True)
+            if os.environ.get("GITHUB_ACTIONS"):       # a note on the page of the run, readable without opening the log
+                short = "\n".join(v for v in text.strip().splitlines() if v.strip() and "    at " not in v)[-1800:]
+                print(f"::error title=Failed {name}::" + short.replace("%", "%25").replace("\r", "").replace("\n", "%0A"), flush=True)
 
     def skip(group, name, why):
         results.append((group, name, "not possible here", 0, why))
