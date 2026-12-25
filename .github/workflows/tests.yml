@@ -12,7 +12,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - name: Get the code        # actions/checkout@v4 cannot read a repository with SHA-256 version codes
+        run: git clone -q --depth 1 "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" . && git fetch -q --depth 1 origin "$GITHUB_REF" && git checkout -q FETCH_HEAD && git log --oneline -1
+        env: { TOKEN: "${{ github.token }}" }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: actions/setup-python@v5
@@ -27,7 +29,9 @@ jobs:
     timeout-minutes: 40
     strategy: { fail-fast: false, matrix: { part: ["1/2", "2/2"] } }
     steps:
-      - uses: actions/checkout@v4
+      - name: Get the code        # actions/checkout@v4 cannot read a repository with SHA-256 version codes
+        run: git clone -q --depth 1 "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" . && git fetch -q --depth 1 origin "$GITHUB_REF" && git checkout -q FETCH_HEAD && git log --oneline -1
+        env: { TOKEN: "${{ github.token }}" }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: actions/setup-python@v5
@@ -45,7 +49,9 @@ jobs:
     timeout-minutes: 45
     strategy: { fail-fast: false, matrix: { part: ["1/3", "2/3", "3/3"] } }
     steps:
-      - uses: actions/checkout@v4
+      - name: Get the code        # actions/checkout@v4 cannot read a repository with SHA-256 version codes
+        run: git clone -q --depth 1 "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" . && git fetch -q --depth 1 origin "$GITHUB_REF" && git checkout -q FETCH_HEAD && git log --oneline -1
+        env: { TOKEN: "${{ github.token }}" }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: actions/setup-python@v5
