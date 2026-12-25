@@ -59,12 +59,13 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     for (const k of ['point_tower', 'podium_towers', 'courtyard', 'u_block', 'l_block']) await page.uncheck(`[data-kind="${k}"]`);
     await page.check('[data-kind="point_tower"]'); await page.selectOption('#of-many', '6');
     let t = Date.now();
+    // Stop is pressed in the page the moment the first option shows: on a fast computer the search would be over before a click from here arrives
+    await page.evaluate(() => { window.__stopped = null; const look = new MutationObserver(() => { if (!document.querySelector('[data-option]') || !window.__optionFinder.running()) return; look.disconnect(); const b = document.querySelector('#of-stop'); window.__stopped = { progress: document.querySelector('#of-status progress').getClientRects().length > 0, button: b.getClientRects().length > 0 }; b.click(); }); look.observe(document.body, { childList: true, subtree: true, attributes: true }); });
     await page.keyboard.press('Tab'); await page.click('#of-go');
-    await page.waitForSelector('[data-option]', { timeout: 120000 });
+    await page.waitForFunction(() => window.__stopped, null, { timeout: 120000 }); await page.waitForFunction(() => !window.__optionFinder.running(), null, { timeout: 30000 });
     console.log(`first option after ${((Date.now() - t) / 1000).toFixed(1)} s`);
-    check(await page.isVisible('#of-status progress'), 'progress is shown');
+    const seen = await page.evaluate(() => window.__stopped); check(seen.progress, 'progress is shown'); check(seen.button, 'Stop can be seen while it searches');
     await shot('running');
-    await page.click('#of-stop');
     const kept = await page.locator('[data-option]').count();
     check(kept >= 1 && await page.isVisible('#of-go'), 'stopping keeps what was found');
     t = Date.now();
