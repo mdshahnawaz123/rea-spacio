@@ -2105,6 +2105,9 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
             return False
+        if (path.startswith("/js/") or path.startswith("/sample/")) and not st:
+            self._err(401, "Authentication required")
+            return False
         return True
 
     def _hosted_rate_ok(self):

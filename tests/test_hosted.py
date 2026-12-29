@@ -98,7 +98,8 @@ class HostedTests(unittest.TestCase):
         self.assertEqual(code, 303)
         self.assertIn("https://account.example.com/login?next=", h["Location"])
         self.assertIn("app.html", urllib.parse.unquote(h["Location"]))
-        self.assertEqual(self.req("GET", "/js/util.js")[0], 200)        # static files stay public
+        self.assertEqual(self.req("GET", "/js/util.js")[0], 401)        # first-party JS requires sign-in
+        self.assertEqual(self.req("GET", "/js/util.js", token="tok-ana")[0], 200)
 
     def test_each_person_sees_only_their_projects(self):
         code, doc, _ = self.req("POST", "/api/projects", {"project": {"name": "Ana's tower", "site": {}, "brief": {}}}, token="tok-ana")
