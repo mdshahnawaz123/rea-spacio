@@ -53,8 +53,8 @@ export async function canUseCredit() {
   const blocked = st.can_run === false || (!st.subscription?.active && st.credits != null && Number(st.credits) <= 0);
   if (!blocked) return true;
   const subUrl = st.subscribe_url || (h.account_url ? `${h.account_url.replace(/\/$/, '')}/subscribe` : '');
-  const go = await modal('Keep using REA', `<p style="margin-top:0">${H(st.message || 'Your free credits are used up.')}</p>
-    <p class="muted small">One monthly subscription covers REA Spacio and Masterplan Twin. Payment is handled securely by Paddle; your card details never reach REA. Cancel any time.</p>`,
+  const go = await modal('Keep using ArchiTwin', `<p style="margin-top:0">${H(st.message || 'Your free credits are used up.')}</p>
+    <p class="muted small">One monthly subscription covers ArchiTwin Concept and ArchiTwin Hub. Payment is handled securely by Paddle; your card details never reach ArchiTwin. Cancel any time.</p>`,
     [{ label: 'Not now', value: null }, { label: 'Subscribe', value: 'sub', primary: true }]);
   if (go === 'sub' && subUrl) window.open(subUrl, '_blank', 'noopener');
   return false;
@@ -70,7 +70,7 @@ export async function useCredit(action) {
   try {
     r = await fetch('/api/credits/use', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, request_id: rid }) });
     j = await r.json().catch(() => ({}));
-  } catch { toast('The REA server could not be reached. Check the connection and try again.', 4000); return false; }
+  } catch { toast('The ArchiTwin server could not be reached. Check the connection and try again.', 4000); return false; }
   if (r.ok) {
     hostedP = Promise.resolve({ ...h, status: { ...(h.status || {}), ...j } });
     if (!j.subscription?.active && j.credits != null && j.credits <= 20) toast(`${j.credits} credits left. Subscribe from Account for unlimited use.`, 3500);
@@ -78,8 +78,8 @@ export async function useCredit(action) {
   }
   if (r.status === 401) { if (j.login_url) location.href = j.login_url; return false; }
   if (r.status === 402) {
-    const go = await modal('Keep using REA', `<p style="margin-top:0">${H(j.message || 'Your free credits are used up.')}</p>
-      <p class="muted small">One monthly subscription covers REA Spacio and Masterplan Twin. Payment is handled securely by Paddle; your card details never reach REA. Cancel any time.</p>`,
+    const go = await modal('Keep using ArchiTwin', `<p style="margin-top:0">${H(j.message || 'Your free credits are used up.')}</p>
+      <p class="muted small">One monthly subscription covers ArchiTwin Concept and ArchiTwin Hub. Payment is handled securely by Paddle; your card details never reach ArchiTwin. Cancel any time.</p>`,
       [{ label: 'Not now', value: null }, { label: 'Subscribe', value: 'sub', primary: true }]);
     if (go === 'sub' && j.subscribe_url) window.open(j.subscribe_url, '_blank', 'noopener');
     return false;

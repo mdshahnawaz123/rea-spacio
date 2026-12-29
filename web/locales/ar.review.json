@@ -1,17 +1,17 @@
 {
   "_meta": {
     "note": "Every Arabic string starts with reviewed=false for native UAE AEC reviewer sign-off before production launch.",
-    "total_strings": 2479
+    "total_strings": 2460
   },
   "strings": {
     "app.title": {
-      "en": "REA Spacio — Architectural Feasibility Workspace",
-      "ar": "ريا سباسيو — مساحة عمل دراسات الجدوى المعمارية",
+      "en": "ArchiTwin Concept — Architectural Feasibility Workspace",
+      "ar": "ArchiTwin Concept — مساحة عمل دراسات الجدوى المعمارية",
       "reviewed": false
     },
     "app.projectsTitle": {
-      "en": "Projects · REA Spacio",
-      "ar": "المشاريع · ريا سباسيو",
+      "en": "Projects · ArchiTwin Concept",
+      "ar": "المشاريع · ArchiTwin Concept",
       "reviewed": false
     },
     "lang.toggle": {
@@ -285,8 +285,8 @@
       "reviewed": false
     },
     "guide.title": {
-      "en": "Welcome to REA Spacio",
-      "ar": "مرحباً بك في ريا سباسيو",
+      "en": "Welcome to ArchiTwin Concept",
+      "ar": "مرحباً بك في ArchiTwin Concept",
       "reviewed": false
     },
     "guide.subtitle": {
@@ -385,8 +385,8 @@
       "reviewed": false
     },
     "guide.step6.body": {
-      "en": "Export IFC 4, DXF, Excel schedules, vector PDF drawing sets, Revit handoff JSON or Concept packages for Masterplan Twin (1 credit per export in hosted mode).",
-      "ar": "صدّر ملفات IFC 4 وDXF وجداول إكسل ومخططات PDF المتجهة وملف تسليم Revit أو حزمة الفكرة لـ Masterplan Twin (رصيد واحد للتصدير في النسخة السحابية).",
+      "en": "Export IFC 4, DXF, Excel schedules, vector PDF drawing sets, Revit handoff JSON or Concept packages for ArchiTwin Hub (1 credit per export in hosted mode).",
+      "ar": "صدّر ملفات IFC 4 وDXF وجداول إكسل ومخططات PDF المتجهة وملف تسليم Revit أو حزمة الفكرة لـ ArchiTwin Hub (رصيد واحد للتصدير في النسخة السحابية).",
       "reviewed": false
     },
     "guide.step7.title": {
@@ -2640,8 +2640,8 @@
       "reviewed": false
     },
     "top.dashboard": {
-      "en": "REA Workspace Dashboard",
-      "ar": "لوحة مشاريع REA",
+      "en": "ArchiTwin Concept Dashboard",
+      "ar": "لوحة مشاريع ArchiTwin Concept",
       "reviewed": false
     },
     "top.rename": {
@@ -2710,8 +2710,8 @@
       "reviewed": false
     },
     "top.model_title": {
-      "en": "Masterplan Twin: bring in a real IFC model it has already read",
-      "ar": "Masterplan Twin: استيراد نموذج IFC سبق أن قرأه",
+      "en": "ArchiTwin Hub: bring in a real IFC model it has already read",
+      "ar": "ArchiTwin Hub: استيراد نموذج IFC سبق أن قرأه",
       "reviewed": false
     },
     "top.atelier_title": {
@@ -2745,8 +2745,8 @@
       "reviewed": false
     },
     "top.ai_title": {
-      "en": "REA AI Architect Copilot",
-      "ar": "مساعد REA المعماري الذكي",
+      "en": "ArchiTwin AI Architect Copilot",
+      "ar": "مساعد ArchiTwin المعماري الذكي",
       "reviewed": false
     },
     "top.share_title": {
@@ -2770,8 +2770,8 @@
       "reviewed": false
     },
     "nav.ai_title": {
-      "en": "REA AI Architect Copilot & Feasibility Assistant",
-      "ar": "مساعد REA المعماري ومساعد الجدوى",
+      "en": "ArchiTwin AI Architect Copilot & Feasibility Assistant",
+      "ar": "مساعد ArchiTwin المعماري ومساعد الجدوى",
       "reviewed": false
     },
     "nav.plot_title": {
@@ -4800,8 +4800,8 @@
       "reviewed": false
     },
     "ui.your_rea_account": {
-      "en": "Your REA account",
-      "ar": "حسابك في REA",
+      "en": "Your ArchiTwin account",
+      "ar": "حسابك في ArchiTwin",
       "reviewed": false
     },
     "ui.account_subscribed": {
@@ -4915,8 +4915,8 @@
       "reviewed": false
     },
     "ui.this_pc_rea_server": {
-      "en": "This PC (REA server)",
-      "ar": "هذا الكمبيوتر (خادم REA)",
+      "en": "This PC (ArchiTwin server)",
+      "ar": "هذا الكمبيوتر (خادم ArchiTwin)",
       "reviewed": false
     },
     "ui.cloud": {
@@ -4955,13 +4955,13 @@
       "reviewed": false
     },
     "ui.stored_by_the_rea_server_on_this_pc": {
-      "en": "Stored by the REA server on this PC.",
-      "ar": "يُحفظ بواسطة خادم REA على هذا الكمبيوتر.",
+      "en": "Stored by the ArchiTwin server on this PC.",
+      "ar": "يُحفظ بواسطة خادم ArchiTwin على هذا الكمبيوتر.",
       "reviewed": false
     },
     "ui.stored_in_your_rea_account_open_it_from_any_computer": {
-      "en": "Stored in your REA account; open it from any computer.",
-      "ar": "يُحفظ في حسابك في REA ويمكن فتحه من أي كمبيوتر.",
+      "en": "Stored in your ArchiTwin account; open it from any computer.",
+      "ar": "يُحفظ في حسابك في ArchiTwin ويمكن فتحه من أي كمبيوتر.",
       "reviewed": false
     },
     "ui.kept_in_this_browser_only_not_on_our_servers_and_lost_if_the_browser_data_is_cleared_export_a_copy_now_and_then": {
@@ -6595,8 +6595,8 @@
       "reviewed": false
     },
     "rooms.bad_file": {
-      "en": "This is not a home types file from REA Spacio.",
-      "ar": "هذا ليس ملف نماذج وحدات من ريا سباسيو.",
+      "en": "This is not a home types file from ArchiTwin Concept.",
+      "ar": "هذا ليس ملف نماذج وحدات من ArchiTwin Concept.",
       "reviewed": false
     },
     "rooms.imported": {
@@ -10559,6 +10559,11 @@
       "ar": "تعذر تحميل خريطة الشوارع. تحقق من الاتصال بالإنترنت.",
       "reviewed": false
     },
+    "gmap.flat": {
+      "en": "The street map lies flat. On sloping ground parts of it are hidden.",
+      "ar": "خريطة الشوارع مسطحة. على الأرض المنحدرة تختفي أجزاء منها.",
+      "reviewed": false
+    },
     "gmap.search_off": {
       "en": "The address search did not answer. Try again, or open the map and find the place by hand.",
       "ar": "لم يُجب البحث عن العنوان. حاول مرة أخرى، أو افتح الخريطة وابحث عن المكان يدوياً.",
@@ -12450,106 +12455,6 @@
     "energy.out_of_range": {
       "en": "Use a value from {lo} to {hi}.",
       "ar": "استخدم قيمة من {lo} إلى {hi}.",
-      "reviewed": false
-    },
-    "start.title": {
-      "en": "Where is your plot?",
-      "ar": "أين تقع قطعة أرضك؟",
-      "reviewed": false
-    },
-    "start.lead": {
-      "en": "Find the place, then draw the plot. The roads and buildings around it are brought in for you.",
-      "ar": "ابحث عن المكان ثم ارسم القطعة. تُضاف الطرق والمباني المحيطة تلقائيًا.",
-      "reviewed": false
-    },
-    "start.find_hint": {
-      "en": "Address, area, or 25.08, 55.14",
-      "ar": "عنوان أو منطقة أو 25.08, 55.14",
-      "reviewed": false
-    },
-    "start.find": {
-      "en": "Address or place",
-      "ar": "العنوان أو المكان",
-      "reviewed": false
-    },
-    "start.search": {
-      "en": "Search",
-      "ar": "بحث",
-      "reviewed": false
-    },
-    "start.draw": {
-      "en": "Draw the plot",
-      "ar": "ارسم القطعة",
-      "reviewed": false
-    },
-    "start.size": {
-      "en": "I only know the size",
-      "ar": "أعرف المساحة فقط",
-      "reviewed": false
-    },
-    "start.skip": {
-      "en": "Skip",
-      "ar": "تخطٍّ",
-      "reviewed": false
-    },
-    "start.now_draw": {
-      "en": "Move the map to your plot, then press \"Draw the plot\".",
-      "ar": "حرّك الخريطة إلى قطعتك ثم اضغط \"ارسم القطعة\".",
-      "reviewed": false
-    },
-    "start.searching": {
-      "en": "Searching…",
-      "ar": "جارٍ البحث…",
-      "reviewed": false
-    },
-    "start.again": {
-      "en": "Start the outline again",
-      "ar": "ابدأ الرسم من جديد",
-      "reviewed": false
-    },
-    "start.corners": {
-      "en": "Click each corner of the plot. Double-click the last one, or press \"Finish plot\".",
-      "ar": "انقر كل زاوية من زوايا القطعة. انقر مرتين على الأخيرة أو اضغط زر إنهاء القطعة.",
-      "reviewed": false
-    },
-    "start.done": {
-      "en": "Plot {area} m². Around it: {b} buildings and {r} roads.",
-      "ar": "القطعة {area} م². حولها: {b} مبنى و{r} طريق.",
-      "reviewed": false
-    },
-    "start.no_context": {
-      "en": "Plot {area} m². The roads and buildings around it did not load.",
-      "ar": "القطعة {area} م². لم تُحمَّل الطرق والمباني المحيطة.",
-      "reviewed": false
-    },
-    "start.assumed": {
-      "en": "{n} of the buildings have no height on the map and stand at an assumed one.",
-      "ar": "{n} من المباني بلا ارتفاع على الخريطة، وتظهر بارتفاع مفترض.",
-      "reviewed": false
-    },
-    "start.retry": {
-      "en": "Try again",
-      "ar": "حاول مرة أخرى",
-      "reviewed": false
-    },
-    "start.options": {
-      "en": "Show buildings that fit",
-      "ar": "أظهر مباني مناسبة",
-      "reviewed": false
-    },
-    "start.own": {
-      "en": "Draw my own",
-      "ar": "أرسم بنفسي",
-      "reviewed": false
-    },
-    "start.flat": {
-      "en": "The ground levels did not load: the ground is drawn flat.",
-      "ar": "لم تُحمَّل مناسيب الأرض، لذلك تظهر الأرض مستوية.",
-      "reviewed": false
-    },
-    "start.loading": {
-      "en": "Bringing in the roads and buildings around your plot…",
-      "ar": "جارٍ إحضار الطرق والمباني حول قطعتك…",
       "reviewed": false
     }
   }

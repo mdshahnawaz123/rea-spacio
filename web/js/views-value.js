@@ -577,7 +577,7 @@ export function scorecardSheets(scorecard, project, { hideFinance = false } = {}
   ];
 
   const rows = [
-    ['REA Spacio — Per-Home Views & Value Scorecard'],
+    ['ArchiTwin Concept — Per-Home Views & Value Scorecard'],
     ['Project', project?.name || 'Project'],
     ['Note', `${VIEWS_VALUE_LABEL}. Views, sun hours and noise are early-design approximations; blank premiums are 0% ("premium not set").`],
   ];
@@ -609,7 +609,7 @@ export function scorecardSheets(scorecard, project, { hideFinance = false } = {}
   }
 
   const tierSheet = [
-    ['REA Spacio — Premium Tier Summary'],
+    ['ArchiTwin Concept — Premium Tier Summary'],
     ['Note', `${VIEWS_VALUE_LABEL}. Blank premium = 0% ("premium not set").`],
     [],
     ['Tier', 'Homes', 'Share (%)', 'Premium (%)'],

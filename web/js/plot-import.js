@@ -176,7 +176,7 @@ export function readPlotFile(text, name = '') {
 export function plotsFromFile(text, name = '', crs = undefined) {
   const file = readPlotFile(text, name), warnings = [];
   let sys = crs !== undefined ? crs : file.crs;
-  if (sys === 'unsupported') throw new Error('The file uses a coordinate system REA Spacio does not convert. Re-export in WGS 84, Dubai Local TM (EPSG:3997) or UTM 39N / 40N.');
+  if (sys === 'unsupported') throw new Error('The file uses a coordinate system ArchiTwin Concept does not convert. Re-export in WGS 84, Dubai Local TM (EPSG:3997) or UTM 39N / 40N.');
   if (sys === null) return { ...file, needsCrs: true, plots: [], warnings: ['The file is in projected metres but does not say which system. Choose it before importing.'] };
   const plots = [];
   const toLocalRing = (rawRing, origin, localCentroid) => {

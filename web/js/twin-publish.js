@@ -38,7 +38,7 @@ export function buildTwinPublishBundle(project, D, alt = null, analysis = null, 
   return {
     schema: TWIN_PUBLISH_SCHEMA,
     exported_at: opts.exportedAt || new Date().toISOString(),
-    source_app: 'REA Spacio',
+    source_app: 'ArchiTwin Concept',
     confidential,
     project: {
       name: project?.name || 'Untitled Project',
@@ -131,14 +131,14 @@ export async function publishBundleToTwin(rawUrl, bundle, fetchImpl = globalThis
       return {
         ok: false,
         status: resp.status,
-        message: data?.detail || data?.error || `HTTP ${resp.status} from Masterplan Twin`,
+        message: data?.detail || data?.error || `HTTP ${resp.status} from ArchiTwin Hub`,
         data,
       };
     }
     return {
       ok: true,
       status: resp.status,
-      message: data?.message || 'Published to Masterplan Twin successfully.',
+      message: data?.message || 'Published to ArchiTwin Hub successfully.',
       data,
     };
   } catch (err) {

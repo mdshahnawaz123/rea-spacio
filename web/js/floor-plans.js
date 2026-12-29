@@ -360,7 +360,7 @@ export class FloorPlanGenerator {
     lines.push(`<rect width="${svgW}" height="140" fill="#0f172a"/>`);
 
     if (!layout.supported) {
-      lines.push(`<text x="50" y="52" font-family="sans-serif" font-size="16" fill="#f87171" font-weight="700">REA SPACIO · GEOMETRIC ADVISORY</text>`);
+      lines.push(`<text x="50" y="52" font-family="sans-serif" font-size="16" fill="#f87171" font-weight="700">ARCHITWIN CONCEPT · GEOMETRIC ADVISORY</text>`);
       lines.push(`<text x="50" y="98" font-family="sans-serif" font-size="28" fill="#ffffff" font-weight="700">UNSUPPORTED FOOTPRINT FOR MULTI-UNIT APARTMENT LAYOUT</text>`);
       lines.push(`<rect x="100" y="240" width="1400" height="300" rx="12" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>`);
       lines.push(`<text x="140" y="320" font-family="sans-serif" font-size="22" fill="#9f1239" font-weight="700">⚠️ Layout Generation Precondition Not Met</text>`);
@@ -375,7 +375,7 @@ export class FloorPlanGenerator {
     const S = this.spatialModel(layout.source || {}, isGround ? 0 : 1, layout.source?.typology || 'mixed', layout);
     const { W, D, s0, t0 } = S;
     const bName = layout.buildingName || 'Residential Block';
-    lines.push(`<text x="50" y="52" font-family="sans-serif" font-size="16" fill="#38bdf8" font-weight="700" letter-spacing="1">REA SPACIO · SCHEMATIC RESIDENTIAL APARTMENT DESIGN</text>`);
+    lines.push(`<text x="50" y="52" font-family="sans-serif" font-size="16" fill="#38bdf8" font-weight="700" letter-spacing="1">ARCHITWIN CONCEPT · SCHEMATIC RESIDENTIAL APARTMENT DESIGN</text>`);
     lines.push(`<text x="50" y="102" font-family="sans-serif" font-size="30" fill="#ffffff" font-weight="700">${H(bName.toUpperCase())} — ${isGround ? 'GROUND FLOOR PLAN' : 'TYPICAL UPPER FLOOR PLAN'}</text>`);
     lines.push(`<text x="${svgW - 50}" y="60" font-family="sans-serif" font-size="20" fill="#ffffff" font-weight="700" text-anchor="end">${W.toFixed(1)} m × ${D.toFixed(1)} m · ${N(P.regionArea(S.footprint), 1)} m² Plate</text>`);
     lines.push(`<text x="${svgW - 50}" y="98" font-family="sans-serif" font-size="15" fill="#94a3b8" text-anchor="end">${isGround ? 'Level 0 (Ground)' : `Levels 1 to ${layout.floors - 1}`} · G+${layout.floors - 1} Storeys</text>`);

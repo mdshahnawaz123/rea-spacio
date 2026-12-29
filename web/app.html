@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>REA — Architectural Feasibility Workspace (Beta)</title>
+<title>ArchiTwin Concept — Architectural Feasibility Workspace</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%232563eb'/%3E%3Cpath d='M6 18V9l6-4 6 4v9z' fill='%23fff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="/css/app.css">
@@ -118,7 +118,7 @@
   <!-- Top bar: project, figures, design options, Quick start and Money are always in view; the rest is in the menu -->
   <header class="spacio-top-bar" id="spacio-top-bar">
     <div class="top-left-section">
-      <a class="spacio-logo-badge" href="/" title="REA Workspace Dashboard" data-i18n-title="top.dashboard">
+      <a class="spacio-logo-badge" href="/" title="ArchiTwin Concept Dashboard" data-i18n-title="top.dashboard">
         <svg viewBox="0 0 24 24" class="logo-svg"><circle cx="12" cy="12" r="10" fill="#2563eb"/><path d="M12 7v5m0 3v2" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>
       </a>
 
@@ -200,7 +200,7 @@
         <button type="button" class="btn-search" id="btn-top-search" data-i18n="top.search">Search</button>
       </div>
       <button type="button" class="btn-upgrade" id="btn-top-residential" title="Boundary-Driven Residential Design Workflow" data-i18n-title="top.res_title"><svg class="li" aria-hidden="true"><use href="#li-building"/></svg><span data-i18n="top.resWorkflow">Residential Workflow</span></button>
-      <button type="button" class="btn-upgrade" id="btn-mt" data-open-mt title="Masterplan Twin: bring in a real IFC model it has already read" data-i18n-title="top.model_title"><svg class="li" aria-hidden="true"><use href="#li-block"/></svg><span data-i18n="top.model">Model</span></button>
+      <button type="button" class="btn-upgrade" id="btn-mt" data-open-mt title="ArchiTwin Hub: bring in a real IFC model it has already read" data-i18n-title="top.model_title"><svg class="li" aria-hidden="true"><use href="#li-block"/></svg><span data-i18n="top.model">Model</span></button>
       <button type="button" class="btn-upgrade" id="btn-atelier" data-open-atelier title="Atelier: a canvas of connected blocks for briefs, views and generated images" data-i18n-title="top.atelier_title"><svg class="li" aria-hidden="true"><use href="#li-columns"/></svg><span data-i18n="top.atelier">Atelier</span></button>
       <button type="button" class="btn-upgrade" id="btn-showcase" data-open-showcase title="Showcase: present the design options full screen, with the building rising, a sun sweep and the headline figures" data-i18n-title="top.showcase_title"><svg class="li" aria-hidden="true"><use href="#li-eye"/></svg><span data-i18n="top.showcase">Showcase</span></button>
       <button type="button" class="btn-upgrade" id="btn-render" title="Photo-quality still render of the massing (in-browser path tracer, 0 credits)" data-i18n-title="top.render_title"><svg class="li" aria-hidden="true"><use href="#li-camera"/></svg><span data-i18n="top.render_menu">Photo render</span></button>
@@ -210,7 +210,7 @@
       <button type="button" class="btn-upgrade" id="btn-office" title="Use your own prices, unit mix and parking rates in every project" data-i18n-title="top.office_title"><svg class="li" aria-hidden="true"><use href="#li-pencil"/></svg><span data-i18n="top.office">My office settings</span></button>
       <button type="button" class="top-icon-btn" id="btn-top-download" title="Export Design" data-i18n-title="top.export_title"><svg class="li" aria-hidden="true"><use href="#li-export"/></svg><span data-i18n="top.export_menu">Export design</span></button>
       <button type="button" class="top-icon-btn" id="btn-top-upload" title="Import Model / DXF" data-i18n-title="top.import_title"><svg class="li" aria-hidden="true"><use href="#li-import"/></svg><span data-i18n="top.import_menu">Import a file</span></button>
-      <button type="button" class="top-icon-btn" id="btn-top-ai" title="REA AI Architect Copilot" data-i18n-title="top.ai_title"><svg class="li" aria-hidden="true"><use href="#li-chat"/></svg><span data-i18n="nav.aiChat">AI Chat</span></button>
+      <button type="button" class="top-icon-btn" id="btn-top-ai" title="ArchiTwin AI Architect Copilot" data-i18n-title="top.ai_title"><svg class="li" aria-hidden="true"><use href="#li-chat"/></svg><span data-i18n="nav.aiChat">AI Chat</span></button>
       <button type="button" class="top-icon-btn" id="btn-top-share" title="Share" data-i18n-title="top.share_title"><svg class="li" aria-hidden="true"><use href="#li-link"/></svg><span data-i18n="top.share_menu">Copy project link</span></button>
       <button type="button" class="view-mode-pill" id="btn-view-mode" title="Toggle Presentation / Edit View Mode" data-i18n-title="top.view_title" data-i18n="top.viewMode">View Mode</button>
       <button type="button" class="top-icon-btn" id="btn-team" hidden title="Work together: invite colleagues to this project" data-i18n-title="team.tip"><svg class="li" aria-hidden="true"><use href="#li-team"/></svg><span data-i18n="team.title">Work together</span></button>
@@ -228,7 +228,7 @@
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-5 4 3 5-7"/></svg>
       <span data-i18n="nav.money">Money</span>
     </button>
-    <button class="spacio-dock-btn" data-drawer="chatbot" id="dock-btn-chatbot" title="REA AI Architect Copilot & Feasibility Assistant" data-i18n-title="nav.ai_title">
+    <button class="spacio-dock-btn" data-drawer="chatbot" id="dock-btn-chatbot" title="ArchiTwin AI Architect Copilot & Feasibility Assistant" data-i18n-title="nav.ai_title">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
       <span data-i18n="nav.aiChat">AI Chat</span>
     </button>
@@ -273,7 +273,7 @@
       <div style="display: flex; align-items: center; gap: 8px;">
         <span><svg class="li" aria-hidden="true"><use href="#li-chat"/></svg></span>
         <div>
-          <div style="font-weight: 700; font-size: 13.5px; letter-spacing: -0.2px; color: #0f172a;" id="chat-title-text">REA Architect Copilot</div>
+          <div style="font-weight: 700; font-size: 13.5px; letter-spacing: -0.2px; color: #0f172a;" id="chat-title-text">ArchiTwin Architect Copilot</div>
           <div style="font-size: 11px; color: #64748b;" id="chat-subtitle-text">Google Gemini Studio & Claude Integration</div>
         </div>
       </div>
@@ -305,7 +305,7 @@
         <div class="chat-msg chat-assistant" style="display: flex; gap: 8px; align-items: flex-start;">
           <div style="width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0;"><svg class="li" aria-hidden="true"><use href="#li-chat"/></svg></div>
           <div style="background: #f1f5f9; border-radius: 10px; padding: 10px 12px; font-size: 12px; color: #1e293b; line-height: 1.5; max-width: 90%;">
-            <b>Welcome to REA Architect Copilot!</b><br>
+            <b>Welcome to ArchiTwin Architect Copilot!</b><br>
             When server Cloud AI is enabled (<code>SPACIO_ENABLE_CLOUD_AI=1</code> with Google Gemini, Anthropic Claude, or OpenAI), I can assist you to:
             <ul style="margin: 6px 0 6px 16px; padding: 0;">
               <li><b>Edit & modify existing buildings</b> (storeys, use, floor height, glazing, base level)</li>
@@ -552,7 +552,7 @@
       <!-- Full AI Architectural Studio Card (Optimize • Render • Redraw • Audit) -->
       <div class="drawer-card" id="ai-studio-card" style="background: linear-gradient(180deg, #eff6ff 0%, #f8fafc 100%); border: 1px solid #bfdbfe;">
         <div class="drawer-card-title" style="color: #1e40af; display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-          <span>REA FEASIBILITY & ENGINEERING STUDIO</span>
+          <span>ARCHITWIN FEASIBILITY & ENGINEERING STUDIO</span>
           <span id="ai-key-badge" style="font-size:10px; background:#dbeafe; color:#1d4ed8; padding:2px 6px; border-radius:4px; font-weight:700;">Claude Active</span>
         </div>
 
@@ -873,7 +873,7 @@
       <span class="welcome-title">Welcome</span>
       <button class="close-btn" id="btn-close-welcome" title="Dismiss" aria-label="Close"><svg class="li" aria-hidden="true"><use href="#li-close"/></svg></button>
     </div>
-    <p class="welcome-sub">Let's get you started with your REA workspace.</p>
+    <p class="welcome-sub">Let's get you started with your ArchiTwin Concept workspace.</p>
 
     <div class="welcome-progress-text">
       <span>Setup Progress</span>
@@ -976,7 +976,7 @@
     <div style="background:#ffffff; border-radius:16px; width:min(1080px, 94vw); max-height:90vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 25px 60px rgba(0,0,0,0.45);">
       <div style="display:flex; justify-content:space-between; align-items:center; padding:14px 20px; border-bottom:1px solid #e2e8f0;">
         <div>
-          <b id="ai-modal-title" style="font-size:15px; color:#0f172a;">REA Architectural Visualization</b>
+          <b id="ai-modal-title" style="font-size:15px; color:#0f172a;">ArchiTwin Architectural Visualization</b>
           <span id="ai-modal-badge" style="margin-left:8px; font-size:11px; background:#dbeafe; color:#1d4ed8; padding:2px 8px; border-radius:999px; font-weight:700;">Photorealistic Render</span>
         </div>
         <div style="display:flex; gap:8px; align-items:center;">

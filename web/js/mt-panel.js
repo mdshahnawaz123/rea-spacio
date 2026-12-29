@@ -16,14 +16,14 @@ export function setupMtPanel(api) {
     el = document.createElement('div');
     el.id = 'mt-panel';
     el.setAttribute('role', 'dialog');
-    el.setAttribute('aria-label', 'Masterplan Twin models');
+    el.setAttribute('aria-label', 'ArchiTwin Hub models');
     el.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:92px;z-index:1600;width:min(720px,calc(100vw - 32px));max-height:calc(100vh - 140px);overflow:auto;display:none;flex-direction:column;gap:10px;padding:14px;background:#fff;color:#0f172a;border:1px solid #e2e8f0;border-radius:14px;box-shadow:0 18px 50px rgba(15,23,42,.25);font:13px/1.45 system-ui,-apple-system,Segoe UI,sans-serif';
     el.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-        <b style="font-size:14px">Masterplan Twin models</b>
+        <b style="font-size:14px">ArchiTwin Hub models</b>
         <button id="mt-close" type="button" aria-label="Close" style="border:0;background:none;font-size:18px;cursor:pointer;color:#64748b">×</button>
       </div>
-      <div style="color:#475569">Masterplan Twin holds the IFC files and has already read them. This brings over what early design needs: storeys, their footprints, and the rooms and homes on them.</div>
+      <div style="color:#475569">ArchiTwin Hub holds the IFC files and has already read them. This brings over what early design needs: storeys, their footprints, and the rooms and homes on them.</div>
       <section id="mt-conn" style="border-top:1px solid #e2e8f0;padding-top:10px"></section>
       <section id="mt-list" style="border-top:1px solid #e2e8f0;padding-top:10px"></section>
       <section id="mt-markups" style="border-top:1px solid #e2e8f0;padding-top:10px"></section>
@@ -44,8 +44,8 @@ export function setupMtPanel(api) {
         <button id="mt-forget" type="button" style="${BTN};background:#fff;color:#0f172a;border:1px solid #cbd5e1">Remove connection</button></div>`;
       $('#mt-forget').onclick = async () => { await api.clear(); current = null; await refresh(); note('The connection was removed. Models already saved here are kept.'); };
     } else {
-      c.innerHTML = `<b>Connect to Masterplan Twin</b>
-        <div style="color:#475569;margin:2px 0 6px">In Masterplan Twin, an administrator makes a read-only key (Settings → keys). Paste it here. Only an address on this computer is accepted unless the owner started REA Spacio with SPACIO_ALLOW_REMOTE_BRIDGE=1 (then https only).</div>
+      c.innerHTML = `<b>Connect to ArchiTwin Hub</b>
+        <div style="color:#475569;margin:2px 0 6px">In ArchiTwin Hub, an administrator makes a read-only key (Settings → keys). Paste it here. Only an address on this computer is accepted unless the owner started ArchiTwin Concept with SPACIO_ALLOW_REMOTE_BRIDGE=1 (then https only).</div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
           <label>Address <input id="mt-url" type="text" value="${esc(s.url || 'http://127.0.0.1:8810')}" placeholder="http://127.0.0.1:8810" style="${IN};width:210px"></label>
           <label>Read-only key <input id="mt-token" type="password" autocomplete="off" placeholder="paste the key" style="${IN};width:210px"></label>
@@ -74,8 +74,8 @@ export function setupMtPanel(api) {
       <td style="padding:3px 0"><button type="button" data-mt-cached="${c.model_id}" style="${BTN};background:#0f172a;padding:3px 10px">Open saved</button></td></tr>`).join('');
     l.innerHTML = `<b>Models</b>
       ${r.ok ? (rows ? `<table style="border-collapse:collapse;margin-top:4px;width:100%">${rows}</table>` : '<div style="color:#b45309;margin-top:4px">This key can see no models yet.</div>')
-             : `<div style="color:#b45309;margin-top:4px">⚡ <b>Offline Mode:</b> ${esc(r.error || 'Masterplan Twin could not be reached.')} You can work directly from the offline copies saved below or import local files.</div>`}
-      ${cachedRows ? `<div style="margin-top:10px;color:#475569"><b>Saved on this computer</b> (usable offline without Masterplan Twin)</div><table style="border-collapse:collapse;margin-top:2px;width:100%">${cachedRows}</table>` : ''}`;
+             : `<div style="color:#b45309;margin-top:4px">⚡ <b>Offline Mode:</b> ${esc(r.error || 'ArchiTwin Hub could not be reached.')} You can work directly from the offline copies saved below or import local files.</div>`}
+      ${cachedRows ? `<div style="margin-top:10px;color:#475569"><b>Saved on this computer</b> (usable offline without ArchiTwin Hub)</div><table style="border-collapse:collapse;margin-top:2px;width:100%">${cachedRows}</table>` : ''}`;
     l.querySelectorAll('[data-mt-read]').forEach((b) => (b.onclick = () => read(+b.dataset.mtRead, false)));
     l.querySelectorAll('[data-mt-cached]').forEach((b) => (b.onclick = () => read(+b.dataset.mtCached, true)));
   }
@@ -86,9 +86,9 @@ export function setupMtPanel(api) {
     try {
       const r = await api.markups();
       const list = Array.isArray(r?.markups) ? r.markups : [];
-      box.innerHTML = `<b>✏️ Review markups from Masterplan Twin${list.length ? ` (${list.length})` : ''}</b>${
+      box.innerHTML = `<b>✏️ Review markups from ArchiTwin Hub${list.length ? ` (${list.length})` : ''}</b>${
         r?.ok === false
-          ? `<div style="color:#64748b;font-size:12px;margin-top:4px;">Connect to Masterplan Twin to view stakeholder review markups.</div>`
+          ? `<div style="color:#64748b;font-size:12px;margin-top:4px;">Connect to ArchiTwin Hub to view stakeholder review markups.</div>`
           : formatBridgeMarkupsHTML(list)
       }`;
       box.querySelectorAll('[data-mt-markup]').forEach((btn) => {
@@ -123,7 +123,7 @@ export function setupMtPanel(api) {
   async function read(id, fromCache) {
     if (busy) return;
     busy = true;
-    note(fromCache ? 'Opening the saved copy…' : 'Reading the model from Masterplan Twin… a large model takes a moment.');
+    note(fromCache ? 'Opening the saved copy…' : 'Reading the model from ArchiTwin Hub… a large model takes a moment.');
     try {
       const r = await api.outline(id, fromCache);
       if (!r.ok) { note(r.error, true); current = null; drawUse(); return; }
@@ -131,7 +131,7 @@ export function setupMtPanel(api) {
       const s = api.summary(current);
       if (!s.ok) { note(s.problem, true); current = null; drawUse(); return; }
       place = api.autoPlace(current, api.plotPoints());
-      note(`${r.source === 'cache' ? 'From the copy saved here' : 'Read from Masterplan Twin'}${r.note ? ' · ' + r.note : ''}`);
+      note(`${r.source === 'cache' ? 'From the copy saved here' : 'Read from ArchiTwin Hub'}${r.note ? ' · ' + r.note : ''}`);
       drawUse();
     } catch (e) {
       note(e.message || 'The model could not be read.', true);

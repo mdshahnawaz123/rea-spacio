@@ -46,7 +46,7 @@ const TOOLS = [
     type: 'function',
     function: {
       name: 'get_project_info',
-      description: 'Read the currently open REA Spacio project: plot size, brief targets, currently selected building ID, active alternative, all buildings, and live calculated GFA/FAR/homes/parking figures.',
+      description: 'Read the currently open ArchiTwin Concept project: plot size, brief targets, currently selected building ID, active alternative, all buildings, and live calculated GFA/FAR/homes/parking figures.',
       parameters: { type: 'object', properties: {} },
     },
   },
@@ -126,7 +126,7 @@ const TOOLS = [
     type: 'function',
     function: {
       name: 'generate_three_concepts',
-      description: 'Run REA Spacio deterministic massing generator to create 3 concept options (point tower, courtyard, parallel slabs) for the current plot and brief.',
+      description: 'Run ArchiTwin Concept deterministic massing generator to create 3 concept options (point tower, courtyard, parallel slabs) for the current plot and brief.',
       parameters: { type: 'object', properties: {} },
     },
   },
@@ -169,7 +169,7 @@ const TOOLS = [
     type: 'function',
     function: {
       name: 'undo_last_change',
-      description: 'Undo the last edit made in REA Spacio.',
+      description: 'Undo the last edit made in ArchiTwin Concept.',
       parameters: { type: 'object', properties: {} },
     },
   },
@@ -177,11 +177,11 @@ const TOOLS = [
     type: 'function',
     function: {
       name: 'sync_to_masterplan_twin',
-      description: 'Build a verified concept-package/0 from the active REA Spacio design and push it directly into Masterplan Twin (local or hosted cloud) with 1 click.',
+      description: 'Build a verified concept-package/0 from the active ArchiTwin Concept design and push it directly into ArchiTwin Hub (local or hosted cloud) with 1 click.',
       parameters: {
         type: 'object',
         properties: {
-          project_id: { type: 'integer', description: 'Optional Masterplan Twin project ID (defaults to first available project)' },
+          project_id: { type: 'integer', description: 'Optional ArchiTwin Hub project ID (defaults to first available project)' },
         },
       },
     },
@@ -552,15 +552,15 @@ export function setupAiAssistant({
     }
 
     if (name === 'sync_to_masterplan_twin') {
-      if (typeof syncToMasterplanTwin !== 'function') return { error: 'Masterplan Twin sync unavailable.' };
-      const approved = await requestApproval(`Sync current design to Masterplan Twin${args.project_id ? ` (Project #${args.project_id})` : ''}?`);
+      if (typeof syncToMasterplanTwin !== 'function') return { error: 'ArchiTwin Hub sync unavailable.' };
+      const approved = await requestApproval(`Sync current design to ArchiTwin Hub${args.project_id ? ` (Project #${args.project_id})` : ''}?`);
       if (!approved) return { cancelled: true, reason: 'User cancelled sync.' };
       try {
         const res = await syncToMasterplanTwin(args.project_id);
-        if (res?.ok) toast?.(`Synced to Masterplan Twin Project #${res.project_id} (v${res.version_no || '?'})`);
+        if (res?.ok) toast?.(`Synced to ArchiTwin Hub Project #${res.project_id} (v${res.version_no || '?'})`);
         return res;
       } catch (err) {
-        return { error: err?.message || 'Sync to Masterplan Twin failed.' };
+        return { error: err?.message || 'Sync to ArchiTwin Hub failed.' };
       }
     }
 
@@ -590,7 +590,7 @@ export function setupAiAssistant({
       : 'No 3D building is currently selected.';
 
     const sysPrompt = [
-      'You are the local REA Spacio 3D Architectural Assistant running on the user PC.',
+      'You are the local ArchiTwin Concept 3D Architectural Assistant running on the user PC.',
       selNote,
       'Always use tools to read or modify the open 3D project instead of guessing figures.',
       'Keep replies concise and report exact tool results. Do not claim Dubai authority approval.',

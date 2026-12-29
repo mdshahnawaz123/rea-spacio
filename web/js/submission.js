@@ -22,7 +22,7 @@ const r1 = (v, d = 1) => (v == null || !Number.isFinite(v) ? null : Math.round(v
 export function projectDataSheet(project, D, altName = '') {
   const b = project.brief || {}, rules = project.rules || {}, rows = [];
   const add = (section, item, value, unit, source) => rows.push({ section, item, value: value == null || value === '' ? 'not set' : value, unit: unit || '', source });
-  const ENG = 'REA Spacio (computed)', BRIEF = 'Brief (entered)', SET = 'Project setting';
+  const ENG = 'ArchiTwin Concept (computed)', BRIEF = 'Brief (entered)', SET = 'Project setting';
   add('Project', 'Project name', project.name, '', SET);
   add('Project', 'Design option', altName, '', SET);
   add('Project', 'Address', project.site?.address, '', SET);
@@ -151,7 +151,7 @@ export function costPlan(project, D) {
 
 const csvCell = (v) => { const s = String(v ?? ''); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 export const dataSheetCSV = (rows) => ['Section,Item,Value,Unit,Source', ...rows.map((r) => [r.section, r.item, r.value, r.unit, r.source].map(csvCell).join(','))].join('\r\n');
-export const costPlanCSV = (cp) => ['Element,Quantity,Unit,Rate (AED),Amount (AED),Masterplan Twin BOQ sections',
+export const costPlanCSV = (cp) => ['Element,Quantity,Unit,Rate (AED),Amount (AED),ArchiTwin Hub BOQ sections',
   ...cp.rows.map((r) => [r.label, r.quantity, r.unit, r.rate ?? '', r.amount ?? 'not priced', r.mt.join(' ')].map(csvCell).join(',')),
   ['Elemental total', '', '', '', cp.elementalTotal ?? `not all elements priced (${cp.priced}/${cp.of})`, ''].map(csvCell).join(','),
   ['Single-rate construction above ground (feasibility)', '', '', '', cp.singleRateTotal, ''].map(csvCell).join(','),

@@ -2990,11 +2990,11 @@ function approvedSection() {
   const fmt = (v) => (Math.abs(v) >= 1000 ? N(v) : N(v, 2));
   const field = (k, l, u, v) => `<label class="field">${H(l)}${u ? ` <span class="u">(${H(u)})</span>` : ''}<input type="number" step="any" data-apv="${H(k)}" value="${v ?? ''}" placeholder="approved"></label>`;
   return `<div class="sec" id="approvedSec"><h3>Against approved figures</h3>
-    <div class="small muted">Enter the figures from the approved drawings or data sheet for this design. Each is compared with REA Spacio's figure; blank ones are not compared. Tolerances: area ±1–5%, homes and parking ±5%, height ±3%, coverage and efficiency ±2–3 points, storeys exact.</div>
+    <div class="small muted">Enter the figures from the approved drawings or data sheet for this design. Each is compared with ArchiTwin Concept's figure; blank ones are not compared. Tolerances: area ±1–5%, homes and parking ±5%, height ±3%, coverage and efficiency ±2–3 points, storeys exact.</div>
     <label class="field full" style="margin-top:6px">Approved figures from<input type="text" id="apvSource" value="${H(ap.source || '')}" placeholder="e.g. DM approved drawings rev C, 2025"></label>
     <div class="fields">${VAL_METRICS.map((m) => field(m.key, m.label, m.unit, fig[m.key])).join('')}</div>
     <details style="margin-top:6px"><summary class="small">Homes by type</summary><div class="fields">${Object.entries(VAL_TYPES).map(([k, l]) => field('t:' + k, l, '', types[k])).join('')}</div></details>
-    ${r.total ? `<table class="t" id="apvTable" style="margin-top:8px;width:100%"><tr><th>Figure</th><th>REA Spacio</th><th>Approved</th><th>Difference</th><th></th></tr>
+    ${r.total ? `<table class="t" id="apvTable" style="margin-top:8px;width:100%"><tr><th>Figure</th><th>ArchiTwin Concept</th><th>Approved</th><th>Difference</th><th></th></tr>
       ${r.rows.map((x) => `<tr><td>${H(x.label)}</td><td>${fmt(x.app)}</td><td>${fmt(x.approved)}</td><td>${x.diff >= 0 ? '+' : ''}${fmt(x.diff)}${x.pct === null ? '' : ` (${x.pct >= 0 ? '+' : ''}${N(x.pct, 1)}%)`}</td><td><span class="pill ${x.within ? 'ok' : 'fail'}">${x.within ? 'Within' : 'Outside'}</span></td></tr>`).join('')}</table>
       <div class="row" style="margin-top:6px"><span class="small"><b>${r.within} of ${r.total}</b> within tolerance</span><button class="btn sm" id="apvCsv">Download CSV</button></div>` : ''}
   </div>`;
@@ -3588,17 +3588,17 @@ function paneExport() {
       <button class="card click" data-x="png" style="text-align:left"><b>Image</b><div class="small muted">High-resolution picture of the current 3D view, with sun and shadows, for presentations and offers.</div></button>
       <button class="card click" data-x="obj" style="text-align:left"><b>OBJ</b><div class="small muted">Mesh of the volumes for Rhino, SketchUp, Blender and rendering tools.</div></button>
       <button class="card click" data-x="bim" style="text-align:left"><b>dotBIM</b><div class="small muted">Open mesh format with element data (.bim).</div></button>
-      <button class="card click" data-x="concept" style="text-align:left"><b>Concept package for Masterplan Twin</b><div class="small muted">This design option as a verifiable .concept.json: buildings, storeys, homes with IDs, parking, landscape and your figures. Import it in Masterplan Twin (Project ▾ → Concepts).</div><div class="small" style="margin-top:4px">${S.project.site?.origin ? 'Map location included: Masterplan Twin places it on the site automatically.' : 'No map location (plot drawn by hand or from CAD): pick the plot on the map first, or place it by hand in Masterplan Twin.'}</div></button>
-      <button class="card click" data-x="twin-publish" id="btnTwinPublish" style="text-align:left"><b>Publish to Masterplan Twin (Live Bridge)</b><div class="small muted">Export a versioned handoff bundle (geometry, KPIs, carbon scorecard, confidentiality filter) or push directly to a running Masterplan Twin server.</div></button>
+      <button class="card click" data-x="concept" style="text-align:left"><b>Concept package for ArchiTwin Hub</b><div class="small muted">This design option as a verifiable .concept.json: buildings, storeys, homes with IDs, parking, landscape and your figures. Import it in ArchiTwin Hub (Project ▾ → Concepts).</div><div class="small" style="margin-top:4px">${S.project.site?.origin ? 'Map location included: ArchiTwin Hub places it on the site automatically.' : 'No map location (plot drawn by hand or from CAD): pick the plot on the map first, or place it by hand in ArchiTwin Hub.'}</div></button>
+      <button class="card click" data-x="twin-publish" id="btnTwinPublish" style="text-align:left"><b>Publish to ArchiTwin Hub (Live Bridge)</b><div class="small muted">Export a versioned handoff bundle (geometry, KPIs, carbon scorecard, confidentiality filter) or push directly to a running ArchiTwin Hub server.</div></button>
       <button class="card click" data-x="client-board-html" id="btnClientBoardHtml" style="text-align:left"><b>Interactive Client Option Board (.html)</b><div class="small muted">Self-contained, offline-capable HTML option board comparing saved designs with 3D snapshots, KPIs, embodied carbon, confidentiality filter, and client review sign-off.</div></button>
       <button class="card click" data-x="revit" style="text-align:left"><b>Revit native handoff (revit-handoff.json)</b><div class="small muted">Versioned JSON for native Revit Levels, Grids, Walls (centrelines + assumed thickness), Floors, Cores, Rooms, and T-031 facade openings/fins in local metres.</div></button>
       <button class="card click" data-x="send-revit" style="text-align:left"><b>Send to Revit</b><div class="small muted">Send this design straight to the B-Lab REA Import add-in on this PC using its 6-digit pairing code.</div></button>
       <button class="card click" data-x="d5-sync" id="btnD5Sync" style="text-align:left"><b>D5 Render Sync (.glb)</b><div class="small muted">Direct Revit-free workflow for D5 Render: exports separated PBR material slots (Walls, Glass, Slabs, Mullions, Site, Context) with 1-click overwrite sync &amp; auto-sync.</div></button>
       <button class="card click" data-x="datasheet" style="text-align:left"><b>Planning data sheet (CSV)</b><div class="small muted">Plot, areas, FAR, coverage, height, storeys, homes by type and parking, each with its source (computed, brief or not set), to copy into the authority's own data sheet.</div></button>
-      <button class="card click" data-x="costplan" style="text-align:left"><b>Elemental cost plan (CSV)</b><div class="small muted">Quantities by building element in RICS NRM1 order, priced where you entered elemental rates (Brief → Elemental rates), with the matching Masterplan Twin BOQ sections.</div></button>
+      <button class="card click" data-x="costplan" style="text-align:left"><b>Elemental cost plan (CSV)</b><div class="small muted">Quantities by building element in RICS NRM1 order, priced where you entered elemental rates (Brief → Elemental rates), with the matching ArchiTwin Hub BOQ sections.</div></button>
       <button class="card click" data-x="json" style="text-align:left"><b>Project file</b><div class="small muted">The whole project (site, brief, all designs) as JSON, to back up or move to another PC.</div></button>
     </div>
-    <div class="sec"><h3>Work together</h3><div class="note">Everyone opens the same address. Start Siteform with <b>run_lan.bat</b>, then colleagues open <b>${location.protocol}//&lt;this PC's IP&gt;${location.port?':'+H(location.port):''}</b>. Changes are saved automatically and appear for the others within a few seconds.</div>
+    <div class="sec"><h3>Work together</h3><div class="note">Everyone opens the same address. Start ArchiTwin Concept with <b>run_lan.bat</b>, then colleagues open <b>${location.protocol}//&lt;this PC's IP&gt;${location.port?':'+H(location.port):''}</b>. Changes are saved automatically and appear for the others within a few seconds.</div>
     <div class="row" style="margin-top:8px"><span class="small muted grow">You appear as <b>${H(ME.name)}</b></span><button class="btn sm" id="myName">Change name</button></div></div>`;
 }
 function saveImage() {
@@ -3711,7 +3711,7 @@ function openTwinPublishModal() {
   const bg = document.createElement('div');
   bg.className = 'modal-bg';
   bg.innerHTML = `<div class="modal" style="max-width:540px">
-    <h3>Publish to Masterplan Twin</h3>
+    <h3>Publish to ArchiTwin Hub</h3>
     <div class="small muted" style="margin-top:2px">Schema: <code>${H(bundle.schema)}</code> · ${conf ? '<b>Confidential mode ON (financials stripped)</b>' : 'Includes feasibility summary'}</div>
     <div class="card" id="tpSummary" style="margin-top:10px;font-size:12px;display:grid;gap:4px">
       <div class="row"><span class="grow muted">Design</span><b>${H(bundle.alternative.name)} (${bundle.alternative.building_count} buildings)</b></div>
@@ -3720,7 +3720,7 @@ function openTwinPublishModal() {
       <div class="row"><span class="grow muted">Map Origin</span><span>${bundle.project.origin ? `${bundle.project.origin[0].toFixed(5)}, ${bundle.project.origin[1].toFixed(5)}` : 'Not set (local coordinates)'}</span></div>
     </div>
     <div class="sec" style="margin-top:10px">
-      <label class="field">Target Masterplan Twin Project
+      <label class="field">Target ArchiTwin Hub Project
         <select id="tpProject"><option value="">Loading projects…</option></select>
       </label>
       <label style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;">
@@ -3731,8 +3731,8 @@ function openTwinPublishModal() {
     <div class="row" style="margin-top:12px;justify-content:flex-end;gap:8px;flex-wrap:wrap">
       <button class="btn" id="tpClose">Close</button>
       <button class="btn" id="tpDownload">Download Bundle (.json)</button>
-      <a class="btn" id="tpOpenTwin" target="_blank" rel="noopener" style="display:none;text-decoration:none">Open in Masterplan Twin ↗</a>
-      <button class="btn primary" id="tpPush">1-Click Sync to Masterplan Twin</button>
+      <a class="btn" id="tpOpenTwin" target="_blank" rel="noopener" style="display:none;text-decoration:none">Open in ArchiTwin Hub ↗</a>
+      <button class="btn primary" id="tpPush">1-Click Sync to ArchiTwin Hub</button>
     </div>
   </div>`;
   document.body.appendChild(bg);
@@ -3746,14 +3746,14 @@ function openTwinPublishModal() {
       const r = await api('/api/twin/projects');
       const list = r.projects || [];
       if (!list.length) {
-        projSel.innerHTML = '<option value="">No projects found in Masterplan Twin</option>';
-        st.textContent = 'Create a project in Masterplan Twin first, or use Download Bundle (.json).';
+        projSel.innerHTML = '<option value="">No projects found in ArchiTwin Hub</option>';
+        st.textContent = 'Create a project in ArchiTwin Hub first, or use Download Bundle (.json).';
       } else {
         projSel.innerHTML = list.map((p) => `<option value="${p.id}">#${p.id} · ${H(p.name || 'Untitled')}${p.is_confidential ? ' (Confidential)' : ''}</option>`).join('');
-        st.textContent = `Connected to Masterplan Twin (${r.twin_url || 'local'}) · ${list.length} project(s) available.`;
+        st.textContent = `Connected to ArchiTwin Hub (${r.twin_url || 'local'}) · ${list.length} project(s) available.`;
       }
     } catch (err) {
-      projSel.innerHTML = '<option value="">Masterplan Twin not reachable</option>';
+      projSel.innerHTML = '<option value="">ArchiTwin Hub not reachable</option>';
       st.textContent = `Bridge offline (${err.message}). Use Download Bundle (.json) for offline import.`;
     }
   })();
@@ -3761,20 +3761,20 @@ function openTwinPublishModal() {
     const fn = `${slug(S.project.name)}_${slug(alt()?.name)}_twin_bundle.json`;
     download(fn, JSON.stringify(bundle, null, 2), 'application/json');
     st.textContent = `Downloaded ${fn}`;
-    toast('Masterplan Twin bundle downloaded.');
+    toast('ArchiTwin Hub bundle downloaded.');
   };
   bg.querySelector('#tpPush').onclick = async () => {
     const mtPid = Number(projSel.value);
-    if (!mtPid) { toast('Select a target Masterplan Twin project first.'); return; }
+    if (!mtPid) { toast('Select a target ArchiTwin Hub project first.'); return; }
     const a = alt();
     if (!a || !(a.masses || []).length) { toast('The design has no buildings.'); return; }
     st.style.color = '';
-    st.textContent = 'Building verified concept package and syncing to Masterplan Twin…';
+    st.textContent = 'Building verified concept package and syncing to ArchiTwin Hub…';
     try {
       const pkg = await buildConceptPackage(S.project, a, {
         createdBy: ME.name || '',
         parentPackageId: a.lastPackageId || null,
-        appVersion: 'REA Spacio',
+        appVersion: 'ArchiTwin Concept',
       });
       const res = await api('/api/twin/publish', {
         method: 'POST',
@@ -3788,12 +3788,12 @@ function openTwinPublishModal() {
       markDirty();
       const vno = res.concept?.version_no ? `v${res.concept.version_no}` : 'new version';
       st.style.color = 'var(--ok, #16a34a)';
-      st.textContent = `Synced as concept ${vno} in Masterplan Twin Project #${mtPid}.`;
+      st.textContent = `Synced as concept ${vno} in ArchiTwin Hub Project #${mtPid}.`;
       if (res.open_url) {
         openBtn.href = res.open_url;
         openBtn.style.display = 'inline-flex';
       }
-      toast(`Synced to Masterplan Twin (${vno})!`);
+      toast(`Synced to ArchiTwin Hub (${vno})!`);
     } catch (err) {
       st.style.color = 'var(--bad, #dc2626)';
       st.textContent = `Sync failed: ${err.message}`;
@@ -3842,10 +3842,10 @@ function bindExport() {
       if (!masses().length) { toast('The design has no buildings.'); return; }
       try {
         const a = alt();
-        const pkg = await buildConceptPackage(S.project, a, { createdBy: ME.name || '', parentPackageId: a.lastPackageId || null, appVersion: 'REA Spacio' });
+        const pkg = await buildConceptPackage(S.project, a, { createdBy: ME.name || '', parentPackageId: a.lastPackageId || null, appVersion: 'ArchiTwin Concept' });
         download(`${base}.concept.json`, JSON.stringify(pkg, null, 1), 'application/json');
         a.lastPackageId = pkg.package_id; markDirty(); // the next export of this option names this one as its parent
-        toast('Concept package saved. Import it in Masterplan Twin: Project ▾ → Concepts.');
+        toast('Concept package saved. Import it in ArchiTwin Hub: Project ▾ → Concepts.');
       } catch (e) { toast(e.message); }
       return;
     }
@@ -4483,8 +4483,8 @@ async function start() {
   } catch (e) { document.body.innerHTML = `<div style="padding:40px;font:14px system-ui">Could not open this project: ${H(e.message)}. <a href="/">Back to projects</a></div>`; return; }
   const pn = $('#pname');
   pn.value = S.project.name;
-  pn.onchange = () => { S.project.name = pn.value.trim() || 'Untitled project'; document.title = `${S.project.name} · REA`; markDirty(); };
-  document.title = `${S.project.name} · REA`;
+  pn.onchange = () => { S.project.name = pn.value.trim() || 'Untitled project'; document.title = `${S.project.name} · ArchiTwin Concept`; markDirty(); };
+  document.title = `${S.project.name} · ArchiTwin Concept`;
   S.project.site.context = S.project.site.context || {};
   if (!Array.isArray(S.project.site.context.buildings)) {
     S.project.site.context.buildings = [];
@@ -4504,12 +4504,12 @@ async function start() {
       if (!a || !(a.masses || []).length) return { error: 'The design has no buildings.' };
       const listRes = await api('/api/twin/projects');
       const projs = listRes.projects || [];
-      if (!projs.length) return { error: 'No projects found in Masterplan Twin.' };
+      if (!projs.length) return { error: 'No projects found in ArchiTwin Hub.' };
       const pid = targetProjectId ? Number(targetProjectId) : Number(projs[0].id);
       const pkg = await buildConceptPackage(S.project, a, {
         createdBy: ME.name || '',
         parentPackageId: a.lastPackageId || null,
-        appVersion: 'REA Spacio',
+        appVersion: 'ArchiTwin Concept',
       });
       const res = await api('/api/twin/publish', {
         method: 'POST',
@@ -4643,7 +4643,7 @@ async function setupI18nAndGuide() {
         revitChangesBtn.hidden = n <= 0;
         revitChangesBtn.textContent = tr('top.revit_changes', 'Changes from Revit ({n})', { n });
       }
-      if (n > 0) toast(n === 1 ? 'A change was made in Revit. Open "Changes from Revit" to use it or keep REA’s version.' : `${n} changes were made in Revit. Open "Changes from Revit" to review them.`, 6000);
+      if (n > 0) toast(n === 1 ? 'A change was made in Revit. Open "Changes from Revit" to use it or keep ArchiTwin’s version.' : `${n} changes were made in Revit. Open "Changes from Revit" to review them.`, 6000);
     },
   });
   // Revit → REA Spacio: accept a change made in Revit into this design (one undo step), or keep REA's version
@@ -4668,7 +4668,7 @@ async function setupI18nAndGuide() {
     revitChangesBtn.className = 'btn sm';
     revitChangesBtn.id = 'revitChangesBtn';
     revitChangesBtn.hidden = true;
-    revitChangesBtn.title = 'Changes made in Revit to the REA design: use them in this design or keep REA’s version';
+    revitChangesBtn.title = 'Changes made in Revit to the ArchiTwin design: use them in this design or keep ArchiTwin’s version';
     revitChangesBtn.onclick = openRevitChanges;
     topBar.appendChild(revitChangesBtn);
     applyTranslations(topBar);
@@ -6503,7 +6503,7 @@ async function synthesizeArchitecturalRender(snapshotDataUrl, style, artDir = {}
   ctx.fillRect(18, h - 44, 355, 28);
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 12px Inter, system-ui, sans-serif';
-  ctx.fillText(`✨ SPACIO AI VISUALIZATION • ${style.replace(/_/g, ' ').toUpperCase()}`, 28, h - 26);
+  ctx.fillText(`✨ ARCHITWIN AI VISUALIZATION • ${style.replace(/_/g, ' ').toUpperCase()}`, 28, h - 26);
 
   return cv.toDataURL('image/jpeg', 0.92);
 }
@@ -6532,7 +6532,7 @@ async function runAiViewportRender() {
   const beforeUrl = scene.snapshot(1280, 720);
 
   let artDir = {
-    title: `Spacio AI Render · ${style.replace(/_/g, ' ')}`,
+    title: `ArchiTwin AI Render · ${style.replace(/_/g, ' ')}`,
     caption: `AI architectural visualization generated from live 3D BIM massing (${N(S.D?.gfa || 0)} m² GFA, ${masses().length} building volume${masses().length === 1 ? '' : 's'}). Style: ${prompt}`
   };
   let cloudImgUrl = '';
@@ -6568,7 +6568,7 @@ async function runAiViewportRender() {
   // Populate the Before/After Split Comparison Modal
   document.getElementById('ai-modal-before-img').src = beforeUrl;
   document.getElementById('ai-modal-after-img').src = afterUrl;
-  document.getElementById('ai-modal-title').textContent = `${artDir.title || 'REA Architectural Render'}`;
+  document.getElementById('ai-modal-title').textContent = `${artDir.title || 'ArchiTwin Architectural Render'}`;
   document.getElementById('ai-modal-badge').textContent = style.replace(/_/g, ' ').toUpperCase();
   document.getElementById('ai-modal-caption').textContent = artDir.caption || prompt;
 

@@ -161,7 +161,7 @@ export function compareInvestmentOptions(project, computedOptions, { rankBy = 's
 export function investmentComparisonSheets(report, { hideFinance = false } = {}) {
   const mask = (val) => (hideFinance ? 'Confidential (hidden)' : val);
   const summary = [
-    ['REA Spacio — Investment Comparison of Design Options'],
+    ['ArchiTwin Concept — Investment Comparison of Design Options'],
     ['Project', report.projectName],
     ['Note', report.disclaimer],
     ['Highlighted measure', report.measureLabel, 'Best option', report.bestName || 'n/a'],
@@ -221,7 +221,7 @@ export function investmentComparisonSheets(report, { hideFinance = false } = {})
   }
 
   const breakdown = [
-    ['REA Spacio — Revenue Breakdown by Unit Type / Use'],
+    ['ArchiTwin Concept — Revenue Breakdown by Unit Type / Use'],
     ['Note', report.disclaimer],
     [],
     ['Design option', 'Category', 'Count / keys', 'NIA (m²)', 'Rate (AED)', 'Basis', 'Source', 'Subtotal (AED)'],

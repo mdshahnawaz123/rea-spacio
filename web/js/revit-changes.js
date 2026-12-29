@@ -47,7 +47,7 @@ export function moveFacadeEdge(shapes, change) {
   const e = facadeEdges(shapes).find((x) => x.id === change.wall_id);
   if (!e) throw new Error(`Facade wall ${change.wall_id} is no longer in this building.`);
   const sameDir = near(e.a, change.old_outer_start) && near(e.b, change.old_outer_end);
-  if (!sameDir) throw new Error('This facade has changed in REA Spacio since Revit received it. Send the design to Revit again, then make the change there.');
+  if (!sameDir) throw new Error('This facade has changed in ArchiTwin Concept since Revit received it. Send the design to Revit again, then make the change there.');
   const ring = e.ring.map((p) => [p[0], p[1]]);
   const n = ring.length;
   const i = e.index, j = (i + 1) % n;
@@ -55,12 +55,12 @@ export function moveFacadeEdge(shapes, change) {
   const ns = change.new_outer_start, ne = change.new_outer_end;
   const a2 = intersect(prevA, ring[i], ns, ne);
   const b2 = intersect(ring[j], nextB, ns, ne);
-  if (!a2 || !b2) throw new Error('The moved wall now runs parallel to its neighbour, so the outline cannot close. Adjust it in REA Spacio instead.');
+  if (!a2 || !b2) throw new Error('The moved wall now runs parallel to its neighbour, so the outline cannot close. Adjust it in ArchiTwin Concept instead.');
   ring[i] = [r3(a2[0]), r3(a2[1])];
   ring[j] = [r3(b2[0]), r3(b2[1])];
   const before = Math.abs(area(e.ring)), after = Math.abs(area(ring));
   if (Math.sign(area(ring)) !== Math.sign(area(e.ring)) || after < 1 || after > before * 4 + 1000) {
-    throw new Error('Moving this wall would fold the building outline. Adjust it in REA Spacio instead.');
+    throw new Error('Moving this wall would fold the building outline. Adjust it in ArchiTwin Concept instead.');
   }
   const back = e.reversed ? ring.slice().reverse() : ring;
   const next = structuredClone(shapes);
@@ -94,12 +94,12 @@ export function applyLevelMove(masses, change) {
         if (k < m.floors) heights[k] = r3(heights[k] - d);
       }
       const low = heights.findIndex((h) => h < MIN_STOREY_HEIGHT);
-      if (low >= 0) throw new Error(`That would make floor ${low} of ${m.name || m.id} ${heights[low].toFixed(2)} m high; REA Spacio needs at least ${MIN_STOREY_HEIGHT} m.`);
+      if (low >= 0) throw new Error(`That would make floor ${low} of ${m.name || m.id} ${heights[low].toFixed(2)} m high; ArchiTwin Concept needs at least ${MIN_STOREY_HEIGHT} m.`);
       plans.push({ m, k, base, heights });
       break;
     }
   }
-  if (!plans.length) throw new Error(`No building in REA Spacio has a floor at +${oldE.toFixed(2)} m any more.`);
+  if (!plans.length) throw new Error(`No building in ArchiTwin Concept has a floor at +${oldE.toFixed(2)} m any more.`);
   for (const { m, k, base, heights } of plans) {
     const fo = structuredClone(m.floorOverrides || {});
     const touch = k === 0 ? [0] : k < m.floors ? [k - 1, k] : [k - 1];
@@ -122,7 +122,7 @@ export function applyRevitChange(masses, change) {
     m.shapes = moveFacadeEdge(m.shapes, change);
     return `${change.building_tag || 'Building'} facade ${change.wall_id} moved${change.all_levels ? '' : ' on every floor (it was moved on some levels only in Revit)'}.`;
   }
-  throw new Error('REA Spacio cannot use this kind of change yet.');
+  throw new Error('ArchiTwin Concept cannot use this kind of change yet.');
 }
 
 /** The "Changes from Revit" panel: list, accept (use in the design) or keep REA's version (Revit puts it back). */
@@ -137,10 +137,10 @@ export function openRevitChangesPanel({ liveLink, accept, toast = () => {} } = {
   el.innerHTML = `<div style="background:#fff;color:#0f172a;border-radius:12px;max-width:640px;width:96vw;max-height:86vh;overflow:auto;box-shadow:0 24px 60px rgba(0,0,0,.35);">
     <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid #e2e8f0;">
       <b id="revitChangesTitle">Changes made in Revit</b><button type="button" id="rcClose" aria-label="Close" style="background:none;border:0;font-size:20px;cursor:pointer;">×</button></div>
-    <div style="padding:12px 16px;font-size:13px;color:#475569;">Someone changed these REA elements in Revit. <b>Use in design</b> makes the change part of this REA Spacio design (Revit keeps it). <b>Keep REA version</b> puts Revit back as REA has it.</div>
+    <div style="padding:12px 16px;font-size:13px;color:#475569;">Someone changed these ArchiTwin elements in Revit. <b>Use in design</b> makes the change part of this ArchiTwin Concept design (Revit keeps it). <b>Keep ArchiTwin version</b> puts Revit back as ArchiTwin Concept has it.</div>
     <div id="rcList" style="padding:0 16px 12px;" aria-live="polite">Reading changes from Revit…</div>
     <div style="display:flex;gap:8px;justify-content:flex-end;padding:12px 16px;border-top:1px solid #e2e8f0;">
-      <button type="button" class="btn" id="rcKeepAll">Keep REA version for all</button><button type="button" class="btn primary" id="rcUseAll">Use all in design</button></div></div>`;
+      <button type="button" class="btn" id="rcKeepAll">Keep ArchiTwin version for all</button><button type="button" class="btn primary" id="rcUseAll">Use all in design</button></div></div>`;
   document.body.appendChild(el);
   const list = el.querySelector('#rcList');
   let changes = [];
@@ -150,12 +150,12 @@ export function openRevitChangesPanel({ liveLink, accept, toast = () => {} } = {
   el.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
 
   const draw = () => {
-    if (!changes.length) { list.innerHTML = '<div style="padding:8px 0;">No changes are waiting. Revit and REA Spacio agree.</div>'; return; }
+    if (!changes.length) { list.innerHTML = '<div style="padding:8px 0;">No changes are waiting. Revit and ArchiTwin Concept agree.</div>'; return; }
     list.innerHTML = changes.map((c, i) => `<div style="border:1px solid #e2e8f0;border-radius:10px;padding:10px;margin-top:8px;">
       <div style="font-weight:600;">${esc(c.summary)}</div>
-      ${c.kind === 'facade_moved' && !c.all_levels ? '<div style="font-size:12px;color:#92400e;margin-top:4px;">Moved on some levels only. REA Spacio moves a facade on every floor of the building.</div>' : ''}
+      ${c.kind === 'facade_moved' && !c.all_levels ? '<div style="font-size:12px;color:#92400e;margin-top:4px;">Moved on some levels only. ArchiTwin Concept moves a facade on every floor of the building.</div>' : ''}
       <div id="rcMsg${i}" style="font-size:12px;color:#475569;margin-top:4px;"></div>
-      <div style="display:flex;gap:8px;margin-top:8px;"><button type="button" class="btn sm" data-keep="${i}">Keep REA version</button><button type="button" class="btn sm primary" data-use="${i}">Use in design</button></div></div>`).join('');
+      <div style="display:flex;gap:8px;margin-top:8px;"><button type="button" class="btn sm" data-keep="${i}">Keep ArchiTwin version</button><button type="button" class="btn sm primary" data-use="${i}">Use in design</button></div></div>`).join('');
     list.querySelectorAll('[data-use]').forEach((b) => { b.onclick = () => useOne(Number(b.dataset.use)); });
     list.querySelectorAll('[data-keep]').forEach((b) => { b.onclick = () => keep([Number(b.dataset.keep)]); });
   };
@@ -171,7 +171,7 @@ export function openRevitChangesPanel({ liveLink, accept, toast = () => {} } = {
     const ids = idx.map((i) => changes[i]?.id).filter(Boolean);
     if (!ids.length) return;
     const r = await liveLink.restoreRevitChanges(ids);
-    if (r.ok) { idx.forEach((i) => say(i, 'Revit is putting REA’s version back.', false)); setTimeout(load, 2500); }
+    if (r.ok) { idx.forEach((i) => say(i, 'Revit is putting ArchiTwin’s version back.', false)); setTimeout(load, 2500); }
     else idx.forEach((i) => say(i, r.message, true));
   };
   el.querySelector('#rcUseAll').onclick = () => {

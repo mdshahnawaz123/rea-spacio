@@ -60,7 +60,7 @@ export function summarise(cases) {
 const fmt = (v, d = 1) => (v === null || v === undefined ? '' : Math.abs(v) >= 1000 ? Math.round(v).toLocaleString('en-US') : (+v.toFixed(d)).toString());
 const tolText = (t) => (t.abs !== undefined ? `±${t.abs}` : `±${t.pct}%`);
 export function reportMarkdown(cases, when = new Date().toISOString().slice(0, 10)) {
-  const L = [`# REA Spacio validation against approved projects (${when})`, '',
+  const L = [`# ArchiTwin Concept validation against approved projects (${when})`, '',
     'App figures for each design next to the approved figures entered for it. Tolerances are the stated starting points unless the case sets its own.', ''];
   const sum = summarise(cases);
   if (sum.length) {
@@ -73,7 +73,7 @@ export function reportMarkdown(cases, when = new Date().toISOString().slice(0, 1
     if (c.source) L.push(`Approved figures from: ${c.source}`, '');
     L.push(`Design: ${c.design || 'active option'}`, '');
     if (c.error) { L.push(`Not compared: ${c.error}`, ''); continue; }
-    L.push('| Figure | REA Spacio | Approved | Difference | Tolerance | |', '|---|---:|---:|---:|---:|---|');
+    L.push('| Figure | ArchiTwin Concept | Approved | Difference | Tolerance | |', '|---|---:|---:|---:|---:|---|');
     for (const r of c.result.rows) L.push(`| ${r.label} | ${fmt(r.app, 2)} | ${fmt(r.approved, 2)} | ${r.diff >= 0 ? '+' : ''}${fmt(r.diff, 2)}${r.pct === null ? '' : ` (${r.pct >= 0 ? '+' : ''}${fmt(r.pct)}%)`} | ${tolText(r.tol)} | ${r.within ? 'within' : '**outside**'} |`);
     if (c.result.unknown.length) L.push('', `Approved figures not recognised (not compared): ${c.result.unknown.join(', ')}`);
     L.push('');

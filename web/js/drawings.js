@@ -1770,7 +1770,7 @@ function areaScheduleBody(sh, AREA) {
   const sched = sh.extra.areaSchedule || areaScheduleData(sh.D);
   const tb = resolveTitleBlock(sh);
   let s = `<text x="${AREA.x}" y="${AREA.y + 10}" font-size="6.5" font-weight="700">AREA &amp; ACCOMMODATION SCHEDULE</text>
-    <text x="${AREA.x}" y="${AREA.y + 17}" font-size="3.0" fill="#555">${esc(tb.projectName)}${tb.altName ? ` · ${esc(tb.altName)}` : ''} · Figures directly from REA Spacio model</text>`;
+    <text x="${AREA.x}" y="${AREA.y + 17}" font-size="3.0" fill="#555">${esc(tb.projectName)}${tb.altName ? ` · ${esc(tb.altName)}` : ''} · Figures directly from ArchiTwin Concept model</text>`;
   const y0 = AREA.y + 28;
   const W = AREA.w;
   const cols = [

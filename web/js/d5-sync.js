@@ -285,11 +285,11 @@ export function buildD5Glb(project, D, opts = {}) {
   const gltf = {
     asset: {
       version: '2.0',
-      generator: 'REA Spacio D5 Render Sync (T-055)',
-      extras: { project: project?.name || 'REA Spacio' },
+      generator: 'ArchiTwin Concept D5 Render Sync (T-055)',
+      extras: { project: project?.name || 'ArchiTwin Concept' },
     },
     scene: 0,
-    scenes: [{ name: project?.name || 'REA Spacio Scene', nodes: nodes.map((_, i) => i) }],
+    scenes: [{ name: project?.name || 'ArchiTwin Concept Scene', nodes: nodes.map((_, i) => i) }],
     nodes,
     meshes,
     materials,

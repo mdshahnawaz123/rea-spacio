@@ -18,8 +18,8 @@ const r3 = (v) => Math.round(v * 1000) / 1000;
 export function contractProblem(outline) {
   if (!outline || typeof outline !== 'object') return 'No outline was returned.';
   if (outline.contract == null) return 'This answer does not say which contract it follows.';
-  if (outline.contract > CONTRACT) return `Masterplan Twin speaks contract ${outline.contract}; this build of REA Spacio understands ${CONTRACT}. Update REA Spacio.`;
-  if (outline.contract < CONTRACT) return `Masterplan Twin speaks contract ${outline.contract}; this build expects ${CONTRACT}. Update Masterplan Twin.`;
+  if (outline.contract > CONTRACT) return `ArchiTwin Hub speaks contract ${outline.contract}; this build of ArchiTwin Concept understands ${CONTRACT}. Update ArchiTwin Concept.`;
+  if (outline.contract < CONTRACT) return `ArchiTwin Hub speaks contract ${outline.contract}; this build expects ${CONTRACT}. Update ArchiTwin Hub.`;
   if (!Array.isArray(outline.storeys)) return 'The outline has no storeys.';
   return null;
 }
@@ -172,7 +172,7 @@ const escHtml = (s) => String(s ?? '')
  */
 export function formatBridgeMarkupsHTML(markups) {
   if (!Array.isArray(markups) || !markups.length) {
-    return '<div style="color:#64748b;font-size:12px;margin-top:4px;">No review markups found in Masterplan Twin yet.</div>';
+    return '<div style="color:#64748b;font-size:12px;margin-top:4px;">No review markups found in ArchiTwin Hub yet.</div>';
   }
   return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin-top:6px;">${markups
     .map((m, idx) => {

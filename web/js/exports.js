@@ -43,9 +43,9 @@ export function toIFC(project, D, altName, opts = {}) {
   const pt3 = (x, y, z) => e(`IFCCARTESIANPOINT((${f(x)},${f(y)},${f(z)}))`);
   const pt2 = (x, y) => e(`IFCCARTESIANPOINT((${f(x)},${f(y)}))`);
   const dir = (x, y, z) => e(`IFCDIRECTION((${f(x)},${f(y)},${f(z)}))`);
-  const person = e(`IFCPERSON($,$,'',$,$,$,$,$)`), org = e(`IFCORGANIZATION($,'REA Spacio',$,$,$)`);
+  const person = e(`IFCPERSON($,$,'',$,$,$,$,$)`), org = e(`IFCORGANIZATION($,'ArchiTwin',$,$,$)`);
   const po = e(`IFCPERSONANDORGANIZATION(${person},${org},$)`);
-  const app = e(`IFCAPPLICATION(${org},'1.0','REA Spacio','REASpacio')`);
+  const app = e(`IFCAPPLICATION(${org},'1.0','ArchiTwin Concept','ArchiTwinConcept')`);
   const oh = e(`IFCOWNERHISTORY(${po},${app},$,.ADDED.,$,$,$,${Math.floor(Date.now() / 1000)})`);
   const X = dir(1, 0, 0), Z = dir(0, 0, 1), O = pt3(0, 0, 0);
   const ax0 = e(`IFCAXIS2PLACEMENT3D(${O},${Z},${X})`);
@@ -481,7 +481,7 @@ export function toIFC(project, D, altName, opts = {}) {
     if (st.items.length) e(`IFCRELCONTAINEDINSPATIALSTRUCTURE('${guid()}',${oh},$,$,(${st.items.join(',')}),${st.s})`);
     if (st.spaces.length) e(`IFCRELAGGREGATES('${guid()}',${oh},$,$,${st.s},(${st.spaces.join(',')}))`);
   }
-  const head = `ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('ViewDefinition [ReferenceView_V1.2]'),'2;1');\nFILE_NAME(${q(project.name + '.ifc')},'${new Date().toISOString().slice(0, 19)}',(''),(''),'Siteform','Siteform','');\nFILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\n`;
+  const head = `ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('ViewDefinition [ReferenceView_V1.2]'),'2;1');\nFILE_NAME(${q(project.name + '.ifc')},'${new Date().toISOString().slice(0, 19)}',(''),(''),'ArchiTwin Concept','ArchiTwin Concept','');\nFILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\n`;
   const output=head+L.join('\n')+'\nENDSEC;\nEND-ISO-10303-21;\n';assertIFC(output);return output;
 }
 
@@ -511,7 +511,7 @@ function massGeometries(D) {
 }
 
 export function toOBJ(project, D) {
-  let s = `# Siteform export – ${project.name}\n# units: metres, Z up\n`, base = 1;
+  let s = `# ArchiTwin Concept export – ${project.name}\n# units: metres, Z up\n`, base = 1;
   massGeometries(D).forEach(({ x, pos }, i) => {
     s += `o ${x.m.use}_${i + 1}_${x.m.floors}F\n`;
     for (let k = 0; k < pos.length; k += 3) s += `v ${pos[k].toFixed(3)} ${pos[k + 1].toFixed(3)} ${pos[k + 2].toFixed(3)}\n`;
@@ -596,7 +596,7 @@ export function toDotBIM(project, D) {
     elements.push({ info: { Name: part.name, ...part.info }, mesh_id: ids.get(key), vector: { x: 0, y: 0, z: Math.round(part.z0 * 1000) / 1000 }, rotation: { qx: 0, qy: 0, qz: 0, qw: 1.0 }, guid: crypto.randomUUID(), type: part.kind,
       color: { r, g, b, a: 255 } });
   }
-  return JSON.stringify({ schema_version: '1.0.0', meshes, elements, info: { Project: project.name, Generator: 'Siteform' } });
+  return JSON.stringify({ schema_version: '1.0.0', meshes, elements, info: { Project: project.name, Generator: 'ArchiTwin Concept' } });
 }
 
 // ------------------------------------------------------------------ Excel

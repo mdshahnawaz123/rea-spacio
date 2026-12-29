@@ -256,8 +256,8 @@ async function run() {
         console.error(`FAIL: Expected 12000 m² GFA (40x30m footprint x 10 floors), got ${state?.gfa}`);
         failed = true;
       }
-      if (!state?.documentTitle?.includes('REA')) {
-        console.error(`FAIL: Expected document title to include REA beta brand, got "${state?.documentTitle}"`);
+      if (!state?.documentTitle?.includes('ArchiTwin')) {
+        console.error(`FAIL: Expected document title to include ArchiTwin brand, got "${state?.documentTitle}"`);
         failed = true;
       }
 

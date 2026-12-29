@@ -604,7 +604,7 @@ export class ResidentialWorkflow {
     lines.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${sheetW} ${sheetH}" width="${sheetW}" height="${sheetH}">`);
     lines.push(`<rect width="${sheetW}" height="${sheetH}" fill="#f8fafc"/>`);
     lines.push(`<rect width="${sheetW}" height="140" fill="#0f172a"/>`);
-    lines.push(`<text x="50" y="52" font-family="sans-serif" font-size="16" fill="#38bdf8" font-weight="700" letter-spacing="1">REA SPACIO · RESIDENTIAL CONCEPT PRESENTATION</text>`);
+    lines.push(`<text x="50" y="52" font-family="sans-serif" font-size="16" fill="#38bdf8" font-weight="700" letter-spacing="1">ARCHITWIN CONCEPT · RESIDENTIAL CONCEPT PRESENTATION</text>`);
     lines.push(`<text x="50" y="102" font-family="sans-serif" font-size="34" fill="#ffffff" font-weight="700">${H((opt.name || 'RESIDENTIAL CONCEPT').toUpperCase())} — ${opt.counts?.homes || 0} HOMES</text>`);
     lines.push(`<text x="${sheetW - 50}" y="60" font-family="sans-serif" font-size="22" fill="#ffffff" font-weight="700" text-anchor="end">${H(this.currentParcel?.id || 'SITE PARCEL')}</text>`);
     lines.push(`<text x="${sheetW - 50}" y="98" font-family="sans-serif" font-size="15" fill="#94a3b8" text-anchor="end">${N(opt.counts?.plot || 0)} m² Site · G+${opt.counts?.floors?.split('+')?.[1] || 3} Residential Community</text>`);

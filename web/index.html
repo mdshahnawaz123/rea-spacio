@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Projects · REA</title>
+<title>Projects · ArchiTwin Concept</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%232563eb'/%3E%3Cpath d='M6 18V9l6-4 6 4v9z' fill='%23fff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/css/app.css">
 <link rel="stylesheet" href="/css/rtl.css">
@@ -655,7 +655,7 @@
         <polyline points="2 12 12 17 22 12"></polyline>
       </svg>
     </div>
-    <span>REA</span> <span style="font-size:10.5px;font-weight:700;background:rgba(255,255,255,0.2);color:#fff;padding:2px 6px;border-radius:4px;letter-spacing:0.5px;margin-left:4px;">BETA</span>
+    <span>ArchiTwin</span> <span style="font-size:10.5px;font-weight:700;background:rgba(255,255,255,0.2);color:#fff;padding:2px 6px;border-radius:4px;letter-spacing:0.5px;margin-left:4px;">CONCEPT</span>
   </a>
 
   <!-- Team Switcher -->
@@ -850,11 +850,11 @@ document.getElementById('teamSwitcherBtn')?.addEventListener('click', async () =
 });
 
 // Where projects live: the server (cloud in the web version), this browser, or a folder on this computer
-const WHERE = { cloud: 'Cloud', server: 'This PC (REA server)', browser: 'This browser', computer: 'Folder on this computer' };
+const WHERE = { cloud: 'Cloud', server: 'This PC (ArchiTwin server)', browser: 'This browser', computer: 'Folder on this computer' };
 async function setupLocations() {
   const h = await hostedInfo();
   const opt = document.getElementById('optServer');
-  if (opt) opt.textContent = h.hosted ? 'Cloud (your account)' : 'This PC (REA server)';
+  if (opt) opt.textContent = h.hosted ? 'Cloud (your account)' : 'This PC (ArchiTwin server)';
   if (!folderSupported()) { const c = document.getElementById('optComputer'); if (c) { c.disabled = true; c.textContent += ' (Chrome or Edge)'; } }
   const sel = document.getElementById('selectLocation'), note = document.getElementById('locationNote');
   const explain = async () => {
@@ -862,7 +862,7 @@ async function setupLocations() {
     const f = await getFolder();
     note.textContent = sel.value === 'browser' ? 'Kept in this browser only: not on our servers, and lost if the browser data is cleared. Export a copy now and then.'
       : sel.value === 'computer' ? (f ? `Saved as files in the folder “${f.name}”. Not on our servers.` : 'You will choose a folder; projects are saved there as files and never sent to our servers.')
-      : (h.hosted ? 'Stored in your REA account; open it from any computer.' : 'Stored by the REA server on this PC.');
+      : (h.hosted ? 'Stored in your ArchiTwin account; open it from any computer.' : 'Stored by the ArchiTwin server on this PC.');
   };
   sel?.addEventListener('change', explain);
   explain();
@@ -884,7 +884,7 @@ hostedInfo().then((h) => {
   const st = h.status || {};
   if (st.user?.name && (!ME.name || ME.name === 'Guest')) { ME.name = st.user.name; setMyName(ME.name); updateUserInfo(); }
   a.href = h.account_url + '/';
-  a.title = 'Your REA account';
+  a.title = 'Your ArchiTwin account';
   a.textContent = st.subscription?.active ? 'Account · subscribed' : `Account · ${st.credits ?? 0} credits`;
 });
 
@@ -1195,7 +1195,7 @@ document.getElementById('imp')?.addEventListener('change', async (e) => {
   try {
     const raw = JSON.parse(await f.text());
     const p = (raw && !raw.site && raw.project && typeof raw.project === 'object') ? raw.project : raw;
-    if (!p || !p.site || !p.brief) throw new Error('This is not a valid Spacio project file.');
+    if (!p || !p.site || !p.brief) throw new Error('This is not a valid ArchiTwin Concept project file.');
     const where = await pickLocation();
     if (!where) return;
     const d = await api('/api/projects', {
