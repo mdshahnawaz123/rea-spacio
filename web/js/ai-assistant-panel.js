@@ -1,6 +1,7 @@
 // In-app Local AI Assistant drawer for REA Spacio.
 // Connects strictly to a loopback OpenAI-compatible server (default: local llama-server Qwen3-14B on 127.0.0.1:8080)
-// so zero project data leaves the user's PC, at $0 API cost, with live 3D editing and full Undo.
+// so zero project data leaves the user's PC, at $0 API cost, with live token streaming, Approve/Cancel on destructive
+// edits, selected-building awareness, and full Undo.
 
 const DEFAULT_BASE_URL = 'http://127.0.0.1:8080';
 const DEFAULT_MODEL = 'qwen3-14b';
@@ -45,7 +46,15 @@ const TOOLS = [
     type: 'function',
     function: {
       name: 'get_project_info',
-      description: 'Read the currently open REA Spacio project: plot size, brief targets, active alternative, all buildings, and live calculated GFA/FAR/homes/parking figures.',
+      description: 'Read the currently open REA Spacio project: plot size, brief targets, currently selected building ID, active alternative, all buildings, and live calculated GFA/FAR/homes/parking figures.',
+      parameters: { type: 'object', properties: {} },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'get_failing_checks',
+      description: 'List all failing or unverified planning/code checks for the current design (FAR, height, setbacks, parking, daylight, travel distance, etc.).',
       parameters: { type: 'object', properties: {} },
     },
   },
@@ -75,18 +84,17 @@ const TOOLS = [
     type: 'function',
     function: {
       name: 'update_building',
-      description: 'Modify an existing building in the active 3D design (floors, use, name, floor-to-floor height, or base elevation).',
+      description: 'Modify an existing building in the active 3D design (floors, use, name, floor-to-floor height, or base elevation). Omit mass_id to target the currently selected building.',
       parameters: {
         type: 'object',
         properties: {
-          mass_id: { type: 'string', description: 'Building mass_id from get_project_info' },
+          mass_id: { type: 'string', description: 'Building mass_id from get_project_info (optional if a building is currently selected)' },
           name: { type: 'string' },
           use: { type: 'string', enum: ['residential', 'office', 'retail', 'hotel', 'mixed', 'parking'] },
           floors: { type: 'integer', description: '1-120' },
           ftf: { type: 'number', description: '2.2-12.0 m' },
           base: { type: 'number' },
         },
-        required: ['mass_id'],
       },
     },
   },
@@ -94,12 +102,32 @@ const TOOLS = [
     type: 'function',
     function: {
       name: 'delete_building',
-      description: 'Delete a building from the active 3D design by its mass_id (supports Undo).',
+      description: 'Delete a building from the active 3D design by its mass_id (requires user Approve confirmation; supports Undo).',
       parameters: {
         type: 'object',
         properties: { mass_id: { type: 'string' } },
         required: ['mass_id'],
       },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'focus_building',
+      description: 'Select a building in the 3D scene and frame the camera on the site.',
+      parameters: {
+        type: 'object',
+        properties: { mass_id: { type: 'string', description: 'Building mass_id to select and focus' } },
+        required: ['mass_id'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'generate_three_concepts',
+      description: 'Run REA Spacio deterministic massing generator to create 3 concept options (point tower, courtyard, parallel slabs) for the current plot and brief.',
+      parameters: { type: 'object', properties: {} },
     },
   },
   {
@@ -147,7 +175,72 @@ const TOOLS = [
   },
 ];
 
-export function setupAiAssistant({ state, alt, masses, pushUndo, undo, commit, scene, showGroundMap, toast }) {
+async function streamChatCompletion(baseUrl, payload, onDelta, signal) {
+  const res = await fetch(`${baseUrl}/v1/chat/completions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...payload, stream: true }),
+    signal,
+  });
+  if (!res.ok) throw new Error(`Local AI HTTP ${res.status}`);
+  if (!res.body) {
+    const data = await res.json();
+    const msg = data?.choices?.[0]?.message || {};
+    return { content: msg.content || '', reasoning: msg.reasoning_content || '', tool_calls: msg.tool_calls || [] };
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = '';
+  let content = '';
+  let reasoning = '';
+  const tcMap = new Map();
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    let nl;
+    while ((nl = buf.indexOf('\n')) !== -1) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (!line.startsWith('data:')) continue;
+      const raw = line.slice(5).trim();
+      if (!raw || raw === '[DONE]') continue;
+      let chunk;
+      try { chunk = JSON.parse(raw); } catch { continue; }
+      const delta = chunk?.choices?.[0]?.delta;
+      if (!delta) continue;
+      if (typeof delta.reasoning_content === 'string' && delta.reasoning_content) {
+        reasoning += delta.reasoning_content;
+        onDelta?.({ content, reasoning });
+      }
+      if (typeof delta.content === 'string' && delta.content) {
+        content += delta.content;
+        onDelta?.({ content, reasoning });
+      }
+      if (Array.isArray(delta.tool_calls)) {
+        for (const tc of delta.tool_calls) {
+          const idx = tc.index ?? 0;
+          if (!tcMap.has(idx)) {
+            tcMap.set(idx, { id: tc.id || `call_${idx}`, type: 'function', function: { name: '', arguments: '' } });
+          }
+          const entry = tcMap.get(idx);
+          if (tc.id) entry.id = tc.id;
+          if (tc.function?.name) entry.function.name += tc.function.name;
+          if (tc.function?.arguments) entry.function.arguments += tc.function.arguments;
+        }
+      }
+    }
+  }
+  const tool_calls = [...tcMap.entries()].sort((a, b) => a[0] - b[0]).map(([, v]) => v);
+  return { content, reasoning, tool_calls };
+}
+
+export function setupAiAssistant({
+  state, alt, masses, pushUndo, undo, commit, scene, showGroundMap,
+  selectBuilding, generateThreeConcepts, toast,
+}) {
   const drawer = document.getElementById('drawer-ai-chat');
   if (!drawer) return;
 
@@ -171,6 +264,7 @@ export function setupAiAssistant({ state, alt, masses, pushUndo, undo, commit, s
 
   const history = [];
   let busy = false;
+  let activeAbort = null;
 
   async function checkHealth() {
     if (!statusEl) return false;
@@ -199,8 +293,7 @@ export function setupAiAssistant({ state, alt, masses, pushUndo, undo, commit, s
     return false;
   }
 
-  function appendMsg(role, text, meta = '') {
-    if (!logEl) return;
+  function createBubble(role, text = '', meta = '') {
     const div = document.createElement('div');
     const isUser = role === 'user';
     const isTool = role === 'tool';
@@ -210,11 +303,41 @@ export function setupAiAssistant({ state, alt, masses, pushUndo, undo, commit, s
         ? 'align-self:flex-end;max-width:88%;background:#2563eb;color:#fff;padding:8px 10px;border-radius:10px 10px 2px 10px;font-size:12.5px;white-space:pre-wrap;word-break:break-word;'
         : 'align-self:flex-start;max-width:94%;background:#f8fafc;color:#0f172a;border:1px solid #e2e8f0;padding:8px 10px;border-radius:10px 10px 10px 2px;font-size:12.5px;white-space:pre-wrap;word-break:break-word;';
     div.textContent = meta ? `${meta}\n${text}` : text;
-    logEl.appendChild(div);
-    logEl.scrollTop = logEl.scrollHeight;
+    if (logEl) {
+      logEl.appendChild(div);
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+    return div;
   }
 
-  function executeTool(name, args = {}) {
+  function requestApproval(summaryText) {
+    return new Promise((resolve) => {
+      if (!logEl) { resolve(false); return; }
+      const card = document.createElement('div');
+      card.style.cssText = 'background:#fffbeb;border:1px solid #f59e0b;border-radius:8px;padding:8px 10px;font-size:12px;color:#78350f;display:flex;flex-direction:column;gap:6px;';
+      const msg = document.createElement('div');
+      msg.textContent = summaryText;
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;gap:6px;';
+      const okBtn = document.createElement('button');
+      okBtn.type = 'button'; okBtn.className = 'btn sm pri'; okBtn.textContent = 'Approve';
+      const noBtn = document.createElement('button');
+      noBtn.type = 'button'; noBtn.className = 'btn sm'; noBtn.textContent = 'Cancel';
+      const finish = (approved) => {
+        okBtn.disabled = true; noBtn.disabled = true;
+        msg.textContent = `${summaryText} — ${approved ? 'Approved' : 'Cancelled'}`;
+        resolve(approved);
+      };
+      okBtn.onclick = () => finish(true);
+      noBtn.onclick = () => finish(false);
+      row.append(okBtn, noBtn);
+      card.append(msg, row);
+      logEl.appendChild(card);
+      logEl.scrollTop = logEl.scrollHeight;
+    });
+  }
+
+  async function executeTool(name, args = {}) {
     const S = state();
     const proj = S.project;
     if (!proj) return { error: 'No project is currently open.' };
@@ -227,6 +350,7 @@ export function setupAiAssistant({ state, alt, masses, pushUndo, undo, commit, s
         return {
           mass_id: m.id,
           name: m.name || m.id,
+          selected: m.id === S.sel,
           use: m.use,
           floors: m.floors,
           ftf: m.ftf,
@@ -242,6 +366,7 @@ export function setupAiAssistant({ state, alt, masses, pushUndo, undo, commit, s
         address: proj.site?.address || '',
         has_map_origin: Boolean(proj.site?.origin),
         street_map_visible: Boolean(scene?.groundMap),
+        selected_mass_id: S.sel || null,
         plot,
         brief: proj.brief || {},
         active_alternative: a ? { id: a.id, name: a.name } : null,
@@ -256,6 +381,21 @@ export function setupAiAssistant({ state, alt, masses, pushUndo, undo, commit, s
           parking_provided: D.parking?.provided ?? null,
           basements_needed: Number.isFinite(D.parking?.basements) ? D.parking.basements : null,
         },
+      };
+    }
+
+    if (name === 'get_failing_checks') {
+      const checks = S.D?.checks || [];
+      const failing = checks
+        .filter((c) => c.status === 'fail')
+        .map((c) => ({ group: c.group, rule: c.rule, value: c.value, limit: c.limit, where: c.where || null, note: c.note || null }));
+      const pending = checks.filter((c) => ['na', 'stale', 'unverified'].includes(c.status)).length;
+      return {
+        rule_preset: proj.rules?.label || proj.rules?.preset || 'custom',
+        total_checks: checks.length,
+        failing_count: failing.length,
+        pending_count: pending,
+        failing,
       };
     }
 
@@ -305,6 +445,7 @@ export function setupAiAssistant({ state, alt, masses, pushUndo, undo, commit, s
           holes: [],
         }],
       });
+      S.sel = massId;
       commit();
       scene?.fit?.();
       toast?.(`AI added ${bName} (${floors}F, ${width}×${depth}m)`);
@@ -312,8 +453,9 @@ export function setupAiAssistant({ state, alt, masses, pushUndo, undo, commit, s
     }
 
     if (name === 'update_building') {
-      const m = (masses() || []).find((x) => x.id === args.mass_id);
-      if (!m) return { error: `Building '${args.mass_id}' not found.` };
+      const targetId = args.mass_id || S.sel;
+      const m = (masses() || []).find((x) => x.id === targetId);
+      if (!m) return { error: targetId ? `Building '${targetId}' not found.` : 'No building selected and no mass_id provided.' };
       pushUndo();
       if (args.name != null) m.name = String(args.name).slice(0, 80);
       if (args.use != null && VALID_USES.has(String(args.use).toLowerCase())) m.use = String(args.use).toLowerCase();
@@ -333,13 +475,41 @@ export function setupAiAssistant({ state, alt, masses, pushUndo, undo, commit, s
 
     if (name === 'delete_building') {
       const a = alt();
-      const idx = (a?.masses || []).findIndex((x) => x.id === args.mass_id);
-      if (idx < 0) return { error: `Building '${args.mass_id}' not found.` };
+      const targetId = args.mass_id || S.sel;
+      const idx = (a?.masses || []).findIndex((x) => x.id === targetId);
+      if (idx < 0) return { error: `Building '${targetId}' not found.` };
+      const bName = a.masses[idx].name || a.masses[idx].id;
+      const approved = await requestApproval(`Delete building "${bName}" (${a.masses[idx].floors}F)?`);
+      if (!approved) return { cancelled: true, reason: 'User cancelled deletion.' };
       pushUndo();
       const [removed] = a.masses.splice(idx, 1);
+      if (S.sel === removed.id) S.sel = null;
       commit();
       toast?.(`AI removed ${removed.name || removed.id}`);
       return { ok: true, removed_id: removed.id, removed_name: removed.name || removed.id };
+    }
+
+    if (name === 'focus_building') {
+      const m = (masses() || []).find((x) => x.id === args.mass_id);
+      if (!m) return { error: `Building '${args.mass_id}' not found.` };
+      selectBuilding?.(m.id);
+      scene?.fit?.();
+      return { ok: true, focused_id: m.id, name: m.name || m.id };
+    }
+
+    if (name === 'generate_three_concepts') {
+      if (typeof generateThreeConcepts !== 'function') return { error: 'Concept generator unavailable.' };
+      await generateThreeConcepts();
+      return {
+        ok: true,
+        options_generated: (S.options || []).map((o) => ({
+          name: o.name,
+          kind: o.kind,
+          gfa_m2: o.D?.gfa != null ? Math.round(o.D.gfa) : null,
+          far: o.D?.far != null ? Number(o.D.far.toFixed(2)) : null,
+          homes: o.D?.units ?? null,
+        })),
+      };
     }
 
     if (name === 'update_brief') {
@@ -376,55 +546,73 @@ export function setupAiAssistant({ state, alt, masses, pushUndo, undo, commit, s
     if (!prompt || busy) return;
     const valid = validateLoopbackUrl(urlInput?.value || baseUrl);
     if (!valid) {
-      appendMsg('assistant', 'Only local loopback AI URLs (http://127.0.0.1:8080) are allowed for security.');
+      createBubble('assistant', 'Only local loopback AI URLs (http://127.0.0.1:8080) are allowed for security.');
       return;
     }
     baseUrl = valid;
     modelId = (modelInput?.value || DEFAULT_MODEL).trim() || DEFAULT_MODEL;
     busy = true;
-    if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = 'Thinking…'; }
-    appendMsg('user', prompt);
+    activeAbort = new AbortController();
+    if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = '…'; }
+    createBubble('user', prompt);
     history.push({ role: 'user', content: prompt });
+
+    const S = state();
+    const selObj = (masses() || []).find((m) => m.id === S.sel);
+    const selNote = selObj
+      ? `Currently selected 3D building: id="${selObj.id}", name="${selObj.name || selObj.id}", use="${selObj.use}", floors=${selObj.floors}.`
+      : 'No 3D building is currently selected.';
 
     const sysPrompt = [
       'You are the local REA Spacio 3D Architectural Assistant running on the user PC.',
-      'Use tools to inspect or modify the open 3D project instead of guessing numbers.',
-      'When asked to create, edit, or delete buildings or brief parameters, call the matching tool immediately.',
+      selNote,
+      'Always use tools to read or modify the open 3D project instead of guessing figures.',
       'Keep replies concise and report exact tool results. Do not claim Dubai authority approval.',
     ].join(' ');
 
     try {
       for (let step = 0; step < 6; step++) {
-        const res = await fetch(`${baseUrl}/v1/chat/completions`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+        const bubble = createBubble('assistant', 'Thinking…');
+        const streamed = await streamChatCompletion(
+          baseUrl,
+          {
             model: modelId,
             messages: [{ role: 'system', content: sysPrompt }, ...history.slice(-16)],
             tools: TOOLS,
             tool_choice: 'auto',
-            max_tokens: 1024,
-          }),
-        });
-        if (!res.ok) throw new Error(`Local AI HTTP ${res.status}`);
-        const data = await res.json();
-        const msg = data?.choices?.[0]?.message;
-        if (!msg) throw new Error('Empty response from local AI');
+            max_tokens: 1536,
+          },
+          ({ content, reasoning }) => {
+            if (content) {
+              bubble.textContent = content;
+            } else if (reasoning) {
+              bubble.textContent = `Thinking… (${reasoning.length} chars)`;
+            }
+            if (logEl) logEl.scrollTop = logEl.scrollHeight;
+          },
+          activeAbort.signal,
+        );
 
-        const toolCalls = msg.tool_calls || [];
-        history.push({ role: 'assistant', content: msg.content || '', ...(toolCalls.length ? { tool_calls: toolCalls } : {}) });
+        const toolCalls = streamed.tool_calls || [];
+        history.push({
+          role: 'assistant',
+          content: streamed.content || '',
+          ...(toolCalls.length ? { tool_calls: toolCalls } : {}),
+        });
 
         if (!toolCalls.length) {
-          appendMsg('assistant', (msg.content || '').trim() || '(Done)');
+          bubble.textContent = streamed.content.trim() || '(Done)';
           break;
         }
+
+        if (!streamed.content.trim()) bubble.remove();
 
         for (const tc of toolCalls) {
           const fnName = tc.function?.name || '';
           let fnArgs = {};
           try { fnArgs = JSON.parse(tc.function?.arguments || '{}'); } catch { fnArgs = {}; }
-          const result = executeTool(fnName, fnArgs);
-          appendMsg('tool', JSON.stringify(result), `Tool: ${fnName}`);
+          const result = await executeTool(fnName, fnArgs);
+          createBubble('tool', JSON.stringify(result), `Tool: ${fnName}`);
           history.push({
             role: 'tool',
             tool_call_id: tc.id || `call_${step}`,
@@ -434,9 +622,12 @@ export function setupAiAssistant({ state, alt, masses, pushUndo, undo, commit, s
         }
       }
     } catch (e) {
-      appendMsg('assistant', `Local AI request failed: ${e.message}. Make sure llama-server is running on ${baseUrl}.`);
+      if (e.name !== 'AbortError') {
+        createBubble('assistant', `Local AI request failed: ${e.message}. Make sure llama-server is running on ${baseUrl}.`);
+      }
     } finally {
       busy = false;
+      activeAbort = null;
       if (sendBtn) { sendBtn.disabled = false; sendBtn.textContent = 'Send'; }
     }
   }
@@ -455,14 +646,17 @@ export function setupAiAssistant({ state, alt, masses, pushUndo, undo, commit, s
     }
   });
   undoBtn?.addEventListener('click', () => { undo(); toast?.('Undid last change'); });
-  clearBtn?.addEventListener('click', () => { history.length = 0; if (logEl) logEl.innerHTML = ''; });
+  clearBtn?.addEventListener('click', () => {
+    activeAbort?.abort();
+    history.length = 0;
+    if (logEl) logEl.innerHTML = '';
+  });
   urlInput?.addEventListener('change', () => checkHealth());
   modelInput?.addEventListener('change', () => checkHealth());
   drawer.querySelectorAll('[data-ai-quick]').forEach((b) => {
     b.addEventListener('click', () => sendPrompt(b.dataset.aiQuick));
   });
 
-  // Check health when user opens the AI dock button
   document.querySelector('.spacio-dock-btn[data-drawer="ai-chat"]')?.addEventListener('click', () => {
     setTimeout(checkHealth, 50);
   });

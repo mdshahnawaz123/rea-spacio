@@ -4443,7 +4443,10 @@ async function start() {
   setupPhases({ state: () => S, scene, pushUndo, changed: () => markDirty({ thumb: false }) });
   setupFinder({ state: () => S, add: addFoundOption, toast, closeOver, compare: () => document.getElementById('btn-options')?.click() });
   setupLandscape({ toast }); // Landscape panel: zones, trees, figures
-  setupAiAssistant({ state: () => S, alt, masses, pushUndo, undo, commit, scene, showGroundMap, toast });
+  setupAiAssistant({
+    state: () => S, alt, masses, pushUndo, undo, commit, scene, showGroundMap,
+    selectBuilding, generateThreeConcepts: () => generateOptions('three'), toast,
+  });
   if (S.project?.site?.origin) showGroundMap(true, { silent: true });
   setupConfidential({ toast }); // Confidential switch: never send this project to cloud AI
   setupShell({ state: () => S, ready: figuresReady, rows: () => computeAllOptions(), pictures: reportPictures, scene, switchTo: (id) => switchAlt(id), closeInside: () => { if (S.cut != null) toggle3dFloorplateCutaway(false); } });
