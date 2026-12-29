@@ -102,9 +102,8 @@ import { CadInspector } from './cad-inspector.js';
 import { ResidentialWorkflow } from './residential-workflow.js';
 import { FloorPlanGenerator } from './floor-plans.js';
 import { setupWhatIf } from './what-if-panel.js';
+import { setupAiAssistant } from './ai-assistant-panel.js';
 import { setupLandscape } from './landscape-panel.js';
-import { openSiteStart, closeSiteStart, siteStartOpen, showNextStep, showLoading } from './site-start.js';
-import { heightsKnown } from './real-roads.js';
 import { setupConfidential, isConfidential } from './confidential.js';
 import {
   computeHomeScorecard, createLandmark, createTier, buildTierMassingOverlay,
@@ -276,7 +275,7 @@ function analysisSummary() {
 }
 
 // ================================================================== recompute
-let siteDirty = true, usePlainModel = () => {};
+let siteDirty = true;
 let revitLive = null;
 let revitChangesBtn = null;
 let revitLiveChip = null;
@@ -1494,50 +1493,26 @@ async function importGisPlot(f) {
 function openMap() {
   if (!window.L) { toast('The map library did not load.'); return; }
   if (!map) map = new SiteMap(vp, {
-    plot: async (pts) => {
-      const r = plotFromLatLon(pts), first = siteStartOpen(); setPlot(r.origin, r.plot);
-      if (first) { closeSiteStart(); usePlainModel(true); toSite(); }
-      if (first) showLoading(vp);
-      showGroundMap(true); await around({ quiet: first });
-      if (first) nextStep();
-    },
-    close: () => { closeSiteStart(); map.show(false); refresh(); },
+    plot: async (pts) => { const r = plotFromLatLon(pts); setPlot(r.origin, r.plot); await importContext(250); importTerrain(250); },
+    close: () => { map.show(false); refresh(); },
     pick: () => {},
   });
   S.map = map;
   map.show(true);
   if (S.project.site.origin) map.showSite(S.project.site);
 }
-const toSite = () => { map.show(false); refresh(); scene.fit(); };
-/** The new project: the map with one question. The short form with width and depth is one click away. */
-function startOnMap() {
-  openMap(); if (!map) { openQuickStart(); return; }
-  openSiteStart({
-    host: map.wrap, goTo: (lat, lon) => map.goTo(lat, lon, 18), draw: () => map.startDraw(), place: (name) => { S.project.site.address = name; markDirty(); },
-    size: () => { map.show(false); refresh(); openQuickStart(); },
-    skip: () => { map.show(false); refresh(); S.project.quickStart = { ...S.project.quickStart, skipped: true }; markDirty(); },
-  });
-}
-const around = (o) => Promise.all([importContext(250, o), importTerrain(250, o)]);
-/** A step back, so that the plot is seen among its neighbours. */
-function viewAround() { scene.fit(); if (S.project.site.context?.buildings?.length) { scene.orbit.r *= 1.9; scene.orbit.ph = Math.min(scene.orbit.ph, 0.95); scene.place(); } }
-function nextStep() {
-  const s = S.project.site, c = s.context || {}, got = s.imported ? { buildings: c.buildings.length, roads: c.roads.length, assumed: heightsKnown(c.buildings).assumed } : null;
-  viewAround();
-  showNextStep(vp, { area: plotArea(s), got, flat: !s.terrain, options: openQuickStart, own: () => document.getElementById('btool-building')?.click(), retry: async () => { showLoading(vp); await around({ quiet: true }); nextStep(); } });
-}
 /** The street map under the 3D model: on, off, or drawn again after the plot has moved. */
 let groundKey = '';
-async function showGroundMap(on) {
+async function showGroundMap(on, { silent = false } = {}) {
   const s = S.project.site, btn = document.getElementById('gmap-under'), credit = document.getElementById('gmap-credit'), set = (v) => { btn?.setAttribute('aria-pressed', String(v)); vp.append(credit); credit.hidden = !v; };
-  const keep = (v) => { if (!!S.project.display?.ground_map !== v) { S.project.display = { ...S.project.display, ground_map: v }; markDirty(); } };     // so that it is there when the project opens again
-  if (!on) { groundKey = ''; scene.setGroundMap(null); set(false); keep(false); return; }
-  if (!s.origin) { toast(tr('gmap.no_place', 'This plot has no place on the map yet. Open the map and draw it there first.'), 5000); return; }
+  if (!on) { groundKey = ''; scene.setGroundMap(null); set(false); return; }
+  if (!s.origin) { if (!silent) toast(tr('gmap.no_place', 'This plot has no place on the map yet. Open the map and draw it there first.'), 5000); return; }
   const key = groundKey = JSON.stringify([s.origin, s.plot]);
   const pic = await groundPicture(s);
   if (groundKey !== key) return;                                   // switched off or moved while it loaded
-  if (!pic) { groundKey = ''; scene.setGroundMap(null); set(false); toast(tr('gmap.not_loaded', 'The street map could not be loaded. Check the internet connection.'), 5000); return; }
-  scene.setGroundMap(pic); set(true); keep(true);
+  if (!pic) { groundKey = ''; scene.setGroundMap(null); set(false); if (!silent) toast(tr('gmap.not_loaded', 'The street map could not be loaded. Check the internet connection.'), 5000); return; }
+  scene.setGroundMap(pic); set(true);
+  if (s.terrain && !silent) toast(tr('gmap.flat', 'The street map lies flat. On sloping ground parts of it are hidden.'), 5000);
 }
 function setPlot(origin, plot, label, holes = []) {
   if (!Array.isArray(plot) || plot.length < 3 || plot.some((p) => !p.every(Number.isFinite)) || !P.isSimple(plot) || P.ringArea(plot) < 1) { toast('Use a valid closed plot of at least 1 m².'); return; }
@@ -1553,10 +1528,10 @@ function setPlot(origin, plot, label, holes = []) {
   siteDirty = true; markDirty(); refresh(); scene.fit();
   if (label) toast(`Plot set: ${label}, ${N(P.ringArea(s.plot))} m²`);
 }
-async function importTerrain(radius, { quiet = false } = {}) {
+async function importTerrain(radius) {
   const s = S.project.site;
   if (!s.origin) { toast('Draw the plot on the map first.'); return; }
-  if (!quiet) toast('Importing ground levels…', 8000);
+  toast('Importing ground levels…', 8000);
   try {
     const g = gridPoints(s.origin, Math.max(150, radius), 33);
     const r = await api('/api/elevation', { method: 'POST', body: JSON.stringify({ lats: g.pts.map((p) => p.lat), lons: g.pts.map((p) => p.lon) }) });
@@ -1565,8 +1540,8 @@ async function importTerrain(radius, { quiet = false } = {}) {
     s.platform = null;
     siteDirty = true; S.analysis = {}; bvhCache = null; markDirty(); refresh();
     const e = S.D.earth;
-    if (!quiet) toast(`Terrain imported: plot ground ${N(e.min, 1)}–${N(e.max, 1)} m, platform ${N(e.platform, 2)} m`);
-  } catch (e) { if (!quiet) toast(e.message, 5000); }
+    toast(`Terrain imported: plot ground ${N(e.min, 1)}–${N(e.max, 1)} m, platform ${N(e.platform, 2)} m`);
+  } catch (e) { toast(e.message, 5000); }
 }
 function openSyntheticTerrainModal() {
   const s = S.project.site;
@@ -1678,10 +1653,10 @@ function showEarth() {
   scene.setOverlay(A.overlayMesh(samples, vals, ramp, -m, m));
   renderLegend({ title: hasPads ? 'Earthworks: natural minus graded pads (m)' : 'Earthworks: ground minus platform (m)', ramp, min: `fill ${N(m, 1)}`, max: `cut ${N(m, 1)}`, note: `Cut ${N(S.D.earth.cut)} m³ · fill ${N(S.D.earth.fill)} m³` });
 }
-async function importContext(radius, { quiet = false } = {}) {
+async function importContext(radius) {
   const s = S.project.site;
   if (!s.origin) { toast('Draw the plot on the map first.'); return; }
-  if (!quiet) toast('Importing surroundings from OpenStreetMap…', 8000);
+  toast('Importing surroundings from OpenStreetMap…', 8000);
   try {
     const data = await api('/api/osm', { method: 'POST', body: JSON.stringify(bboxAround(s.origin, radius)) });
     s.context = parseOSM(data, s.origin, s.plot);
@@ -1697,8 +1672,8 @@ async function importContext(radius, { quiet = false } = {}) {
     if (fronts.length) s.frontEdges = fronts;
     siteDirty = true; S.analysis = {}; markDirty(); refresh();
     if (map) map.showSite(s);
-    if (!quiet) toast(`Imported ${s.context.buildings.length} buildings, ${s.context.roads.length} roads, ${s.context.greens.length} green and ${s.context.waters.length} water areas`);
-  } catch (e) { if (!quiet) toast(e.message, 5000); }
+    toast(`Imported ${s.context.buildings.length} buildings, ${s.context.roads.length} roads, ${s.context.greens.length} green and ${s.context.waters.length} water areas`);
+  } catch (e) { toast(e.message, 5000); }
 }
 
 // ---------------------------------------------------------------- brief
@@ -4468,6 +4443,8 @@ async function start() {
   setupPhases({ state: () => S, scene, pushUndo, changed: () => markDirty({ thumb: false }) });
   setupFinder({ state: () => S, add: addFoundOption, toast, closeOver, compare: () => document.getElementById('btn-options')?.click() });
   setupLandscape({ toast }); // Landscape panel: zones, trees, figures
+  setupAiAssistant({ state: () => S, alt, masses, pushUndo, undo, commit, scene, showGroundMap, toast });
+  if (S.project?.site?.origin) showGroundMap(true, { silent: true });
   setupConfidential({ toast }); // Confidential switch: never send this project to cloud AI
   setupShell({ state: () => S, ready: figuresReady, rows: () => computeAllOptions(), pictures: reportPictures, scene, switchTo: (id) => switchAlt(id), closeInside: () => { if (S.cut != null) toggle3dFloorplateCutaway(false); } });
   window.__toast = toast;
@@ -4647,8 +4624,7 @@ async function setupI18nAndGuide() {
   const dismissed = await readGuideDismissed({ hosted });
   const query = new URLSearchParams(location.search);
   // a new empty project starts with the short form (always after "New project"; otherwise unless help was switched off)
-  if (isNewEmpty(S.project) && !S.project.quickStart?.skipped && !query.has('noguide') && !document.querySelector('.modal-bg,#over') && (query.has('start') || !dismissed)) { startOnMap(); return; }
-  if (S.project.display?.ground_map && S.project.site.origin && !isConfidential(S.project)) showGroundMap(true);      // a confidential place is not asked for on the map server by itself
+  if (isNewEmpty(S.project) && !S.project.quickStart?.skipped && !query.has('noguide') && !document.querySelector('.modal-bg,#over') && (query.has('start') || !dismissed)) { openQuickStart(); return; }
   if (S.panel === 'site' && !S.project.site.origin && !S.project.alternatives.length) toast('Start by finding the site: search the address, then draw the plot on the map.', 5000);
   let seen = false; try { seen = localStorage.getItem('rea_guide_seen') === '1'; localStorage.setItem('rea_guide_seen', '1'); } catch { /* private window */ }
   // the tour opens by itself once; after that it is in the top menu
@@ -8549,7 +8525,7 @@ function setupSpacioControls() {
     toast(scene.gContext.visible ? 'Site context layers visible' : 'Site context layers hidden');
   });
   // White model: how the buildings are drawn, never what they are
-  let plainFacades = !!S.project?.display?.plain_model;
+  let plainFacades = false;
   const rebuild = scene.rebuild.bind(scene);
   scene.rebuild = () => {
     if (!plainFacades) rebuild();
@@ -8563,14 +8539,11 @@ function setupSpacioControls() {
   };
   const handles = scene.buildHandles.bind(scene);
   scene.buildHandles = () => { handles(); if (S.cut != null) scene.gHandles?.clear(); };
-  usePlainModel = (on) => {
-    plainFacades = on; document.getElementById('btn-lod-mode')?.classList.toggle('active', on);
-    if (S.project && !!S.project.display?.plain_model !== on) { S.project.display = { ...S.project.display, plain_model: on }; markDirty(); }
-    scene.rebuild(); scene.need = true;
-  };
-  if (plainFacades) usePlainModel(true);
-  document.getElementById('btn-lod-mode')?.addEventListener('click', () => {
-    usePlainModel(!plainFacades);
+  document.getElementById('btn-lod-mode')?.addEventListener('click', (e) => {
+    plainFacades = !plainFacades;
+    e.currentTarget.classList.toggle('active', plainFacades);
+    scene.rebuild();
+    scene.need = true;
     toast(plainFacades ? tr('view.white_on', 'White model. The design is not changed.') : tr('view.white_off', 'Windows and balconies shown.'));
   });
 }
