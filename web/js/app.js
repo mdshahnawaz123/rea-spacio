@@ -3720,32 +3720,85 @@ function openTwinPublishModal() {
       <div class="row"><span class="grow muted">Map Origin</span><span>${bundle.project.origin ? `${bundle.project.origin[0].toFixed(5)}, ${bundle.project.origin[1].toFixed(5)}` : 'Not set (local coordinates)'}</span></div>
     </div>
     <div class="sec" style="margin-top:10px">
-      <label class="field">Masterplan Twin Endpoint URL<input type="url" id="tpEndpoint" value="${H(DEFAULT_TWIN_ENDPOINT)}"></label>
+      <label class="field">Target Masterplan Twin Project
+        <select id="tpProject"><option value="">Loading projects…</option></select>
+      </label>
+      <label style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;">
+        <input type="checkbox" id="tpShowOnSite" checked> Place concept on 3D site immediately
+      </label>
       <div id="tpStatus" class="small muted" style="margin-top:6px"></div>
     </div>
     <div class="row" style="margin-top:12px;justify-content:flex-end;gap:8px;flex-wrap:wrap">
       <button class="btn" id="tpClose">Close</button>
       <button class="btn" id="tpDownload">Download Bundle (.json)</button>
-      <button class="btn primary" id="tpPush">Push to Masterplan Twin</button>
+      <a class="btn" id="tpOpenTwin" target="_blank" rel="noopener" style="display:none;text-decoration:none">Open in Masterplan Twin ↗</a>
+      <button class="btn primary" id="tpPush">1-Click Sync to Masterplan Twin</button>
     </div>
   </div>`;
   document.body.appendChild(bg);
   bg.querySelector('#tpClose').onclick = () => bg.remove();
   bg.onclick = (e) => { if (e.target === bg) bg.remove(); };
+  const projSel = bg.querySelector('#tpProject');
+  const st = bg.querySelector('#tpStatus');
+  const openBtn = bg.querySelector('#tpOpenTwin');
+  (async () => {
+    try {
+      const r = await api('/api/twin/projects');
+      const list = r.projects || [];
+      if (!list.length) {
+        projSel.innerHTML = '<option value="">No projects found in Masterplan Twin</option>';
+        st.textContent = 'Create a project in Masterplan Twin first, or use Download Bundle (.json).';
+      } else {
+        projSel.innerHTML = list.map((p) => `<option value="${p.id}">#${p.id} · ${H(p.name || 'Untitled')}${p.is_confidential ? ' (Confidential)' : ''}</option>`).join('');
+        st.textContent = `Connected to Masterplan Twin (${r.twin_url || 'local'}) · ${list.length} project(s) available.`;
+      }
+    } catch (err) {
+      projSel.innerHTML = '<option value="">Masterplan Twin not reachable</option>';
+      st.textContent = `Bridge offline (${err.message}). Use Download Bundle (.json) for offline import.`;
+    }
+  })();
   bg.querySelector('#tpDownload').onclick = () => {
     const fn = `${slug(S.project.name)}_${slug(alt()?.name)}_twin_bundle.json`;
     download(fn, JSON.stringify(bundle, null, 2), 'application/json');
-    bg.querySelector('#tpStatus').textContent = `Downloaded ${fn}`;
+    st.textContent = `Downloaded ${fn}`;
     toast('Masterplan Twin bundle downloaded.');
   };
   bg.querySelector('#tpPush').onclick = async () => {
-    const st = bg.querySelector('#tpStatus');
-    st.textContent = 'Publishing to Masterplan Twin…';
-    const url = bg.querySelector('#tpEndpoint').value;
-    const res = await publishBundleToTwin(url, bundle);
-    st.textContent = res.message;
-    st.style.color = res.ok ? 'var(--ok, #16a34a)' : 'var(--bad, #dc2626)';
-    toast(res.message);
+    const mtPid = Number(projSel.value);
+    if (!mtPid) { toast('Select a target Masterplan Twin project first.'); return; }
+    const a = alt();
+    if (!a || !(a.masses || []).length) { toast('The design has no buildings.'); return; }
+    st.style.color = '';
+    st.textContent = 'Building verified concept package and syncing to Masterplan Twin…';
+    try {
+      const pkg = await buildConceptPackage(S.project, a, {
+        createdBy: ME.name || '',
+        parentPackageId: a.lastPackageId || null,
+        appVersion: 'REA Spacio',
+      });
+      const res = await api('/api/twin/publish', {
+        method: 'POST',
+        body: JSON.stringify({
+          project_id: mtPid,
+          package: pkg,
+          show_on_site: Boolean(bg.querySelector('#tpShowOnSite')?.checked),
+        }),
+      });
+      a.lastPackageId = pkg.package_id;
+      markDirty();
+      const vno = res.concept?.version_no ? `v${res.concept.version_no}` : 'new version';
+      st.style.color = 'var(--ok, #16a34a)';
+      st.textContent = `Synced as concept ${vno} in Masterplan Twin Project #${mtPid}.`;
+      if (res.open_url) {
+        openBtn.href = res.open_url;
+        openBtn.style.display = 'inline-flex';
+      }
+      toast(`Synced to Masterplan Twin (${vno})!`);
+    } catch (err) {
+      st.style.color = 'var(--bad, #dc2626)';
+      st.textContent = `Sync failed: ${err.message}`;
+      toast(`Sync failed: ${err.message}`);
+    }
   };
 }
 function bindExport() {
@@ -4445,7 +4498,28 @@ async function start() {
   setupLandscape({ toast }); // Landscape panel: zones, trees, figures
   setupAiAssistant({
     state: () => S, alt, masses, pushUndo, undo, commit, scene, showGroundMap,
-    selectBuilding, generateThreeConcepts: () => generateOptions('three'), toast,
+    selectBuilding, generateThreeConcepts: () => generateOptions('three'),
+    syncToMasterplanTwin: async (targetProjectId) => {
+      const a = alt();
+      if (!a || !(a.masses || []).length) return { error: 'The design has no buildings.' };
+      const listRes = await api('/api/twin/projects');
+      const projs = listRes.projects || [];
+      if (!projs.length) return { error: 'No projects found in Masterplan Twin.' };
+      const pid = targetProjectId ? Number(targetProjectId) : Number(projs[0].id);
+      const pkg = await buildConceptPackage(S.project, a, {
+        createdBy: ME.name || '',
+        parentPackageId: a.lastPackageId || null,
+        appVersion: 'REA Spacio',
+      });
+      const res = await api('/api/twin/publish', {
+        method: 'POST',
+        body: JSON.stringify({ project_id: pid, package: pkg, show_on_site: true }),
+      });
+      a.lastPackageId = pkg.package_id;
+      markDirty();
+      return { ok: true, project_id: pid, version_no: res.concept?.version_no, open_url: res.open_url };
+    },
+    toast,
   });
   if (S.project?.site?.origin) showGroundMap(true, { silent: true });
   setupConfidential({ toast }); // Confidential switch: never send this project to cloud AI

@@ -173,6 +173,19 @@ const TOOLS = [
       parameters: { type: 'object', properties: {} },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'sync_to_masterplan_twin',
+      description: 'Build a verified concept-package/0 from the active REA Spacio design and push it directly into Masterplan Twin (local or hosted cloud) with 1 click.',
+      parameters: {
+        type: 'object',
+        properties: {
+          project_id: { type: 'integer', description: 'Optional Masterplan Twin project ID (defaults to first available project)' },
+        },
+      },
+    },
+  },
 ];
 
 async function streamChatCompletion(baseUrl, payload, onDelta, signal) {
@@ -239,7 +252,7 @@ async function streamChatCompletion(baseUrl, payload, onDelta, signal) {
 
 export function setupAiAssistant({
   state, alt, masses, pushUndo, undo, commit, scene, showGroundMap,
-  selectBuilding, generateThreeConcepts, toast,
+  selectBuilding, generateThreeConcepts, syncToMasterplanTwin, toast,
 }) {
   const drawer = document.getElementById('drawer-ai-chat');
   if (!drawer) return;
@@ -536,6 +549,19 @@ export function setupAiAssistant({
       undo();
       toast?.('Undid last change');
       return { ok: true };
+    }
+
+    if (name === 'sync_to_masterplan_twin') {
+      if (typeof syncToMasterplanTwin !== 'function') return { error: 'Masterplan Twin sync unavailable.' };
+      const approved = await requestApproval(`Sync current design to Masterplan Twin${args.project_id ? ` (Project #${args.project_id})` : ''}?`);
+      if (!approved) return { cancelled: true, reason: 'User cancelled sync.' };
+      try {
+        const res = await syncToMasterplanTwin(args.project_id);
+        if (res?.ok) toast?.(`Synced to Masterplan Twin Project #${res.project_id} (v${res.version_no || '?'})`);
+        return res;
+      } catch (err) {
+        return { error: err?.message || 'Sync to Masterplan Twin failed.' };
+      }
     }
 
     return { error: `Unknown tool: ${name}` };

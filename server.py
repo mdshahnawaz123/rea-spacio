@@ -300,6 +300,8 @@ ACCOUNT_URL = (os.environ.get("ACCOUNT_URL") or "").rstrip("/")                 
 ACCOUNT_INTERNAL_URL = (os.environ.get("ACCOUNT_INTERNAL_URL") or ACCOUNT_URL).rstrip("/")
 SERVICE_KEY = os.environ.get("ACCOUNT_SERVICE_KEY") or ""
 SESSION_COOKIE = "rea_session"
+TWIN_INTERNAL_URL = (os.environ.get("TWIN_INTERNAL_URL") or ("" if HOSTED else "http://127.0.0.1:8810")).rstrip("/")
+TWIN_PUBLIC_URL = (os.environ.get("TWIN_PUBLIC_URL") or TWIN_INTERNAL_URL).rstrip("/")
 HOSTED_OFF = ("/api/bridge/", "/api/cad/", "/api/generative/", "/api/ai/")
 _ctx = threading.local()
 _session_cache = {}      # sha256(token) -> (expires, status)
@@ -2054,6 +2056,53 @@ class Handler(SimpleHTTPRequestHandler):
     def _login_url(self, path):
         return f"{ACCOUNT_URL}/login?next=" + urllib.parse.quote(PUBLIC_ORIGIN + path, safe="")
 
+    def _twin_proxy(self, method, endpoint, payload=None):
+        """Forward a signed-in user's request to Masterplan Twin (local :8810 or internal Docker http://twin:8000)."""
+        if not TWIN_INTERNAL_URL:
+            return 503, {"detail": "Masterplan Twin bridge URL is not configured on this server."}
+        cookies = []
+        tok = getattr(_ctx, "token", None) if HOSTED else None
+        if tok:
+            cookies.append(f"{SESSION_COOKIE}={tok}")
+        csrf = ""
+        if method != "GET" and cookies:
+            st_req = urllib.request.Request(
+                f"{TWIN_INTERNAL_URL}/api/auth/status",
+                headers={"Accept": "application/json", "Cookie": "; ".join(cookies)},
+            )
+            try:
+                with urllib.request.urlopen(st_req, timeout=10) as r:
+                    for sc in r.headers.get_all("Set-Cookie") or []:
+                        kv = sc.split(";", 1)[0].strip()
+                        if kv:
+                            cookies.append(kv)
+                    st_data = json.loads(r.read().decode("utf-8"))
+                    csrf = str(st_data.get("csrf_token") or "")
+            except Exception as e:
+                return 502, {"detail": f"Could not reach Masterplan Twin auth ({type(e).__name__})."}
+        headers = {"Accept": "application/json"}
+        if cookies:
+            headers["Cookie"] = "; ".join(cookies)
+        if csrf:
+            headers["X-CSRF-Token"] = csrf
+        data = None
+        if payload is not None:
+            headers["Content-Type"] = "application/json"
+            data = json.dumps(payload).encode("utf-8")
+        req = urllib.request.Request(f"{TWIN_INTERNAL_URL}{endpoint}", data=data, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                raw = r.read().decode("utf-8", errors="replace")
+                return r.status, json.loads(raw) if raw else {}
+        except urllib.error.HTTPError as e:
+            raw = e.read().decode("utf-8", errors="replace")
+            try:
+                return e.code, json.loads(raw)
+            except Exception:
+                return e.code, {"detail": raw[:300] or f"Masterplan Twin HTTP {e.code}"}
+        except Exception as e:
+            return 502, {"detail": f"Masterplan Twin unreachable at {TWIN_INTERNAL_URL} ({type(e).__name__})."}
+
     def _hosted_gate(self):
         """Public web version: same-site requests only, and an account session for the API and the app pages."""
         host = self.headers.get("Host", "")
@@ -2193,6 +2242,16 @@ class Handler(SimpleHTTPRequestHandler):
             if HOSTED:   # the web version uses no AI with this server's keys
                 return self._json(200, {p: {"configured": False, "enabled": False} for p in ("openai", "claude", "gemini", "local")} | {"cloud_enabled": False, "hosted": True})
             return self._json(200, ai_status())
+        if path == "/api/twin/projects":
+            code, data = self._twin_proxy("GET", "/api/projects")
+            if code != 200:
+                return self._json(code, {"ok": False, "twin_url": TWIN_PUBLIC_URL, **(data if isinstance(data, dict) else {"detail": str(data)})})
+            items = data if isinstance(data, list) else (data.get("projects") if isinstance(data, dict) else [])
+            projs = [
+                {"id": p.get("id"), "name": p.get("name"), "is_confidential": bool(p.get("is_confidential"))}
+                for p in (items or []) if isinstance(p, dict) and p.get("id") is not None
+            ]
+            return self._json(200, {"ok": True, "twin_url": TWIN_PUBLIC_URL, "projects": projs})
         if path == "/api/projects":
             out = []
             for fn in os.listdir(_proj()):
@@ -2814,6 +2873,23 @@ class Handler(SimpleHTTPRequestHandler):
                 resp["warning"] = rec_warn
                 resp["recovery_degraded"] = True
             return self._json(200, resp)
+        if path == "/api/twin/publish":
+            pid_raw = body.get("project_id")
+            pkg = body.get("package")
+            if not isinstance(pkg, dict) or not pkg.get("package_id"):
+                return self._err(400, "A valid concept-package/0 payload is required")
+            try:
+                mt_pid = int(pid_raw)
+                if mt_pid < 1:
+                    raise ValueError
+            except (TypeError, ValueError):
+                return self._err(400, "project_id must be a positive integer")
+            payload = {"package": pkg, "show_on_site": bool(body.get("show_on_site", True))}
+            code, data = self._twin_proxy("POST", f"/api/projects/{mt_pid}/concepts/pull-live", payload)
+            if code not in (200, 201):
+                return self._json(code, {"ok": False, **(data if isinstance(data, dict) else {"detail": str(data)})})
+            open_url = f"{TWIN_PUBLIC_URL}/?project={mt_pid}" if TWIN_PUBLIC_URL else ""
+            return self._json(201, {"ok": True, "project_id": mt_pid, "concept": data, "open_url": open_url})
         if path == "/api/join" or re.fullmatch(r"/api/projects/[a-f0-9]{12}/team/(invite|stop|remove|leave)", path):
             return self._team_post(path, body)
         m = re.fullmatch(r"/api/projects/([a-f0-9]{12})/duplicate", path)
