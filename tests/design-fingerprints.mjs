@@ -45,7 +45,8 @@ const differs = (a, b, at = '') => {
 
 const made = {}, t0 = process.cpuUsage();
 for (const [name, plot, far, floors, brief] of PLOTS) {
-  const p = newProject(name); p.site.plot = plot; p.site.frontEdges = [0];
+  const p = newProject(name); Object.assign(p.parking, { visitor_pct: 10, visitor_asked: true });     // the designs were recorded with 10% visitor bays
+  p.site.plot = plot; p.site.frontEdges = [0];
   Object.assign(p.brief, { max_far: far, target_gfa: Math.round(far * plotArea(p.site)), max_floors: floors, max_height: floors * 3.2 + 4, max_coverage: 60, ...brief });
   const told = [], options = await makeOptions(p, 'flats', (i, of, label, done) => { if (done) told.push([label, done.units, done.gfa]); });
   made[name] = JSON.parse(JSON.stringify(options.map(design)));

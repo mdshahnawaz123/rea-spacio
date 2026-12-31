@@ -13,7 +13,7 @@ const ok = (t) => console.log('  ok', t);
     await page.route(/openstreetmap|open-meteo/, (r) => r.abort());
     await page.goto(`${base}/`, { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#btnOpenNewModal'); await page.click('#btnOpenNewModal'); await page.fill('#inputProjectName', 'Villa'); await page.click('#btnSubmitNewProject');
     await page.click('#site-start [data-ss="size"]', { timeout: 60000 }); await page.waitForSelector('#quick-start'); await page.check('[name="qs-build"][value="villas"]', { force: true }); await page.fill('#qs-width', '25'); await page.fill('#qs-depth', '35');
-    await page.click('#qsGo'); await page.waitForFunction(() => !document.getElementById('quick-start') && window.S?.D?.masses?.length, null, { timeout: 120000 }); await wait(1200);
+    await page.evaluate(() => document.querySelector('[name="qs-visitors"][value="yes"]')?.click()); await page.click('#qsGo'); await page.waitForFunction(() => !document.getElementById('quick-start') && window.S?.D?.masses?.length, null, { timeout: 120000 }); await wait(1200);
     for (let i = 0; i < 4 && await page.$('#over'); i++) { await page.evaluate(() => document.getElementById('overClose')?.click()); await wait(400); if (await page.$('#over')) await page.keyboard.press('Escape'); await wait(300); }
     const room = (id, k = 0) => page.evaluate(([id, k]) => { const r = S.D.masses[0].layout.housePlan.plans[k].rooms.find((q) => q.id === id); return { w: r.width, d: r.depth, a: r.area }; }, [id, k]), figures = () => page.evaluate(() => ({ gfa: S.D.gfa, nia: S.D.nia, parking: S.D.parking.provided, edits: S.D.masses[0].m.homePlan.edits || [] }));
 

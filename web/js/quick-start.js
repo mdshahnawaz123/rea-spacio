@@ -25,6 +25,7 @@ export const MIXES = {
 };
 /** Concept assumptions for villas: ground + one floor, 4 m between houses, room for a car in front. */
 const VILLA_FLOORS = 2, VILLA_GAP = 4, VILLA_FAR = 1;         // starting values for villas: concept assumptions
+import { setVisitors } from './visitor-parking.js';
 /** % of the floor area that is shops when they are asked for. Concept assumption. */
 const SHOP_SHARE = 15;
 /** form field -> [brief field, lowest, highest, whole number] ; metres except coverage, far and floors */
@@ -36,7 +37,7 @@ const MONEY = { sale: 'sale_price', cost: 'build_cost', land: 'land_cost' };
 const blank = () => ({
   v: 1, area_unit: 'm2', len_unit: 'm', plot_mode: 'size', width: '', depth: '', area: '',
   far: '', gfa: '', floors: '', height: '', coverage: '', front: '', side: '', rear: '', gap: '',
-  area_kind: 'gfa', bua_share: '', build: 'homes', beds: '4', mix: 'balanced', own: {}, sale: '', cost: '', land: '', papers: null,
+  area_kind: 'gfa', bua_share: '', build: 'homes', visitors: '', beds: '4', mix: 'balanced', own: {}, sale: '', cost: '', land: '', papers: null,
 });
 
 /** A typed number: thousands commas, spaces and Arabic digits are fine. '' -> null, not a number -> NaN. */
@@ -61,6 +62,7 @@ export function openingInput(project) {
   if (saved.done && saved.ring !== ringKey(project.site.plot)) input.plot_mode = 'project';
   const area = input.area_unit === 'sqft' ? SQFT : 1, was = saved.applied || {};
   input.kept = {};
+  if (project.parking && project.parking.visitor_asked !== false) input.visitors = project.parking.visitor_pct > 0 ? 'yes' : 'no';
   const take = (k, now, start, toForm) => {
     if (now === null || now === undefined || now === start || (k in was && Math.abs(now - was[k]) < 1e-6)) return;
     input[k] = input.kept[k] = toForm(now);
@@ -124,8 +126,8 @@ export function builtUpShare(project, input) {
  * {key: {value, source}}, ring }. An empty limit takes a starting value and says so; an empty price stays empty.
  */
 export function quickStartToProject(project, input) {
-  const errors = [], base = newProject().brief, { site, brief, units, rules, feasibility, display, compliance } = project;
-  const p = { ...project, alternatives: [], ...structuredClone({ site, brief, units, rules, feasibility, display, compliance }) }, B = p.brief, villas = input.build === 'villas';
+  const errors = [], base = newProject().brief, { site, brief, units, rules, feasibility, display, compliance, parking } = project;
+  const p = { ...project, alternatives: [], ...structuredClone({ site, brief, units, rules, feasibility, display, compliance, parking }) }, B = p.brief, villas = input.build === 'villas';
   const areaK = input.area_unit === 'sqft' ? SQFT : 1, lenK = input.len_unit === 'ft' ? FOOT : 1;
   const bad = (field, text) => { errors.push({ field, text }); return null; };
   const range = (field, v, lo, hi, whole) => (v === null ? null : !Number.isFinite(v) ? bad(field, tr('qs.err_number', 'Type a number here.'))
@@ -197,6 +199,9 @@ export function quickStartToProject(project, input) {
     limits.gap = { value: gap === null ? VILLA_GAP : gap, source: gap === null ? 'start' : 'typed' };
     p.rules.min_separation = limits.gap.value;
   }
+
+  // visitor bays: only when the person says so
+  if (p.parking && ['yes', 'no'].includes(input.visitors)) setVisitors(p, input.visitors === 'yes');
 
   // money: nothing is filled in for the person
   const F = p.feasibility, price = {};
@@ -335,6 +340,7 @@ function paint(focus = null) {
         ${villas ? `<div class="qs-row qs-2" style="margin:0">${fld('gap', tr('qs.gap', 'Space between villas'), 'm')}<label class="qs-f"><span>${tr('plans.h_beds', 'Bedrooms')}</span><select data-qs-set="beds" id="qs-beds">${[3, 4, 5, 6].map((b) => `<option ${String(input.beds || 4) === String(b) ? 'selected' : ''}>${b}</option>`).join('')}</select><span class="qs-tag"></span></label></div><p class="qs-note" style="margin:0">${tr('qs.villa_note', 'You get detached villas, twin villas and townhouses with their rooms on every floor. Five and six bedrooms may need a third floor.')}</p>`
     : input.build === 'offices' ? `<p class="qs-note" style="margin:0">${tr('qs.office_note', 'You get office buildings with a core, toilets, tenants and desks on every floor. Floors of 4 m, a 6 m lobby and 10 m² of net area a person are starting values.')}</p>`
     : `<label class="qs-f"><span>${tr('qs.mix', 'Home sizes')}</span><select data-qs-set="mix" id="qs-mix">${[['small', tr('qs.mix_small', 'Mostly small homes')], ['balanced', tr('qs.mix_balanced', 'A bit of everything')], ['family', tr('qs.mix_family', 'Mostly family homes')], ['own', tr('qs.mix_own', 'My own mix')]].map(([v, t]) => `<option value="${v}" ${v === input.mix ? 'selected' : ''}>${H(t)}</option>`).join('')}</select><span class="qs-tag" id="qst-mix"></span></label>${input.mix === 'own' ? ownTable(au, S.project) : ''}`}</fieldset>
+      ${input.build === 'offices' ? '' : `<fieldset style="margin-top:14px" id="qsVisitors"><legend>${tr('visitors.title', 'Visitor parking')}</legend><p class="qs-note">${tr('visitors.ask', 'Add 10% visitor parking for the homes?')} ${tr('visitors.short', 'The Dubai Building Code lists none for homes. The papers of the plot may ask for it.')}</p>${seg('visitors', input.visitors, [['yes', tr('visitors.yes', 'Yes, add 10%')], ['no', tr('visitors.no', 'No visitor bays')]], tr('visitors.ask', 'Add 10% visitor parking for the homes?'))}<span class="qs-tag" id="qst-visitors" role="status"></span></fieldset>`}
       <fieldset style="margin-top:14px"><legend>${tr('qs.money', 'Money')}</legend>
         <div class="qs-row qs-2">${fld('sale', tr('qs.sale', 'Sale price, net area'), sq ? tr('qs.aed_sqft', 'AED per sq ft') : tr('qs.aed_m2', 'AED per m²'))}${fld('cost', tr('qs.cost', 'Building cost, gross area'), sq ? tr('qs.aed_sqft', 'AED per sq ft') : tr('qs.aed_m2', 'AED per m²'))}</div>
         <div class="qs-row qs-2" style="margin:0">${fld('land', tr('qs.land', 'Land price, if you know it'), 'AED')}</div>
@@ -388,6 +394,8 @@ function update(errors = []) {
     if (err) { el.setAttribute('aria-invalid', 'true'); tag(k, err, 'err'); }
   }
   if (!['villas', 'offices'].includes(input.build) && input.mix !== 'own') tag('mix', listed(HOME_TYPES.filter((k) => MIXES[input.mix][k]).map((k) => `${ltr(`${MIXES[input.mix][k]}%`)} ${typeName(k)}`)), 'start');
+  const vt = $('#qst-visitors', box), ve = shown.get('visitors');
+  if (vt) { vt.textContent = ve || ''; vt.className = `qs-tag ${ve ? 'err' : ''}`; for (const r of $$('[name="qs-visitors"]', box)) { if (ve) r.setAttribute('aria-invalid', 'true'); else r.removeAttribute('aria-invalid'); } }
   const own = $('#qst-own', box);
   if (own) {
     const sum = HOME_TYPES.reduce((t, k) => t + (num(input.own[k]?.share) || 0), 0), e = errors.find((x) => x.field.startsWith('own.'));
@@ -471,8 +479,9 @@ async function run() {
   if (busy) return;
   const S = session.state(), q = quickStartToProject(S.project, input);
   $('#qsStop', box).innerHTML = '';
+  if (input.build !== 'offices' && !['yes', 'no'].includes(input.visitors)) q.errors.push({ field: 'visitors', text: tr('visitors.choose', 'Choose yes or no: visitor bays change the basement and the cost.') });
   update(q.errors);
-  if (q.errors.length) { document.getElementById(`qs-${q.errors[0].field}`)?.focus(); return; }
+  if (q.errors.length) { (document.getElementById(`qs-${q.errors[0].field}`) || $(`[name="qs-${q.errors[0].field}"]`, box))?.focus(); return; }
   const go = $('#qsGo', box), label = go.textContent, skip = $('#qsSkip', box), sum = $('#qsSum', box), ready = [], size = (v) => (input.area_unit === 'sqft' ? `${N(v / SQFT)} ${tr('qs.sqft', 'sq ft')}` : `${N(v)} m²`);
   // the line that says what is being done, and under it the options whose figures are final
   const say = (t) => { sum.innerHTML = `<span>${H(t)}</span>${ready.map((o) => `<span class="qs-ready">${H(!o.units ? tr('qs.ready_office', 'Ready: {name}, {gfa} of floor area', { name: designName(o.name), gfa: size(o.gfa) }) : tr('qs.ready', 'Ready: {name}, {homes} homes, {gfa} of floor area', { name: designName(o.name), homes: N(o.units), gfa: size(o.gfa) }))}</span>`).join('')}`; };

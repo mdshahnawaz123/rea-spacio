@@ -29,7 +29,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
 
     // 1. cancel while it works, with the keyboard
     const before = await page.evaluate(() => JSON.stringify([S.project.alternatives.length, S.project.brief, S.project.site.plot]));
-    await page.click('#qsGo');
+    await page.evaluate(() => document.querySelector('[name="qs-visitors"][value="yes"]')?.click()); await page.click('#qsGo');
     await page.waitForFunction(() => /Measuring building/.test(document.querySelector('#qsSum')?.textContent), null, { timeout: 60000 });
     check(await page.evaluate(() => document.activeElement?.id === 'qsCancel'), 'Cancel is ready for the keyboard');
     await shot('speed_working');

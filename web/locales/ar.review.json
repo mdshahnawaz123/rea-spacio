@@ -1,7 +1,7 @@
 {
   "_meta": {
     "note": "Every Arabic string starts with reviewed=false for native UAE AEC reviewer sign-off before production launch.",
-    "total_strings": 3928,
+    "total_strings": 3939,
     "new": "\"new\" on a string: the phase in which its English or Arabic was last written; none: before phase 2. List for the reviewer: tools/arabic_review.py."
   },
   "strings": {
@@ -20207,7 +20207,74 @@
     "money.none_failed_open": {
       "en": "none failed, {n} not verified",
       "ar": "لا إخفاق، بانتظار التحقق: {n}",
-      "reviewed": false
+      "reviewed": false,
+      "new": "release test"
+    },
+    "visitors.title": {
+      "en": "Visitor parking",
+      "ar": "مواقف الزوار",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "visitors.ask": {
+      "en": "Add 10% visitor parking for the homes?",
+      "ar": "هل تريد إضافة 10% مواقف زوار للوحدات السكنية؟",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "visitors.why": {
+      "en": "The Dubai Building Code lists no visitor bays for homes. The papers of the plot or the authority may still ask for them. None are added now.",
+      "ar": "لا يحدد كود دبي للبناء مواقف زوار للوحدات السكنية. قد تطلبها مستندات الأرض أو الجهة المختصة. لم تُضف أي مواقف الآن.",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "visitors.short": {
+      "en": "The Dubai Building Code lists none for homes. The papers of the plot may ask for it.",
+      "ar": "لا يحدد كود دبي للبناء مواقف زوار للوحدات السكنية. قد تطلبها مستندات الأرض.",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "visitors.now": {
+      "en": "Bays needed now: {n}.",
+      "ar": "المواقف المطلوبة الآن: {n}.",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "visitors.yes": {
+      "en": "Yes, add 10%",
+      "ar": "نعم، أضف 10%",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "visitors.no": {
+      "en": "No visitor bays",
+      "ar": "بدون مواقف زوار",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "visitors.choose": {
+      "en": "Choose yes or no: visitor bays change the basement and the cost.",
+      "ar": "اختر نعم أو لا: تؤثر مواقف الزوار في القبو والتكلفة.",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "visitors.added": {
+      "en": "10% visitor bays are added. Change it in the brief under Parking.",
+      "ar": "أُضيفت مواقف زوار بنسبة 10%. يمكن تغييرها في المتطلبات ضمن المواقف.",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "visitors.none": {
+      "en": "No visitor bays are added. Change it in the brief under Parking.",
+      "ar": "لم تُضف مواقف زوار. يمكن تغيير ذلك في المتطلبات ضمن المواقف.",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "checks.rule.visitor_parking_for_homes": {
+      "en": "Visitor parking for homes",
+      "ar": "مواقف زوار الوحدات السكنية",
+      "reviewed": false,
+      "new": "release test"
     }
   }
 }

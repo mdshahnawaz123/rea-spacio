@@ -12,7 +12,7 @@ const { FloorPlanGenerator: F } = await import('../web/js/floor-plans.js');
 console.log('--- TEST: Unit Geometry & Real Spatial Layout Verification ---');
 
 // 30x27 m / 4-storey residential mass fixture
-const project = newProject('Unit geometry recheck');
+const project = newProject('Unit geometry recheck'); Object.assign(project.parking, { visitor_pct: 10, visitor_asked: true });      // the person said yes to visitor bays
 const mass = {
   id: 'fixture-30x27',
   name: 'Standard Residential Block',

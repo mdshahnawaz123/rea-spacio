@@ -32,7 +32,8 @@ const SAMPLES = [
   ['L on a crooked plot', [[0, 0], [84, 6], [92, 60], [40, 78], [-4, 66]], [['residential', 7, 3.2, 0, shape([[12, 14], [70, 14], [70, 32], [30, 32], [30, 58], [12, 58]])]]],
 ];
 function make([name, plot, parts]) {
-  const p = newProject(name); p.site.plot = plot; p.site.frontEdges = [0]; p.units.mix = { ...p.units.mix, ...Object.fromEntries(Object.keys(MIX).filter((k) => p.units.mix[k] && typeof p.units.mix[k] === 'object').map((k) => [k, { ...p.units.mix[k], pct: MIX[k] }])) };
+  const p = newProject(name); Object.assign(p.parking, { visitor_pct: 10, visitor_asked: true });     // recorded with 10% visitor bays
+  p.site.plot = plot; p.site.frontEdges = [0]; p.units.mix = { ...p.units.mix, ...Object.fromEntries(Object.keys(MIX).filter((k) => p.units.mix[k] && typeof p.units.mix[k] === 'object').map((k) => [k, { ...p.units.mix[k], pct: MIX[k] }])) };
   p.feasibility = { ...p.feasibility, build_cost: 4500, land_cost: 15e6, sale_price: 14000, sale_rates: { retail: { basis: 'per_m2', rate: 20000 }, office: { basis: 'per_m2', rate: 13000 }, hotel: { basis: 'per_unit', rate: 900000 } }, entered: { build_cost: true, sale_price: true } };
   const masses = parts.map(([use, floors, ftf, base, shapes], i) => ({ ...createBuilding(shapes[0].outer, { use, floors, ftf }), id: `m${i}`, name: `${name} ${i + 1}`, base, shapes }));
   p.alternatives = [{ id: 'a', name: 'A', masses }]; p.activeAlt = 'a';

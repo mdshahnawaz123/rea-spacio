@@ -36,12 +36,15 @@ What the platform does not do yet, so that nobody promises it. Accepted by the o
 - The pages Plans, Terms, Refunds and Contact are in English, and so is the checkout window as far as Paddle decides its language.
 
 ## Building codes (four test architects, 31 December 2026)
+- **Market:** the UAE only for now (owner, 31 December 2026). The IBC rule set stays as a screening aid; feet, US dollars and IBC chapter 5 are not planned.
 - The app screens a concept. It is no code review, and the Checks screen and the client report name what nobody has verified.
 - **IBC:** construction type, allowable height and area (chapter 5), ceiling height, egress width, common path, openings near the plot line and
   accessible homes are not checked. A US project still works in metres outside areas, in AED only, with planting and some words of the UAE.
 - **Dubai:** the 2018 text of the fire code could not be read; its values come from public copies of older editions. Not checked: clear height in
   homes, windows of apartments, refuse chute, preferred and bicycle parking. Offices use the travel limit of apartments (stricter).
-  Corridors with homes on one side are asked for the same 1.8 m (the code: 1.5 m). 10% visitor bays are the app's own.
+  Corridors with homes on one side are asked for the same 1.8 m (the code: 1.5 m).
+- **Visitor bays** (owner, 31 December 2026): never added silently. Quick start, Money and Parking ask "Add 10% visitor parking?"; until then none are
+  counted and the check says "not decided". Projects from before keep the 10% they had.
 - Stairs drawn by hand inside a core have no width check. A concept stair may have a riser of 180 mm (IBC: 178 mm).
 - Only a straight ramp of 32 m is tried. On a plot that is too small for it the app says so; a turned ramp or a car lift is not designed.
 - On small floors the homes differ from the size asked for; the Money screen and the report say by how much.

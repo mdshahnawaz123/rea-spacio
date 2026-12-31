@@ -3926,5 +3926,16 @@
   "checks.rule.clear_height_on_the_car_ramp": "Clear height on the car ramp",
   "checks.rule.side_and_back_setback_for_this_height": "Side and back setback for this height",
   "checks.rule.way_to_the_only_stair": "Way to the only stair",
-  "money.none_failed_open": "none failed, {n} not verified"
+  "money.none_failed_open": "none failed, {n} not verified",
+  "visitors.title": "Visitor parking",
+  "visitors.ask": "Add 10% visitor parking for the homes?",
+  "visitors.why": "The Dubai Building Code lists no visitor bays for homes. The papers of the plot or the authority may still ask for them. None are added now.",
+  "visitors.short": "The Dubai Building Code lists none for homes. The papers of the plot may ask for it.",
+  "visitors.now": "Bays needed now: {n}.",
+  "visitors.yes": "Yes, add 10%",
+  "visitors.no": "No visitor bays",
+  "visitors.choose": "Choose yes or no: visitor bays change the basement and the cost.",
+  "visitors.added": "10% visitor bays are added. Change it in the brief under Parking.",
+  "visitors.none": "No visitor bays are added. Change it in the brief under Parking.",
+  "checks.rule.visitor_parking_for_homes": "Visitor parking for homes"
 }

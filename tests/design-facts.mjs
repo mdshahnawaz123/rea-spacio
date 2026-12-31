@@ -7,7 +7,7 @@ const F=await import('../web/js/design-facts.js');const {buildReport,betterThan}
 const {failedInWords}=await import('../web/js/check-words.js');const P=await import('../web/js/poly.js');
 const box=(x,y,w,d)=>[[x,y],[x+w,y],[x+w,y+d],[x,y+d]];
 const mass=(id,name,ring,use,floors,ftf,base=0,more={})=>({...createBuilding(ring,{use,floors,ftf}),id,name,base,...more});
-const make=(masses,plot=box(0,0,90,70))=>{const p=newProject('Facts');p.site.plot=plot;p.site.frontEdges=[0];const a={id:'a',name:'Design 1',masses};p.alternatives=[a];p.activeAlt='a';return [p,a,computeDesign(p,a)];};
+const make=(masses,plot=box(0,0,90,70))=>{const p=newProject('Facts');Object.assign(p.parking, { visitor_pct: 10, visitor_asked: true });p.site.plot=plot;p.site.frontEdges=[0];const a={id:'a',name:'Design 1',masses};p.alternatives=[a];p.activeAlt='a';return [p,a,computeDesign(p,a)];};
 const words=(r)=>r.pages.join(' ').replace(/data:image[^"]+/g,'').replace(/<\/text>/g,' ').replace(/<[^>]*>/g,'').replace(/\s+/g,' ');
 
 // 1. shops below homes: the parking sum adds up to the bays required, kind by kind
@@ -15,7 +15,7 @@ let [p,a,D]=make([mass('s','Podium',box(15,15,60,40),'retail',1,5),mass('t','Tow
 let s=F.parkingSum(p,D);
 assert.equal(Math.ceil(s.sum-1e-9),D.parking.required);assert.equal(s.required,D.parking.required);
 assert.ok(s.rows.some(r=>r.key==='retail'&&Math.abs(r.bays-D.gfaByUse.retail/70)<1e-9)&&s.rows.some(r=>r.key==='visitors'));
-assert.ok(s.rows.every(r=>/starting value/.test(r.source)));p.parking.b1=1.5;s=F.parkingSum(p,computeDesign(p,a));if(D.mix.b1)assert.equal(s.rows.find(r=>r.key==='b1').source,'entered in the brief');delete p.parking.b1;p.parking.b1=1;
+assert.ok(s.rows.every(r=>r.key==='visitors'||/starting value/.test(r.source)));p.parking.b1=1.5;s=F.parkingSum(p,computeDesign(p,a));if(D.mix.b1)assert.equal(s.rows.find(r=>r.key==='b1').source,'entered in the brief');delete p.parking.b1;p.parking.b1=1;
 
 // 2. shops: one price for everything is said, their own price is used and said
 let shop=F.shopFacts(p,D);assert.equal(shop.gfa,2400);assert.ok(shop.net>0&&!shop.own&&shop.ground);assert.match(F.shopPriceText(p,D),/priced like the homes, at AED 12,000 per m² net/);

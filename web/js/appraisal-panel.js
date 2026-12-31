@@ -4,6 +4,7 @@ import { feasibility, elementRates } from './feasibility.js';
 import { failedInWords, soldWrong } from './check-words.js';
 import { areaLedger } from './area-ledger.js';
 import { UNIT_TYPES } from './model.js';
+import { visitorCard } from './visitor-parking.js';
 import { sizesOffText, limitedBy, basementText, basementFacts, parkingSum, shopFacts, shopPriceText } from './design-facts.js';
 import { homeRates, appraiseOptions, appraisalAssumptions, appraisalMode, listWords, verdictText, startingRates, rentAssumptions, APPRAISAL_FIELDS, PACE_FIELDS, RENT_FIELDS, PRICE_STEPS, COST_STEPS } from './appraisal.js';
 import { betterThan, buildReport, exportReportPDF, irrText, logoInfo, LOGO_MAX_BYTES, COMPANY_MAX } from './client-report.js';
@@ -92,7 +93,7 @@ export function renderAppraisal(host, deps) {
     const on = $('#apOn', host); if (on) { on.innerHTML = all.options.map((k) => `<option value="${H(k.id)}" ${k.id === o.id ? 'selected' : ''}>${H(designName(k.name))}</option>`).join(''); on.value = o.id; }
     const renting = appraisalMode(p) === 'rent', term = renting ? 'rent' : 'price';
     const start = renting ? [...startingRates(p).filter((n) => n !== 'sale price'), ...rentAssumptions(p).starting.map((n) => n.toLowerCase())] : startingRates(p);
-    let h = `<p class="ap-answer" id="apAnswer">${H(verdictText(r, designName(o.name), tr))}</p>${deps.note?.(all.options.some((k) => k.alt?.quick) ? all.options.filter((k) => k.alt?.quick && !k.blocking.length).length : null) || ''}${!renting && (p.valueTiers || []).some((t) => Number(t.premiumPct)) ? `<p class="ap-note">${tr('money.tiers_note', 'Premiums of the value tiers are counted in Compare, not here. Use Price by floor and view to count them in both.')}</p>` : ''}`;
+    let h = `<p class="ap-answer" id="apAnswer">${H(verdictText(r, designName(o.name), tr))}</p>${visitorCard(deps.state())}${deps.note?.(all.options.some((k) => k.alt?.quick) ? all.options.filter((k) => k.alt?.quick && !k.blocking.length).length : null) || ''}${!renting && (p.valueTiers || []).some((t) => Number(t.premiumPct)) ? `<p class="ap-note">${tr('money.tiers_note', 'Premiums of the value tiers are counted in Compare, not here. Use Price by floor and view to count them in both.')}</p>` : ''}`;
     const better = betterThan(all, o), limit = limitedBy(p, o.D, tr), base1 = basementFacts(p, o.D), facts = [];
     if (better) facts.push(`<li id="apBetter">${H(better.blocking.length ? tr('money.better_not_met', '{name} shows a higher land value, AED {land}, but {n} of its checks are not met.', { name: designName(better.name), land: M(better.r.residualLand), n: better.blocking.length }) : tr('money.better', '{name} supports a higher land price: AED {land}, and it meets the limits.', { name: designName(better.name), land: M(better.r.residualLand) }))}</li>`);
     if (limit) facts.push(`<li id="apLimit">${H(limit.text)}${limit.assumed ? ` ${H(tr('money.limit_assumed', 'Nobody has confirmed the assumed value: every figure here depends on it.'))}` : ''}</li>`);

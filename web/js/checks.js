@@ -93,6 +93,7 @@ export function runChecks(project, D) {
     if (set < code.accessible) ask('Parking', 'Bays for accessible parking', `${code.accessible} of ${code.bays} bays (${code.clause})`, `${set} set out`, `Set the number per level under Parking, "Accessible bays". A wide bay with its aisle takes the place of about one and a half usual bays.${code.more ? ` ${code.more}` : ''}`);
   }
 
+  if (project.parking?.visitor_asked === false && D.units > 0) ask('Parking', 'Visitor parking for homes', 'your choice', 'not decided, none added', 'The Dubai Building Code 2021 lists no visitor bays for homes (Table B.13); the affection plan or the authority may ask for them. Choose under Money or Parking.');
   const PL = D.parking?.layout;
   if (D.parking?.basements > 0 && Number.isFinite(D.parking.basements) && !PL?.rampInfo && (PL?.rampWhole === false || PL?.rampJoined === false))
     ask('Parking', 'Room for the car ramp', 'a straight ramp of 32 m that ends at an aisle', PL.rampWhole === false ? 'the whole ramp does not fit where it stands' : 'no aisle at the foot of the ramp', 'The bays are counted as if a shorter, turned or steeper ramp or a car lift were possible. Have it designed before you rely on the number of bays.');

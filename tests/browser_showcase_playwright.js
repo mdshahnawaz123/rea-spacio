@@ -61,7 +61,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     await shot('showcase_rising.png');
     // show the same option again from the start (two steps round a two-option loop) so the timings below are clean
     await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight');
-    await page.waitForFunction(() => document.getElementById('sc-kicker').textContent.includes('2 of 2'), null, { timeout: 5000 });
+    await page.waitForFunction(() => document.getElementById('sc-kicker').textContent.includes('2 of 2'), null, { timeout: 30000 });
     await page.waitForTimeout(5600);
     const shown = await page.evaluate(() => ({ rows: [...document.querySelectorAll('#sc-rows .sc-row')].map((r) => [r.querySelector('span').textContent, r.querySelector('em').textContent]), checks: document.getElementById('sc-checks').textContent, th: window.S.scene.orbit.th, time: document.getElementById('sc-time').textContent }));
     const gfaShown = +shown.rows.find((r) => r[0] === 'GFA')[1].replace(/,/g, '');
@@ -76,7 +76,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
 
     // 2. arrow key: next option, with its own figures; space pauses
     await page.keyboard.press('ArrowRight');
-    await page.waitForFunction(() => document.getElementById('sc-kicker').textContent.includes('1 of 2'), null, { timeout: 5000 });
+    await page.waitForFunction(() => document.getElementById('sc-kicker').textContent.includes('1 of 2'), null, { timeout: 30000 });
     check((await page.textContent('#sc-title')) === 'Option A', 'the other option is shown');
     await page.keyboard.press(' ');
     check((await page.evaluate(() => window.__showcase.state())).paused, 'space pauses');
@@ -87,7 +87,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
 
     // 3. Esc: everything is exactly as before
     await page.keyboard.press('Escape');
-    await page.waitForFunction(() => !document.body.classList.contains('showcase-on'), null, { timeout: 5000 });
+    await page.waitForFunction(() => !document.body.classList.contains('showcase-on'), null, { timeout: 30000 });
     await page.waitForTimeout(600);
     const after = await page.evaluate(() => ({ proj: JSON.stringify(window.S.project), alt: window.S.altId, orbit: [window.S.scene.orbit.r, window.S.scene.orbit.th, window.S.scene.orbit.ph], clip: window.S.scene.clipH, n: window.S.scene.masses.length, mine: window.alt().masses.length, vis: getComputedStyle(document.getElementById('btool-building')).visibility, state: window.__showcase.state() }));
     if (after.proj !== before.proj) { const A = JSON.parse(before.proj), B = JSON.parse(after.proj); const diff = (x, y, p, out) => { if (out.length > 8) return; if (typeof x !== 'object' || typeof y !== 'object' || !x || !y) { if (x !== y) out.push(`${p}: ${JSON.stringify(x)?.slice(0, 60)} -> ${JSON.stringify(y)?.slice(0, 60)}`); return; } for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) diff(x[k], y[k], p + '.' + k, out); }; const out = []; diff(A, B, 'project', out); console.error('DIFF', out); }

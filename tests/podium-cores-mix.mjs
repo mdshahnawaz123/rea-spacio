@@ -14,7 +14,7 @@ const { fitDesign } = await import('../web/js/floor-plan-fit.js');
 const { DETAIL_DEFAULTS } = await import('../web/js/parametric.js');
 const R = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
 const mass = (id, use, floors, base, outer, more = {}) => ({ id, name: id, use, floors, ftf: 3.5, base, shapes: [{ outer, holes: [] }], ...more });
-const project = (plot = R(-20, -20, 100, 100)) => { const p = newProject('t'); p.site.plot = plot; return p; };
+const project = (plot = R(-20, -20, 100, 100)) => { const p = newProject('t'); Object.assign(p.parking, { visitor_pct: 10, visitor_asked: true }); p.site.plot = plot; return p; };
 const check = (D, rule) => D.checks.find((c) => c.rule === rule);
 const missing = (above, below) => P.regionArea(P.difference(above, below));
 

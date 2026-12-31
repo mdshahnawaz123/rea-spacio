@@ -1,6 +1,6 @@
 // The save status: visible colours, spoken once, retry by itself (audit A03, A04) and two silent actions (A10, A11).
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');
-let pw; try { pw = require(process.env.PLAYWRIGHT_PATH || '@playwright/test'); } catch { pw = require('playwright'); }
+const pw = require(require.resolve('@playwright/test', { paths: [process.env.PLAYWRIGHT_PATH || path.resolve(__dirname, '..')] }));
 const PORT = 8793, BASE = `http://127.0.0.1:${PORT}`, OUT = process.env.EVIDENCE_DIR || '';
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'rea-save-'));
 const srv = spawn(process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), ['server.py', '--port', String(PORT)], { cwd: path.join(__dirname, '..'), env: { ...process.env, SPACIO_DATA_DIR: data, SPACIO_ENABLE_CLOUD_AI: '0', PYTHONDONTWRITEBYTECODE: '1' }, stdio: 'ignore' });

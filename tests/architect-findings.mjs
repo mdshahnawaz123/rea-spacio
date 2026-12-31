@@ -58,4 +58,12 @@ ok(parkingShares('ibc', 96).accessible === 2 && parkingShares('ibc', 10).accessi
   ok(['Travel distance to a stair', 'Dead-end corridor', 'Distance between stairs'].every((r) => at(D, r).status !== 'ok'), `assumed stairs: no pass (${['Travel distance to a stair', 'Dead-end corridor', 'Distance between stairs'].map((r) => at(D, r).status)})`);
   const two = (gap) => at(run('dbc', [M('A', 4, R(20, 20, 30, 18)), M('B', 4, R(50 + gap, 20, 30, 18))]), 'Distance between buildings').status; ok(two(6) === 'ok' && two(5.9) === 'fail', 'Table B.1: 6 m between two G+3 blocks');
   const side = (x) => at(run('dbc', [M('A', 4, R(x, 20, 30, 18))], { setback_side: 10, setback_front: 6, setback_rear: 6 }), 'Setbacks').status; ok(side(9.97) === 'ok' && side(9.9) === 'fail', 'setbacks: centimetres count, not the area'); }
+// visitor bays are the user's choice: nothing is added before the answer, and an older project keeps its 10%
+{ const { upgrade } = await import('../web/js/model.js'), { setVisitors, visitorsOpen } = await import('../web/js/visitor-parking.js'), QS = await import('../web/js/quick-start.js');
+  const { p, options } = made.dubai, need = (yes) => { const q = structuredClone(p); if (yes !== null) setVisitors(q, yes); const D = computeDesign(q, { id: 'a', name: 'a', masses: options[0].masses }); return [D.parking.required, D.checks.some((c) => c.rule === 'Visitor parking for homes' && c.status === 'unverified'), visitorsOpen(q, D)]; };
+  const open = need(null), no = need(false), yes = need(true);
+  ok(open[1] && open[2] && !no[1] && !yes[1] && !no[2] && !yes[2], 'the open question is said until it is answered'); ok(open[0] === no[0] && yes[0] > no[0] && yes[0] <= Math.ceil(no[0] * 1.1) + 1, `none, then 10% more: ${open[0]}, ${no[0]}, ${yes[0]}`);
+  ok(upgrade({ name: 'old', parking: { visitor_pct: 15 } }).parking.visitor_pct === 15 && upgrade({ name: 'old' }).parking.visitor_pct === 10 && upgrade({ name: 'old' }).parking.visitor_asked === true && upgrade(newProject('n')).parking.visitor_asked === false, 'projects from before keep their figure');
+  const form = (v) => QS.quickStartToProject(newProject('q'), { ...QS.openingInput(newProject('q')), width: '40', depth: '50', visitors: v }).project.parking;
+  ok(form('yes').visitor_pct === 10 && form('no').visitor_pct === 0 && form('no').visitor_asked === true && form('').visitor_asked === false, 'the answer of Quick start is kept'); }
 console.log(`architect-findings: ${n} checks passed`);

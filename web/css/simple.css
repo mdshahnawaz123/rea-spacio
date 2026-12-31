@@ -183,4 +183,4 @@ body.view-only #all-tools #top-search-box { display: none !important; }
 
 /* the button of the client report carries its price: on a narrow screen it uses two lines instead of running out of the screen */
 .ap-report .btn { max-width: 100%; box-sizing: border-box; }
-@media (max-width: 760px) { .ap-report .btn, .ap-report select { min-height: 44px; } .ap-report .btn { height: auto; white-space: normal; flex-wrap: wrap; justify-content: center; text-align: center; padding-block: 8px; } .ap-report select { max-width: 100%; } }
+@media (max-width: 760px) { [data-visitor-card] .btn { min-height: 44px; } .ap-report .btn, .ap-report select { min-height: 44px; } .ap-report .btn { height: auto; white-space: normal; flex-wrap: wrap; justify-content: center; text-align: center; padding-block: 8px; } .ap-report select { max-width: 100%; } }

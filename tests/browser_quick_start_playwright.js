@@ -48,6 +48,9 @@ function pdf(lines) {
     check(await page.evaluate(() => { const b = document.querySelector('.qs-b'); return b.scrollHeight <= b.clientHeight + 1; }), 'the form fits one 1440 x 900 screen');
     await shot('quick_form');
     const t1 = Date.now();
+    // the question about visitor bays has no answer of its own: without one no options are made
+    await page.click('#qsGo'); check(await page.evaluate(() => document.activeElement?.name === 'qs-visitors' && /yes or no/.test(document.getElementById('qst-visitors').textContent) && S.project.alternatives.length === 0), 'visitor bays are asked for first');
+    await shot('quick_visitors'); await page.click('.qs-seg label:has([name="qs-visitors"][value="yes"])'); fields += 1;
     await page.click('#qsGo'); clicks += 1;
     await page.waitForSelector('#apAnswer', { timeout: 180000 });
     const t2 = Date.now(), answer = await page.textContent('#apAnswer');
@@ -83,10 +86,10 @@ function pdf(lines) {
 
     // 3. nothing fits, and wrong input
     await newProject('Too tight');
-    await page.click('#qsGo');
+    await page.evaluate(() => document.querySelector('[name="qs-visitors"][value="yes"]')?.click()); await page.click('#qsGo');
     check(await page.textContent('#qst-width') === 'Type the plot width.' && await page.evaluate(() => document.activeElement.id === 'qs-width' && document.activeElement.getAttribute('aria-invalid') === 'true'), 'a missing width is said at the field');
     await page.fill('#qs-width', '20'); await page.fill('#qs-depth', '30'); await page.fill('#qs-far', '2'); await page.fill('#qs-front', '13'); await page.fill('#qs-rear', '13');
-    await page.click('#qsGo'); await page.waitForSelector('#qsStopBox', { timeout: 120000 });
+    await page.evaluate(() => document.querySelector('[name="qs-visitors"][value="yes"]')?.click()); await page.click('#qsGo'); await page.waitForSelector('#qsStopBox', { timeout: 120000 });
     const why = await page.textContent('#qsStopBox'); console.log(why);
     check(/Setbacks: something fits with [\d.]+ m at the road/.test(why), 'the limit that stops it is named');
     check(await page.evaluate(() => S.project.alternatives.length === 0 && S.undo.length === 0), 'nothing changed in the project');
@@ -103,7 +106,7 @@ function pdf(lines) {
     check(await page.inputValue('#qs-area') === '26910' && await page.inputValue('#qs-gfa') === '53820' && await page.inputValue('#qs-floors') === '8' && /from the plot's papers/.test(await page.textContent('#qst-coverage')), await page.textContent('#qsPapers'));
     check(/no market prices/.test(await page.textContent('#qsMoney')), 'says that prices are missing');
     await shot('quick_papers');
-    await page.click('#qsGo'); await page.waitForSelector('#apAnswer', { timeout: 180000 });
+    await page.evaluate(() => document.querySelector('[name="qs-visitors"][value="yes"]')?.click()); await page.click('#qsGo'); await page.waitForSelector('#apAnswer', { timeout: 180000 });
     check(/^Add the .*sale rate.* and construction cost to see/.test(await page.textContent('#apAnswer')), await page.textContent('#apAnswer'));
     check(/Add your sale price and construction cost/.test(await page.textContent('#qsResult')), 'asks for the prices');
     check(await page.evaluate(() => S.project.feasibility.sale_price === null && S.project.feasibility.build_cost === null && !window.bad && Math.abs(S.project.site.plot[1][0] - 50) < 0.01), 'no price invented, 50 m square plot');
@@ -121,7 +124,7 @@ function pdf(lines) {
     await page.check('[name="qs-build"][value="villas"]', { force: true });
     await page.fill('#qs-width', '60'); await page.fill('#qs-depth', '80'); await page.locator('#qs-sale').scrollIntoViewIfNeeded(); await shot('quick_phone_money');
     await page.fill('#qs-sale', '15000'); await page.fill('#qs-cost', '4500');
-    await page.click('#qsGo'); await page.waitForFunction(() => !document.querySelector('#quick-start') && S.project.alternatives.length === 3 && S.D?.units, null, { timeout: 180000 });
+    await page.evaluate(() => document.querySelector('[name="qs-visitors"][value="yes"]')?.click()); await page.click('#qsGo'); await page.waitForFunction(() => !document.querySelector('#quick-start') && S.project.alternatives.length === 3 && S.D?.units, null, { timeout: 180000 });
     check(!(await page.$('#over')), 'villas are shown in 3D first, not the money table'); await page.click('#btn-upgrade'); await page.waitForSelector('#apAnswer');
     check(await page.evaluate(() => S.project.alternatives.length === 3 && S.project.site.villaSubPlots.length === S.D.units && S.D.units > 3), 'villas with their plots');
     await page.waitForTimeout(600); await shot('quick_phone_answer');

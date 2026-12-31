@@ -26,7 +26,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
       await page.check(`[name="qs-build"][value="${build}"]`, { force: true });
       for (const [k, v] of Object.entries(more)) if (k === 'beds') await page.selectOption('#qs-beds', v); else await page.fill(`#qs-${k}`, v);
       await shot(`plans_form_${build}`);
-      await page.click('#qsGo'); await page.waitForFunction(() => !document.getElementById('quick-start') && window.S?.D?.masses?.length, null, { timeout: 120000 }); await wait(1500);
+      await page.evaluate(() => document.querySelector('[name="qs-visitors"][value="yes"]')?.click()); await page.click('#qsGo'); await page.waitForFunction(() => !document.getElementById('quick-start') && window.S?.D?.masses?.length, null, { timeout: 120000 }); await wait(1500);
     };
     const facts = () => page.evaluate(() => ({ alts: S.project.alternatives.map((a) => a.name), nia: Math.round(S.D.nia), units: S.D.units, offices: S.D.offices, height: S.D.height, plans: S.D.masses.map((x) => x.m.officePlan || x.m.homePlan), ok: S.D.masses.every((x) => (x.m.homePlan ? x.layout.housePlan.ok : x.layout.planUnits?.length > 0)), income: S.D.feasibility.revenue }));
     const leaveMoney = async () => { for (let i = 0; i < 4 && await page.$('#over'); i++) { await page.evaluate(() => document.getElementById('overClose')?.click()); await wait(500); if (await page.$('#over')) await page.keyboard.press('Escape'); await wait(300); } };
