@@ -1,4 +1,4 @@
-// Money screen: land value updates as prices change, the client report is a real 5-page PDF, and hiding money removes every AED figure.
+// Money screen: land value updates as prices change, the client report is a real PDF (7 pages: the sample has shops, so its ground floor has a page of its own), and hiding money removes every AED figure.
 const { spawn } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
 const root = path.resolve(__dirname, '..');
@@ -23,7 +23,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     await page.goto(`${base}/app.html?p=${demo.id || demo.project?.id}`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.S?.project?.alternatives?.length && window.S?.D && window.S?.scene, null, { timeout: 60000 });
     await page.evaluate(() => document.querySelectorAll('.welcome-modal,#welcome-modal,#spacio-first-run-guide').forEach((e) => e.remove()));
-    await page.click('#dock-btn-money');
+    await page.click('#btn-all-tools'); await page.click('#dock-btn-money');
     await page.waitForSelector('#apAnswer');
     const read = () => page.evaluate(() => ({ answer: document.querySelector('#apAnswer').textContent, start: !!document.querySelector('#apStart'), rows: document.querySelectorAll('#apOptions tbody tr').length, sens: document.querySelectorAll('#apSens td').length, wide: document.querySelector('#apBody').scrollWidth > document.querySelector('#apBody').clientWidth + 1 }));
     const first = await read();
@@ -45,10 +45,10 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     const save = async (name) => { const [d] = await Promise.all([page.waitForEvent('download', { timeout: 120000 }), page.click('#apReport')]); const f = path.join(out, name); await d.saveAs(f); return fs.readFileSync(f); };
     const pages = (b) => (b.toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length;
     const full = await save('report.pdf');
-    check(full.slice(0, 5).toString() === '%PDF-' && pages(full) === 6, `report has ${pages(full)} pages`);
+    check(full.slice(0, 5).toString() === '%PDF-' && pages(full) === 7, `report has ${pages(full)} pages`);
     await page.check('#apHide');
     const open = await save('report_no_money.pdf');
-    check(pages(open) === 5, `report without money has ${pages(open)} pages`);
+    check(pages(open) === 6, `report without money has ${pages(open)} pages`);
 
     // sales pace, late construction, report cover branding, then keep and rent
     await page.uncheck('#apHide');
@@ -69,7 +69,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     await page.screenshot({ path: path.join(out, 'money_pace.png'), fullPage: true });
     await page.locator('#apDelay').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out, 'money_delay.png') });
     const paced = await save('report_pace.pdf');
-    check(pages(paced) === 6, `report with pace and logo has ${pages(paced)} pages`);
+    check(pages(paced) === 7, `report with pace and logo has ${pages(paced)} pages`);
 
     await page.selectOption('#apMode', 'rent');
     check(/^Rent not set\./.test((await read()).answer), 'rent has no default');
@@ -85,7 +85,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     await page.screenshot({ path: path.join(out, 'money_rent.png') });
     await page.locator('#apDelay').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out, 'money_rent_low.png') });
     const rented = await save('report_rent.pdf');
-    check(pages(rented) === 6, `rent report has ${pages(rented)} pages`);
+    check(pages(rented) === 7, `rent report has ${pages(rented)} pages`);
     await page.check('#apHide');
     await save('report_rent_no_money.pdf');
 
@@ -95,7 +95,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     const kept = await page.evaluate(() => ({ b: window.S.project.branding, a: window.S.project.feasibility.appraisal }));
     check(kept.b?.logo?.startsWith('data:image/png') && kept.b.company.startsWith('Harbour') && kept.a.mode === 'rent' && kept.a.rent_aed_m2 === 1600, 'choices are saved with the project');
     await page.evaluate(() => document.querySelectorAll('.welcome-modal,#welcome-modal,#spacio-first-run-guide').forEach((e) => e.remove()));
-    await page.click('#dock-btn-money'); await page.waitForSelector('#apAnswer');
+    await page.click('#btn-all-tools'); await page.click('#dock-btn-money'); await page.waitForSelector('#apAnswer');
     await page.click('#overClose');
     check(await page.evaluate(() => !document.querySelector('#over') && window.S.D.masses.length > 0), 'closes back to the design');
     await page.setViewportSize({ width: 390, height: 800 });

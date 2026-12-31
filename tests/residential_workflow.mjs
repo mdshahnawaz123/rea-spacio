@@ -14,8 +14,8 @@ const { ResidentialWorkflow } = await import('../web/js/residential-workflow.js'
 
 const close = (a, b, tol = 0.05) => assert.ok(Math.abs(a - b) <= tol, `${a} not close to ${b} (tol: ${tol})`);
 
-console.log('--- TEST 1: DXF Curved Arc Bulge Expansion on EH.12.M.01 & Exclusions ---');
-const ehDxfText = fs.readFileSync(new URL('../output/parcel-review/EH.12.M.01-boundary.dxf', import.meta.url), 'utf8');
+console.log('--- TEST 1: DXF Curved Arc Bulge Expansion on SAMPLE-PLOT & Exclusions ---');
+const ehDxfText = fs.readFileSync(new URL('../output/parcel-review/SAMPLE-PLOT-boundary.dxf', import.meta.url), 'utf8');
 
 // Default allowCurved: false should skip curved polylines and throw if none remain
 assert.throws(() => {
@@ -23,7 +23,7 @@ assert.throws(() => {
   detectDXFPlots(curvedPolyDxf);
 }, /curved/);
 
-// With allowCurved: true, it successfully parses EH.12.M.01 and its UTILITY_CORRIDOR
+// With allowCurved: true, it successfully parses SAMPLE-PLOT and its UTILITY_CORRIDOR
 const parsedEH = detectDXFPlots(ehDxfText, null, { allowCurved: true });
 assert.equal(parsedEH.candidates.length, 1, 'Only one buildable parcel candidate expected');
 assert.equal(parsedEH.exclusions.length, 1, 'One utility corridor exclusion expected');
@@ -47,7 +47,7 @@ assert.equal(utilEx.layer, 'UTILITY_CORRIDOR');
 assert.equal(utilEx.handle, '27B349');
 close(utilEx.area, 3777.59, 2.0);
 
-console.log('--- TEST 2: Residential Generator on EH.12.M.01 with Real Utility Exclusion (R1) ---');
+console.log('--- TEST 2: Residential Generator on SAMPLE-PLOT with Real Utility Exclusion (R1) ---');
 const genEH = ResidentialGenerator.generate(parcelEH.plot, {
   targetHomes: 60,
   maxFloors: 4,

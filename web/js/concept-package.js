@@ -193,7 +193,7 @@ export async function buildConceptPackage(project, alt, { createdBy = '', parent
     created_at: new Date().toISOString(),
     created_by: createdBy,
     source: { app: 'REA Spacio', app_version: appVersion, engine: 'metrics.js computeDesign', engine_version: ENGINE_VERSION },
-    project: { name: project.name, alternative_id: alt.id, alternative_name: alt.name },
+    project: { name: project.name, alternative_id: alt.id, alternative_name: alt.name, ...(project.confidential === true ? { confidential: true } : {}) },      // the Hub takes a confidential design only into a confidential project
     inputs,
     outputs: out.outputs,
     finance: out.finance,

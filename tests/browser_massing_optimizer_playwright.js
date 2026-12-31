@@ -34,7 +34,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
       document.querySelectorAll('.welcome-modal,#welcome-modal,.onboarding,.onboarding-panel,#spacio-first-run-guide').forEach((e) => e.remove());
     });
 
-    await page.click('[data-drawer="studio"]');
+    await page.click('#btn-all-tools'); await page.click('[data-drawer="studio"]');
     await page.waitForSelector('#rail button[data-k="design"]');
     await page.click('#rail button[data-k="design"]');
     await page.waitForSelector('#runOptimize', { timeout: 10000 });

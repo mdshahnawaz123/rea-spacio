@@ -64,7 +64,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     // 3. noise: out of date after a new source, also after an undo of it
     await open('#btool-noise');
     const run = async () => { await page.evaluate(() => { window.S.analysis.noise = undefined; delete window.S.analysis.noise; }); await page.click('#ns-run'); await page.waitForFunction(() => window.S.analysis.noise?.result?.units, null, { timeout: 90000 }); await page.waitForTimeout(400); return page.evaluate(() => window.S.analysis.noise.result.maxLevel); };
-    const stale = () => page.evaluate(async () => { const { studyKey } = await import('/js/metrics.js'), S = window.S; return S.analysis.noise.hash !== studyKey('noise', S.hash, S.project); });
+    const stale = () => page.evaluate(async () => { const { studyKey } = await import('/js/metrics.js'), S = window.S; return S.analysis.noise.hash !== studyKey('noise', S.hash, S.project, window.alt()); });
     const quiet = await run(); check(!(await stale()), 'fresh result');
     await page.fill('#ns-level', '110'); await page.click('#ns-add-pt');
     const g = await ground(10, 14); await page.mouse.click(g[0], g[1]); await page.waitForTimeout(300);
@@ -98,7 +98,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     await page.screenshot({ path: path.join(shots, 'roof.png') });
 
     // 6. the hottest year is really used for heat stress
-    await page.click('[data-drawer="studio"]');
+    await page.click('#btn-all-tools'); await page.click('[data-drawer="studio"]');
     await page.click('#rail button[data-k="analyse"]'); await page.waitForSelector('button[data-run="utci"]'); await page.click('button[data-run="utci"]');
     await page.waitForFunction(() => window.S.analysis.utci?.result, null, { timeout: 60000 });
     const heat = await page.evaluate(() => { const r = window.S.analysis.utci.result; return { badge: r.climateShiftBadge || '', source: r.source || '', mean: r.meanUtci }; });

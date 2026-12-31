@@ -102,7 +102,7 @@ for (const [name, ring, floors, opt] of [['slab', R(72, 20), 8, {}], ['turned to
 {
   const s = setup(R(40, 20), 6), { D, x } = s.run(), k = 2; s.p.feasibility.sale_price = 15000;
   const { toIFC } = await import('../web/js/exports.js'), { levels, areaScheduleData } = await import('../web/js/drawings.js');
-  const spaces = (d) => (toIFC(s.p, d, 'A').match(/IFCSPACE\(/g) || []).length, r = E.homesOf(x, k).map((h) => E.editPlan(x, k, s.p, { do: 'split', a: h.id })).find((q) => q.ok);
+  const spaces = (d) => (toIFC(s.p, d, 'A', { rooms: false }).match(/IFCSPACE\(/g) || []).length, r = E.homesOf(x, k).map((h) => E.editPlan(x, k, s.p, { do: 'split', a: h.id })).find((q) => q.ok);
   const before = [spaces(D), JSON.stringify(areaScheduleData(D))], groups = (d) => levels(d).groups.length, was = groups(D); E.setPlanEdits(s.m, r.planEdits); const y = s.run();
   assert.equal(y.D.units, D.units + 1); assert.equal(spaces(y.D), before[0] + 1, 'one more space in the IFC file'); assert.notEqual(JSON.stringify(areaScheduleData(y.D)), before[1]);
   assert.ok(groups(y.D) > was, 'the changed floor gets its own plan sheet');

@@ -41,7 +41,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     await page.waitForTimeout(600);
 
     // 1. open the panel from the tool bar; an empty box and nonsense are refused with a clear message
-    await page.click('#btool-describe');
+    await page.click('#btn-all-tools'); await page.click('#btool-describe');
     await page.waitForSelector('#req-panel', { state: 'visible', timeout: 5000 });
     await page.click('#req-read');
     check((await page.textContent('#req-out')).includes('Write the requirements first'), 'empty text refused');
@@ -74,7 +74,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     await page.screenshot({ path: path.join(shots, 'requirements_created.png') });
 
     // 4. an example chip fills the box and reads it; the plot drawer button opens the same panel
-    await page.click('#btool-describe');
+    await page.click('#btn-all-tools'); await page.click('#btool-describe');
     await page.click('[data-req-ex="1"]');
     await page.waitForSelector('#req-create', { timeout: 5000 });
     check((await page.textContent('#req-out')).includes('Courtyard block'), 'example read');

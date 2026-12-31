@@ -1,4 +1,4 @@
-// T-053: One-Click "Publish to Masterplan Twin" Bridge Export & Live Push.
+// T-053: One-Click "Publish to ArchiTwin Hub" Bridge Export & Live Push.
 // Builds a versioned, confidentiality-aware Masterplan Twin handoff bundle
 // combining geometry, KPIs, carbon scorecard, and optional live HTTP push.
 import { computeCarbonScorecard } from './carbon-scorecard.js';

@@ -63,6 +63,8 @@ import { buildRevitHandoff } from './revit-handoff.js';
 import { openSendToRevitDialog, openLiveLinkPanel, sendHandoffToRevit, probeRevitListener, RevitLiveLink, mountRevitLiveChip, mountLiveLinkButton } from './send-to-revit.js';
 import { openRevitChangesPanel, applyRevitChange } from './revit-changes.js';
 import { validateAiModifications, validateNewDesignBuildings } from './ai-action.js';
+import { aiGate, providerName } from './ai-consent.js';
+import { buildingName, changeLines, iso, patched, proposalCard, useName } from './ai-proposal.js';
 // Siteform – application controller: project state, panels, editing, analysis, saving.
 import * as THREE from 'three';
 import * as P from './poly.js';
@@ -73,7 +75,7 @@ try {
   localStorage.removeItem('claude_api_key');
   localStorage.removeItem('spacio_ai_key');
 } catch (_) {}
-import { H, N, $, $$, api, debounce, throttle, toast, modal, promptText, icon, download, slug, me, setMyName, colorFor, canUseCredit, useCredit, hostedInfo, loadXLSX } from './util.js';
+import { H, N, $, $$, api, debounce, throttle, toast, modal, promptText, icon, download, slug, me, setMyName, colorFor, canUseCredit, paid, useCredit, hostedInfo, loadXLSX, whoName } from './util.js';
 import { USES, UNIT_TYPES, BRIEF_FIELDS, UNIT_FIELDS, PARKING_FIELDS, RULE_FIELDS, RULE_PRESETS, upgrade, uid, massTop, newProject } from './model.js';
 import { buildable, plotArea, plotHolesArea, plotNetArea, validPlotHoles, clipPlotHolesToPlot, edgeRoles } from './sitecalc.js';
 import { plotRing, edgeLength, setPlotEdgeLength, addPlotCorner, deletePlotCorner, reverseEdgeSetbacks, frontEdgeAngle, roadFrameAngle, plotFromDimensions, PLOT_SHAPES } from './plot-edit.js';
@@ -81,8 +83,11 @@ import { generateAll, selectThreeConcepts } from './generate.js';
 import { runJob, cancelled } from './design-jobs.js';
 import { computeDesign, settleBases, designHash, standsOn, studyKey } from './metrics.js';
 import { failCount, limitFails } from './checks.js';
+import { buildingsOf } from './design-facts.js';
+import { setupDesignDots, dotReasons } from './design-dot.js';
 import { unitLabel } from './layout.js';
 import { Scene3D, W } from './scene.js';
+import { readDesignParam, resolveDesign, withDesignInUrl, readView, writeView } from './workspace-state.js';
 import { SiteMap, plotFromLatLon } from './sitemap.js';
 import { groundPicture } from './ground-map.js';
 import { parseOSM, bboxAround, detectDXFPlots, detectCadInnerHoles } from './geo.js';
@@ -95,7 +100,7 @@ import * as A from './sim/analysis.js';
 import { runUtciStudy, UTCI_RAMP } from './sim/utci.js';
 import { sunVector, sunriseSunset, setSunSite, clockFromSolar } from './sim/sun.js';
 import { loadClimate, windRose, exceed } from './sim/climate.js';
-import { simulate, ENERGY_DEFAULTS, ENERGY_FIELDS, ENERGY_LIMITS } from './sim/energy.js';
+import { simulate, energyOf, withEnergyOf, ENERGY_DEFAULTS, ENERGY_FIELDS, ENERGY_LIMITS } from './sim/energy.js';
 import { buildSheets, sheetSVG, sheetsDXF, levels, paperConfig } from './drawings.js';
 import { toIFC, toOBJ, toDXF3D, toDotBIM, toXLSX, toRhino } from './exports.js';
 import { CadInspector } from './cad-inspector.js';
@@ -103,7 +108,20 @@ import { ResidentialWorkflow } from './residential-workflow.js';
 import { FloorPlanGenerator } from './floor-plans.js';
 import { setupWhatIf } from './what-if-panel.js';
 import { setupAiAssistant } from './ai-assistant-panel.js';
+import { setupFigureProof } from './figure-proof-panel.js';
 import { setupLandscape } from './landscape-panel.js';
+import { openSiteStart, closeSiteStart, siteStartOpen, showNextStep, showLoading, showPlaced } from './site-start.js';
+import { startPlace, originFor, middleOf, plotForDesigns, turnProject } from './plot-place.js';
+import { plotDoubt, areaText, sizeText } from './measure.js';
+import { mountDrawView } from './draw-bar.js';
+import { undoToast, mountUndo, syncUndo } from './undo.js';
+import { mountMoveBar, arrowStep } from './move-bar.js';
+import { carryOver, copyName, freeName } from './design-copy.js';
+import { heightsKnown } from './real-roads.js';
+import { mountAccess } from './access-state.js';
+import { opened, askAgain } from './load-state.js';
+import { projectFromFile } from './project-file.js';
+import { isLocalId } from './store.js';
 import { setupConfidential, isConfidential } from './confidential.js';
 import {
   computeHomeScorecard, createLandmark, createTier, buildTierMassingOverlay,
@@ -124,15 +142,27 @@ import {
   designName, formatNumber as i18nFormatNumber, formatDate as i18nFormatDate, onLocaleChange, tr, tx, dirAuto, applyTranslations,
 } from './i18n.js';
 import { setupShell } from './shell.js';
+import { exportScreen, exportCost } from './export-screen.js';
+import { paintCosts, watchCosts } from './credits.js';
+import { mountAccountMenu } from './account-menu.js';
+import { watchVersion } from './new-version.js';
+import { serverWords } from './server-words.js';
+import { isMember, isViewer, mountViewOnly } from './view-only.js';
+import { enginePlace, blockedOnWeb, mountDesktopOnly } from './desktop-only.js';
+import { shareBox } from './share-panel.js';
+import { openMix } from './mix-panel.js';
+import { setupPanels } from './panels.js';
 import { setupTargets } from './targets-panel.js';
 import { setupPhases } from './phases-panel.js';
-import { climateOf, CLIMATE_ROWS } from './design-climate.js';
+import { climateOf, CLIMATE_ROWS, energyMasses, coolingOf } from './design-climate.js';
 import { setupFinder } from './option-finder-panel.js';
 import {
   openFirstRunGuide, readGuideDismissed, saveGuideDismissed, GUIDE_STEPS,
 } from './onboarding-guide.js';
 import { parseRequirements, massingFromRequirements } from './requirements-massing.js';
 import { setupRequirements } from './requirements-panel.js';
+import { parseVilla, villaFromWords } from './villa-words.js';
+import { placeNote } from './rule-place.js';
 import { proposeTowers } from './tower-proposal.js';
 import { fitDesign, applyFit } from './floor-plan-fit.js';
 import { autoTranslate } from './dom-i18n.js';
@@ -164,6 +194,9 @@ const S = {
   undo: [], redo: [], D: null, options: null, preview: null, panel: 'design', analysis: {}, overlay: null, overlayMode: 'green',
   dirty: false, revision: 0, saving: false, cut: null, view: null, people: [], tool: 'select',
 };
+// Results of the studies, kept for each design: switching to another design and back loses nothing. Setting it to {} clears them all.
+let studies = {};
+Object.defineProperty(S, 'analysis', { enumerable: true, get: () => (studies[S.altId] ??= {}), set: (v) => { if (Object.keys(v || {}).length) studies[S.altId] = v; else studies = {}; } });
 window.SF = S;   // handy for debugging and tests
 
 // ================================================================== project helpers
@@ -221,7 +254,8 @@ const snap = () => JSON.stringify({
   windFilter: S.project?.windFilter ?? null,
   roofZones: S.project?.roofZones ?? null
 });
-function pushUndo(s) { S.undo.push(s ?? snap()); if (S.undo.length > 150) S.undo.shift(); S.redo = []; }
+let undoCount = 0;       // another number after every step, so that a message knows whether its step is still the last one
+function pushUndo(s) { if (isViewer(S)) return; undoCount++; S.undo.push(s ?? snap()); if (S.undo.length > 150) S.undo.shift(); S.redo = []; }
 function restore(s) {
   const o = JSON.parse(s);
   if (o.site) S.project.site = o.site;
@@ -265,17 +299,22 @@ function restore(s) {
   commit(true);
   if (S.panel === 'brief') renderLeft();
 }
-function undo() { if (!S.undo.length) return; S.redo.push(snap()); restore(S.undo.pop()); }
-function redo() { if (!S.redo.length) return; S.undo.push(snap()); restore(S.redo.pop()); }
+function undo() {
+  for (const now = snap(); S.undo.length && S.undo.at(-1) === now;) S.undo.pop();       // a step that changed nothing is not a step
+  if (!S.undo.length) { syncUndo(); return; } undoCount++; S.redo.push(snap()); restore(S.undo.pop()); }
+function redo() { if (!S.redo.length) return; undoCount++; S.undo.push(snap()); restore(S.redo.pop()); }
 
+/** The key of study k for the design in view: right also when a date or wind setting was changed since the figures were worked out. */
+const studyKeyNow = (k) => studyKey(k, S.hash, S.project, { masses: masses(), energy: S.preview == null ? alt()?.energy : null });
 function analysisSummary() {
   const out = {};
-  for (const [k, v] of Object.entries(S.analysis)) if (v.alt === S.altId && S.preview == null) out[k] = { ...v.result, stale: v.hash !== studyKey(k, S.hash, S.project) };
+  for (const [k, v] of Object.entries(S.analysis)) if (v.alt === S.altId && S.preview == null) out[k] = { ...v.result, stale: v.result.stale === true || v.hash !== studyKeyNow(k) };
   return out;
 }
 
 // ================================================================== recompute
-let siteDirty = true;
+let siteDirty = true, usePlainModel = () => {};
+const plainView = { on: false };          // the white model without windows and balconies
 let revitLive = null;
 let revitChangesBtn = null;
 let revitLiveChip = null;
@@ -286,7 +325,7 @@ function compute(ready) {        // ready: this design's figures, already worked
   const ms = masses();
   ms.forEach(m => { if (!Number.isFinite(m.base)) m.base = 0; });
   settleBases(ms);
-  const hash=designHash(S.project, { masses: ms });
+  const energy = S.preview == null ? alt()?.energy : null, hash=designHash(S.project, { masses: ms, energy });
   const changed=S.hash!=null&&S.hash!==hash;S.hash=hash;
   // pass the whole design (its saved surface-parking stalls etc.), not just the buildings
   const src = S.preview != null && S.options ? S.options[S.preview] : alt();
@@ -300,7 +339,7 @@ function compute(ready) {        // ready: this design's figures, already worked
   S.scope=S.scope?.massId===S.sel?reconcileScope(S.D,S.scope,changed):null;
   scene.scopeSelection=!!S.scope;
   scene.design = S.D; adoptMarks(S.D);
-  if (S.project.site.platformLevel !== S.D.platform) { S.project.site.platformLevel = S.D.platform; siteDirty = true; S.hash = designHash(S.project, { masses: ms }); }     // our own note, not a change by the user: a study run now stays valid
+  if (S.project.site.platformLevel !== S.D.platform) { S.project.site.platformLevel = S.D.platform; siteDirty = true; S.hash = designHash(S.project, { masses: ms, energy }); }     // our own note, not a change by the user: a study run now stays valid
   revitLive?.notifyDesignChanged();
 }
 
@@ -322,7 +361,7 @@ function syncZoningEnvelope() {
 function refresh(opts = {}) {
   window.__confidentialRefresh?.();
   compute(opts.design);
-  if (siteDirty || opts.site) { scene.setSite(S.project, S.D); siteDirty = false; }
+  if (siteDirty || opts.site) { scene.setSite(S.project, S.D); siteDirty = false; groundFollows(); }
   syncZoningEnvelope();
   scene.setMasses(masses(), S.sel, { preview: S.preview != null, bad: badIds() });
   scene.setLandscape?.(S.D?.landscape);
@@ -352,39 +391,64 @@ let conflictActive = false;
 let conflictServerDoc = null;
 
 const saveSoon = debounce(save, 900);
+const viewOnly = mountViewOnly({ S, toast }), viewSoon = debounce(() => refresh(), 0);
 window.__saveNow = () => { markDirty(); saveSoon.flush(); }; // the Confidential switch saves at once, even with no design yet
 function markDirty({ thumb = true } = {}) {
+  if (isViewer(S)) {      // put back before anything is drawn or saved
+    if (viewOnly.guard()) { siteDirty = true; S.preview = null; S.options = null; if (!masses().some((m) => m.id === S.sel)) S.sel = null; if (!alt()) S.altId = S.project.activeAlt; viewSoon(); }
+    return;
+  }
   S.revision++;
   S.dirty = true;
-  setSave('Unsaved…');
+  setSave(S.signedOut ? 'Signed out' : 'Unsaved…');
   if (!conflictActive) saveSoon();
   if (thumb) thumbSoon();
   if (S.d5AutoSync && S.d5FileHandle) scheduleD5AutoSync();
 }
 
+/** Screen readers hear a problem once, and that it is over; not every automatic save. */
+let saveTrouble = '';
+function saySave(t) {
+  const live = $('#save-live'); if (!live) return;
+  const bad = { 'No connection': () => tr('save.no_connection_tip', 'The server does not answer. Everything so far is saved. You can go on working; saving starts again by itself. Press to try now.'), 'Not saved': () => tr('save.say_not_saved', 'Your changes are not saved yet. They stay on this screen and saving is tried again automatically.'), Conflict: () => tr('save.conflict_label', 'Save conflict detected. Resolve it.'), 'Saved (Degraded)': () => tr('save.degraded_label', 'Document saved, but the backup snapshot failed. Show details.') }[t];
+  if (bad) { if (saveTrouble !== t) live.textContent = bad(); saveTrouble = t; } else if (t === 'Saved' && saveTrouble) { live.textContent = tr('save.say_saved', 'All changes are saved.'); saveTrouble = ''; }
+}
+
 function setSave(t) {
+  if (isViewer(S) && ['Saved', 'Saving…', 'Unsaved…'].includes(t)) t = 'View only';       // nothing of a viewer is ever saved here
   const el = $('#save');
   if (el) {
     el.textContent = tx('save', t);
     el.dataset.state = t;
     el.classList.toggle('conflict', t === 'Conflict');
     el.classList.toggle('degraded', t === 'Saved (Degraded)');
-    if (t === 'Conflict') {
-      el.title = 'Save conflict detected! Click to resolve.';
-      el.style.cursor = 'pointer';
-      el.style.color = '#ef4444';
-      el.style.fontWeight = '700';
-    } else if (t === 'Saved (Degraded)') {
-      el.title = 'Document saved, but backup snapshot failed. Click for details.';
-      el.style.cursor = 'pointer';
-      el.style.color = '#d97706';
-      el.style.fontWeight = '600';
+    // These three states are clickable (resolve, details, retry), so they must also be reachable by keyboard.
+    if (t === 'Conflict' || t === 'Saved (Degraded)' || t === 'Not saved' || t === 'Signed out' || t === 'No connection') {
+      el.setAttribute('role', 'button');
+      el.setAttribute('tabindex', '0');
     } else {
-      el.title = '';
-      el.style.cursor = 'default';
-      el.style.color = '';
-      el.style.fontWeight = '';
+      el.removeAttribute('role');
+      el.removeAttribute('tabindex');
+      el.removeAttribute('aria-label');
     }
+    if (t === 'Conflict') {
+      el.title = tr('save.conflict_tip', 'Two versions of this project need a choice. Press to resolve it.');
+      el.setAttribute('aria-label', tr('save.conflict_label', 'Save conflict detected. Resolve it.'));
+    } else if (t === 'Saved (Degraded)') {
+      el.title = tr('save.degraded_tip', 'The project is saved, but its backup copy failed. Press for details.');
+      el.setAttribute('aria-label', tr('save.degraded_label', 'Document saved, but the backup snapshot failed. Show details.'));
+    } else if (t === 'Not saved') {
+      el.title = tr('save.not_saved_tip', 'Not saved. Click or press Enter to try again.');
+      el.setAttribute('aria-label', tr('save.not_saved_label', 'Changes are not saved. Retry saving.'));
+    } else if (t === 'No connection') {
+      el.title = tr('save.no_connection_tip', 'The server does not answer. Everything so far is saved. You can go on working; saving starts again by itself. Press to try now.');
+      el.setAttribute('aria-label', el.title);
+    } else if (t === 'Signed out') {
+      el.title = tr('save.signed_out_tip', 'You are signed out. Saving is paused. Press to sign in.');
+      el.setAttribute('aria-label', el.title);
+    } else if (t === 'View only') el.title = tr('view.tip', 'You can look at everything and make your own copy. The owner decides who can change the project.');
+    else el.title = '';
+    saySave(t);
   }
 }
 
@@ -405,25 +469,18 @@ async function showConflictDialog(cur) {
   S.conflictServerDoc = cur;
   setSave('Conflict');
 
-  const curVer = cur?.version || S.version;
-  const updatedBy = cur?.by || 'Another session';
-  const updatedTime = cur?.updated ? new Date(cur.updated * 1000).toLocaleTimeString() : 'recently';
-
-  const choice = await modal('Save Conflict Detected', `
-    <div style="font-size:13px;color:#334155;line-height:1.5;">
-      <p style="margin-top:0;">Another session or user saved revision <b>v${curVer}</b> (by <i>${H(updatedBy)}</i> at ${updatedTime}) while you were editing (your base was v${S.version}).</p>
-      <p style="margin-bottom:8px;">To prevent data loss, automatic saving is paused. What would you like to do?</p>
-      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;font-size:12px;margin-bottom:12px;">
-        <div><b>1. Save As New Project (Recommended):</b> Keeps all your unsaved edits in an independent project copy.</div>
-        <div style="margin-top:6px;"><b>2. Overwrite Server:</b> Replaces the server document with your local edits.</div>
-        <div style="margin-top:6px;"><b>3. Load Server Version:</b> Discards uncommitted local edits and loads latest version ${curVer}.</div>
-      </div>
-    </div>
+  const who = whoName(cur?.by) || tr('save.a_colleague', 'a colleague');
+  const at = cur?.updated ? new Date(cur.updated * 1000).toLocaleTimeString(document.documentElement.lang === 'ar' ? 'ar-AE-u-nu-latn' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
+  const way = (name, what) => `<p style="margin:6px 0 0"><b>${H(name)}.</b> ${H(what)}</p>`;
+  const as = { branch: tr('conflict.branch', 'Save As New Project'), force: tr('conflict.force', 'Overwrite Server'), reload: tr('conflict.reload', 'Load Server Version'), later: tr('conflict.later', 'Review Later') };
+  const choice = await modal(tr('conflict.title', 'Two versions of this project'), `
+    <p style="margin-top:0">${H(at ? tr('conflict.who', '{name} saved this project at {time} while you were working on it.', { name: who, time: at }) : tr('conflict.who_only', '{name} saved this project while you were working on it.', { name: who }))} ${H(tr('conflict.paused', 'Both versions are still there. Saving waits until you choose.'))}</p>
+    <div class="note">${way(as.branch, tr('conflict.branch_what', 'Keeps your work as a separate project. Nothing is lost. Recommended.'))}${way(as.force, tr('conflict.force_what', 'Your version replaces the one on the server.'))}${way(as.reload, tr('conflict.reload_what', 'Your changes since the last save are thrown away.'))}</div>
   `, [
-    { label: 'Save As New Project', value: 'branch', primary: true },
-    { label: 'Overwrite Server', value: 'force' },
-    { label: 'Load Server Version', value: 'reload' },
-    { label: 'Review Later', value: 'cancel' }
+    { label: as.branch, value: 'branch', primary: true },
+    { label: as.force, value: 'force' },
+    { label: as.reload, value: 'reload' },
+    { label: as.later, value: 'cancel' }
   ]);
 
   if (choice === 'branch') {
@@ -439,35 +496,38 @@ async function showConflictDialog(cur) {
       });
       S.conflictActive = false;
       S.conflictServerDoc = null;
-      toast(`Saved local work to new project "${copyName}"`);
+      toast(tr('conflict.copied', 'Your work is saved as "{name}".', { name: copyName }));
+      S.dirty = false;            // everything is in the copy: the browser need not ask about unsaved work
       location.href = `/app.html?p=${res.id}`;
     } catch (err) {
-      toast('Failed to save project copy: ' + err.message);
+      setSave('Conflict'); toast(tr('conflict.copy_failed', 'The copy could not be saved: {error} Your work is still on this screen. Press "Conflict" to choose again.', { error: err.message }), 9000);
     }
   } else if (choice === 'force') {
+    if (isConfidential(cur?.project)) { S.project.confidential = true; window.__confidentialRefresh?.(); }      // writing over a newer save never opens the project again
     S.conflictActive = false;
     S.conflictServerDoc = null;
     await save(true);
   } else if (choice === 'reload') {
     S.conflictActive = false;
     S.conflictServerDoc = null;
-    S.undo = []; S.redo = [];      // an older step would write over the other person's work
+    S.undo = []; S.redo = []; undoCount++;      // an older step would write over the other person's work
     loadDoc(cur);
-    toast(`Loaded server revision v${curVer}`);
+    toast(tr('conflict.loaded', 'The version from the server is open.'));
   } else {
     setSave('Conflict');
-    toast('Conflict unresolved: automatic saving is paused.');
+    toast(tr('conflict.waiting', 'Saving waits until you choose. Press "Conflict" at the top to choose.'), 5000);
   }
 }
 
 async function save(force) {
+  if (S.signedOut || S.ended || S.role === 'viewer') return;     // paused: the edits stay in memory
   if (!S.dirty && !force) return;
   if (S.saving) { saveSoon(); return; }
   if (S.conflictActive && !force) {
     setSave('Conflict');
     return;
   }
-  S.saving = true; const revision = S.revision, sent = JSON.stringify(S.project); setSave('Saving…');
+  S.saving = true; const revision = S.revision, sent = JSON.stringify(S.project), saveId = Math.random().toString(36).slice(2, 12).padEnd(10, '0'); setSave('Saving…');
   try {
     const r = await api(`/api/projects/${S.id}`, {
       method: 'PUT',
@@ -476,12 +536,15 @@ async function save(force) {
         base_version: force && S.conflictServerDoc ? S.conflictServerDoc.version : S.version,
         client: (typeof ME !== 'undefined' && ME ? ME.id : ''),
         client_name: (typeof ME !== 'undefined' && ME ? ME.name : ''),
-        force: !!force
+        force: !!force,
+        save_id: saveId
       })
     });
+    S.unanswered = null;
     S.conflictActive = false;
     S.conflictServerDoc = null;
     S.version = r.version; S.base = sent; S.joins = 0;
+    resetSaveRetry();
     S.dirty = S.revision !== revision;
     if (r.recovery_degraded) {
       S.recoveryDegraded = true;
@@ -497,8 +560,10 @@ async function save(force) {
     if (S.dirty) saveSoon();
   } catch (e) {
     if (e.status === 409) {
+      resetSaveRetry();
       const cur = e.body?.current;
       S.saving = false;
+      if (ownSave(cur)) return save();
       // someone else saved first: join both people's changes and save again; the question is only asked when that cannot work
       if (cur?.project && S.base && (S.joins = (S.joins || 0) + 1) <= 4) { try { joinTheirs(cur); saveSoon(); return; } catch (err) { console.warn('join', err); } }
       if (typeof showConflictDialog === 'function') {
@@ -509,15 +574,45 @@ async function save(force) {
         setSave('Conflict');
       }
       return;
+    } else if (S.signedOut) {
+      setSave('Signed out');
+    } else if (e.body?.code === 'read_only') {
+      S.saving = false; await roleChanged('viewer'); return;
+    } else if (e.status === 404 && e.body?.detail === 'Project not found' && typeof accessEnded === 'function') {
+      S.saving = false; accessEnded(); return;
     } else {
+      if (e.network) S.unanswered = [...(S.unanswered || []), { id: saveId, sent }].slice(-5);      // the server may have it all the same
       setSave('Not saved');
-      if (typeof toast === 'function') toast(e.message);
+      if (typeof toast === 'function') toast(e.network ? tr('save.no_answer', 'Your changes are not saved yet: the server cannot be reached. They stay on this screen and saving is tried again automatically.') : e.message, e.network ? 6000 : 2600);
+      scheduleSaveRetry();
     }
   }
   S.saving = false;
 }
+/** A save whose answer got lost is found on the server by its number: it is our own work, not a colleague's. */
+function ownSave(doc) {
+  const mine = doc?.save_id && S.unanswered?.find((x) => x.id === doc.save_id);
+  if (!mine) return false;
+  S.version = doc.version; S.base = mine.sent; S.unanswered = null; S.dirty = true;
+  return true;
+}
+const saveRetry = { timer: null, attempts: 0 };
+/** A failed save keeps the edits in memory and tries again by itself, waiting longer each time (4 s up to 30 s). */
+function scheduleSaveRetry() {
+  if (saveRetry.timer || !S.dirty || S.conflictActive || S.signedOut || S.ended) return;
+  const wait = Math.min(30000, 4000 * 2 ** saveRetry.attempts);
+  saveRetry.attempts++;
+  saveRetry.timer = setTimeout(() => {
+    saveRetry.timer = null;
+    if (S.dirty && !S.saving && !S.conflictActive) save();
+  }, wait);
+}
+function resetSaveRetry() {
+  if (saveRetry.timer) { clearTimeout(saveRetry.timer); saveRetry.timer = null; }
+  saveRetry.attempts = 0;
+}
 const thumbSoon = debounce(() => {
-  if (!alt() || S.preview != null || S.overlay) return;
+  if (!alt() || S.preview != null || S.overlay || isViewer(S)) return;
   try {
     const url = scene.snapshot(320, 200);
     alt().thumb = url; S.project.thumb = url;
@@ -536,10 +631,10 @@ function joinTheirs(doc) {
   if (!S.project.alternatives.some((a) => a.id === S.altId)) S.altId = S.project.activeAlt || S.project.alternatives[0]?.id || null;
   if (!masses().some((m) => m.id === S.sel)) S.sel = null;
   const now = JSON.parse(snap()), shift = (l) => l.map((x) => JSON.stringify(mergeProjects(old, x, now).value)); S.undo = shift(undoS); S.redo = shift(redoS);
-  if (site) siteDirty = true; if (S.dirty) S.revision++;
+  if (site) siteDirty = true; if (S.dirty) S.revision++; viewOnly.keep();
   const pn = $('#pname'); if (pn && document.activeElement !== pn) pn.value = S.project.name;
   refresh();
-  const who = doc.by || tr('save.a_colleague', 'a colleague');
+  const who = whoName(doc.by) || tr('save.a_colleague', 'a colleague');
   if (had && clashes.length) toast(tr('save.both', 'You and {name} both changed {what}. Your version is kept; theirs is in the version history.', { name: who, what: [...new Set(clashes.map((c) => c.name || tr('save.the_project', 'the project settings')))].slice(0, 3).join(', ') }), 7000);
   else if (doc.by_client !== ME.id && Date.now() - joinSaid > 20000) { joinSaid = Date.now(); toast(tr('save.colleague', '{name} is changing this project too. The changes appear here by themselves.', { name: who })); }
 }
@@ -551,24 +646,65 @@ function loadDoc(doc) {
   if (!masses().some((m) => m.id === S.sel)) S.sel = null;
   siteDirty = true;
   if (typeof window !== 'undefined' && window.resWorkflow?.restoreFromProject) window.resWorkflow.restoreFromProject();
-  refresh();
+  viewOnly.keep(); refresh();
 }
+/** What this person may do here: shown at once in every tool. */
+function applyRole(role) {
+  const view = role === 'viewer'; S.role = role; document.body.classList.toggle('view-only', view); scene.locked = view;
+  if (view) { S.undo = []; S.redo = []; undoCount++; if (S.tool !== 'select') setTool('select'); viewOnly.keep(); }
+  scene.buildHandles(); const pn = $('#pname'); if (pn) pn.readOnly = view;
+  window.__toolsMenu?.place(); window.__confidentialRefresh?.();
+  if (['Saved', 'View only', 'Unsaved…', 'Saving…'].includes($('#save')?.dataset.state)) setSave(S.dirty ? 'Unsaved…' : 'Saved');
+}
+let roleAsked = false;
+/** The owner changed the role while the project is open. Nothing disappears without a word: unsaved work can be kept as an own project. */
+async function roleChanged(role) {
+  if (role === S.role) return;
+  const was = S.role;
+  if (role !== 'viewer' || !was) { if (was === 'viewer') { const doc = await api(`/api/projects/${S.id}`); S.role = role; loadDoc(doc); } applyRole(role); if (was === 'viewer') { toast(tr('view.now_edit', 'You can change this project now. Your changes are saved for everyone in it.'), 5000); } return; }
+  if (roleAsked) return;
+  roleAsked = true;
+  const lost = S.dirty ? JSON.parse(JSON.stringify(S.project)) : null; S.dirty = false; resetSaveRetry(); applyRole('viewer');
+  try {
+    const choice = await modal(tr('view.now_title', 'You can only look at this project now'), `<p style="margin-top:0">${H(tr('view.now', 'The owner changed what you may do here. You can still open everything and make your own copy.'))}</p>${lost ? `<p><b>${H(tr('access.ended_lost', 'Your last changes were not saved.'))}</b> ${H(tr('view.now_lost', 'You can keep them in a project of your own.'))}</p>` : ''}`,
+      [{ label: tr('view.go_on', 'Go on looking'), value: null, primary: !lost }, ...(lost ? [{ label: tr('view.keep_mine', 'Keep my version as my own project'), value: 'copy', primary: true }] : [])]);
+    if (choice === 'copy') { const d = await api('/api/projects', { method: 'POST', body: JSON.stringify({ project: { ...lost, name: `${lost.name} (copy)` }, client_name: ME.name }) }); location.href = `/app.html?p=${d.id}`; return; }
+    loadDoc(await api(`/api/projects/${S.id}`));
+  } catch (e) { toast(e.message, 6000); } finally { roleAsked = false; }
+}
+async function ownCopy() {
+  try { const d = await api(`/api/projects/${S.id}/duplicate`, { method: 'POST', body: '{}' }); location.href = `/app.html?p=${d.id}`; } catch (e) { toast(e.message, 5000); }
+}
+let polling = false, access = null, misses = 0;
+/** Nothing is waiting to be saved, but the server does not answer: said before the next edit, not after it. */
+function connection(there) {
+  if (there) { misses = 0; if ($('#save')?.dataset.state === 'No connection') setSave('Saved'); return; }
+  if (++misses > 1 && !S.dirty && !S.saving && ['Saved', 'View only'].includes($('#save')?.dataset.state)) setSave('No connection');
+}
+window.addEventListener('offline', () => { misses = 1; poll(); });      // asked at once: the desktop version needs no internet for its own server
+window.addEventListener('online', () => { if (S.dirty && !S.saving && saveRetry.timer) { resetSaveRetry(); save(); } poll(); });
+/** The project is closed to this person, or gone. */
+function accessEnded() { if (S.people.length) { S.people = []; renderPeople(); } access?.showEnded(); }
 async function poll() {
+  if (polling || S.signedOut || S.ended) return;
+  polling = true; const quick = { timeout: 15000 };
   try {
     if (!S.saving && !S.editing && !S.conflictActive) {
-      const v = await api(`/api/projects/${S.id}/version`);
-      if (v.version > S.version) { const doc = await api(`/api/projects/${S.id}`); if (!S.saving && !S.editing && doc.version > S.version) { if (S.base) joinTheirs(doc); else loadDoc(doc); if (S.dirty) saveSoon(); } }
+      const v = await api(`/api/projects/${S.id}/version`, quick);
+      if (v.role && v.role !== S.role) await roleChanged(v.role);
+      if (v.version > S.version) { const doc = await api(`/api/projects/${S.id}`); if (!S.saving && !S.editing && doc.version > S.version) { if (ownSave(doc)) saveSoon(); else { if (S.base) joinTheirs(doc); else loadDoc(doc); if (S.dirty) saveSoon(); } } }
     }
-    S.people = await api(`/api/projects/${S.id}/presence`, { method: 'POST', body: JSON.stringify({ client: ME.id, name: ME.name, alt: S.altId, sel: S.preview == null ? S.sel : null }) });
-    renderPeople();
-  } catch (e) { if (e.status === 404 && S.people.length) { S.people = []; renderPeople(); S.conflictActive = true; setSave('Not saved'); toast(tr('team.closed', 'You no longer have access to this project. Your last changes are not saved.'), 9000); } }
+    S.people = await api(`/api/projects/${S.id}/presence`, { ...quick, method: 'POST', body: JSON.stringify({ client: ME.id, name: ME.name, alt: S.altId, sel: S.preview == null ? S.sel : null }) });
+    renderPeople(); connection(true);
+  } catch (e) { if (e.network || e.status >= 500) connection(false); if (e.status === 404 && e.body?.detail === 'Project not found' && !isLocalId(S.id)) accessEnded(); } finally { polling = false; }
 }
 
 // ================================================================== scene
 const vp = $('#vp');
-let plotDrawing = false, teamTags = null;
+let plotDrawing = false, teamTags = null, drawView = null;
 let measuring = false; // the ruler uses the drawing tool but never adds anything
 const scene = new Scene3D(vp, {
+  crosses: (text) => toast(text, 7000),
   select: selectBuilding,
   selectScope: selectObject,
   selectContext: (ctxIdx) => selectContextBuilding(ctxIdx),
@@ -579,13 +715,14 @@ const scene = new Scene3D(vp, {
   plotEdited: (ring, fronts, label, edgeSetbacks) => applyPlotEdit(ring, fronts, label, edgeSetbacks),
   underlayCalibrate: (ptA, ptB) => openUnderlayCalibrateModal(ptA, ptB),
   hoverContext: (info) => hoverContextBuilding(info),
-  onRender: () => { updateCadAnnotations(); teamTags?.(); },
+  onRender: () => { updateCadAnnotations(); teamTags?.(); drawView?.draw(); },
   controlEdge: (i) => { if(i!=null){S.curveEdge=i;renderRight();} },
   beginEdit: () => { S.editing = true; S.editSnap = snap(); },
   live: () => liveRefresh(),
   commit: () => { S.editing = false; pushUndo(S.editSnap); commit(); },
   cancel: () => { S.editing = false; },
-  hint: () => setHint(),
+  hint: () => { setHint(); drawView?.draw(); },
+  planView: (on) => { document.getElementById('btn-view-2d')?.classList.toggle('active', on); document.getElementById('btn-view-3d')?.classList.toggle('active', !on); },
   riders: (m) => ridersOf(m),
   moveCompanions: (m) => groupCompanions(m),
   faceRange: (edge,from,through,depth) => shapeEdit?.push(edge,from,through,depth),
@@ -604,7 +741,7 @@ scene.clearBox = () => {
   const r = vp.getBoundingClientRect(); if (!r.width || !r.height) return null;
   const seen = (q) => { const el = document.querySelector(q), b = el?.getBoundingClientRect(); return b?.width && b.height && getComputedStyle(el).visibility !== 'hidden' ? b : null; };
   const pad = 18, low = seen('#over') ? null : seen('.bottom-dock-container .bottom-dock-ribbon');
-  const top = Math.max(r.top, ...['#spacio-top-bar', '.pinned-metrics-row', '#spacio-sample-badge'].map(seen).filter((b) => b && b.top < r.top + r.height / 3).map((b) => b.bottom)) + pad;
+  const top = Math.max(r.top, ...['#spacio-top-bar', '.pinned-metrics-row', '#spacio-sample-badge', 'body > .draw-bar'].map(seen).filter((b) => b && b.top < r.top + r.height / 3).map((b) => b.bottom)) + pad;
   const bottom = Math.min(r.bottom, low ? low.top : r.bottom) - pad;
   const sides = document.body.classList.contains('phone') ? [] : ['.spacio-dark-dock', '.spacio-right-ribbon'].map(seen).filter(Boolean);
   const mid = r.left + r.width / 2;
@@ -615,6 +752,8 @@ scene.clearBox = () => {
 };
 S.scene = scene;
 S.selectBuilding = selectBuilding;
+drawView = mountDrawView({ scene, host: vp, measuring: () => measuring, setTool: (t) => { plotDrawing = false; setTool(t); } });
+mountUndo({ undo, redo, canUndo: () => S.undo.length > 0, canRedo: () => S.redo.length > 0, count: () => undoCount });
 function ridersOf(m, depth = 0) {
   if (depth > 10) return [];
   const out = [];
@@ -648,9 +787,12 @@ function addMass(ring, outline=null, preset=null, path=null, elevation=0) {
   if (m.use === 'office' && !m.details) startOffice(m, { maxHeight: S.project.brief.max_height });
   startFacades([m]);
   pushUndo();
-  alt().masses.push(m); S.sel = m.id;
-  setTool('select'); commit();return true;
+  const plain = !parkingDrawing && !path, before = S.D?.gfa || 0; alt().masses.push(m); S.sel = m.id;
+  setTool('select'); commit(); sayAdded(tr('add.building', 'Building added'), m, before, plain ? [{ label: tr('add.another', 'Draw another'), run: () => window.__startShape?.('building', lastTool) }] : []); return true;
 }
+let lastTool = 'rect';
+/** "Block added: 6 floors, +6,000 m²", with Undo. */
+function sayAdded(what, m, before, more = []) { const d = (S.D?.gfa || 0) - before; undoToast(tr('add.said', '{what}: {n} floors, {sign}{area} m²', { what, n: m.floors, sign: d < 0 ? '-' : '+', area: N(Math.abs(d)) }), { more }); }
 function addPreset(kind) {
   if (!requireAlt()) return;
   pushUndo();
@@ -679,53 +821,62 @@ function dupSel() {
 function delSel() {
   const m = selected(); if (!m || S.scope || !requireAlt()) return;
   pushUndo(); alt().masses = alt().masses.filter((x) => x !== m); freeUpperParts(alt().masses, m.id); if(alt().buildingArrays)alt().buildingArrays=alt().buildingArrays.filter(g=>g.sourceId!==m.id); Object.assign(alt(),pruneBuildingGroups(alt())); S.sel = null; commit();
+  undoToast(tr('undo.deleted', '"{name}" deleted', { name: m.name || tr('undo.building', 'Building') }));
 }
-function rotateSel(deg) {
-  const m = selected(); if (!m || S.scope || !requireAlt()) return;
-  pushUndo();
-  const ids=groupTransformIds(alt(),m.id,ridersOf),c = buildingGroup(alt(),m.id)?groupCentre(alt(),ids):P.regionCentroid(m.shapes), a = (deg * Math.PI) / 180, f = (q) => P.rot(q, c, a);
-  const riders = groupCompanions(m);
-  transformBuilding(m,f); riders.forEach(o=>transformBuilding(o,f));
-  commit();
+/** The selected building with all its parts and what stands on it, moved or turned by one function: one step to undo. */
+function transformSel(make, step = true) {
+  const m = selected(); if (!m || S.scope || !requireAlt()) return false;
+  if (step) pushUndo();
+  const ids = groupTransformIds(alt(), m.id, ridersOf), c = ids.size > 1 && buildingGroup(alt(), m.id) ? groupCentre(alt(), ids) : P.regionCentroid(m.shapes), f = make(c), all = [m, ...groupCompanions(m)];
+  const was = failsNow(); all.forEach((o) => transformBuilding(o, f)); commit(); if (step) sayFails('', was); return true;
 }
-function setFloors(d) { const m = selected(); if (!m || S.scope || !requireAlt()) return; pushUndo(); m.floors = Math.max(1, Math.min(250, m.floors + d)); commit(); }
+function rotateSel(deg) { const a = (deg * Math.PI) / 180; return transformSel((c) => (q) => P.rot(q, c, a)); }
+const moveSel = (dx, dy, step) => transformSel(() => (q) => [q[0] + dx, q[1] + dy], step);
+/** Arrow keys: a held key, or presses close together, are one step to undo. */
+let nudged = { at: 0, count: -1 };
+function nudge(key, far) {
+  const v = arrowStep(key, scene.orbit.th); if (!v || !selected() || S.scope) return false;
+  const go = far ? 5 : 0.5, on = Date.now() - nudged.at < 1500 && nudged.count === undoCount && nudged.sel === S.sel;
+  if (!moveSel(v[0] * go, v[1] * go, !on)) return false; nudged = { at: Date.now(), count: undoCount, sel: S.sel }; return true;
+}
+function setFloors(d) { const m = selected(); if (!m || S.scope || !requireAlt()) return; pushUndo(); m.floors = Math.max(1, Math.min(250, m.floors + d)); const was = failsNow(); commit(); sayFails(tr('floors.now', '{n} floors.', { n: m.floors }), was, true); }
+const failsNow = () => new Set((S.D ? dotReasons(S.D) : []).map((c) => c.rule));
+/** After a change: which checks it broke, in words, with Undo. Without a new failed check only the short text, or nothing. */
+function sayFails(text, was, always = false) { const now = (S.D ? dotReasons(S.D) : []).filter((c) => !was.has(c.rule)).map((c) => c.text); if (now.length || always) undoToast([text, now.length ? tr('fails.new', 'Now not met: {what}.', { what: now.slice(0, 2).join('; ') }) : ''].filter(Boolean).join(' ')); }
+const moveBar = mountMoveBar({ usable: () => S.tool === 'select' && S.preview == null && !S.scope && !!selected(), move: (x, y) => moveSel(x, y), turn: (a) => rotateSel(a), toast });
 let parkingDrawing=null,parkingEntryDrawing=null,parkingMode='surface',parkingLotId='primary';
 /** What the ruler found: nothing is stored. */
 function showMeasure(ring) {
   const around = ring.reduce((t, p, i) => { const q = ring[(i + 1) % ring.length]; return t + Math.hypot(q[0] - p[0], q[1] - p[1]); }, 0);
-  toast(tr('tool.measure_result', 'Around: {length} m. Area: {area} m².', { length: N(around, 1), area: N(Math.abs(P.area2(ring)) / 2) }), 9000);
   setTool('select');
+  toast(tr('tool.measure_result', 'Around: {length} m. Area: {area} m².', { length: N(around, 1), area: N(P.ringArea(ring)) }), 9000);
 }
 function setTool(t) { measuring=false; if(t==='select')document.getElementById('btool-measure')?.classList.remove('active'); parkingDrawing=null;parkingEntryDrawing=null;window.__landscapeShape=null;window.__landscapePath=null; if(t==='select'){const sc=document.getElementById('shape-chooser');if(sc)sc.style.display='none';} if(t!=='select'){if($('#over'))closeOver();S.scope=null;scene.scopeSelection=false;}S.tool = t; scene.setTool(t); renderTools();renderRight();setHint(); window.__landscapePanelRefresh?.(); }
 
 // ================================================================== alternatives
-/** A copied design keeps its streets and its phases; the copied buildings have ids of their own. */
-function carryOver(from, to) {
-  if (!from || !to) return;
-  if (from.streets) to.streets = structuredClone(from.streets);
-  if (from.phases) { const id = Object.fromEntries(from.masses.map((m, i) => [m.id, to.masses[i]?.id])); to.phases = { ...structuredClone(from.phases), of: Object.fromEntries(Object.entries(from.phases.of || {}).filter(([k]) => id[k]).map(([k, v]) => [id[k], v])) }; }
-}
 function newAlt(name, ms, from) {
   const a = { id: uid(), name, created: Date.now(), masses: JSON.parse(JSON.stringify(ms || [])), from: from || '' };
+  if (S.project.alternatives.length) pushUndo(); else { S.undo = []; S.redo = []; undoCount++; }      // the steps before a copy stay; one more undo takes the copy away
   const ids = new Map(), source = S.project.alternatives.find((q) => q.masses === ms);
   a.masses.forEach((m) => { const id = uid(); ids.set(m.id, id); m.id = id; });
   for (const m of a.masses) if (ids.has(m.homeOf)) m.homeOf = ids.get(m.homeOf);      // upper floors stay with their house
   if (source) copyViews(S.project, source, a, ids);
   S.project.alternatives.push(a);
-  S.altId = a.id; S.project.activeAlt = a.id; S.sel = null; S.undo = []; S.redo = [];
+  S.altId = a.id; S.project.activeAlt = a.id; S.sel = null;
   S.preview = null;
   markDirty();
   return a;
 }
 function switchAlt(id) {
   if (id === S.altId) return;
-  S.altId = id; S.project.activeAlt = id; S.sel = null; S.undo = []; S.redo = []; S.preview = null; clearOverlay();
+  S.altId = id; S.project.activeAlt = id; S.sel = null; undoCount++; S.preview = null; clearOverlay();
   const targetAlt = S.project?.alternatives?.find(a => a.id === id);
   if (targetAlt?.curvedGreens?.length && S.project?.site?.context) {
     S.project.site.context.greens = targetAlt.curvedGreens;
     siteDirty = true;
   }
   showVillaSite(targetAlt);
+  viewOnly.keep();
   refresh();
 }
 /** Villa plots and inner roads belong to one design (made by Quick start): show the ones of the design in view. */
@@ -734,14 +885,20 @@ function showVillaSite(a) {
   Object.assign(S.project.site, a?.villaSite ? structuredClone(a.villaSite) : { villaSubPlots: [], villaRoads: [] });
   siteDirty = true;
 }
+function copyAlt(a) { const n = newAlt(copyName(a.name, S.project.alternatives.map((x) => x.name)), a.masses, a.from); carryOver(a, n); siteDirty = true; refresh(); toast(tr('top.copied', '"{name}" is a copy of "{from}".', { name: designName(n.name), from: designName(a.name) }), 4000); return n; }
+/** "+" beside the designs: an empty one, or a copy of the one in view. */
+async function addDesign() {
+  const a = alt(), v = await modal(tr('top.new_design', 'New design'), `<p class="muted">${H(tr('top.new_how', 'Start with an empty plot, or go on from the design you see now.'))}</p>`, [{ label: tr('common.cancel', 'Cancel'), value: null }, { label: tr('top.new_empty', 'Empty design'), value: 'empty', primary: !a }, ...(a ? [{ label: tr('top.new_copy', 'Copy of this design'), value: 'copy', primary: true }] : [])]);
+  if (v === 'copy' && a) copyAlt(a); else if (v === 'empty') { newAlt(freeName(S.project.alternatives.map((x) => x.name)), []); S.panel = 'design'; refresh(); }
+}
 async function altMenu(a) {
   const v = await modal(a.name, '<p class="muted">What would you like to do with this design?</p>', [
     { label: 'Delete', value: 'del' }, { label: 'Duplicate', value: 'dup' }, { label: 'Rename', value: 'ren', primary: true }]);
   if (v === 'ren') { const n = await promptText('Rename design', a.name); if (n) { a.name = n; markDirty(); renderAlts(); } }
-  if (v === 'dup') { carryOver(a, newAlt(`${a.name} copy`, a.masses, a.from)); refresh(); }
+  if (v === 'dup') copyAlt(a);
   if (v === 'del') {
     const ok = await modal('Delete design?', `<p>“${H(a.name)}” will be removed from the project. Ctrl+Z brings it back.</p>`, [{ label: 'Cancel', value: false }, { label: 'Delete', value: true, primary: true }]);
-    if (ok) { pushUndo(); S.project.alternatives = S.project.alternatives.filter((x) => x !== a); if (S.altId === a.id) S.altId = S.project.alternatives[0]?.id || null; S.project.activeAlt = S.altId; markDirty(); refresh(); }
+    if (ok) { pushUndo(); S.project.alternatives = S.project.alternatives.filter((x) => x !== a); if (S.altId === a.id) S.altId = S.project.alternatives[0]?.id || null; S.project.activeAlt = S.altId; markDirty(); refresh(); undoToast(tr('undo.deleted', '"{name}" deleted', { name: designName(a.name) })); }
   }
 }
 
@@ -750,17 +907,29 @@ function renderAlts() {
   const el = $('#alts');
   const list = S.project.alternatives;
   el.innerHTML = list.map((a) => {
-    const fails = a.id === S.altId && S.D ? limitFails(S.D.checks) : a.kpi?.limits ?? a.kpi?.fails;
-    return `<button class="alt ${a.id === S.altId && S.preview == null ? 'on' : ''}" data-id="${a.id}" title="${H(designName(a.name))} · ${tr('top.alt_title', 'Click to open · double-click for options')}"><span class="dot ${fails ? 'bad' : ''}"></span><span class="alt-name">${H(designName(a.name))}</span></button>`;
-  }).join('') + `<button class="btn sm" id="newAlt" title="${tr('top.new_design_title', 'New empty design')}" aria-label="${tr('top.new_design_title', 'New empty design')}">${icon('plus')}</button>`;
+    const fails = a.id === S.altId && S.D ? limitFails(S.D.checks) : a.kpi?.limits ?? a.kpi?.fails ?? (a.masses.length ? limitsKnown(a) : 0);
+    return `<button class="alt ${a.id === S.altId && S.preview == null ? 'on' : ''}" data-id="${a.id}" ${fails ? `aria-label="${H(designName(a.name))}, ${H(tr('dot.label', 'checks not met: {n}', { n: fails }))}"` : `title="${H(designName(a.name))} · ${tr('top.alt_title', 'Click to open · double-click for options')}"`}><span class="dot ${fails ? 'bad' : fails == null || !a.masses.length ? 'unknown' : ''}"></span><span class="alt-name">${H(designName(a.name))}</span></button>`;
+  }).join('') + `<button class="btn sm" id="newAlt" title="${tr('top.new_title', 'New design: empty or a copy')}" aria-label="${tr('top.new_title', 'New design: empty or a copy')}">${icon('plus')}</button>`;
   el.querySelectorAll('.alt').forEach((b) => {
     b.onclick = () => switchAlt(b.dataset.id);
     b.ondblclick = () => altMenu(list.find((a) => a.id === b.dataset.id));
+    b.onkeydown = (e) => { if (e.key === 'F2') { e.preventDefault(); altMenu(list.find((a) => a.id === b.dataset.id)); } };
     b.oncontextmenu = (e) => { e.preventDefault(); altMenu(list.find((a) => a.id === b.dataset.id)); };
   });
   el.classList.toggle('many', list.length > 5);
   if (list.length > 5) { const on = $('.alt.on', el); if (on) el.scrollLeft += on.getBoundingClientRect().left - el.getBoundingClientRect().left - (el.clientWidth - on.offsetWidth) / 2; }
-  $('#newAlt').onclick = async () => { const n = await promptText('New design', `Design ${list.length + 1}`, 'Start empty, then draw buildings or add a tower or podium.'); if (n) { newAlt(n, []); S.panel = 'design'; refresh(); } };
+  setupDots();
+  $('#newAlt').onclick = addDesign;
+}
+/** Failed limits of a design that was never opened, when a comparison has worked out its figures; null when nobody knows yet. */
+function limitsKnown(a) { const D = optionFigures.size ? optionFigures.get(figuresKey(a)) : null; return D ? limitFails(D.checks) : null; }
+let designDots = null;
+/** What is not met in a design, on its tab. The design in view has its figures; those of another are worked out when asked. */
+function setupDots() {
+  designDots ||= setupDesignDots({ host: $('#alts'), name: (id) => S.project.alternatives.find((a) => a.id === id)?.name || '',
+    figures: async (id) => { if (id === S.altId && S.preview == null) return S.D; await figuresReady(); return computeAllOptions().find((r) => r.a.id === id)?.D; },
+    openChecks: (id) => { if (id !== S.altId) switchAlt(id); S.panel = 'checks'; openSpacioDrawer('studio'); } });
+  syncDesignUrl();
 }
 function renderPeople() {
   teamTags?.();
@@ -776,7 +945,7 @@ function renderPeople() {
 const PANELS = [['site', 'Site'], ['brief', 'Brief'], ['design', 'Design'], ['building', 'Building'], ['objects','Objects'], ['parking','Parking'], ['schedule', 'Schedule'], ['analyse', 'Analyse'], ['checks', 'Checks'], ['drawings', 'Drawings'], ['compare', 'Compare'], ['export', 'Export']];
 function renderRail() {
   $('#rail').innerHTML = PANELS.map(([k, l]) => `<button data-k="${k}" class="${S.panel === k ? 'on' : ''}">${icon(['building','objects','parking'].includes(k) ? 'cube' : k === 'schedule' ? 'compare' : k==='parking'?'building':k)}${tr(`nav.${k}`, l)}</button>`).join('');
-  $$('#rail button').forEach((b) => (b.onclick = () => { S.panel = b.dataset.k; if (S.panel !== 'site') map?.show(false); renderRail(); renderLeft(); if (S.panel === 'drawings') openDrawings(); if (S.panel === 'compare') openCompare(); }));
+  $$('#rail button').forEach((b) => (b.onclick = () => { if (b.dataset.k === 'export') { window.openSpacioDrawer('interop'); return; } S.panel = b.dataset.k; if (S.panel !== 'site') map?.show(false); renderRail(); renderLeft(); if (S.panel === 'drawings') openDrawings(); if (S.panel === 'compare') openCompare(); }));
 }
 function renderLeft() {
   if($('#over')&&!['drawings','compare'].includes(S.panel))closeOver();
@@ -786,6 +955,46 @@ function renderLeft() {
   const f = { site: paneSite, brief: paneBrief, design: paneDesign, building: paneBuilding, objects:paneObjects, parking:paneParking, schedule: paneSchedule, analyse: paneAnalyse, checks: paneChecks, drawings: paneDrawings, compare: paneCompare, export: paneExport }[S.panel];
   $('#left').innerHTML = `<div class="pane">${f()}</div>`;
   ({ site: bindSite, brief: bindBrief, design: bindDesign, building: bindBuilding, objects:bindObjects, parking:bindParking, schedule: bindSchedule, analyse: bindAnalyse, checks: bindChecks, drawings: bindDrawings, compare: bindCompare, export: bindExport }[S.panel])();
+  rememberView();
+}
+
+// ================================================================== workspace state
+// The active design is part of the address (?p=<project>&a=<design>), so links, bookmarks and refreshes
+// reopen the same design. The view around it (plan/3D, left panel, statistics tab) is remembered per
+// project in this browser only; nothing extra is sent to the server.
+const STAT_TABS = ['building', 'site', 'space', 'element', 'parking', 'terrain'];
+const RESTORABLE_PANELS = PANELS.map(([k]) => k).filter((k) => !['drawings', 'compare'].includes(k));  // those two open overlays
+const VIEW_RULES = { panels: RESTORABLE_PANELS, tabs: STAT_TABS };
+let workspaceReady = false;      // view is only written after the first load has chosen what to show
+function localStore() { try { return window.localStorage; } catch (_) { return null; } }
+function workspaceView() {
+  return {
+    plan: !!scene?.orbit && scene.orbit.ph < 0.1,     // top-down plan view (scene.fit(true) / scene.view('top'))
+    panel: S.panel,
+    statTab: $('.stat-tab-btn.active')?.dataset.statTab || null,
+  };
+}
+function rememberView() {
+  if (!workspaceReady || !S.project) return;
+  writeView(localStore(), S.id, workspaceView(), VIEW_RULES);
+}
+function applyStatTab(name) {
+  if (!STAT_TABS.includes(name)) return false;
+  $$('.stat-tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.statTab === name));
+  return true;
+}
+function syncDesignUrl() {
+  if (!S.id || !S.project) return;
+  try {
+    const altId = S.project.alternatives?.some((a) => a.id === S.altId) ? S.altId : null;
+    const next = withDesignInUrl(location.href, S.id, altId);
+    if (next !== location.href) history.replaceState(history.state, '', next);
+  } catch (_) { /* the address bar is a convenience; never block the workspace */ }
+}
+function showPlanView(plan) {
+  if (plan) scene.fit(true); else scene.fit();
+  document.getElementById('btn-view-2d')?.classList.toggle('active', !!plan);
+  document.getElementById('btn-view-3d')?.classList.toggle('active', !plan);
 }
 function activeParkingLayoutSettings() {return parkingMode==='surface'?S.D.parking.surfaceLots.find(l=>l.id===parkingLotId)?.settings||{}:S.project.parking;}
 function activeParkingLayout() {return parkingMode==='surface'?(S.D.parking.surfaceLots.find(l=>l.id===parkingLotId)?.layout||S.D.parking.surfaceLots[0].layout):S.D.parking.layout;}
@@ -922,10 +1131,10 @@ function bindPlotEdit(root) {
   const s = S.project.site, q = (sel) => [...root.querySelectorAll(sel)];
   const fixOrientation = () => plotForEdit();   // edge numbers in the table are counter-clockwise
   q('[data-edge]').forEach((c) => (c.onchange = () => {
-    fixOrientation();
+    fixOrientation(); pushUndo();
     s.frontEdges = q('[data-edge]').filter((x) => x.checked).map((x) => +x.dataset.edge);
     if (!s.frontEdges.length) { s.frontEdges = [0]; toast('At least one edge must be on a road. Edge 1 is used.'); }
-    pushUndo(); markDirty(); siteDirty = true; refresh();
+    markDirty(); siteDirty = true; refresh();
   }));
   q('[data-edge-len]').forEach((inp) => (inp.onchange = () => {
     const ring = plotForEdit(); if (!ring) return;
@@ -973,7 +1182,10 @@ function bindPlotEdit(root) {
   q('[data-plot-shape-kind]').forEach((sel) => (sel.onchange = (e) => { plotShapeKind = e.target.value; renderPlotEditors(); }));
   q('[data-plot-dim]').forEach((inp) => (inp.onchange = () => { const v = inp.value === '' ? null : parseFloat(inp.value); plotShapeDims[inp.dataset.plotDim] = Number.isFinite(v) ? v : null; }));
   q('[data-plot-shape-apply]').forEach((b) => (b.onclick = () => {
-    try { setPlot(null, plotFromDimensions(plotShapeKind, plotShapeDims), (PLOT_SHAPES.find(([k]) => k === plotShapeKind) || [0, 'Plot'])[1]); }
+    try {
+      const at = middleOf(s); setPlot(null, plotFromDimensions(plotShapeKind, plotShapeDims), (PLOT_SHAPES.find(([k]) => k === plotShapeKind) || [0, 'Plot'])[1]);
+      if (at) { s.origin = originFor(s.plot, at.lat, at.lon); siteDirty = true; markDirty(); refresh(); if (scene.groundMap) showGroundMap(true); importContext(250, { quiet: true, fronts: false }); }      // it stays where the plot was
+    }
     catch (err) { toast(err.message); }
   }));
 }
@@ -1077,7 +1289,7 @@ async function loadSiteUnderlayImage(file) {
   try {
     const img = new Image();
     img.src = objUrl;
-    await img.decode();
+    try { await img.decode(); } catch { toast(tr('underlay.bad_picture', '"{name}" cannot be opened as a picture. Try a PNG or JPG file.', { name: file.name }), 5000); return; }
     const k = Math.min(1, 2048 / Math.max(img.width || 1, img.height || 1));
     const cv = document.createElement('canvas');
     cv.width = Math.max(1, Math.round(img.width * k));
@@ -1238,7 +1450,7 @@ function bindSite() {
   bindUnderlayControls(document.getElementById('left') || document);
   $('#importTer') && ($('#importTer').onclick = () => importTerrain(+$('#radius').value));
   $('#slopeTer') && ($('#slopeTer').onclick = () => openSyntheticTerrainModal());
-  $('#flatTer') && ($('#flatTer').onclick = () => { pushUndo(); s.terrain = null; s.platform = null; s.gradingPads = []; clearOverlay(); siteDirty = true; S.analysis = {}; markDirty(); refresh(); });
+  $('#flatTer') && ($('#flatTer').onclick = () => { pushUndo(); s.terrain = null; s.platform = null; s.gradingPads = []; clearOverlay(); siteDirty = true; S.analysis = {}; markDirty(); refresh(); undoToast(tr('slope.off', 'The ground is flat again.')); });
   $('#showCF') && ($('#showCF').onclick = () => { if (S.overlay === 'earth') clearOverlay(); else showEarth(); renderLeft(); });
   $('#platIn') && ($('#platIn').onchange = (e) => { const v = parseFloat(e.target.value); setTimeout(() => { s.platform = isFinite(v) ? v : null; siteDirty = true; S.analysis = {}; markDirty(); refresh(); if (S.overlay === 'earth') showEarth(); }, 0); });
   $('#platAuto') && ($('#platAuto').onclick = () => { s.platform = null; siteDirty = true; S.analysis = {}; markDirty(); refresh(); if (S.overlay === 'earth') showEarth(); });
@@ -1275,9 +1487,9 @@ function bindSite() {
     const q = $('#addr').value.trim(); if (!q) return;
     $('#addrRes').innerHTML = '<div class="small muted">Searching…</div>';
     try {
-      const rows = await api('/api/geocode?q=' + encodeURIComponent(q));
+      const rows = await api('/api/geocode?q=' + encodeURIComponent(q), { timeout: 15000 });
       $('#addrRes').innerHTML = rows.length ? rows.map((r, i) => `<button class="card click small" style="text-align:left" data-i="${i}">${H(r.name)}</button>`).join('') : '<div class="small muted">Nothing found.</div>';
-      $$('#addrRes [data-i]').forEach((b) => (b.onclick = () => { const r = rows[+b.dataset.i]; s.address = r.name; markDirty(); openMap(); map.goTo(r.lat, r.lon, 18); $('#addrRes').innerHTML = `<div class="note">Now draw the plot on the map: <b>Draw plot</b>, click the corners, double-click to finish.</div>`; }));
+      $$('#addrRes [data-i]').forEach((b) => (b.onclick = () => { const r = rows[+b.dataset.i]; foundPlace(r); openMap(); map.goTo(r.lat, r.lon, 18); $('#addrRes').innerHTML = `<div class="note">Now draw the plot on the map: <b>Draw plot</b>, click the corners, double-click to finish.</div>`; }));
     } catch (e) { $('#addrRes').innerHTML = `<div class="note bad">${H(e.message)}</div>`; }
   };
   $('#addrGo').onclick = search; $('#addr').onkeydown = (e) => { if (e.key === 'Enter') search(); };
@@ -1464,6 +1676,7 @@ async function importGisPlot(f) {
     const text = await f.text();
     let r = plotsFromFile(text, f.name);
     if (r.needsCrs) {
+      if (!plotsFromFile(text, f.name, 'local').plots.length) throw new Error(tr('file.no_plot', 'No plot was found in {file}. It needs a closed outline.', { file: f.name }));      // said before asking for its coordinates
       let crs = 3997;
       const onPick = (e) => { if (e.target.id === 'gisCrs') crs = e.target.value === 'local' ? 'local' : +e.target.value; };
       document.addEventListener('change', onPick);
@@ -1490,29 +1703,103 @@ async function importGisPlot(f) {
     if (pl.origin) { await importContext(250); importTerrain(250); }
   } catch (err) { toast(err.message, 6000); }
 }
+/** Asks before a plot that can hardly be meant, or one that takes the place of a plot with designs. true, 'again' (draw it again) or false. */
+async function askNewPlot(ring) {
+  const doubt = plotDoubt(ring), again = { label: tr('plot.again', 'Draw again'), value: 'again', primary: true };
+  if (doubt?.kind === 'crossed') { await modal(tr('plot.crossed', 'The sides of this plot cross each other'), `<p>${H(tr('plot.crossed_text', 'A plot needs sides that do not cross. Draw it again, going round the plot in one direction.'))}</p>`, [again]); return 'again'; }
+  if (doubt) {
+    const v = await modal(tr('plot.sure', 'Your plot is {area}. Is this right?', { area: areaText(doubt.area) }), `<p>${H(doubt.kind === 'huge' ? tr('plot.huge', 'That is larger than 100 hectares.') : tr('plot.tiny', 'That is smaller than 50 m².'))}</p>`, [{ label: tr('plot.keep', 'Keep it'), value: 'keep' }, again]);
+    if (v !== 'keep') return 'again';
+  }
+  if (S.project.alternatives.some((a) => a.masses.length)) {
+    const v = await modal(tr('plot.replace', 'Replace the {size} plot?', { size: sizeText(S.project.site.plot) }), `<p>${H(tr('plot.replace_text', 'Your designs stay where they are and may no longer fit.'))}</p>`, [{ label: tr('common.cancel', 'Cancel'), value: false }, { label: tr('plot.replace_do', 'Replace'), value: true, primary: true }]);
+    if (!v) return false;
+  }
+  return true;
+}
 function openMap() {
   if (!window.L) { toast('The map library did not load.'); return; }
   if (!map) map = new SiteMap(vp, {
-    plot: async (pts) => { const r = plotFromLatLon(pts); setPlot(r.origin, r.plot); await importContext(250); importTerrain(250); },
-    close: () => { map.show(false); refresh(); },
+    ask: askNewPlot,
+    plot: async (pts) => {
+      const has = S.project.alternatives.some((a) => a.masses.length), r = has ? plotForDesigns(pts, S.project.site) : plotFromLatLon(pts), first = siteStartOpen();
+      setPlot(r.origin, r.plot);
+      if (first) { closeSiteStart(); usePlainModel(true); toSite(); }
+      if (first) showLoading(vp);
+      if (!first) undoToast(tr('plot.new', 'New plot: {area}', { area: areaText(plotArea(S.project.site)) }));
+      showGroundMap(true); await around({ quiet: first || has });
+      if (first) nextStep();
+    },
+    cancelled: () => { if (S.project.site.origin) map.showSite(S.project.site); },
+    close: () => { map.stopPlace?.(); if (map.drawing) map.stopDraw(); closeSiteStart(); map.show(false); refresh(); },
     pick: () => {},
   });
   S.map = map;
   map.show(true);
-  if (S.project.site.origin) map.showSite(S.project.site);
+  if (S.project.site.origin || !siteStartOpen()) map.showSite(S.project.site);
+}
+const toSite = () => { map.show(false); refresh(); scene.fit(); };
+/** What was typed as address, unless it is the text every new project starts with. */
+const typedAddress = () => { const a = String(S.project.site.address || '').trim(); return /^dubai, uae$/i.test(a) ? '' : a; };
+const foundPlace = (r) => { S.project.site.found = { lat: r.lat, lon: r.lon, name: r.name || '' }; if (r.name) S.project.site.address = r.name; markDirty(); };
+/** The new project: the map with one question. The short form with width and depth is one click away. */
+function startOnMap() {
+  openMap(); if (!map) { openQuickStart(); return; }
+  openSiteStart({
+    host: map.wrap, address: typedAddress(), goTo: (lat, lon) => map.goTo(lat, lon, 18), draw: () => map.startDraw(), place: foundPlace,
+    size: () => { if (map.drawing) map.stopDraw(); if (map.map.getZoom() >= 16 && !S.project.site.found) { const c = map.map.getCenter(); foundPlace({ lat: c.lat, lon: c.lng }); } map.show(false); refresh(); openQuickStart(); },
+    skip: () => { if (map.drawing) map.stopDraw(); map.show(false); refresh(); S.project.quickStart = { ...S.project.quickStart, skipped: true }; markDirty(); },
+  });
+}
+/** "Place it": the plot is moved and turned on the map. The designs go with it. */
+function placePlot() {
+  openMap(); if (!map) return; const s = S.project.site;
+  startPlace(map, {
+    site: s, at: middleOf(s) || (s.found ? { lat: s.found.lat, lon: s.found.lon } : null), address: typedAddress(),
+    cancel: () => toSite(),
+    done: async ({ lat, lon, angle, address }) => {
+      pushUndo(); turnProject(S.project, angle); s.origin = originFor(s.plot, lat, lon); s.found = { lat, lon, name: address || s.found?.name || '' }; if (address) s.address = address;
+      s.context = { buildings: [], roads: [], greens: [], waters: [] }; s.imported = null; s.terrain = null; s.platform = null;
+      S.analysis = {}; clearOverlay(); siteDirty = true; markDirty(); toSite();
+      undoToast(angle ? tr('place.placed_turned', 'The plot is on its place, turned by {n}°.', { n: angle }) : tr('place.placed', 'The plot is on its place.'));
+      showGroundMap(true); await around({ quiet: true, fronts: false }); viewAround();
+    },
+  });
+}
+/** A plot of a known size gets the place that was chosen before. Its exact place is asked for afterwards. */
+function sizeOnPlace() {
+  const s = S.project.site; if (s.origin || !s.found) return false;
+  s.origin = originFor(s.plot, s.found.lat, s.found.lon); return true;
+}
+/** The surroundings of the plot, with a way out while they are on the way. */
+function around(o) {
+  const stop = new AbortController(); document.getElementById('next-step')?.addEventListener('click', (e) => { if (e.target.closest('[data-n="stop"]')) stop.abort(); });
+  return Promise.all([importContext(250, { ...o, signal: stop.signal }), importTerrain(250, { ...o, signal: stop.signal })]);
+}
+/** A step back, so that the plot is seen among its neighbours. */
+function viewAround() { scene.fit(); if (S.project.site.context?.buildings?.length) { scene.orbit.r *= 1.9; scene.orbit.ph = Math.min(scene.orbit.ph, 0.95); scene.place(); } }
+function nextStep() {
+  const s = S.project.site, c = s.context || {}, got = s.imported ? { buildings: c.buildings.length, roads: c.roads.length, assumed: heightsKnown(c.buildings).assumed } : null;
+  viewAround();
+  showNextStep(vp, { area: plotArea(s), got, flat: !s.terrain, options: openQuickStart, own: () => document.getElementById('btool-building')?.click(), retry: async () => { showLoading(vp); await around({ quiet: true }); nextStep(); } });
+}
+/** After an undo the plot may have another place, or none: the street map under it goes with it. */
+function groundFollows() {
+  if (!scene.groundMap || !groundKey) return; const s = S.project.site; if (groundKey === JSON.stringify([s.origin, s.plot])) return;
+  if (s.origin) showGroundMap(true); else { groundKey = ''; scene.setGroundMap(null); document.getElementById('gmap-under')?.setAttribute('aria-pressed', 'false'); const c = document.getElementById('gmap-credit'); if (c) c.hidden = true; }
 }
 /** The street map under the 3D model: on, off, or drawn again after the plot has moved. */
 let groundKey = '';
 async function showGroundMap(on, { silent = false } = {}) {
   const s = S.project.site, btn = document.getElementById('gmap-under'), credit = document.getElementById('gmap-credit'), set = (v) => { btn?.setAttribute('aria-pressed', String(v)); vp.append(credit); credit.hidden = !v; };
-  if (!on) { groundKey = ''; scene.setGroundMap(null); set(false); return; }
-  if (!s.origin) { if (!silent) toast(tr('gmap.no_place', 'This plot has no place on the map yet. Open the map and draw it there first.'), 5000); return; }
+  const keep = (v) => { if (!silent && S.project.display?.ground_map !== v) { S.project.display = { ...S.project.display, ground_map: v }; markDirty(); } };     // so that it is there when the project opens again
+  if (!on) { groundKey = ''; scene.setGroundMap(null); set(false); keep(false); return; }
+  if (!s.origin) { if (silent) return; window.closeAllSpacioDrawers?.(); placePlot(); toast(tr('gmap.no_place_yet', 'This plot has no place on the map yet. Put it there first.'), 5000); return; }
   const key = groundKey = JSON.stringify([s.origin, s.plot]);
   const pic = await groundPicture(s);
   if (groundKey !== key) return;                                   // switched off or moved while it loaded
   if (!pic) { groundKey = ''; scene.setGroundMap(null); set(false); if (!silent) toast(tr('gmap.not_loaded', 'The street map could not be loaded. Check the internet connection.'), 5000); return; }
-  scene.setGroundMap(pic); set(true);
-  if (s.terrain && !silent) toast(tr('gmap.flat', 'The street map lies flat. On sloping ground parts of it are hidden.'), 5000);
+  scene.setGroundMap(pic); set(true); keep(true);
 }
 function setPlot(origin, plot, label, holes = []) {
   if (!Array.isArray(plot) || plot.length < 3 || plot.some((p) => !p.every(Number.isFinite)) || !P.isSimple(plot) || P.ringArea(plot) < 1) { toast('Use a valid closed plot of at least 1 m².'); return; }
@@ -1526,22 +1813,22 @@ function setPlot(origin, plot, label, holes = []) {
   if (!origin && label) { s.origin = null; s.context = { buildings: [], roads: [], greens: [], waters: [] }; s.terrain = null; s.platform = null; }
   S.analysis = {}; clearOverlay();
   siteDirty = true; markDirty(); refresh(); scene.fit();
-  if (label) toast(`Plot set: ${label}, ${N(P.ringArea(s.plot))} m²`);
+  if (label) undoToast(tr('plot.set', 'Plot set: {label}, {area}', { label, area: areaText(P.ringArea(s.plot)) }));
 }
-async function importTerrain(radius) {
+async function importTerrain(radius, { quiet = false, signal } = {}) {
   const s = S.project.site;
   if (!s.origin) { toast('Draw the plot on the map first.'); return; }
-  toast('Importing ground levels…', 8000);
+  if (!quiet) toast('Importing ground levels…', 8000);
   try {
     const g = gridPoints(s.origin, Math.max(150, radius), 33);
-    const r = await api('/api/elevation', { method: 'POST', body: JSON.stringify({ lats: g.pts.map((p) => p.lat), lons: g.pts.map((p) => p.lon) }) });
+    const r = await api('/api/elevation', { timeout: 70000, signal, method: 'POST', body: JSON.stringify({ lats: g.pts.map((p) => p.lat), lons: g.pts.map((p) => p.lon) }) });
     if (!r.elevation || r.elevation.length !== g.pts.length) throw new Error('Terrain data was incomplete.');
     s.terrain = makeTerrain(g, r.elevation, r.source);
     s.platform = null;
     siteDirty = true; S.analysis = {}; bvhCache = null; markDirty(); refresh();
     const e = S.D.earth;
-    toast(`Terrain imported: plot ground ${N(e.min, 1)}–${N(e.max, 1)} m, platform ${N(e.platform, 2)} m`);
-  } catch (e) { toast(e.message, 5000); }
+    if (!quiet) toast(`Terrain imported: plot ground ${N(e.min, 1)}–${N(e.max, 1)} m, platform ${N(e.platform, 2)} m`);
+  } catch (e) { if (!quiet) toast(e.message, 5000); }
 }
 function openSyntheticTerrainModal() {
   const s = S.project.site;
@@ -1653,12 +1940,12 @@ function showEarth() {
   scene.setOverlay(A.overlayMesh(samples, vals, ramp, -m, m));
   renderLegend({ title: hasPads ? 'Earthworks: natural minus graded pads (m)' : 'Earthworks: ground minus platform (m)', ramp, min: `fill ${N(m, 1)}`, max: `cut ${N(m, 1)}`, note: `Cut ${N(S.D.earth.cut)} m³ · fill ${N(S.D.earth.fill)} m³` });
 }
-async function importContext(radius) {
+async function importContext(radius, { quiet = false, fronts: sides = true, signal } = {}) {
   const s = S.project.site;
   if (!s.origin) { toast('Draw the plot on the map first.'); return; }
-  toast('Importing surroundings from OpenStreetMap…', 8000);
+  if (!quiet) toast('Importing surroundings from OpenStreetMap…', 8000);
   try {
-    const data = await api('/api/osm', { method: 'POST', body: JSON.stringify(bboxAround(s.origin, radius)) });
+    const data = await api('/api/osm', { timeout: 70000, signal, method: 'POST', body: JSON.stringify(bboxAround(s.origin, radius)) });
     s.context = parseOSM(data, s.origin, s.plot);
     s.imported = Date.now();
     // road edges: plot edges with a road running alongside
@@ -1669,11 +1956,11 @@ async function importContext(radius) {
       const near = s.context.roads.some((rd) => rd.kind !== 'footway' && rd.kind !== 'path' && rd.pts.some((p, k) => k && P.segDist(mid, rd.pts[k - 1], p) < 22));
       if (near) fronts.push(i);
     });
-    if (fronts.length) s.frontEdges = fronts;
+    if (fronts.length && sides) s.frontEdges = fronts;       // a place that is not exact says nothing about the road side
     siteDirty = true; S.analysis = {}; markDirty(); refresh();
     if (map) map.showSite(s);
-    toast(`Imported ${s.context.buildings.length} buildings, ${s.context.roads.length} roads, ${s.context.greens.length} green and ${s.context.waters.length} water areas`);
-  } catch (e) { toast(e.message, 5000); }
+    if (!quiet) toast(`Imported ${s.context.buildings.length} buildings, ${s.context.roads.length} roads, ${s.context.greens.length} green and ${s.context.waters.length} water areas`);
+  } catch (e) { if (!quiet) toast(e.message, 5000); }
 }
 
 // ---------------------------------------------------------------- brief
@@ -1711,7 +1998,7 @@ function paneBrief() {
   h+=`<div class="sec"><h3>${tr('brief.floor_layout', 'Floor layout settings')}</h3><div class="fields">${UNIT_FIELDS.map(([k,l,u,st])=>num('units.'+k,l,u,st,p.units[k])).join('')}</div></div>`;
   h += `<div class="sec"><h3>${tr('nav.parking', 'Parking')}</h3><div class="fields">${PARKING_FIELDS.map(([k, l, u, st]) => num('parking.' + k, l, u, st, p.parking[k])).join('')}</div></div>`;
   h += `<div class="sec"><h3>${tr('brief.rule_set', 'Rule set')}</h3><select id="preset">${Object.entries(RULE_PRESETS).map(([k, v]) => `<option value="${k}" ${p.rules.preset === k ? 'selected' : ''}>${tx('preset', v.label)}</option>`).join('')}</select>
-    <div class="note warn" style="margin-top:8px">${tr('brief.rule_warn', 'Rule values are editable concept assumptions. Confirm Dubai Building Code, plot conditions, parking, fire and accessibility requirements with the competent authority.')}</div>`;
+    <div class="note warn" style="margin-top:8px">${p.rules.preset === 'ibc' ? tr('brief.rule_warn_ibc', 'Rule values are editable concept assumptions. Confirm the building code as adopted by the city or state, zoning, parking, fire and accessibility requirements with the authority. Construction type and allowable height and area are not checked.') : tr('brief.rule_warn', 'Rule values are editable concept assumptions. Confirm Dubai Building Code, plot conditions, parking, fire and accessibility requirements with the competent authority.')}${placeNote(p) ? `<br><b>${H(placeNote(p))}</b>` : ''}</div>`;
   if (CODE_BASIS[p.rules.preset]) {
     const cb = CODE_BASIS[p.rules.preset], names = Object.fromEntries(RULE_FIELDS.flatMap(([, l]) => l.map(([k, n]) => [k, n])));
     h += `<details id="code-basis" style="margin-top:8px"><summary style="cursor:pointer;font-weight:600">${tr('brief.where_from', 'Where these values come from')}</summary>
@@ -1868,7 +2155,7 @@ function bindBrief() {
   };
   $$('#left [data-sale-rate]').forEach((inp) => (inp.oninput = () => syncSaleRate(inp.dataset.saleRate)));
   $$('#left [data-sale-basis]').forEach((sel) => (sel.onchange = () => syncSaleRate(sel.dataset.saleBasis)));
-  $('#preset').onchange = (e) => { const k = e.target.value; Object.assign(S.project.rules, RULE_PRESETS[k], { preset: k }); delete S.project.rules.label; markDirty(); refresh(); };
+  $('#preset').onchange = (e) => { const k = e.target.value; Object.assign(S.project.rules, RULE_PRESETS[k], { preset: k }); delete S.project.rules.label; if (k === 'ibc' && S.project.compliance?.authority === 'Dubai Municipality') S.project.compliance.authority = ''; markDirty(); refresh(); };
 }
 
 // ---------------------------------------------------------------- building tool
@@ -2257,6 +2544,9 @@ const ANALYSES = [
   ['utci', 'Outdoor thermal comfort (UTCI)', 'Pedestrian-level (1.1 m) UTCI thermal comfort map (Bröde et al. 2012) combining 3D shade, Sky View Factor, air temperature, humidity and wind.'],
   ['energy', 'Comfort & energy', 'Simplified single-zone thermal estimate (early concept model; not an ASHRAE 90.1 or regulatory model).'],
 ];
+/** Studies with a panel of their own, so that all are found in one place. */
+const studyLinks = () => [['btool-rain', 'rain', 'Rain water', 'Where rain collects, how much to store and which doors are at risk.'], ['btool-noise', 'noise', 'Noise sources and walls', 'Add sources and noise walls, compare before and after.'], ['btool-energy-balance', 'heat', 'Heat balance', 'Heat in and out by month, and ideas that lower the cooling.'], ['btool-wind-filter', 'wind', 'Wind by season and hour', 'Choose months, hours and directions.'], ['btool-climate-shift', 'hot', 'Hotter climate', 'Hotter years and hotter nights.']]
+  .map(([id, k, l, d]) => `<div class="card study-link"><div class="row"><b class="grow">${H(tr(`studies.${k}`, l))}</b><button type="button" class="btn sm" data-study-open="${id}">${H(tr('studies.open', 'Open'))}</button></div><div class="small muted" style="margin-top:3px">${H(tr(`studies.${k}_d`, d))}</div></div>`).join('');
 function paneAnalyse() {
   const a = S.project.analysis;
   const res = analysisSummary();
@@ -2270,7 +2560,7 @@ function paneAnalyse() {
     wind: (r) => `${N(r.comfortShare, 0)}% of open space suits sitting or standing · unsafe area ${N(r.unsafeArea)} m² · ${r.mode === 'rose' ? `${r.directions} wind directions, weather year` : 'one direction'}`,
     utci: (r) => `${N(r.comfortableShare, 0)}% comfortable (9–26 °C) · ${N(r.shadedShare, 0)}% shaded · mean ${N(r.meanUtci, 1)} °C (${N(r.minUtci, 1)}–${N(r.maxUtci, 1)} °C)${r.shadeCooling != null ? ` · shade cools by ${N(r.shadeCooling, 1)} °C` : ''}`,
   };
-  return `<h2>Analyse</h2><div class="sub">Environmental studies on the current design. All are fast early-design estimates.</div>
+  return `<h2>${H(tr('studies.title', 'Studies'))}</h2><div class="sub">${H(tr('studies.sub', 'Fast early estimates for the design in view. Press Run; the result is painted on the model.'))}</div>
     <details class="note" style="margin-top:8px;font-size:11.5px;color:#475569;background:#f8fafc;border:1px solid #e2e8f0;padding:6px 10px;border-radius:6px;">
       <summary style="cursor:pointer;font-weight:600;color:#334155;">Data Sources & Method Assumptions</summary>
       <ul style="margin:6px 0 0;padding-left:16px;line-height:1.5;">
@@ -2292,7 +2582,7 @@ function paneAnalyse() {
     <div class="list" style="margin-top:12px">${ANALYSES.map(([k, l, d]) => {
       const r = res[k];
       return `<div class="card ${S.overlay === k ? 'sel' : ''}"><div class="row"><b class="grow">${l}</b>${r ? `<span class="pill ${r.stale ? 'stale' : 'ok'}">${r.stale ? 'out of date' : 'done'}</span>` : ''}
-        <button class="btn sm ${S.overlay === k ? 'on' : ''}" data-run="${k}">${k === 'shadow' ? (S.overlay === k ? 'Hide' : 'Show') : r && !r.stale ? (S.overlay === k ? 'Hide' : 'Show') : 'Run'}</button></div>
+        <button class="btn sm ${S.overlay === k ? 'on' : ''}" data-run="${k}"${k !== 'shadow' && S.overlay !== k && !(r && !r.stale) ? ' data-cost="1"' : ''}>${k === 'shadow' ? (S.overlay === k ? 'Hide' : 'Show') : r && !r.stale ? (S.overlay === k ? 'Hide' : 'Show') : 'Run'}</button></div>
         <div class="small muted" style="margin-top:3px">${d}</div>
         ${r && sum[k] ? `<div class="small" style="margin-top:5px">${sum[k](r)}</div>` : ''}
         ${k === 'noise' ? trafficEditor() : ''}
@@ -2301,7 +2591,7 @@ function paneAnalyse() {
         ${k === 'energy' && r && S.overlay === 'energy' ? energyTable(r) : ''}
         ${k === 'views' && S.overlay === 'views' ? `<div class="row" style="margin-top:6px">${['green', 'water', 'open'].map((m) => `<button class="btn sm ${S.overlayMode === m ? 'on' : ''}" data-vm="${m}">${m === 'open' ? 'Openness' : m[0].toUpperCase() + m.slice(1)}</button>`).join('')}</div>` : ''}
         ${r && !r.stale && k !== 'shadow' ? `<button class="btn sm ghost" data-rerun="${k}" style="margin-top:4px">Run again</button>` : ''}</div>`;
-    }).join('')}</div>
+    }).join('')}${studyLinks()}</div>
     ${carbonScorecardPane(res)}
     ${viewsValuePane()}`;
 }
@@ -2410,9 +2700,11 @@ function utciEditor() {
     <div class="small muted" style="margin-top:4px">Uses Bröde et al. (2012) UTCI polynomial · 3D shade + 24-ray Sky View Factor at 1.1 m pedestrian height.</div></details>`;
 }
 function energyEditor() {
-  const e = { ...ENERGY_DEFAULTS, ...(S.project.energy || {}) };
-  return `<details style="margin-top:6px"><summary class="small" style="cursor:pointer">Building fabric and set-points</summary>
+  const a = alt(), e = { ...ENERGY_DEFAULTS, ...(energyOf(S.project, a) || {}) }, many = S.project.alternatives.length > 1;
+  return `<details style="margin-top:6px" id="fabric" ${S.fabricOpen ? 'open' : ''}><summary class="small" style="cursor:pointer">${tr('energy.fabric', 'Building fabric and set-points')}</summary>
+    <div class="small" id="fabricFor" style="margin-top:6px;font-size:13px"><b>${H(tr('energy.this_design', 'For this design: {name}', { name: designName(a?.name || '') }))}</b>${many ? ` <span class="muted">${tr('energy.others_stay', 'Other designs keep their own values.')}</span>` : ''}</div>
     <div class="fields" style="margin-top:6px">${ENERGY_FIELDS.map(([k, l, u, st]) => `<label class="field">${H(l)}${u ? ` <span class="u">(${H(u)})</span>` : ''}<input type="number" step="${st}" data-en="${k}" value="${e[k]}"></label>`).join('')}</div>
+    ${many ? `<button type="button" class="btn" id="fabricAll" style="min-height:40px;margin-top:8px">${tr('energy.use_all', 'Use these values for all designs')}</button>` : ''}
     <div class="small muted">Window-to-wall ratio comes from Brief (${S.project.units.wwr}%).</div></details>`;
 }
 function energyTable(r) {
@@ -2433,7 +2725,21 @@ function trafficEditor() {
     </table><div class="small muted">Defaults are typical values for the road class. Run the study again after changes.</div></details>`;
 }
 function bindAnalyse() {
-  $$('[data-en]').forEach((inp) => (inp.onchange = () => { const v = parseFloat(inp.value); if (!isFinite(v)) return; const [lo, hi] = ENERGY_LIMITS[inp.dataset.en] || [-Infinity, Infinity]; if (v < lo || v > hi) { toast(tr('energy.out_of_range', 'Use a value from {lo} to {hi}.', { lo, hi })); inp.value = ({ ...ENERGY_DEFAULTS, ...(S.project.energy || {}) })[inp.dataset.en]; return; } S.project.energy = { ...(S.project.energy || {}), [inp.dataset.en]: v }; if (S.analysis.energy) S.analysis.energy.hash = 'changed'; markDirty(); }));
+  $$('[data-study-open]').forEach((b) => (b.onclick = () => document.getElementById(b.dataset.studyOpen)?.click()));
+  if ($('#fabric')) $('#fabric').ontoggle = (e) => { S.fabricOpen = e.target.open; };
+  if ($('#fabricAll')) $('#fabricAll').onclick = () => {
+    pushUndo(); S.project.energy = { ...energyOf(S.project, alt()) };
+    for (const a of S.project.alternatives) delete a.energy;
+    markDirty(); refresh(); toast(tr('energy.used_all', 'All designs now use these values. Undo with Ctrl+Z.'));
+  };
+  $$('[data-en]').forEach((inp) => (inp.onchange = () => {
+    const v = parseFloat(inp.value), k = inp.dataset.en, a = alt(), now = () => ({ ...ENERGY_DEFAULTS, ...energyOf(S.project, a) })[k];
+    const [lo, hi] = ENERGY_LIMITS[k] || [-Infinity, Infinity];
+    if (!isFinite(v) || v < lo || v > hi) { toast(tr('energy.out_of_range', 'Use a value from {lo} to {hi}.', { lo, hi })); inp.value = now(); return; }
+    if (!a || v === now()) return;
+    pushUndo(); a.energy = { ...(a.energy || {}), [k]: v }; markDirty(); refresh({ keepLeft: true });
+    setTimeout(() => { const f = document.activeElement?.dataset?.en; if (S.panel === 'analyse') { renderLeft(); if (f) $(`[data-en="${f}"]`)?.focus(); } }, 0);       // the study now says out of date
+  }));
   $$('[data-road]').forEach((inp) => (inp.onchange = () => { const v = parseFloat(inp.value); if (!isFinite(v)) return; for (const i of inp.dataset.road.split(',')) S.project.site.context.roads[+i][inp.dataset.f] = v; if (S.analysis.noise) S.analysis.noise.hash = 'changed'; markDirty(); }));
   $$('#left [data-a]').forEach((i) => (i.onchange = () => { const k = i.dataset.a; S.project.analysis[k] = parseFloat(i.value); markDirty(); updateSun(); }));
   $('#liveA').onchange = (e) => { S.project.analysis.live = e.target.checked; markDirty(); };
@@ -2587,20 +2893,28 @@ const climateFigures = new Map();      // figures key and neighbours -> sun, day
 const climateKey = (a) => `${figuresKey(a)}|${JSON.stringify(S.project.site.context?.buildings || []).length}|${S.project.site.terrain?.fetched || ''}|${lat()}`;
 /** Sun, daylight and neighbours of every design, in the comparison. */
 function climateSection(rows) {
-  const got = rows.map(({ a }) => climateFigures.get(climateKey(a))), label = { daylight: () => tr('climate.daylight', 'Homes with enough daylight'), winter: () => tr('climate.winter', 'Homes with 2 hours of sun on 21 December'), summer: () => tr('climate.summer', 'Sun on the facades on 21 June, hours (less is cooler)'), shaded: () => tr('climate.shaded', 'Neighbours that lose more than a fifth of their winter sun'), lost: () => tr('climate.lost', 'Winter sun taken from the neighbours') };
-  const table = !got.some(Boolean) ? '' : `<div class="cmp"><table><tr><th></th>${rows.map(({ a }) => `<th>${H(designName(a.name))}</th>`).join('')}</tr>${CLIMATE_ROWS.map(([k, fn, d, best, unit]) => {
+  const got = rows.map(({ a }) => climateFigures.get(climateKey(a))), label = { daylight: () => tr('climate.daylight', 'Homes with enough daylight'), winter: () => tr('climate.winter', 'Homes with 2 hours of sun on 21 December'), summer: () => tr('climate.summer', 'Sun on the facades on 21 June, hours (less is cooler)'), shaded: () => tr('climate.shaded', 'Neighbours that lose more than a fifth of their winter sun'), lost: () => tr('climate.lost', 'Winter sun taken from the neighbours'), cooling: () => tr('climate.cooling', 'Cooling need, kWh per m² of floor a year'), peak: () => tr('climate.peak', 'Highest cooling load, W per m² of floor') };
+  const cold = got.find((c) => c?.noCooling);
+  const table = !got.some(Boolean) ? '' : `<div class="cmp"><table><tr><th></th>${rows.map(({ a }) => `<th>${H(designName(a.name))}</th>`).join('')}</tr>${CLIMATE_ROWS.filter(([k, fn]) => !['cooling', 'peak'].includes(k) || got.some((c) => c && fn(c) != null)).map(([k, fn, d, best, unit]) => {
     const v = got.map((c) => (c ? fn(c) : null)), n = v.filter(Number.isFinite), top = n.length > 1 ? Math[best](...n) : null;
     return `<tr><td>${H(label[k]())}</td>${v.map((x) => `<td class="${x != null && x === top && new Set(n).size > 1 ? 'best' : ''}">${x == null ? '–' : N(x, d) + unit}</td>`).join('')}</tr>`; }).join('')}</table></div>
-    <p class="small muted">${H(tr('climate.note', 'Clear sky, with the neighbours as plain blocks. Daylight is an early estimate for one window wall in each home. These figures compare designs; they are not a planning study.'))}${S.project.site.context?.buildings?.length ? '' : ' ' + H(tr('climate.no_neighbours', 'No neighbours are loaded, so nothing is said about them. Import the surroundings from the map first.'))}</p>`;
+    <p class="small muted">${H(tr('climate.note', 'Clear sky, with the neighbours as plain blocks. Daylight is an early estimate for one window wall in each home. These figures compare designs; they are not a planning study.'))}${S.project.site.context?.buildings?.length ? '' : ' ' + H(tr('climate.no_neighbours', 'No neighbours are loaded, so nothing is said about them. Import the surroundings from the map first.'))}${cold ? ' ' + H(tr('climate.no_cooling', 'The cooling need is not worked out: {why}', { why: cold.noCooling })) : ' ' + H(tr('climate.cooling_note', 'Cooling uses the fabric values and set-points of each design (Analyse, Comfort & energy) and the weather of the site.'))}</p>`;
   return `<section id="cmpClimate" style="margin-top:20px"><h3 style="margin:0 0 6px;font-size:15px">${H(tr('climate.title', 'Sun, daylight and neighbours'))}</h3>${table}${got.every(Boolean) ? '' : `<button type="button" class="btn primary" id="cmpClimateRun">${H(tr('climate.run', 'Check all designs'))}</button> <span role="status" class="small muted"></span>`}</section>`;
 }
+/** The climate figures of the designs that have none yet, or null when the table was closed meanwhile. */
 async function runClimate(rows, say, open = () => true) {
+  const made = new Map();
   for (const [i, { a, D }] of rows.entries()) {
     const key = climateKey(a); if (climateFigures.has(key) || !D.masses.length) continue;
     const c = await climateOf({ project: S.project, D, masses: settledCopy(a).masses, context: contextBlocks(D.platform || 0), terrainMesh: S.project.site.terrain ? scene.terrainMesh : null, lat: lat(), onProgress: (p) => say(tr('climate.working', 'Checking {n}: {p}%', { n: designName(a.name), p: Math.round(100 * (i + p) / rows.length) })) });
-    climateFigures.set(key, c);
-    if (!open()) return;
+    try {
+      const cs = S.project.climateShift, clim = await loadClimate(S.project.site.origin, cs ? { year: cs.year, shift: cs, lat: lat() } : null);
+      Object.assign(c, coolingOf(S.project, a, D, clim, lat()));
+    } catch (e) { c.noCooling = e.message; }                      // no weather: say so, and keep the other figures
+    made.set(key, c);
+    if (!open()) return null;
   }
+  return made;
 }
 function analysisCtx(opt = {}) {
   const ms = masses();
@@ -2621,11 +2935,16 @@ let running = null;
 async function runAnalysis(k, quiet) {
   if (running) { if (!quiet) toast('Another study is running.'); return; }
   if (!masses().length) { toast('Add a building first.'); return; }
-  if (!quiet && !(await useCredit(`analysis ${k}`))) return;      // web version: 1 credit (free with the subscription)
-  if (running) return;
+  const failed = (e) => `${ANALYSES.find((x) => x[0] === k)[1]} failed: ${e.message}`;
+  if (quiet) { try { (await workOut(k))?.(); } catch (e) { console.error(e); toast(failed(e)); } return; }
+  await paid(`analysis ${k}`, () => workOut(k), failed);          // web version: counted when the study is finished
+}
+/** Works a study out. Gives back how to show it, or nothing when the design was changed meanwhile: that result is of no use, so it is not counted. */
+async function workOut(k) {
+  if (running) return null;
   running = k;
   const launchAlt = S.altId;
-  const launchHash = studyKey(k, S.hash, S.project);
+  const launchHash = studyKeyNow(k), store = S.analysis;      // the results go to the design they were worked out for
   const label = ANALYSES.find((x) => x[0] === k)[1];
   const prog = (p) => setBusy(`${label}…`, p);
   prog(0);
@@ -2701,30 +3020,18 @@ async function runAnalysis(k, quiet) {
       const cs = S.project.climateShift;
       const clim = await loadClimate(S.project.site.origin, cs ? { year: cs.year, shift: cs, lat: lat() } : null);
       prog(0.3);
-      const list = D.masses.map((x) => {
-        const above = D.masses.filter((o) => o !== x && Math.abs(o.m.base - x.top) < 0.06);
-        const covered = above.length ? P.regionArea(P.intersect(x.m.shapes, P.unionAll(above.map((o) => o.m.shapes)))) : 0;
-        return { m: x.m, roofExposed: Math.max(0, x.area - covered) };
-      });
-      result = simulate(list, clim, S.project, lat());
+      result = simulate(energyMasses(D), clim, withEnergyOf(S.project, alt()), lat());
       const csBadge = formatClimateShiftBadge(cs);
       if (csBadge) result.climateShiftBadge = csBadge;
       samples = A.buildSamples(ms, D, { cell: 4, groundCell: 1e9 }).filter((q) => q.kind !== 'ground');
       const byId = new Map(result.buildings.map((b) => [b.id, b]));
       result.vals = samples.map((q) => byId.get(q.mass)?.cooling ?? NaN);
     }
-    if (S.altId !== launchAlt || studyKey(k, S.hash, S.project) !== launchHash) {
-      S.analysis[k] = { alt: launchAlt, hash: launchHash, result: { ...result, samples, stale: true }, ms: performance.now() - t0 };
-      setBusy(null); running = null;
-      return;
-    }
-    S.analysis[k] = { alt: launchAlt, hash: launchHash, result: { ...result, samples }, ms: performance.now() - t0 };
-    setBusy(null); running = null;
-    showOverlay(k);
-    refresh({ keepLeft: false });
-  } catch (e) {
-    console.error(e); setBusy(null); running = null; toast(`${label} failed: ${e.message}`);
-  }
+    const ms2 = performance.now() - t0, here = () => S.altId === launchAlt, old = () => here() && studyKeyNow(k) !== launchHash;
+    const keep = (stale) => { store[k] = { alt: launchAlt, hash: launchHash, result: { ...result, samples, ...(stale ? { stale: true } : {}) }, ms: ms2 }; };
+    if (old()) { keep(true); toast(tr('study.changed', 'The design was changed while the study ran. Run it again for the new design.'), 5000); return null; }
+    return () => { keep(old()); if (here() && !old()) { showOverlay(k); refresh({ keepLeft: false }); } };
+  } finally { setBusy(null); running = null; }
 }
 function windWorker(job, onProg) {
   return new Promise((resolve, reject) => {
@@ -2860,7 +3167,7 @@ function renderLegend(l) {
 const liveAnalysis = debounce(() => {
   if (!S.project.analysis.live || !S.overlay || ['shadow', 'wind', 'radiation', 'energy', 'earth'].includes(S.overlay)) return;
   const st = S.analysis[S.overlay];
-  if (st && st.hash !== studyKey(S.overlay, S.hash, S.project)) runAnalysis(S.overlay, true);
+  if (st && st.hash !== studyKeyNow(S.overlay)) runAnalysis(S.overlay, true);
 }, 700);
 
 // ---------------------------------------------------------------- checks
@@ -2868,7 +3175,7 @@ function paneChecks() {
   const D = S.D, groups = {};
   D.checks.forEach((c) => (groups[c.group] = groups[c.group] || []).push(c));
   const preset = `<b>${H(tx('preset', RULE_PRESETS[S.project.rules.preset]?.label || 'custom'))}</b>`;
-  return `<h2>${tr('nav.checks', 'Checks')}</h2><div class="sub">${tr('checks.sub', 'Live checks against the brief and the {preset} rule set. Change the values in Brief.', { preset })}</div>
+  return `<h2>${tr('nav.checks', 'Checks')}</h2><div class="sub">${tr('checks.sub', 'Live checks against the brief and the {preset} rule set. Change the values in Brief.', { preset })}</div>${placeNote(S.project) ? `<div class="note warn" id="checksPlace">${H(placeNote(S.project))}</div>` : ''}
     ${Object.entries(groups).map(([g, list]) => `<div class="sec"><h3>${H(tx('checks.group', g))}</h3>${list.map((c) => `<div class="check"><div><b>${H(tx('checks.rule', c.rule))}</b>${c.where && D.masses.length > 1 ? `<div class="lim"><bdi>${H(c.where)}</bdi></div>` : ''}<div class="lim"${dirAuto()}>${H(tx('checks.limit', c.limit))}</div>${c.note ? `<div class="lim"${dirAuto()}>${H(c.note)}</div>` : ''}</div>
       <div style="text-align:right">${pill(c)}<div class="val"${dirAuto()}>${H(tx('checks.value', c.value))}</div></div></div>`).join('')}</div>`).join('')}
     ${roomCheckSection()}
@@ -3108,24 +3415,15 @@ function showOver(kind) {
     $('#drRev', o).onchange = refreshSet;
     $('#drDrawnBy', o).onchange = refreshSet;
     $('#drStatus', o).onchange = refreshSet;
-    $('#drSvg', o).onclick = async () => (await useCredit('export drawings svg')) && download(`${slug(S.project.name)}_${sheets[sheetIdx].num}_${drPaper}.svg`, sheetSVG(sheets[sheetIdx]), 'image/svg+xml');
-    $('#drDxf', o).onclick = async () => (await useCredit('export drawings dxf')) && download(`${slug(S.project.name)}_${slug(alt()?.name)}_drawings.dxf`, sheetsDXF(sheets), 'application/dxf');
-    $('#drVecPdf', o).onclick = async () => {
-      if (!(await useCredit('export drawings pdf'))) return;
-      const btn = $('#drVecPdf', o);
-      btn.disabled = true;
-      toast(`Generating ${sheets.length}-page ${drPaper} vector PDF…`);
-      try {
-        const { exportSheetsPDF } = await import('./drawings-pdf.js');
-        const bytes = await exportSheetsPDF(sheets);
-        download(`${slug(S.project.name)}_${slug(alt()?.name)}_${drPaper}_drawings.pdf`, new Blob([bytes], { type: 'application/pdf' }));
-        toast(`Downloaded ${sheets.length}-page ${drPaper} vector PDF.`);
-      } catch (err) {
-        toast(`PDF export failed: ${err?.message || err}`);
-      } finally {
-        btn.disabled = false;
-      }
-    };
+    $('#drSvg', o).onclick = () => paid('export drawings svg', () => { const name = `${slug(S.project.name)}_${sheets[sheetIdx].num}_${drPaper}.svg`, svg = sheetSVG(sheets[sheetIdx]); return () => download(name, svg, 'image/svg+xml'); });
+    $('#drDxf', o).onclick = () => paid('export drawings dxf', () => { const name = `${slug(S.project.name)}_${slug(alt()?.name)}_drawings.dxf`, dxf = sheetsDXF(sheets); return () => download(name, dxf, 'application/dxf'); });
+    $('#drVecPdf', o).onclick = () => paid('export drawings pdf', async () => {
+      const said = `Generating ${sheets.length}-page ${drPaper} vector PDF…`, name = `${slug(S.project.name)}_${slug(alt()?.name)}_${drPaper}_drawings.pdf`, done = `Downloaded ${sheets.length}-page ${drPaper} vector PDF.`;
+      toast(said);
+      const { exportSheetsPDF } = await import('./drawings-pdf.js');
+      const bytes = await exportSheetsPDF(sheets);
+      return () => { download(name, new Blob([bytes], { type: 'application/pdf' })); toast(done); };
+    }, (err) => `PDF export failed: ${err?.message || err}`);
     $('#drPdf', o).onclick = () => {
       const p = paperConfig(drPaper);
       const pa = $('#printArea');
@@ -3179,8 +3477,9 @@ function bindCompare() {
   if ($('#openBoard')) $('#openBoard').onclick = openOptionBoard;
   $('#exportClientBoardHtml')?.addEventListener('click', exportInteractiveClientBoard);
 }
-function exportInteractiveClientBoard() {
-  if (!S.project.alternatives.length) { toast('There are no designs yet.'); return; }
+function exportInteractiveClientBoard() { clientBoardFile()?.(); }
+function clientBoardFile() {
+  if (!S.project.alternatives.length) { toast('There are no designs yet.'); return null; }
   const rows = computeAllOptions();
   captureOptionThumbs(rows);
   const hideFinancials = S.boardHideFinance !== undefined ? !!S.boardHideFinance : isConfidential(S.project);
@@ -3189,8 +3488,7 @@ function exportInteractiveClientBoard() {
     hideFinancials,
   });
   const fn = `${slug(S.project.name)}_client_option_board.html`;
-  download(fn, html, 'text/html');
-  toast(`Interactive Client Option Board exported (${fn}).`);
+  return () => { download(fn, html, 'text/html'); toast(`Interactive Client Option Board exported (${fn}).`); };
 }
 function captureOptionThumbs(rows) {
   const prevAltId = S.altId;
@@ -3226,6 +3524,9 @@ function closeUp(r, w, h) {
 /** Fresh pictures for the client report: every option at 16:10, the chosen one again as a wide cover. */
 async function reportPictures(rows, coverId) {
   const savedMasses = masses(), savedD = S.D, pictures = {};
+  // the whole building with its facades, whatever the person is looking at: a floor cut, the white model or a study
+  const view = { clip: scene.clipH, over: scene.overlayOn, plain: plainView.on };
+  scene.clipH = null; scene.overlayOn = false; plainView.on = false;
   let cover = null;
   try {
     for (const r of rows) {
@@ -3237,20 +3538,23 @@ async function reportPictures(rows, coverId) {
       if (r.alt.id === coverId) cover = closeUp(r, 1782, 708);
     }
   } finally {
+    scene.clipH = view.clip; scene.overlayOn = view.over; plainView.on = view.plain;
     if (savedD && rows.some((r) => r.alt.villaSite)) scene.setSite(S.project, savedD);
-    scene.setMasses(savedMasses, S.sel, {});
     if (savedD) scene.design = savedD;
+    scene.setMasses(savedMasses, S.sel, {});
+    if (S.cut != null) applyCut();
     scene.need = true;
   }
   return { pictures, cover };
 }
 let appraisalRefresh = null;
 const appraisalDeps = {
-  state: () => S, rows: () => computeAllOptions(), pictures: reportPictures, note: () => quickStartNote(S.project), undoPoint: () => pushUndo(),
+  state: () => S, rows: () => computeAllOptions(), pictures: reportPictures, note: (met) => quickStartNote(S.project, met ?? null), undoPoint: () => pushUndo(),
   workViews: async (rows) => {
     const terrainMesh = S.project.site.terrain ? scene.terrainMesh : null;
     for (const { alt: a, D } of rows) if (a.masses.length) keepViews(S.project, a, await computeHomeScorecard(S.project, D, { terrainMesh }));
   },
+  basementOutline: (id) => { closeOver(); if (id !== S.altId) switchAlt(id); parkingMode = 'basement'; S.panel = 'parking'; openSpacioDrawer('studio'); toast(tr('money.base_how', 'Draw the part of the plot that gets a basement, then press Finish. "Use plot boundary" brings the whole plot back.'), 6000); },
   changed: () => { markDirty({ thumb: false }); clearTimeout(appraisalRefresh); appraisalRefresh = setTimeout(() => refresh({ keepLeft: true }), 900); },
 };
 function openAppraisal() {
@@ -3265,7 +3569,7 @@ document.addEventListener('click', (e) => { if (e.target.closest?.('[data-open-m
   document.addEventListener('click', (e) => { if (more && !more.contains(e.target) && (!e.target.closest('#top-tools') || e.target.closest('button'))) show(false); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bar?.classList.contains('tools-open')) { show(false); more.focus(); } });
 }
-document.getElementById('btn-versions')?.addEventListener('click', () => openVersions({ state: () => S, saveNow: () => save(), load: (doc) => { S.undo = []; S.redo = []; S.altId = null; loadDoc(doc); renderLeft(); } }));
+document.getElementById('btn-versions')?.addEventListener('click', () => openVersions({ state: () => S, saveNow: () => save(), load: (doc) => { S.undo = []; S.redo = []; undoCount++; S.altId = null; loadDoc(doc); renderLeft(); } }));
 document.getElementById('btn-office')?.addEventListener('click', () => openOfficeSettings({ state: () => S, undoPoint: () => pushUndo(), changed: () => { siteDirty = true; markDirty(); refresh(); } }));
 window.__spacioMoney = { open: openAppraisal, report: (id) => makeReport(appraisalDeps, id) };
 /** Quick start's options as designs. Plot, limits, prices and designs change together: one undo step. */
@@ -3276,6 +3580,7 @@ function applyQuickStart(q, options) {
   if (!q.sameRing) setPlot(undefined, q.ring);
   for (const k of ['brief', 'units', 'rules', 'feasibility', 'display', 'compliance']) p[k] = n[k];
   p.alternatives = p.alternatives.filter((a) => !a.quick || a.quick !== massKey(a.masses));   // options made here before and not touched since
+  const gone = JSON.parse(before).linkedAlternatives.length - p.alternatives.length;
   const taken = new Set(p.alternatives.map((a) => a.name));
   const made = options.map((o) => {
     let name = o.name;
@@ -3290,11 +3595,38 @@ function applyQuickStart(q, options) {
   S.undo = steps; pushUndo(before);
   S.analysis = {}; clearOverlay();
   showVillaSite(made[0]);
+  if (map && map.wrap.style.display !== 'none') { map.stopPlace?.(); if (map.drawing) map.stopDraw(); closeSiteStart(); map.show(false); setTimeout(() => scene.fit(), 60); }      // the answer is a building: the map gives way to it
   // the first option's figures come with it, unless the project now differs in anything they depend on
   const asked = (v) => JSON.stringify([v.site, v.brief, v.units, v.parking, v.rules, v.feasibility]), D = options[0].D;
   const design = !options[0].villaSite && asked(p) === asked(n) ? { ...D, masses: D.masses.map((x) => ({ ...x, m: made[0].masses.find((m) => m.id === x.m.id) || x.m })) } : undefined;
+  const placed = sizeOnPlace();
   siteDirty = true; markDirty(); refresh({ design }); scene.fit();
+  if (placed) { showPlaced(vp, { address: p.site.found.name, place: placePlot }); if (!isConfidential(p)) { showGroundMap(true); importContext(250, { quiet: true, fronts: false }); } }
+  if (gone > 0) undoToast(tr('undo.options', 'New options took the place of {n} earlier ones.', { n: gone }));
   made.forEach((a, i) => keepFigures(figuresKey(a), options[i].D));        // Money need not measure again
+}
+/** One page of the design tools, without the row of twelve tabs. */
+function openPane(k, title) {
+  if (S.cut != null && k !== 'objects') toggle3dFloorplateCutaway(false);
+  S.panel = k; window.openSpacioDrawer('studio'); const d = document.getElementById('drawer-studio');
+  d.classList.add('single'); $('.drawer-title', d).textContent = title; $('.studio-scroll-body', d).scrollTop = 0;
+}
+/** What the bottom bar and the rows of "All tools" do, apart from the buttons that have always been on the page. */
+function runTool(k, then = null) {
+  if (k === 'own-copy') { ownCopy(); return; }
+  const pane = { site: () => tr('menu.plot_4', 'Surroundings and levels'), building: () => tr('menu.change_7', 'All building settings'), objects: () => tr('menu.change_8', 'Parts of the building'), parking: () => tr('nav.parking', 'Parking'), schedule: () => tr('menu.homes_7', 'Area schedule'), checks: () => tr('nav.checks', 'Checks'), brief: () => tr('nav.brief', 'Brief'), design: () => tr('menu.settings_3', 'Design options') }[k];
+  if (pane) { openPane(k, pane()); return; }
+  if (k === 'studies') { const d = document.getElementById('drawer-studio'); if (d.style.display === 'flex' && S.panel === 'analyse' && d.classList.contains('single')) window.closeAllSpacioDrawers(); else openPane('analyse', tr('studies.title', 'Studies')); return; }
+  if (k === 'plans') { if (S.preview != null || !masses().length) { toast(S.preview != null ? tr('plans.preview', 'This is a preview. Use "Add as design" first.') : tr('plans.none', 'Draw or create a building first, then see its floor plan.')); return; } window.closeAllSpacioDrawers(); const x = S.D?.masses.find((q) => q.m.id === S.sel); if (x && x.m.wholeHome || !S.D?.masses.some((q) => q.floorData.some((f) => f.use === 'residential')) || x && !x.floorData.some((f) => ['residential', 'retail'].includes(f.use))) { const q = x || S.D.masses[0]; window.__planPanel.open(q.m.homeOf || q.m.id); return; } openPlanEditor(); return; }
+  if (k === 'mix') { openMix({ project: S.project, homes: S.D?.mix, apply: (mix) => { validateUnitMix(mix); if (alt()) pushUndo(); S.project.units.mix = mix; markDirty(); const was = failsNow(); refresh(); liveAnalysis(); sayFails(tr('mix.done', 'The homes of all designs are drawn to the new mix.'), was, true); then?.(); } }); return; }
+  if (k === 'undo') { if (!S.undo.length) toast(tr('menu.nothing_undo', 'There is nothing to undo.')); else undo(); return; }
+  if (k === 'redo') { if (!S.redo.length) toast(tr('menu.nothing_redo', 'There is nothing to redo.')); else redo(); return; }
+  if (k === 'villa') { openQuickStart(); document.querySelector('#quick-start [data-qs-set="build"][value="villas"]')?.click(); return; }
+  if (k === 'facade' || k === 'roof' || k === 'edit') { if (!selected() && masses().length === 1) selectBuilding(masses()[0].id); if (!selected()) { toast(tr('menu.select_first', 'Click a building in the model first. Its tools then stand above it.'), 5000); return; } if (k !== 'edit') document.getElementById(`tool-${k}`)?.click(); else document.getElementById('tool-translate')?.focus(); return; }
+  if (k === 'compare') { openCompare(); return; }
+  if (k === 'drawings') { openDrawings(); return; }
+  if (k === 'finder') { const b = document.createElement('button'); b.dataset.openFinder = ''; b.hidden = true; document.body.append(b); b.click(); b.remove(); return; }
+  if (k === 'revit') { window.openSpacioDrawer('interop'); document.querySelector('#export-screen .ex-row')?.focus(); }
 }
 setupQuickStart({
   state: () => S, changed: () => markDirty(), apply: applyQuickStart, money: openAppraisal,
@@ -3311,7 +3643,7 @@ function addFoundOption(o, D) {
   p.alternatives.push(a);
   S.altId = p.activeAlt = a.id;
   S.undo = steps; pushUndo(before);
-  S.analysis = {}; clearOverlay(); showVillaSite(a);
+  clearOverlay(); showVillaSite(a);
   const own = { ...D, masses: D.masses.map((x) => ({ ...x, m: ms.find((m) => m.id === x.m.id) || x.m })) };
   siteDirty = true; markDirty(); refresh({ design: own }); scene.fit();
   keepFigures(figuresKey(a), own);
@@ -3344,31 +3676,29 @@ function renderOptionBoardOverlay(o) {
   }));
 
   const pngBtn = $('#obExportPng', o);
-  if (pngBtn) pngBtn.onclick = async () => {
-    if (!(await useCredit('export option_board_png'))) return;
+  if (pngBtn) pngBtn.onclick = () => paid('export option_board_png', async () => {
     const blob = await exportOptionBoardPNG(board);
-    download(`${slug(S.project.name)}_option_board.png`, blob);
-    toast('Exported Client Option Board (.png).');
-  };
+    return () => { download(`${slug(S.project.name)}_option_board.png`, blob); toast('Exported Client Option Board (.png).'); };
+  });
 
   const pdfBtn = $('#obExportPdf', o);
-  if (pdfBtn) pdfBtn.onclick = async () => {
-    if (!(await useCredit('export option_board_pdf'))) return;
+  if (pdfBtn) pdfBtn.onclick = () => paid('export option_board_pdf', async () => {
     const bytes = await exportOptionBoardPDF(board);
-    download(`${slug(S.project.name)}_option_board.pdf`, new Blob([bytes], { type: 'application/pdf' }));
-    toast('Exported 1-page landscape Client Option Board (.pdf).');
-  };
+    return () => { download(`${slug(S.project.name)}_option_board.pdf`, new Blob([bytes], { type: 'application/pdf' })); toast('Exported 1-page landscape Client Option Board (.pdf).'); };
+  });
 
-  $$('[data-ob-fly]', o).forEach((btn) => (btn.onclick = async () => {
-    if (!(await useCredit('export flythrough'))) return;
+  $$('[data-ob-fly]', o).forEach((btn) => (btn.onclick = () => paid('export flythrough', async () => {
     const targetId = btn.dataset.obFly;
     const row = rows.find((r) => r.alt.id === targetId);
-    if (!row) return;
+    if (!row) return null;
     closeOver();
-    await recordAndDownloadFlythrough(row, DEFAULT_FLYTHROUGH_SEC);
-  }));
+    return (await recordFlythrough(row, DEFAULT_FLYTHROUGH_SEC)).give;
+  }, (e) => `Flythrough recording failed: ${e.message}`)));
 }
-async function recordAndDownloadFlythrough(row, durationSec = DEFAULT_FLYTHROUGH_SEC) {
+async function recordAndDownloadFlythrough(row, durationSec) {
+  try { const { res, give } = await recordFlythrough(row, durationSec); give(); return res; } catch (e) { toast(`Flythrough recording failed: ${e.message}`); throw e; }
+}
+async function recordFlythrough(row, durationSec = DEFAULT_FLYTHROUGH_SEC) {
   const prevAltId = S.altId;
   try {
     if (row.alt.id !== S.altId) switchAlt(row.alt.id);
@@ -3378,15 +3708,10 @@ async function recordAndDownloadFlythrough(row, durationSec = DEFAULT_FLYTHROUGH
       fps: 24,
       onProgress: (p) => setBusy(`Recording ${path.durationSec}s flythrough (${row.alt.name})…`, p),
     });
-    setBusy(null);
-    download(`${slug(S.project.name)}_${slug(row.alt.name)}_flythrough.webm`, res.blob);
-    toast(`Recorded ${res.durationSec}s flythrough (${Math.round(res.blob.size / 1024)} KB).`);
-    return res;
-  } catch (e) {
-    setBusy(null);
-    toast(`Flythrough recording failed: ${e.message}`);
-    throw e;
+    const name = `${slug(S.project.name)}_${slug(row.alt.name)}_flythrough.webm`;
+    return { res, give: () => { download(name, res.blob); toast(`Recorded ${res.durationSec}s flythrough (${Math.round(res.blob.size / 1024)} KB).`); } };
   } finally {
+    setBusy(null);
     if (prevAltId && prevAltId !== S.altId) switchAlt(prevAltId);
   }
 }
@@ -3483,13 +3808,11 @@ function renderScorecardOverlay(o) {
   const massBtn = $('#scShowMassing', o);
   if (massBtn) massBtn.onclick = () => { closeOver(); showOverlay('tiers'); };
   const xlBtn = $('#scExportXlsx', o);
-  if (xlBtn) xlBtn.onclick = async () => {
-    if (!(await useCredit('export scorecard'))) return;
-    try { await loadXLSX(); } catch (e) { toast(e.message); return; }
+  if (xlBtn) xlBtn.onclick = () => paid('export scorecard', async () => {
+    await loadXLSX();
     const bytes = buildScorecardXLSX(sc, S.project, window.XLSX, { hideFinance });
-    download(`${slug(S.project.name)}_views_scorecard.xlsx`, new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-    toast('Exported per-home views & value scorecard (.xlsx).');
-  };
+    return () => { download(`${slug(S.project.name)}_views_scorecard.xlsx`, new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); toast('Exported per-home views & value scorecard (.xlsx).'); };
+  });
 }
 window.__spacioViewsValue = {
   compute: () => runScorecard(true),
@@ -3510,13 +3833,12 @@ function renderCompareOverlay(o) {
     const withBuildings = optRows.filter(({ a }) => a.masses.length);
     $('#cmpBody', o).innerHTML = invHtml + (withBuildings.length ? climateSection(withBuildings) : '') + techHtml;
     const go = $('#cmpClimateRun', o);
-    if (go) go.onclick = async () => {
-      if (running || !(await useCredit('analysis compare'))) return;
-      go.disabled = true; running = 'compare';
-      try { await runClimate(withBuildings, (t) => { const el = $('#cmpClimate [role="status"]', o); if (el) el.textContent = t; }, () => document.body.contains(o)); }
-      catch (e) { console.error(e); toast(e.message); } finally { running = null; }
-      if (document.body.contains(o)) paint(optRows);
-    };
+    if (go) go.onclick = () => paid('analysis compare', async () => {
+      if (running) { toast(tr('study.running', 'Another study is running.')); return null; }
+      running = 'compare'; let made;
+      try { made = await runClimate(withBuildings, (t) => { const el = $('#cmpClimate [role="status"]', o); if (el) el.textContent = t; }, () => document.body.contains(o)); } finally { running = null; }
+      return made && (() => { for (const [key, c] of made) climateFigures.set(key, c); if (document.body.contains(o)) paint(optRows); });
+    });
     $$('[data-open]', o).forEach((b) => (b.onclick = () => { closeOver(); switchAlt(b.dataset.open); }));
     const rankSel = $('#invRankMeasure', o);
     if (rankSel) {
@@ -3528,13 +3850,11 @@ function renderCompareOverlay(o) {
     }
     const xlBtn = $('#invExportXlsx', o);
     if (xlBtn) {
-      xlBtn.onclick = async () => {
-        if (!(await useCredit('export investment_compare'))) return;
-        try { await loadXLSX(); } catch (e) { toast(e.message); return; }
+      xlBtn.onclick = () => paid('export investment_compare', async () => {
+        await loadXLSX();
         const bytes = buildInvestmentComparisonXLSX(report, window.XLSX, { hideFinance });
-        download(`${slug(S.project.name)}_investment_comparison.xlsx`, new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-        toast('Exported investment comparison Excel (.xlsx).');
-      };
+        return () => { download(`${slug(S.project.name)}_investment_comparison.xlsx`, new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); toast('Exported investment comparison Excel (.xlsx).'); };
+      });
     }
   };
   paint(rows);
@@ -3574,37 +3894,22 @@ function compareTable(precomputed) {
 }
 
 // ---------------------------------------------------------------- export
-function paneExport() {
-  let ifcInfo;
-  try{const s=ifcFacadeSummary(S.D);ifcInfo=`${N(s.walls)} facade walls · ${N(s.windows)} facade windows · ${N(s.doors)} door${s.doors===1?'':'s'} · ${N(s.openings)} facade openings · ${N(s.roofWindows)} roof skylights${s.curvedWalls?' · '+N(s.curvedWalls)+' curved wall profiles':''}. Flush roof lights export as separate skylights; dormers remain roof mesh geometry. References, placements and opening relationships are checked before download.`;}
-  catch(e){ifcInfo=e.message;}
-  return `<h2>Export</h2><div class="sub">Take the current design (${H(alt()?.name || '—')}) into other tools.</div>
-    <div class="list">
-      <button class="card click" data-x="ifc" style="text-align:left"><b>IFC 4</b><div class="small muted">Storeys, slabs, facade windows/doors and flush roof skylights with linked openings, roofs and generated spaces. Concept panels; no detailed frames, door swings or stair assemblies.</div><div class="note" id="ifcExportSummary" style="margin-top:8px">${H(ifcInfo)}</div></button>
-      <button class="card click" data-x="xlsx" style="text-align:left"><b>Excel</b><div class="small muted">Figures, buildings, levels, unit mix and schedule, checks and analysis results.</div></button>
-      <button class="card click" data-x="dxf" style="text-align:left"><b>DXF 3D</b><div class="small muted">Plot, setbacks, context and volumes as 3D faces, by layer.</div></button>
-      <button class="card click" data-x="drawings-dxf" style="text-align:left"><b>Drawing set (2D CAD .dxf)</b><div class="small muted">Dimensioned floor plans, elevations, sections, unit plans, sheet register and area schedule in real-world metres for AutoCAD/Revit drafting views.</div></button>
-      <button class="card click" data-x="3dm" style="text-align:left"><b>Rhino (.3dm)</b><div class="small muted">Volumes as closed solids on layers per use, floor outlines, plot, setback and context, with data on each object.</div></button>
-      <button class="card click" data-x="png" style="text-align:left"><b>Image</b><div class="small muted">High-resolution picture of the current 3D view, with sun and shadows, for presentations and offers.</div></button>
-      <button class="card click" data-x="obj" style="text-align:left"><b>OBJ</b><div class="small muted">Mesh of the volumes for Rhino, SketchUp, Blender and rendering tools.</div></button>
-      <button class="card click" data-x="bim" style="text-align:left"><b>dotBIM</b><div class="small muted">Open mesh format with element data (.bim).</div></button>
-      <button class="card click" data-x="concept" style="text-align:left"><b>Concept package for ArchiTwin Hub</b><div class="small muted">This design option as a verifiable .concept.json: buildings, storeys, homes with IDs, parking, landscape and your figures. Import it in ArchiTwin Hub (Project ▾ → Concepts).</div><div class="small" style="margin-top:4px">${S.project.site?.origin ? 'Map location included: ArchiTwin Hub places it on the site automatically.' : 'No map location (plot drawn by hand or from CAD): pick the plot on the map first, or place it by hand in ArchiTwin Hub.'}</div></button>
-      <button class="card click" data-x="twin-publish" id="btnTwinPublish" style="text-align:left"><b>Publish to ArchiTwin Hub (Live Bridge)</b><div class="small muted">Export a versioned handoff bundle (geometry, KPIs, carbon scorecard, confidentiality filter) or push directly to a running ArchiTwin Hub server.</div></button>
-      <button class="card click" data-x="client-board-html" id="btnClientBoardHtml" style="text-align:left"><b>Interactive Client Option Board (.html)</b><div class="small muted">Self-contained, offline-capable HTML option board comparing saved designs with 3D snapshots, KPIs, embodied carbon, confidentiality filter, and client review sign-off.</div></button>
-      <button class="card click" data-x="revit" style="text-align:left"><b>Revit native handoff (revit-handoff.json)</b><div class="small muted">Versioned JSON for native Revit Levels, Grids, Walls (centrelines + assumed thickness), Floors, Cores, Rooms, and T-031 facade openings/fins in local metres.</div></button>
-      <button class="card click" data-x="send-revit" style="text-align:left"><b>Send to Revit</b><div class="small muted">Send this design straight to the B-Lab REA Import add-in on this PC using its 6-digit pairing code.</div></button>
-      <button class="card click" data-x="d5-sync" id="btnD5Sync" style="text-align:left"><b>D5 Render Sync (.glb)</b><div class="small muted">Direct Revit-free workflow for D5 Render: exports separated PBR material slots (Walls, Glass, Slabs, Mullions, Site, Context) with 1-click overwrite sync &amp; auto-sync.</div></button>
-      <button class="card click" data-x="datasheet" style="text-align:left"><b>Planning data sheet (CSV)</b><div class="small muted">Plot, areas, FAR, coverage, height, storeys, homes by type and parking, each with its source (computed, brief or not set), to copy into the authority's own data sheet.</div></button>
-      <button class="card click" data-x="costplan" style="text-align:left"><b>Elemental cost plan (CSV)</b><div class="small muted">Quantities by building element in RICS NRM1 order, priced where you entered elemental rates (Brief → Elemental rates), with the matching ArchiTwin Hub BOQ sections.</div></button>
-      <button class="card click" data-x="json" style="text-align:left"><b>Project file</b><div class="small muted">The whole project (site, brief, all designs) as JSON, to back up or move to another PC.</div></button>
-    </div>
-    <div class="sec"><h3>Work together</h3><div class="note">Everyone opens the same address. Start ArchiTwin Concept with <b>run_lan.bat</b>, then colleagues open <b>${location.protocol}//&lt;this PC's IP&gt;${location.port?':'+H(location.port):''}</b>. Changes are saved automatically and appear for the others within a few seconds.</div>
-    <div class="row" style="margin-top:8px"><span class="small muted grow">You appear as <b>${H(ME.name)}</b></span><button class="btn sm" id="myName">Change name</button></div></div>`;
+/** Every format is on one screen (export-screen.js); the Export tab of the design tools leads to it. */
+function paneExport() { return `<h2>${H(tr('export.title', 'Export'))}</h2><p>${H(tr('export.where', 'All formats are together on the Export screen.'))}</p><button type="button" class="btn primary" id="exOpen">${H(tr('export.open', 'Open the Export screen'))}</button>`; }
+function drawExportScreen() {
+  let ifc; try { const n = ifcFacadeSummary(S.D); ifc = tr('export.ifc_counts', 'The facade has {walls} walls and {windows} windows; rooms and inner doors are in the file too.', { walls: N(n.walls), windows: N(n.windows) }); } catch (e) { ifc = e.message; }
+  $('#export-screen').innerHTML = exportScreen({ design: designName(alt()?.name || ''), ifc, name: ME.name }); bindExport(); paintCosts($('#export-screen'));
 }
-function saveImage() {
-  const url = scene.snapshot(2560, 1600, 'image/png');
-  fetch(url).then((r) => r.blob()).then((b) => download(`${slug(S.project.name)}_${slug(alt()?.name)}.png`, b));
+/** The picture is saved: say so, and on a phone (or any browser with a share sheet) offer to send it. */
+async function offerPicture(url, name) {
+  const file = await fetch(url).then((r) => r.blob()).then((b) => new File([b], name, { type: b.type || 'image/jpeg' })).catch(() => null);
+  const can = !!file && !!navigator.canShare?.({ files: [file] });
+  if (!can) { toast(tr('picture.saved', 'Picture saved as {n} in your downloads.', { n: name }), 5000); return; }
+  const v = await modal(tr('picture.title', 'Picture saved'), `<img src="${H(url)}" alt="" style="width:100%;border-radius:8px"><p>${H(tr('picture.share', 'It is in your downloads. You can also send it now.'))}</p>`, [{ label: tr('common.close', 'Close'), value: null }, { label: tr('share.send', 'Send'), value: 'send', primary: true }]);
+  if (v === 'send') try { await navigator.share({ files: [file], title: S.project.name }); } catch (e) { if (e?.name !== 'AbortError') toast(tr('picture.failed', 'Sending did not work. The picture is in your downloads.'), 5000); }
 }
+const pictureFile = async () => (await fetch(scene.snapshot(2560, 1600, 'image/png'))).blob();
+function saveImage() { const name = `${slug(S.project.name)}_${slug(alt()?.name)}.png`; pictureFile().then((b) => download(name, b)); }
 let d5AutoTimer = null;
 function scheduleD5AutoSync() {
   clearTimeout(d5AutoTimer);
@@ -3705,6 +4010,14 @@ function openD5SyncModal() {
     try { await doSyncToHandle(); } catch (e) { setStatus(`Sync failed: ${e.message}`, false); }
   });
 }
+const hubName = (p) => `${p.name || 'Untitled'} (#${p.id})${p.is_confidential ? ` · ${tr('common.confidential', 'Confidential')}` : ''}`;
+/** Sends the design in view to one named project of the Hub. The server refuses a confidential design for a project that is not. */
+async function sendToHub(projectId, showOnSite) {
+  const a = alt(), pkg = await buildConceptPackage(S.project, a, { createdBy: ME.name || '', parentPackageId: a.lastPackageId || null, appVersion: 'ArchiTwin Concept' });
+  const res = await api('/api/twin/publish', { method: 'POST', timeout: 60000, body: JSON.stringify({ project_id: projectId, source_id: S.id, confidential: isConfidential(S.project), package: pkg, show_on_site: showOnSite }) });
+  a.lastPackageId = pkg.package_id; markDirty();
+  return res;
+}
 function openTwinPublishModal() {
   const conf = isConfidential(S.project);
   const bundle = buildTwinPublishBundle(S.project, S.D, alt(), analysisSummary(), { confidential: conf });
@@ -3712,12 +4025,13 @@ function openTwinPublishModal() {
   bg.className = 'modal-bg';
   bg.innerHTML = `<div class="modal" style="max-width:540px">
     <h3>Publish to ArchiTwin Hub</h3>
-    <div class="small muted" style="margin-top:2px">Schema: <code>${H(bundle.schema)}</code> · ${conf ? '<b>Confidential mode ON (financials stripped)</b>' : 'Includes feasibility summary'}</div>
+    ${conf ? `<p class="small" style="margin-top:2px"><b>${H(tr('hub.conf', 'This project is confidential. It can only go to a Hub project that is marked confidential too.'))}</b></p>` : ''}
+    <p class="small muted" style="margin-top:2px">${H(tr('hub.goes', 'The Hub gets the design with its figures, your prices and the profit. In the Hub, only editors and admins of the project see the money.'))}${conf ? ` ${H(tr('hub.bundle', 'The file you download here leaves the money out.'))}` : ''}</p>
     <div class="card" id="tpSummary" style="margin-top:10px;font-size:12px;display:grid;gap:4px">
       <div class="row"><span class="grow muted">Design</span><b>${H(bundle.alternative.name)} (${bundle.alternative.building_count} buildings)</b></div>
       <div class="row"><span class="grow muted">GFA / FAR / Homes</span><b>${N(bundle.kpis.gfa_m2)} m² · FAR ${N(bundle.kpis.far, 2)} · ${N(bundle.kpis.units)} homes</b></div>
       <div class="row"><span class="grow muted">Embodied Carbon (A1–A3)</span><b>${N(bundle.carbon_scorecard.embodied_tco2e, 1)} tCO₂e (${N(bundle.carbon_scorecard.embodied_kg_per_m2, 0)} kg/m²)</b></div>
-      <div class="row"><span class="grow muted">Map Origin</span><span>${bundle.project.origin ? `${bundle.project.origin[0].toFixed(5)}, ${bundle.project.origin[1].toFixed(5)}` : 'Not set (local coordinates)'}</span></div>
+      <div class="row"><span class="grow muted">Map Origin</span><span>${bundle.project.origin ? `${(+bundle.project.origin.lat).toFixed(5)}, ${(+bundle.project.origin.lon).toFixed(5)}` : 'Not set (local coordinates)'}</span></div>
     </div>
     <div class="sec" style="margin-top:10px">
       <label class="field">Target ArchiTwin Hub Project
@@ -3726,21 +4040,22 @@ function openTwinPublishModal() {
       <label style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;">
         <input type="checkbox" id="tpShowOnSite" checked> Place concept on 3D site immediately
       </label>
-      <div id="tpStatus" class="small muted" style="margin-top:6px"></div>
+      <div id="tpStatus" role="status" class="small muted" style="margin-top:6px"></div>
     </div>
     <div class="row" style="margin-top:12px;justify-content:flex-end;gap:8px;flex-wrap:wrap">
       <button class="btn" id="tpClose">Close</button>
       <button class="btn" id="tpDownload">Download Bundle (.json)</button>
       <a class="btn" id="tpOpenTwin" target="_blank" rel="noopener" style="display:none;text-decoration:none">Open in ArchiTwin Hub ↗</a>
-      <button class="btn primary" id="tpPush">1-Click Sync to ArchiTwin Hub</button>
+      <button class="btn primary" id="tpPush" data-no-i18n disabled>${H(tr('hub.send_none', 'Send to ArchiTwin Hub'))}</button>
     </div>
   </div>`;
   document.body.appendChild(bg);
+  autoTranslate(bg.firstElementChild);
   bg.querySelector('#tpClose').onclick = () => bg.remove();
   bg.onclick = (e) => { if (e.target === bg) bg.remove(); };
   const projSel = bg.querySelector('#tpProject');
   const st = bg.querySelector('#tpStatus');
-  const openBtn = bg.querySelector('#tpOpenTwin');
+  const openBtn = bg.querySelector('#tpOpenTwin'), push = bg.querySelector('#tpPush');
   (async () => {
     try {
       const r = await api('/api/twin/projects');
@@ -3749,12 +4064,13 @@ function openTwinPublishModal() {
         projSel.innerHTML = '<option value="">No projects found in ArchiTwin Hub</option>';
         st.textContent = 'Create a project in ArchiTwin Hub first, or use Download Bundle (.json).';
       } else {
-        projSel.innerHTML = list.map((p) => `<option value="${p.id}">#${p.id} · ${H(p.name || 'Untitled')}${p.is_confidential ? ' (Confidential)' : ''}</option>`).join('');
-        st.textContent = `Connected to ArchiTwin Hub (${r.twin_url || 'local'}) · ${list.length} project(s) available.`;
+        projSel.innerHTML = `<option value="">${H(tr('hub.choose', 'Choose a project'))}</option>${list.map((p) => `<option value="${p.id}" ${conf && !p.is_confidential ? 'disabled' : ''}>${H(hubName(p))}</option>`).join('')}`;
+        projSel.onchange = () => { const p = list.find((x) => x.id === Number(projSel.value)); push.disabled = !p; push.textContent = p ? tr('hub.send', 'Send to {name}', { name: p.name || `#${p.id}` }) : tr('hub.send_none', 'Send to ArchiTwin Hub'); };
+        st.textContent = conf && !list.some((p) => p.is_confidential) ? tr('hub.none_conf', 'You have no confidential project in ArchiTwin Hub. Make one there first.') : tr('hub.count', 'Projects you can choose: {n}', { n: list.filter((p) => !conf || p.is_confidential).length });
       }
     } catch (err) {
-      projSel.innerHTML = '<option value="">ArchiTwin Hub not reachable</option>';
-      st.textContent = `Bridge offline (${err.message}). Use Download Bundle (.json) for offline import.`;
+      projSel.innerHTML = `<option value="">${H(tr('hub.off', 'ArchiTwin Hub is not reachable'))}</option>`;
+      st.textContent = `${err.message} ${tr('hub.file', 'You can download the file and import it in the Hub later.')}`;
     }
   })();
   bg.querySelector('#tpDownload').onclick = () => {
@@ -3763,45 +4079,56 @@ function openTwinPublishModal() {
     st.textContent = `Downloaded ${fn}`;
     toast('ArchiTwin Hub bundle downloaded.');
   };
-  bg.querySelector('#tpPush').onclick = async () => {
+  push.onclick = async () => {
     const mtPid = Number(projSel.value);
     if (!mtPid) { toast('Select a target ArchiTwin Hub project first.'); return; }
     const a = alt();
     if (!a || !(a.masses || []).length) { toast('The design has no buildings.'); return; }
     st.style.color = '';
-    st.textContent = 'Building verified concept package and syncing to ArchiTwin Hub…';
+    st.textContent = tr('hub.sending', 'Sending…'); const keys = document.activeElement === push; push.disabled = true;
     try {
-      const pkg = await buildConceptPackage(S.project, a, {
-        createdBy: ME.name || '',
-        parentPackageId: a.lastPackageId || null,
-        appVersion: 'ArchiTwin Concept',
-      });
-      const res = await api('/api/twin/publish', {
-        method: 'POST',
-        body: JSON.stringify({
-          project_id: mtPid,
-          package: pkg,
-          show_on_site: Boolean(bg.querySelector('#tpShowOnSite')?.checked),
-        }),
-      });
-      a.lastPackageId = pkg.package_id;
-      markDirty();
+      const res = await sendToHub(mtPid, Boolean(bg.querySelector('#tpShowOnSite')?.checked));
       const vno = res.concept?.version_no ? `v${res.concept.version_no}` : 'new version';
-      st.style.color = 'var(--ok, #16a34a)';
-      st.textContent = `Synced as concept ${vno} in ArchiTwin Hub Project #${mtPid}.`;
+      st.style.color = '#166534';
+      st.textContent = tr('hub.sent', 'Sent: {v} in {name}.', { v: vno, name: projSel.selectedOptions[0]?.textContent || `#${mtPid}` });
       if (res.open_url) {
         openBtn.href = res.open_url;
         openBtn.style.display = 'inline-flex';
       }
-      toast(`Synced to ArchiTwin Hub (${vno})!`);
     } catch (err) {
-      st.style.color = 'var(--bad, #dc2626)';
-      st.textContent = `Sync failed: ${err.message}`;
-      toast(`Sync failed: ${err.message}`);
-    }
+      st.style.color = '#b91c1c';
+      st.textContent = tr('hub.failed', 'Not sent. {why}', { why: err.message });
+    } finally { push.disabled = !projSel.value; if (keys && (document.activeElement === document.body || !document.activeElement)) (push.disabled ? projSel : push).focus(); }
   };
 }
+/** Makes one export and gives back how to hand it over. A format that cannot be made throws: nothing is downloaded and nothing is counted. */
+async function exportFile(k, base) {
+  const file = (name, data, type, said) => () => { download(name, data, type); if (said) toast(said); };
+  if (k === '3dm') { toast('Preparing the Rhino file…'); return file(`${base}.3dm`, new Blob([await toRhino(S.project, S.D, alt()?.name)], { type: 'application/octet-stream' })); }
+  if (k === 'png') return file(`${base}.png`, await pictureFile());
+  if (k === 'drawings-dxf') return file(`${base}_drawings_2d.dxf`, sheetsDXF(buildSheets(S.project, S.D, { altName: alt()?.name || '' })), 'application/dxf');
+  if (k === 'concept') {
+    const a = alt();
+    const pkg = await buildConceptPackage(S.project, a, { createdBy: ME.name || '', parentPackageId: a.lastPackageId || null, appVersion: 'ArchiTwin Concept' });
+    return () => {
+      download(`${base}.concept.json`, JSON.stringify(pkg, null, 1), 'application/json');
+      a.lastPackageId = pkg.package_id; markDirty(); // the next export of this option names this one as its parent
+      toast('Concept package saved. Import it in ArchiTwin Hub: Project ▾ → Concepts.');
+    };
+  }
+  if (k === 'revit') return file(`${base}_revit-handoff.json`, JSON.stringify(buildRevitHandoff(S.project, S.D, { altName: alt()?.name || '' }), null, 2), 'application/json', 'Exported Revit native handoff JSON (revit-handoff.json).');
+  if (k === 'ifc') return file(`${base}.ifc`, toIFC(S.project, S.D, alt()?.name), 'application/x-step');
+  if (k === 'xlsx') { await loadXLSX(); return file(`${base}.xlsx`, new Blob([toXLSX(S.project, S.D, alt()?.name, analysisSummary())], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); }
+  if (k === 'dxf') return file(`${base}_3D.dxf`, toDXF3D(S.project, S.D), 'application/dxf');
+  if (k === 'obj') return file(`${base}.obj`, toOBJ(S.project, S.D), 'text/plain');
+  if (k === 'bim') return file(`${base}.bim`, toDotBIM(S.project, S.D), 'application/json');
+  if (k === 'json') return file(`${slug(S.project.name)}.siteform.json`, JSON.stringify(S.project), 'application/json');
+  if (k === 'datasheet') return file(`${base}_data_sheet.csv`, '\ufeff' + dataSheetCSV(projectDataSheet(S.project, S.D, alt()?.name || '')), 'text/csv;charset=utf-8');
+  if (k === 'costplan') return file(`${base}_cost_plan.csv`, '\ufeff' + costPlanCSV(costPlan(S.project, S.D)), 'text/csv;charset=utf-8');
+  return null;
+}
 function bindExport() {
+  $('#exOpen') && ($('#exOpen').onclick = () => window.openSpacioDrawer('interop'));
   const base = `${slug(S.project.name)}_${slug(alt()?.name)}`;
   $$('[data-x]').forEach((b) => (b.onclick = async () => {
     const k = b.dataset.x;
@@ -3810,9 +4137,10 @@ function bindExport() {
       openD5SyncModal();
       return;
     }
+    if (k === 'sheets') { window.closeAllSpacioDrawers(); openDrawings(); return; }
+    if (k !== 'json' && k !== 'png' && !masses().length) { toast(tr('export.empty', 'This design has no buildings yet, so there is nothing to export.')); return; }       // before a credit is used
     if (k === 'client-board-html') {
-      if (!(await useCredit('export client_board_html'))) return;
-      exportInteractiveClientBoard();
+      await paid('export client_board_html', clientBoardFile);
       return;
     }
     if (k === 'twin-publish') {
@@ -3829,46 +4157,10 @@ function bindExport() {
       });
       return;
     }
-    if (!(await useCredit(`export ${k}`))) return;                  // web version: 1 credit per export
-    if (k === '3dm') { if (!masses().length) { toast('The design has no buildings.'); return; } toast('Preparing the Rhino file…'); try { download(`${base}.3dm`, new Blob([await toRhino(S.project, S.D, alt()?.name)], { type: 'application/octet-stream' })); } catch (e) { toast(`Rhino export failed: ${e.message}`); } return; }
-    if (k === 'png') { saveImage(); return; }
-    if (k === 'drawings-dxf') {
-      if (!masses().length) { toast('The design has no buildings.'); return; }
-      const dxfSheets = buildSheets(S.project, S.D, { altName: alt()?.name || '' });
-      download(`${base}_drawings_2d.dxf`, sheetsDXF(dxfSheets), 'application/dxf');
-      return;
-    }
-    if (k === 'concept') {
-      if (!masses().length) { toast('The design has no buildings.'); return; }
-      try {
-        const a = alt();
-        const pkg = await buildConceptPackage(S.project, a, { createdBy: ME.name || '', parentPackageId: a.lastPackageId || null, appVersion: 'ArchiTwin Concept' });
-        download(`${base}.concept.json`, JSON.stringify(pkg, null, 1), 'application/json');
-        a.lastPackageId = pkg.package_id; markDirty(); // the next export of this option names this one as its parent
-        toast('Concept package saved. Import it in ArchiTwin Hub: Project ▾ → Concepts.');
-      } catch (e) { toast(e.message); }
-      return;
-    }
-    if (k === 'revit') {
-      if (!masses().length) { toast('The design has no buildings.'); return; }
-      const handoff = buildRevitHandoff(S.project, S.D, { altName: alt()?.name || '' });
-      download(`${base}_revit-handoff.json`, JSON.stringify(handoff, null, 2), 'application/json');
-      toast('Exported Revit native handoff JSON (revit-handoff.json).');
-      return;
-    }
-    if (k !== 'json' && !masses().length) { toast('The design has no buildings.'); return; }
-    try {
-      if (k === 'ifc') download(`${base}.ifc`, toIFC(S.project, S.D, alt()?.name), 'application/x-step');
-      if (k === 'xlsx') { await loadXLSX(); download(`${base}.xlsx`, new Blob([toXLSX(S.project, S.D, alt()?.name, analysisSummary())], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); }
-      if (k === 'dxf') download(`${base}_3D.dxf`, toDXF3D(S.project, S.D), 'application/dxf');
-      if (k === 'obj') download(`${base}.obj`, toOBJ(S.project, S.D), 'text/plain');
-      if (k === 'bim') download(`${base}.bim`, toDotBIM(S.project, S.D), 'application/json');
-      if (k === 'json') download(`${slug(S.project.name)}.siteform.json`, JSON.stringify(S.project), 'application/json');
-      if (k === 'datasheet') download(`${base}_data_sheet.csv`, '\ufeff' + dataSheetCSV(projectDataSheet(S.project, S.D, alt()?.name || '')), 'text/csv;charset=utf-8');
-      if (k === 'costplan') download(`${base}_cost_plan.csv`, '\ufeff' + costPlanCSV(costPlan(S.project, S.D)), 'text/csv;charset=utf-8');
-    } catch (e) { toast(e.message); }
+    if (exportCost(k) === 0) { try { (await exportFile(k, base))?.(); } catch (e) { toast(e.message); } return; }
+    await paid(`export ${k}`, () => exportFile(k, base), k === '3dm' ? (e) => `Rhino export failed: ${e.message}` : null);      // web version: 1 credit when the file is made; the project file is free
   }));
-  $('#myName').onclick = async () => { const n = await promptText('Your name', ME.name, 'Shown to colleagues working on the same project.'); if (n) { setMyName(n); ME.name = n; renderLeft(); } };
+  $('#myName') && ($('#myName').onclick = async () => { const n = await promptText('Your name', ME.name, 'Shown to colleagues working on the same project.'); if (n) { setMyName(n); ME.name = n; drawExportScreen(); } });
 }
 
 // ================================================================== right panel
@@ -3936,7 +4228,7 @@ function inspector() {
   const m = selected(); if (!m) return '';
   const x = S.D.masses.find((q) => q.m === m); if (!x) return '';
   const k=Math.min(S.inspectorFloor||0,m.floors-1),L = floorLayout(x,k), size = rectangularSize(m);
-  return `<div class="sec" style="padding-top:10px"><h3>Selected building <button class="btn sm ghost" id="deselect">${icon('close')}</button></h3>
+  return `<div class="sec" style="padding-top:10px"><h3>Selected building <button class="btn sm ghost" id="deselect" aria-label="${H(tr('common.deselect', 'Select nothing'))}">${icon('close')}</button></h3>
     <div class="fields">
       <label class="field full">Name<input type="text" data-i="name" value="${H(m.name || 'Building')}"></label>
       ${size && !m.footprintPreset && !m.pathDefinition ? `<label class="field">Width (m)<input type="number" min="2" max="1000" step="0.5" data-i="width" value="${size.width.toFixed(2)}"></label><label class="field">Depth (m)<input type="number" min="2" max="1000" step="0.5" data-i="depth" value="${size.depth.toFixed(2)}"></label>` : ''}
@@ -3970,7 +4262,7 @@ function inspector() {
     <details class="sec"><summary>Repeat building</summary><button class="btn sm" id="saveCompleteTemplate">Save complete building template</button><label class="chk small"><input id="linkSavedTemplate" type="checkbox">Link this building to the new template</label>${m.templateId?'<div class="note">Linked template: publish edits to update all linked buildings across alternatives. Name, base level, position and rotation remain individual.</div><button class="btn sm" id="publishTemplate">Publish to linked buildings</button><button class="btn sm" id="detachTemplate">Make independent</button>':''}<div class="fields"><label class="field">Columns<input id="arrayColumns" type="number" min="1" max="100" value="${alt().buildingArrays?.find(g=>g.sourceId===m.id)?.columns||2}"></label><label class="field">Rows<input id="arrayRows" type="number" min="1" max="100" value="${alt().buildingArrays?.find(g=>g.sourceId===m.id)?.rows||1}"></label><label class="field">X spacing (m)<input id="arrayX" type="number" step="1" value="${alt().buildingArrays?.find(g=>g.sourceId===m.id)?.spacingX??40}"></label><label class="field">Y spacing (m)<input id="arrayY" type="number" step="1" value="${alt().buildingArrays?.find(g=>g.sourceId===m.id)?.spacingY??40}"></label></div><button class="btn sm" id="arrayBuilding">Create building array</button><button class="btn sm" id="regenerateArray">${alt().buildingArrays?.some(g=>g.sourceId===m.id)?'Regenerate saved array':'Create saved grid array'}</button>${alt().buildingArrays?.some(g=>g.sourceId===m.id)?'<button class="btn sm" id="detachArray">Detach saved array</button>':''}<div class="note">Saved grids regenerate from this source, replacing member geometry and edits. Existing grid positions retain their building IDs. Changing counts removes excess members. Detach retains independent buildings. Axes follow site X/Y; curved array patterns and per-pattern mirroring are not supported.</div><div class="note">Counts include this building. Spacing is between corresponding points along the site X/Y axes. Copies preserve floors, doors and cores. Site and overlap checks still apply. Undo removes the whole array.</div></details>
     ${parametricInspector(m)}
     ${miniPlan(x)}
-    <div class="row" style="margin-top:8px;flex-wrap:wrap"><button class="btn sm" data-ia="dup">${icon('dup')}Duplicate</button><button class="btn sm" data-ia="rl">${icon('rl')}</button><button class="btn sm" data-ia="rr">${icon('rr')}</button><button class="btn sm danger" data-ia="del">${icon('del')}Delete</button></div></div>`;
+    <div class="row" style="margin-top:8px;flex-wrap:wrap"><button class="btn sm" data-ia="dup">${icon('dup')}Duplicate</button><button class="btn sm" data-ia="rl" aria-label="${H(tr('edit.turn_left', 'Turn left'))}">${icon('rl')}</button><button class="btn sm" data-ia="rr" aria-label="${H(tr('edit.turn_right', 'Turn right'))}">${icon('rr')}</button><button class="btn sm danger" data-ia="del">${icon('del')}Delete</button></div></div>`;
 }
 function scopeInspector() {
   const v=resolveScope(S.D,S.scope);if(!v)return '';
@@ -4074,12 +4366,7 @@ async function getEnergyInputs() {
   if (!D?.masses?.length) return null;
   const cs = S.project.climateShift;
   const clim = await loadClimate(S.project.site.origin, cs ? { year: cs.year, shift: cs, lat: lat() } : null);
-  const list = D.masses.map((x) => {
-    const above = D.masses.filter((o) => o !== x && Math.abs(o.m.base - x.top) < 0.06);
-    const covered = above.length ? P.regionArea(P.intersect(x.m.shapes, P.unionAll(above.map((o) => o.m.shapes)))) : 0;
-    return { m: x.m, roofExposed: Math.max(0, x.area - covered) };
-  });
-  return { masses: list, clim, lat: lat() };
+  return { masses: energyMasses(D), clim, lat: lat(), project: withEnergyOf(S.project, alt()) };
 }
 /** The roads of the noise study: the ones from the map, else a secondary road assumed outside each road edge of the plot. */
 function noiseRoads() {
@@ -4360,6 +4647,8 @@ function bindInspector() {
 
 // ================================================================== viewport toolbar + plan cut
 function renderTools() {
+  syncUndo(); moveBar?.sync();
+  { const l = document.querySelector('#btool-terrain span'), k = S.project?.site?.terrain ? 'slope.back' : 'tool.slope'; if (l && l.dataset.i18n !== k) { l.dataset.i18n = k; l.textContent = k === 'tool.slope' ? tr('tool.slope', 'Sample slope') : tr('slope.back', 'Make the ground flat again'); } }
   const t = (a, ic, label, title, on, dis) => `<button data-t="${a}" title="${H(title)}" class="${on ? 'on' : ''}" ${dis ? 'disabled' : ''}>${icon(ic)}${label ? `<span>${label}</span>` : ''}</button>`;
   const has = !!selected() && !S.scope && S.preview == null;
   $('#tools').innerHTML = `
@@ -4375,6 +4664,7 @@ function renderTools() {
     if (a === 'dup') dupSel(); if (a === 'del') delSel(); if (a === 'rl') rotateSel(15); if (a === 'rr') rotateSel(-15);
     if (a === 'undo') undo(); if (a === 'redo') redo();
     if (a === 'v3d') scene.view('3d'); if (a === 'vtop') scene.view('top'); if (a === 'veye') scene.view('eye'); if (a === 'fit') scene.fit(scene.orbit.ph < 0.05);
+    if (a === 'v3d' || a === 'vtop' || a === 'veye' || a === 'fit') rememberView();
     if (a === 'snap') { scene.snap = !scene.snap; renderTools(); }
     if (a === 'img') saveImage();
     if (a === 'cut') { S.cut = S.cut == null ? 1 : null;if(S.cut==null){S.scope=null;scene.scopeSelection=false;}applyCut();renderRight();renderTools();renderCutBox();if(S.panel==='objects')renderLeft(); }
@@ -4392,7 +4682,7 @@ function renderCutBox() {
   box.insertAdjacentHTML('beforeend', `<button type="button" class="btn sm" id="cutEdit" style="margin-top:6px;min-height:36px">${H(tr('planedit.title', 'Edit floor plan'))}</button>`);
   ex.appendChild(box);
   box.querySelector('#cutRooms').onclick = () => { const l = L[Math.min(S.cut, L.length - 1)], x = l?.present.find((q) => q.m.id === S.sel) || l?.present[0]; if (x && (x.m.wholeHome || floorUse(x.m, floorIndex(x.m, l.h)) === 'office')) window.__planPanel.open(x.m.homeOf || x.m.id); else window.__roomPanel.open(); };
-  box.querySelector('#cutEdit').onclick = () => { const l = L[Math.min(S.cut, L.length - 1)], x = l?.present.find((q) => q.m.id === S.sel) || l?.present[0]; const no = S.preview == null && x ? planEditor.open({ massId: x.m.id, floor: floorIndex(x.m, l.h) }) : null; if (no) toast(no); if (S.preview != null) openPlanEditor(); };
+  box.querySelector('#cutEdit').onclick = () => { const l = L[Math.min(S.cut, L.length - 1)], x = l?.present.find((q) => q.m.id === S.sel) || l?.present[0]; if (x?.m.wholeHome && S.preview == null) { window.__planPanel.open(x.m.homeOf || x.m.id, (Number(x.m.homePlan?.level) || 0) + floorIndex(x.m, l.h)); return; } const no = S.preview == null && x ? planEditor.open({ massId: x.m.id, floor: floorIndex(x.m, l.h) }) : null; if (no) toast(no); if (S.preview != null) openPlanEditor(); };
   box.querySelector('#cutR').oninput = e=>{
     S.cut=Number(e.target.value);
     if(S.scope){const l=levels(S.D).list[S.cut],x=S.D.masses.find(x=>x.m.id===S.sel);S.scope=x&&l?.present.includes(x)?{massId:x.m.id,kind:'floor',floor:floorIndex(x.m,l.h)}:null;scene.scopeSelection=!!S.scope;}
@@ -4435,7 +4725,7 @@ function setHint() {
     : S.tool==='path' ? ['Click a start and each turn · Enter finishes · Backspace removes last point · Esc cancels']
     : S.preview != null ? ['Preview of a generated option: add it as a design to edit it']
       : S.tool === 'draw' ? ['Click corners on the ground · Enter or the first corner to finish · Esc to cancel']
-        : S.tool === 'rect' ? ['Drag a rectangle on the ground · Esc to cancel']
+        : S.tool === 'rect' ? ['Click two opposite corners, or drag · Esc to cancel']
           : selected() ? ['Yellow arrow: storeys', ...(selected()?.pathDefinition?['White dots: move a path point','Pink dot: change path width']:['Blue arrows: push / pull a face','White dots: move a corner',...(selected()?.outline?['Pink dots: bend an edge']:[])]), 'Drag the building to move it']
             : masses().length ? ['Click a building to edit it', 'Drag: orbit · right-drag or Shift-drag: pan · wheel: zoom'] : ['Generate options in Design, or draw a footprint'];
   $('#hint').innerHTML = tips.map((t) => `<span>${H(t)}</span>`).join('');
@@ -4447,14 +4737,25 @@ document.addEventListener('keydown', (ev) => {
   if (k === 'z' && !ev.shiftKey) undo(); else if (k === 'y' || k === 'z') redo(); else return;
   ev.preventDefault();
 });
+// a number box can be drawn again while it is being used: Backspace is then still meant for the number, not for the building
+let inField = false;
+document.addEventListener('pointerdown', (e) => { inField = !!e.target.closest?.('input,select,textarea,label'); }, true);
+// Delete and Backspace also work after a click on a button beside the view, as long as nobody is typing
+document.addEventListener('keydown', (ev) => {
+  if (ev.defaultPrevented || vp.contains(ev.target) || !['Delete', 'Backspace'].includes(ev.key) || isViewer(S) || !selected() || S.tool !== 'select' || map && map.wrap.style.display !== 'none' || ev.target.isContentEditable || /INPUT|SELECT|TEXTAREA/.test(ev.target.tagName) || ev.target.closest?.('[role="dialog"]') || document.querySelector('.modal-bg,#over') || inField) return;
+  ev.preventDefault(); delSel();
+});
 vp.addEventListener('keydown', (ev) => {
   if (/INPUT|SELECT|TEXTAREA/.test(ev.target.tagName)) return;
   const k = ev.key.toLowerCase(), c = ev.ctrlKey || ev.metaKey;
+  if (isViewer(S) && !['f', 'v', 'escape', 'tab', 'enter', ' '].includes(k) && (/^(arrow|page)|^(delete|backspace|[rdbpt+=-])$/.test(k) || c && /^[zyd]$/.test(k))) { if (S.sel && !c) viewOnly.say(); if (k !== 'pageup' && k !== 'pagedown') ev.preventDefault(); return; }
   if(S.scope&&(['delete','backspace','r','+','=','-','pageup','pagedown'].includes(k)||(c&&k==='d'))){ev.preventDefault();toast('Choose Edit parent building before changing building geometry.');return;}
   if (c && k === 'z' && !ev.shiftKey) undo();
   else if (c && (k === 'y' || (k === 'z' && ev.shiftKey))) redo();
   else if (c && k === 'd') dupSel();
   else if ((k==='backspace'||k==='delete')&&S.tool==='path'){scene.draft.pop();scene.cursor=null;scene.renderDraft();setHint();}
+  else if (['draw', 'villaline'].includes(S.tool) && k === 'backspace') { scene.draft.pop(); scene.cursor = null; scene.renderDraft(); setHint(); drawView?.draw(); }
+  else if (k.startsWith('arrow') && S.tool === 'select' && !c) { if (!nudge(k, ev.shiftKey)) return; }
   else if (k === 'delete' || k === 'backspace') delSel();
   else if (k === 'r') rotateSel(ev.shiftKey ? 15 : -15);
   else if (k === 'v') setTool('select');
@@ -4474,13 +4775,24 @@ vp.addEventListener('keydown', (ev) => {
 // ================================================================== start
 async function start() {
   if (!S.id) { location.href = '/'; return; }
-  try {
-    const doc = await api(`/api/projects/${S.id}`);
-    S.version = doc.version;
+  let savedView = { plan: false, panel: null, statTab: null };
+  const words = Promise.race([initI18n(), new Promise((r) => setTimeout(r, 3000))]).catch(() => {});      // the messages below in the person's language
+  for (;;) try {
+    const [doc, may] = await Promise.all([api(`/api/projects/${S.id}`), api(`/api/projects/${S.id}/version`).catch(() => ({}))]);
+    S.version = doc.version; S.role = may.role;
     S.project = upgrade(doc.project); S.base = JSON.stringify(S.project);
-    S.altId = S.project.activeAlt || S.project.alternatives[0]?.id || null;
+    // The design named in the link opens first; links without one keep the saved active design.
+    S.altId = resolveDesign(S.project.alternatives, S.project.activeAlt, readDesignParam(location.search));
+    if (S.altId) S.project.activeAlt = S.altId;
+    savedView = readView(localStore(), S.id, VIEW_RULES);
     if (!S.project.alternatives.length) S.panel = S.project.site.origin || S.project.site.address ? 'design' : 'site';
-  } catch (e) { document.body.innerHTML = `<div style="padding:40px;font:14px system-ui">Could not open this project: ${H(e.message)}. <a href="/">Back to projects</a></div>`; return; }
+    else if (savedView.panel) S.panel = savedView.panel;
+    if (savedView.statTab) applyStatTab(savedView.statTab);
+    break;
+  } catch (e) {
+    if (e.status === 401) return;                     // on the way to the sign-in
+    console.error(e); await words; await askAgain(e, S.id);
+  }
   const pn = $('#pname');
   pn.value = S.project.name;
   pn.onchange = () => { S.project.name = pn.value.trim() || 'Untitled project'; document.title = `${S.project.name} · ArchiTwin Concept`; markDirty(); };
@@ -4490,6 +4802,7 @@ async function start() {
     S.project.site.context.buildings = [];
   }
   refresh({ site: true });
+  opened(); setSave('Saved');
   setupSpacioControls();
   setupWhatIf({ toast }); // "What if?" panel (Change Impact Ledger)
   setupTargets({ state: () => S, pushUndo, changed: () => { markDirty({ thumb: false }); updateSpacioUI(); } });
@@ -4499,39 +4812,30 @@ async function start() {
   setupAiAssistant({
     state: () => S, alt, masses, pushUndo, undo, commit, scene, showGroundMap,
     selectBuilding, generateThreeConcepts: () => generateOptions('three'),
-    syncToMasterplanTwin: async (targetProjectId) => {
-      const a = alt();
-      if (!a || !(a.masses || []).length) return { error: 'The design has no buildings.' };
-      const listRes = await api('/api/twin/projects');
-      const projs = listRes.projects || [];
-      if (!projs.length) return { error: 'No projects found in ArchiTwin Hub.' };
-      const pid = targetProjectId ? Number(targetProjectId) : Number(projs[0].id);
-      const pkg = await buildConceptPackage(S.project, a, {
-        createdBy: ME.name || '',
-        parentPackageId: a.lastPackageId || null,
-        appVersion: 'ArchiTwin Concept',
-      });
-      const res = await api('/api/twin/publish', {
-        method: 'POST',
-        body: JSON.stringify({ project_id: pid, package: pkg, show_on_site: true }),
-      });
-      a.lastPackageId = pkg.package_id;
-      markDirty();
-      return { ok: true, project_id: pid, version_no: res.concept?.version_no, open_url: res.open_url };
-    },
+    hubProjects: async () => (await api('/api/twin/projects')).projects || [], sendToHub: (id) => sendToHub(id, true), designName: () => designName(alt()?.name || ''),
+    confidential: () => isConfidential(S.project), checked: (next) => computeDesign(S.project, settledCopy({ ...(alt() || {}), masses: next }), {}),
     toast,
   });
-  if (S.project?.site?.origin) showGroundMap(true, { silent: true });
-  setupConfidential({ toast }); // Confidential switch: never send this project to cloud AI
-  setupShell({ state: () => S, ready: figuresReady, rows: () => computeAllOptions(), pictures: reportPictures, scene, switchTo: (id) => switchAlt(id), closeInside: () => { if (S.cut != null) toggle3dFloorplateCutaway(false); } });
+  setupFigureProof({ state: () => S, open: (where) => { if (where === 'plot') window.openSpacioDrawer('plot'); else if (where === 'building') document.getElementById('at-building')?.click(); else document.getElementById({ mix: 'at-mix', parking: 'at-parking' }[where] || 'at-brief')?.click(); } });      // the figures of the top bar explain themselves
+  setupConfidential({ toast, modal, shared: async () => !isLocalId(S.id) && !!(await hostedInfo()).hosted }); // Confidential switch: never send this project to cloud AI
+  setupShell({ state: () => S, ready: figuresReady, rows: () => computeAllOptions(), pictures: reportPictures, scene, switchTo: (id) => switchAlt(id), closeInside: () => { if (S.cut != null) toggle3dFloorplateCutaway(false); }, run: runTool });
+  setupPanels({ toolOn: () => S.tool !== 'select' || !!measuring }); watchCosts();
   window.__toast = toast;
   setupI18nAndGuide();
-  scene.fit();
+  showPlanView(savedView.plan);
+  workspaceReady = true;
+  if (isViewer(S)) applyRole('viewer');
   setSave('Saved');
   setHint();
   teamTags = mountTags({ S, scene, me: ME }); mountTeam({ S, me: ME, saveNow: async () => { if (S.dirty) { saveSoon.flush(); for (let i = 0; i < 40 && (S.dirty || S.saving); i++) await new Promise((r) => setTimeout(r, 150)); } } });
+  const web = await hostedInfo();
+  const saveFirst = async () => { if (S.dirty) saveSoon.flush(); for (let i = 0; i < 60 && (S.dirty || S.saving) && !S.signedOut && !S.ended && !S.conflictActive; i++) await new Promise((r) => setTimeout(r, 150)); return !S.dirty && !S.saving; };
+  await mountAccountMenu(document.getElementById('phone-share'), { where: 'before', phone: document.getElementById('at-close'), before: saveFirst }); mountDesktopOnly();
+  watchVersion({ before: async () => (await saveFirst() ? '' : tr('version.not_saved', 'The page was not reloaded, because your last changes are not saved yet. Saving goes on; try again in a moment.')) });
+  access = mountAccess({ S, hosted: !!web.hosted, accountId: web.status?.user?.id || null, save, setSave, downloadCopy: () => download(`${slug(S.project.name)}.siteform.json`, JSON.stringify(S.project), 'application/json') });
   poll(); setInterval(poll, 1500);
-  window.addEventListener('beforeunload', (e) => { if (S.dirty) { save(); e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', (e) => { rememberView(); if (S.dirty && !S.ended) { save(); e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('pagehide', rememberView);
 }
 async function setupI18nAndGuide() {
   const h = await hostedInfo().catch(() => ({ hosted: false }));
@@ -4618,6 +4922,7 @@ async function setupI18nAndGuide() {
   };
   onLocaleChange(redraw);
   autoTranslate($('#left')); autoTranslate($('#right'));
+  document.querySelectorAll('.floating-drawer, #bottom-dock, header, .spacio-dark-dock, #right-ribbon').forEach((el) => { if (!el.querySelector('#left, #right')) autoTranslate(el); });
   if (isRTL()) redraw();
 
   const openLivePanel = (opts = {}) => openLiveLinkPanel({
@@ -4676,7 +4981,7 @@ async function setupI18nAndGuide() {
 
   window.__spacioRevit = {
     openLivePanel,
-    openDialog: (opts = {}) => openSendToRevitDialog({ project: S.project, D: S.D, altName: alt()?.name || '', useCredit, liveLink: revitLive, ...opts }),
+    openDialog: (opts = {}) => openSendToRevitDialog({ project: S.project, D: S.D, altName: alt()?.name || '', canUseCredit, useCredit, liveLink: revitLive, ...opts }),
     sendHandoffToRevit,
     probeRevitListener,
     liveLink: revitLive,
@@ -4701,17 +5006,20 @@ async function setupI18nAndGuide() {
   const dismissed = await readGuideDismissed({ hosted });
   const query = new URLSearchParams(location.search);
   // a new empty project starts with the short form (always after "New project"; otherwise unless help was switched off)
-  if (isNewEmpty(S.project) && !S.project.quickStart?.skipped && !query.has('noguide') && !document.querySelector('.modal-bg,#over') && (query.has('start') || !dismissed)) { openQuickStart(); return; }
+  if (isNewEmpty(S.project) && !S.project.quickStart?.skipped && !query.has('noguide') && !document.querySelector('.modal-bg,#over') && (query.has('start') || !dismissed)) { startOnMap(); return; }
+  if (S.project.display?.ground_map !== false && S.project.site.origin && !isConfidential(S.project)) showGroundMap(true, { silent: true });      // a confidential place is not asked for on the map server by itself
   if (S.panel === 'site' && !S.project.site.origin && !S.project.alternatives.length) toast('Start by finding the site: search the address, then draw the plot on the map.', 5000);
   let seen = false; try { seen = localStorage.getItem('rea_guide_seen') === '1'; localStorage.setItem('rea_guide_seen', '1'); } catch { /* private window */ }
   // the tour opens by itself once; after that it is in the top menu
-  if (!dismissed && !seen && !document.getElementById('spacio-first-run-guide') && !query.has('noguide')) {
+  // the tour does not stand in the way on a phone, or of a person who already has work of their own
+  const works = !matchMedia('(max-width: 760px)').matches && await api('/api/projects').then((l) => l.some((p) => !p.is_demo && p.id !== S.id && !p.shared) || !S.project.is_demo && S.project.alternatives.length > 0).catch(() => false);
+  if (!dismissed && !seen && !works && !matchMedia('(max-width: 760px)').matches && !document.getElementById('spacio-first-run-guide') && !query.has('noguide')) {
     if (S.project?.is_demo || hosted) {
       openFirstRunGuide({ hosted });
     }
   }
 }
-start();
+start().catch(async (e) => { console.error(e); if (document.getElementById('app-loading')) { await askAgain(e, S.id); location.reload(); } });
 
 
 // ================================================================== Spacio AI UI Bridge
@@ -4746,9 +5054,11 @@ function applyPlotEdit(ring, fronts, label, edgeSetbacks) {
   S.selPlot = true; scene.setSelectedPlot?.(true);
   if (label) toast(`${label} · plot ${N(P.ringArea(s.plot))} m²`);
 }
-function savePlotBoundary(ring) {
+async function savePlotBoundary(ring) {
   plotDrawing = false;
   if (!ring || ring.length < 3) return false;
+  const answer = await askNewPlot(ring);
+  if (answer !== true) { setTool('select'); if (answer === 'again') window.__startShape('plot', 'draw'); return false; }
   pushUndo();
   S.project.site.plot = plotRing(ring.map(p => [p[0], p[1]]));
   S.project.site.plotHoles = [];
@@ -4757,7 +5067,7 @@ function savePlotBoundary(ring) {
   siteDirty = true;
   setTool('select');
   commit();
-  toast('Plot boundary updated (' + Math.round(Math.abs(P.area2(ring))) + ' m²)');
+  undoToast(tr('plot.new', 'New plot: {area}', { area: areaText(P.ringArea(ring)) }));
   return true;
 }
 
@@ -4866,6 +5176,54 @@ function selectPlotBoundary(active = true) {
   }
 }
 
+/** Massing of one ready-made kind for this plot, not put anywhere yet. over: other sizes than the brief's. */
+function kindDesign(kind, over = {}) {
+  compute();
+  const brief = { ...S.project.brief, ...over }, t = buildable(S.project.site, brief), B = t?.region?.length ? t.region : t?.length ? t : S.D.plot;
+  const gen = generateAll({ plot: S.D.plot, B, plotArea: S.D.plotArea, brief, roadAngle: roadFrame() }, [kind])[0];
+  return gen?.masses.length ? { name: gen.name, masses: dressed(gen.name, gen.masses) } : null;
+}
+const dressed = (name, ms) => startFacades(ms.map((m, i) => ({ ...structuredClone(m), name: ms.length > 1 ? `${name} #${i + 1}` : name, details: { ...DETAIL_DEFAULTS, ground_height: m.ftf } })));
+/** Puts massing beside the other designs as one of its own. No design is replaced. */
+function addAsDesign(name, ms, greens) {
+  const taken = new Set(S.project.alternatives.map((x) => x.name)); let n = name; for (let i = 2; taken.has(n); i++) n = `${name} ${i}`;
+  const a = newAlt(n, ms, 'proposal'); settleBases(a.masses);
+  if (greens?.length) (S.project.site.context ||= {}).greens = greens;
+  siteDirty = true; refresh(); scene.fit(); return a;
+}
+const figuresNow = (D) => (D ? { gfa: D.gfa, far: D.far, units: D.units, fails: limitFails(D.checks) } : null);
+/** Shows what an AI suggests as a card in `where`: figures before and after, a plan, and Apply. until() gives the buildings at the moment of
+ *  Apply (or { error }), because the design may have changed since. Gives back what is wrong when the suggestion cannot be built. */
+function showProposal(where, { by, lines, asNew = false, name = '', greens = [], until }) {
+  const next = until(); if (next.error) return next.error;
+  const work = (ms) => figuresNow(computeDesign(S.project, settledCopy({ ...(alt() || {}), masses: ms }), {}));      // both worked out the same way, without sun and wind studies
+  let before = null, after; try { if (masses().length) before = work(masses()); after = work(next.masses); } catch (e) { return e.message; }
+  const id = S.altId;
+  if (greens.length) lines = [...lines, tr('prop.greens', 'Green areas on the plot: {n}. They show with every design.', { n: greens.length })];
+  const el = proposalCard({ by, asNew, lines, plot: S.project.site.plot, now: masses(), next: next.masses, before, after }, {
+    apply: () => {
+      if (isViewer(S)) return { error: tr('prop.viewer', 'You can only view this project now.') };
+      if (!requireAlt()) return null;
+      if (!asNew && S.altId !== id) { toast(tr('prop.other', 'This proposal is for another design. Open that one first.'), 5000); return null; }
+      const now = until(); if (now.error) return { error: tr('prop.stale', 'The design has changed since, so this proposal no longer fits. Ask again.') };
+      if (asNew) { const a = addAsDesign(name, now.masses, greens); return { done: tr('prop.added', '"{name}" was added beside your other designs.', { name: a.name }), mark: S.undo.at(-1) }; }
+      pushUndo(); const mark = S.undo.at(-1); alt().masses = now.masses; commit();
+      return { done: tr('prop.applied', 'Applied to this design.'), mark };
+    },
+    undo: askUndoAi,
+  });
+  where.append(el); el.scrollIntoView({ block: 'nearest' }); return '';
+}
+/** Taking back something an AI did: asks first, and says so when the last step is a later one of the person. True when the AI step was taken back. */
+async function askUndoAi(mark) {
+  if (!S.undo.length) { toast(tr('prop.nothing', 'There is nothing to take back.')); return false; }
+  const its = S.undo.at(-1) === mark;
+  const yes = await modal(tr('prop.undo_ask', 'Take back the change of the AI?'), `<p>${H(its ? tr('prop.undo_its', 'The project goes back to how it was before you applied it.') : tr('prop.undo_later', 'You changed the project after that. Undo takes back your latest change first, not the one of the AI.'))}</p>`,
+    [{ label: tr('common.cancel', 'Cancel'), value: false }, { label: its ? tr('prop.undo_yes', 'Take it back') : tr('prop.undo_mine', 'Undo my latest change'), value: true, primary: true }]);
+  if (yes !== true) return false;
+  undo(); return its;
+}
+
 function applyGenerativeTypology(kind, silent = false) {
   if (!S.project || !S.D || !requireAlt()) return null;
   compute();
@@ -4907,17 +5265,19 @@ function previewRequirements(text) {
   const p = S.project;
   if (!p) return { error: 'Open a project first.' };
   if (S.preview != null) return { error: 'This is a preview. Use "Add as design" first.' };
+  const house = parseVilla(text), place = placeNote(p, text);
+  if (house) return { req: house, result: villaFromWords(house, p), place };
   const req = parseRequirements(text, p.brief, p.units);
   const brief = { ...p.brief, ...req.brief };
   const { region: B } = buildable(p.site, brief);
-  return { req, result: massingFromRequirements(req, { B, plotArea: plotArea(p.site), brief: p.brief, roadAngle: roadFrame() }) };
+  return { req, result: massingFromRequirements(req, { B, plotArea: plotArea(p.site), brief: p.brief, roadAngle: roadFrame() }), place };
 }
 function createFromRequirements(pv) {
   const { req, result } = pv || {};
   if (!S.project || !result?.ok) return false;
   Object.assign(S.project.brief, req.brief);
   const masses = JSON.parse(JSON.stringify(result.masses));
-  masses.forEach((m, idx) => {
+  if (!result.villaSite) masses.forEach((m, idx) => {
     m.name = masses.length > 1 ? `${result.name} #${idx + 1}` : result.name;
     m.details = { ...DETAIL_DEFAULTS, ground_height: m.ftf };
   });
@@ -4926,6 +5286,7 @@ function createFromRequirements(pv) {
   let name = base, n = 2;
   while (S.project.alternatives.some((a) => a.name === name)) name = `${base} ${n++}`;
   newAlt(name, masses, 'Written requirements');
+  if (result.villaSite) { alt().villaSite = result.villaSite; showVillaSite(alt()); }
   S.activeTypology = result.kind;
   commit();
   scene.fit();
@@ -5018,7 +5379,7 @@ const planFitPanel = setupPlanFit({
     objectives: OBJECTIVES, objective: S.project?.units?.module_objective || 'homes', corridor: S.project?.units?.corridor_w ?? 1.8,
     separation: S.project?.rules?.min_separation ?? 12 }),
   moduleFit: moduleFitNow, createModuleOption,
-  charge: useCredit,
+  paid,
   ruleSets: () => {
     const r = S.project?.rules || {}, cb = CODE_BASIS[r.preset];
     const info = [`In use: escape distance ≤ ${r.max_travel} m · corridor ≥ ${r.min_corridor} m · ${r.min_stairs_high} stairs above 3 storeys · fire-fighting lift above ${r.fire_lift_h} m · buildings ≥ ${r.min_separation} m apart.`];
@@ -5028,7 +5389,7 @@ const planFitPanel = setupPlanFit({
     } else info.push('These are concept values, not code values. Choose the Dubai Building Code or IBC set for a code basis.');
     return { current: r.preset, sets: Object.entries(RULE_PRESETS).map(([k, v]) => [k, v.label]), info };
   },
-  setRuleSet: (k) => { if (!S.project || !RULE_PRESETS[k]) return; Object.assign(S.project.rules, RULE_PRESETS[k], { preset: k }); delete S.project.rules.label; markDirty(); refresh(); },
+  setRuleSet: (k) => { if (!S.project || !RULE_PRESETS[k]) return; Object.assign(S.project.rules, RULE_PRESETS[k], { preset: k }); delete S.project.rules.label; if (k === 'ibc' && S.project.compliance?.authority === 'Dubai Municipality') S.project.compliance.authority = ''; markDirty(); refresh(); },
 });
 // Room layouts (room-choice-panel.js): choose the rooms of a home, and keep layouts as my home types.
 window.__planPanel = setupPlanPanel({
@@ -5169,7 +5530,7 @@ const atelier = setupAtelier({
     if (!res?.rendered_image_b64) throw new Error('The image engine returned no picture.');
     return `data:image/png;base64,${res.rendered_image_b64}`;
   },
-  engine: async () => { const s = await api('/api/ai/local_status'); return { online: !!s.comfyui_online, device: s.device || '' }; },
+  engine: async () => { if ((await hostedInfo()).hosted) return { online: false, words: enginePlace() }; const s = await api('/api/ai/local_status'); return { online: !!s.comfyui_online, device: s.device || '' }; },
 });
 window.__atelier = atelier;
 // Masterplan Twin: it keeps the IFC models; this brings one model's outline in as a design or as context.
@@ -5235,10 +5596,11 @@ const planEditor = setupPlanEdit({
   start: () => ({ massId: S.scope?.massId || S.sel, floor: S.scope?.kind === 'floor' ? S.scope.floor : S.scope?.floor ?? null }),
   apply: (id, edits) => { const m = masses().find((q) => q.id === id); if (!m) return; pushUndo(); setPlanEdits(m, edits); commit(); },
   free: (id) => { const m = masses().find((q) => q.id === id); if (!m) return; pushUndo(); m.layoutEngine = 'free'; commit(); },
+  mix: (then) => runTool('mix', then), change: () => planFitPanel.open(),
   undo, redo, can: () => ({ undo: S.undo.length > 0, redo: S.redo.length > 0 }),
-  totals: () => tr('planedit.design_sum', 'Whole design: {n} homes, {a} m² net, {b} parking bays needed.', { n: N(S.D.units), a: N(S.D.nia), b: N(S.D.parking.required) }),
+  totals: () => { const a = S.D.masses.reduce((t, x) => t + x.floorData.reduce((u, f) => u + (f.use === 'residential' ? f.nia : 0), 0), 0); return tr('planedit.design_sum', 'Whole design: {n} homes, {a} m² with their walls, {b} parking bays needed.', { n: N(S.D.units), a: N(a), b: N(S.D.parking.required) }); },
 });
-const openPlanEditor = () => { if (S.preview != null) { toast('This is a preview. Use "Add as design" first.'); return; } const no = planEditor.open(); if (no) toast(no); };
+const openPlanEditor = () => { if (S.preview != null) { toast('This is a preview. Use "Add as design" first.'); return; } const x = S.D?.masses.find((q) => q.m.id === S.sel) || (S.D?.masses.length && S.D.masses.every((q) => q.m.wholeHome) ? S.D.masses[0] : null); if (x?.m.wholeHome) { window.__planPanel.open(x.m.homeOf || x.m.id); return; } const no = planEditor.open(); if (no) toast(no); };
 window.__planEdit = { open: openPlanEditor, close: planEditor.close };
 document.getElementById('btn-plan-edit')?.addEventListener('click', openPlanEditor);
 window.__planFit = { open: () => planFitPanel.open(), towers: towerProposal, createTowers: createTowerOption, fit: planFitNow, apply: applyPlanFit };
@@ -6278,9 +6640,7 @@ async function runAiPlotOptimization() {
   const btn = document.getElementById('btn-ai-optimize-plot');
   if (btn) { btn.disabled = true; btn.textContent = 'Evaluating Boundary & 72 Parametric Layouts...'; }
 
-  let chosen = analysis.candidates[0];
-  let reasoning = '';
-  let sourceLabel = 'Pareto Multi-Objective Engine';
+  let chosen = analysis.candidates[0], reasoning = '', sourceLabel = tr('opt.local', 'tested on this computer, no AI'), by = null;
 
   // Query server AI model (/api/ai/optimize) with boundary & pre-evaluated candidates
   try {
@@ -6322,32 +6682,25 @@ async function runAiPlotOptimization() {
         const pickByIdx = analysis.candidates[Number(d.best_candidate_index)];
         const pickByKind = analysis.candidates.find(c => c.kind === d.recommended_typology);
         chosen = pickByKind || pickByIdx || chosen;
-        if (d.optimal_parameters) {
-          if (Number.isFinite(Number(d.optimal_parameters.bar_depth))) chosen.bar_depth = Number(d.optimal_parameters.bar_depth);
-          if (Number.isFinite(Number(d.optimal_parameters.bar_spacing))) chosen.bar_spacing = Number(d.optimal_parameters.bar_spacing);
-          if (Number.isFinite(Number(d.optimal_parameters.setback))) chosen.setback = Number(d.optimal_parameters.setback);
-        }
         reasoning = d.architectural_reasoning || '';
-        sourceLabel = `${res.provider.toUpperCase()} (${res.model})`;
+        by = { provider: res.provider, model: res.model };
+        sourceLabel = `${providerName(res.provider)}, ${res.model}`;
         const badge = document.getElementById('ai-key-badge');
-        if (badge) { badge.textContent = `${res.provider.toUpperCase()} Live`; badge.style.background = '#dcfce7'; badge.style.color = '#15803d'; }
+        if (badge) { badge.textContent = providerName(res.provider); badge.style.background = '#dcfce7'; badge.style.color = '#15803d'; }
       }
     } catch (err) {
-      toast(`Cloud AI note: ${err.message} — using local Pareto optimum.`);
+      if (err.cancelled) { if (btn) { btn.disabled = false; btn.textContent = 'Analyze Boundary & Generate Optimum Option'; } toast(err.message); return null; }
+      if (!err.aiOff) toast(tr('opt.no_ai', 'The AI gave no answer: {why} The best layout tested on this computer is used.', { why: err.message }), 6000);
     }
 
   if (!reasoning) {
     const s = analysis.siteSummary;
-    reasoning = `Analyzed ${s.plot_vertices_count}-vertex plot (${N(s.plot_area_m2)} m², ${s.bbox_width_m}×${s.bbox_depth_m} m, ${s.principal_axis_deg}° axis, ${N(s.buildable_area_m2)} m² buildable envelope). "${chosen.name}" with ${chosen.bar_depth}m wing depth and ${chosen.bar_spacing}m spacing achieves ${chosen.gfa_accuracy_pct}% GFA accuracy (${N(chosen.achieved_gfa)} m²), ${chosen.efficiency_pct}% NIA efficiency, and ${chosen.open_space_pct}% open space while satisfying all FAR (${chosen.far}) and coverage (${chosen.coverage_pct}%) limits.`;
+    reasoning = `Analyzed ${s.plot_vertices_count}-vertex plot (${N(s.plot_area_m2)} m², ${s.bbox_width_m}×${s.bbox_depth_m} m, ${s.principal_axis_deg}° axis, ${N(s.buildable_area_m2)} m² buildable envelope). "${chosen.name}" with ${chosen.bar_depth}m wing depth and ${chosen.bar_spacing}m spacing achieves ${chosen.gfa_accuracy_pct}% GFA accuracy (${N(chosen.achieved_gfa)} m²), ${chosen.efficiency_pct}% NIA efficiency, and ${chosen.open_space_pct}% open space. FAR ${chosen.far}, coverage ${chosen.coverage_pct}%${chosen.compliant ? ', within the limits of the brief' : '. Not all limits of the brief are met'}.`;
   }
 
-  // Apply optimal parameters and generate winning layout on the plot
-  pushUndo();
-  S.project.brief.bar_depth = chosen.bar_depth;
-  S.project.brief.bar_spacing = chosen.bar_spacing;
-  S.project.brief.setback = chosen.setback;
-  siteDirty = true;
-  applyGenerativeTypology(chosen.kind, true);
+  // One of its own beside the other designs: the design in view is not touched. What an AI chose waits for Apply.
+  const addTested = (c) => { if (!requireAlt()) return null; const a = addAsDesign(c.name, dressed(c.name, c.masses)); toast(tr('opt.added', '"{name}" was added as a new design. Your other designs have not changed.', { name: a.name }), 5000); return a; };
+  if (!by) addTested(chosen);
 
   // Render the AI Optimization Report Card in #drawer-plot
   const reportEl = document.getElementById('ai-opt-report');
@@ -6355,31 +6708,26 @@ async function runAiPlotOptimization() {
     reportEl.style.display = 'block';
     const s = analysis.siteSummary;
     document.getElementById('ai-opt-winner').textContent = `${chosen.name} (${sourceLabel})`;
-    document.getElementById('ai-opt-score').textContent = `${chosen.score} / 100`;
+    document.getElementById('ai-opt-score').textContent = `${chosen.score} / 100`; document.getElementById('ai-opt-score').title = tr('opt.score', 'Score of this app: how close to your floor area, how well the floors are used, open space and the limits. No authority gives it.');
+    reportEl.querySelector('.ai-prop')?.remove();
+    if (by) showProposal(reportEl, { by, asNew: true, name: chosen.name, lines: [tr('opt.line', '{name}: {n} buildings, up to {f} floors', { name: chosen.name, n: chosen.building_count, f: chosen.max_floors })], until: () => ({ masses: dressed(chosen.name, chosen.masses) }) });
     document.getElementById('ai-opt-boundary').textContent = `Boundary: ${N(s.plot_area_m2)} m² (${s.bbox_width_m}×${s.bbox_depth_m}m) · Buildable: ${N(s.buildable_area_m2)} m² · GFA Accuracy: ${chosen.gfa_accuracy_pct}%`;
     document.getElementById('ai-opt-reasoning').textContent = reasoning;
 
     const rankEl = document.getElementById('ai-opt-ranking');
     if (rankEl) {
-      rankEl.innerHTML = '<div style="font-weight:700; font-size:10.5px; color:#64748b; margin-top:2px;">TOP RANKED OPTIONS (CLICK TO APPLY):</div>' +
+      rankEl.innerHTML = `<div style="font-weight:700; font-size:10.5px; color:#64748b; margin-top:2px;">${H(tr('opt.ranked', 'Best layouts tested. A click adds one as a new design.'))}</div>` +
         analysis.candidates.slice(0, 4).map((c, idx) => `
-          <div data-rank-kind="${c.kind}" data-rank-depth="${c.bar_depth}" data-rank-spacing="${c.bar_spacing}" style="display:flex; justify-content:space-between; align-items:center; padding:5px 8px; border-radius:6px; cursor:pointer; background:${c.kind === chosen.kind ? '#eff6ff' : '#f8fafc'}; border:1px solid ${c.kind === chosen.kind ? '#93c5fd' : '#e2e8f0'};">
+          <button type="button" data-rank="${idx}" style="width:100%; font:inherit; text-align:start; display:flex; justify-content:space-between; align-items:center; padding:5px 8px; border-radius:6px; cursor:pointer; background:${c.kind === chosen.kind ? '#eff6ff' : '#f8fafc'}; border:1px solid ${c.kind === chosen.kind ? '#93c5fd' : '#e2e8f0'};">
             <span><b>#${idx + 1} ${c.name}</b> (${c.bar_depth}m depth)</span>
             <span style="font-weight:600; color:#2563eb;">${N(c.achieved_gfa)} m² · ${c.score}pt</span>
-          </div>
+          </button>
         `).join('');
-      rankEl.querySelectorAll('[data-rank-kind]').forEach(row => {
-        row.onclick = () => {
-          S.project.brief.bar_depth = Number(row.dataset.rankDepth) || 16;
-          S.project.brief.bar_spacing = Number(row.dataset.rankSpacing) || 18;
-          applyGenerativeTypology(row.dataset.rankKind);
-        };
-      });
+      rankEl.querySelectorAll('[data-rank]').forEach((row) => { row.onclick = () => addTested(analysis.candidates[+row.dataset.rank]); });
     }
   }
 
   if (btn) { btn.disabled = false; btn.textContent = 'Analyze Boundary & Generate Optimum Option'; }
-  toast(`Optimum layout applied: ${chosen.name} (Score ${chosen.score}/100 · ${N(chosen.achieved_gfa)} m² GFA)`);
   return { chosen, reasoning, siteSummary: analysis.siteSummary, candidates: analysis.candidates };
 }
 
@@ -6551,6 +6899,7 @@ async function runAiViewportRender() {
         }
       }
     } catch (err) {
+      if (err.cancelled) { if (btn) { btn.disabled = false; btn.textContent = 'Render 3D Viewport with AI'; } toast(err.message); return null; }
       console.info('AI picture:', err.message);
     }
 
@@ -6594,7 +6943,7 @@ async function runAiRedrawPlot() {
   const toFrame = (q) => P.rot(q, frameC, -frameAngle), fromFrame = (q) => P.rot(q, frameC, frameAngle);
   const bx = P.bbox(P.regionPts(bRegion).map(toFrame));
 
-  let redrawResult = null;
+  let redrawResult = null, by = null;
   let sourceLabel = tr('redraw.built_in', 'Ready-made layout, no AI');
 
   try {
@@ -6610,10 +6959,11 @@ async function runAiRedrawPlot() {
       })
     });
     if (res?.ok && res.redraw?.buildings?.length) {
-      redrawResult = res.redraw;
-      sourceLabel = `${res.provider.toUpperCase()} (${res.model})`;
+      redrawResult = res.redraw; by = { provider: res.provider, model: res.model };
+      sourceLabel = `${providerName(res.provider)}, ${res.model}`;
     }
   } catch (err) {
+    if (err.cancelled) { if (btn) { btn.disabled = false; btn.textContent = 'AI Redraw Buildings & Landscape on Plot'; } toast(err.message); return null; }
     console.info('AI redraw:', err.message);
   }
 
@@ -6755,7 +7105,6 @@ async function runAiRedrawPlot() {
     return null;
   }
 
-  pushUndo();
   const useMap = { res: 'residential', residential: 'residential', office: 'office', retail: 'retail', hotel: 'hotel', parking: 'parking' };
   const newMasses = (redrawResult.buildings || []).map((b, i) => ({
     id: uid(),
@@ -6774,6 +7123,16 @@ async function runAiRedrawPlot() {
     }
   }));
 
+  const trimmed = clipped || dropped ? `${clipped ? `${clipped} building${clipped > 1 ? 's were' : ' was'} trimmed to the buildable area. ` : ''}${dropped ? `${dropped} outside it ${dropped > 1 ? 'were' : 'was'} left out.` : ''}`.trim() : '';
+  if (by) {       // drawn by an AI: shown first, and added beside the other designs only by the person
+    const rep = document.getElementById('ai-redraw-report'); rep.style.display = 'block'; rep.replaceChildren();
+    const why = showProposal(rep, { by, asNew: true, name: String(redrawResult.concept_name || 'AI design').slice(0, 80), greens: redrawResult.greens, until: () => ({ masses: structuredClone(newMasses) }),
+      lines: [...newMasses.map((m) => `${iso(m.name)}: ${tr('prop.n_floors', '{n} floors', { n: m.floors })}, ${N(P.regionArea(m.shapes))} m²`), ...(redrawResult.architectural_summary ? [String(redrawResult.architectural_summary)] : []), ...(trimmed ? [trimmed] : [])] });
+    if (why) rep.textContent = why;
+    if (btn) { btn.disabled = false; btn.textContent = 'AI Redraw Buildings & Landscape on Plot'; }
+    return redrawResult;
+  }
+  pushUndo();
   if (newMasses.length) {
     settleBases(newMasses);
     alt().masses = newMasses;
@@ -6785,7 +7144,7 @@ async function runAiRedrawPlot() {
   }
   commit();
   scene.fit();
-  if (clipped || dropped) toast(`${clipped ? `${clipped} building${clipped > 1 ? 's were' : ' was'} trimmed to the buildable area. ` : ''}${dropped ? `${dropped} outside it ${dropped > 1 ? 'were' : 'was'} left out.` : ''}`.trim(), 6000);
+  if (trimmed) toast(trimmed, 6000);
 
   const repEl = document.getElementById('ai-redraw-report');
   if (repEl) {
@@ -6804,7 +7163,7 @@ async function runAiRedrawPlot() {
   }
 
   if (btn) { btn.disabled = false; btn.textContent = 'AI Redraw Buildings & Landscape on Plot'; }
-  toast(`${redrawResult.local ? tr('redraw.done_local', 'Ready-made layout placed, without AI') : tr('redraw.done', 'AI redraw placed')}: ${redrawResult.concept_name} (${N(S.D.gfa)} m² GFA)`);
+  toast(`${tr('redraw.done_local', 'Ready-made layout placed, without AI')}: ${redrawResult.concept_name} (${N(S.D.gfa)} m² GFA)`);
   return redrawResult;
 }
 
@@ -6837,7 +7196,7 @@ async function runAiCopilotAudit() {
     failed_checks: failCount(D.checks)
   };
 
-  let copilot = null;
+  let copilot = null, by = null;
   let sourceLabel = '';
 
   try {
@@ -6847,8 +7206,8 @@ async function runAiCopilotAudit() {
       body: JSON.stringify({ provider, metrics, question, image_b64: snap })
     });
     if (res?.ok && res.copilot) {
-      copilot = res.copilot;
-      sourceLabel = `${res.provider.toUpperCase()} (${res.model})`;
+      copilot = res.copilot; by = { provider: res.provider, model: res.model };
+      sourceLabel = `${providerName(res.provider)}, ${res.model}`;
     }
   } catch (err) {
     console.info('AI check:', err.message);
@@ -6881,10 +7240,20 @@ async function runAiCopilotAudit() {
       </div>
       ${byAi ? `<div style="font-size:12px; color:#52636c; margin-bottom:6px;">${H(tr('check.by_ai', 'Written by {m}. Check it before you rely on it.', { m: sourceLabel }))}</div>` : ''}
       <ul style="margin:0 0 8px 16px; padding:0; color:#334155; font-size:11px; line-height:1.4;">${pts}</ul>
-      ${copilot.recommended_patch ? `<button type="button" id="btn-apply-copilot-fix" style="width:100%; background:#0f4c4a; color:#fff; border:none; border-radius:6px; padding:8px 10px; font-size:12px; font-weight:700; cursor:pointer;">${H(byAi ? tr('check.apply_ai', 'Apply the AI suggestion') : tr('check.apply', 'Replace with the best layout tested: {n}', { n: copilot.suggestion }))}</button>` : ''}
+      ${copilot.recommended_patch ? `<button type="button" id="btn-apply-copilot-fix" style="width:100%; background:#0f4c4a; color:#fff; border:none; border-radius:6px; padding:8px 10px; font-size:12px; font-weight:700; cursor:pointer;">${H(byAi ? tr('check.see_ai', 'See what the AI suggests') : tr('check.apply', 'Replace with the best layout tested: {n}', { n: copilot.suggestion }))}</button>` : ''}
     `;
     document.getElementById('btn-apply-copilot-fix')?.addEventListener('click', () => {
       const p = copilot.recommended_patch || {};
+      if (byAi) {
+        const num = (v, lo, hi) => (v == null || !Number.isFinite(+v) ? null : Math.min(hi, Math.max(lo, +v))), sizes = Object.fromEntries([['bar_depth', num(p.bar_depth, 8, 40)], ['bar_spacing', num(p.bar_spacing, 6, 80)], ['setback', num(p.setback, 0, 40)]].filter(([, v]) => v != null)), glass = num(p.glazing, 0.1, 0.9);
+        const made = p.typology ? kindDesign(String(p.typology), sizes) : null, glaze = (ms) => (glass == null ? ms : ms.map((m) => patched(m, { glazing: glass }, DETAIL_DEFAULTS)));
+        repEl.querySelector('.ai-prop')?.remove();
+        const why = made ? showProposal(repEl, { by, asNew: true, name: made.name, lines: [tr('opt.line', '{name}: {n} buildings, up to {f} floors', { name: made.name, n: made.masses.length, f: Math.max(...made.masses.map((m) => m.floors)) })], until: () => ({ masses: glaze(made.masses) }) })
+          : glass != null && masses().length ? showProposal(repEl, { by, lines: masses().flatMap((m) => changeLines(m, { glazing: glass }, buildingName(m, masses()))), until: () => ({ masses: glaze(masses()) }) })
+          : tr('check.no_fit', 'This suggestion cannot be built on this plot, so there is nothing to apply.');
+        if (why) toast(why, 5000);
+        return;
+      }
       pushUndo();
       if (p.bar_depth) S.project.brief.bar_depth = Number(p.bar_depth);
       if (p.bar_spacing) S.project.brief.bar_spacing = Number(p.bar_spacing);
@@ -7049,7 +7418,7 @@ window.setupChatbot = setupChatbot;
 
 let chatHistory = [];
 
-function appendChatBubble(role, text, actionSummary = '', badge = '') {
+function appendChatBubble(role, text, actionSummary = '', badge = '', from = '') {
   const container = document.getElementById('chatbot-messages');
   if (!container) return;
 
@@ -7073,18 +7442,16 @@ function appendChatBubble(role, text, actionSummary = '', badge = '') {
     actionHtml = `
       <div style="margin-top:8px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; padding:6px 10px; font-size:11px; color:#1e40af; display:flex; justify-content:space-between; align-items:center;">
         <div><span><b>Action:</b> ${H(actionSummary)}</span></div>
-        <button type="button" class="btn-chat-undo" style="background:#fff; border:1px solid #cbd5e1; border-radius:4px; padding:2px 7px; font-size:10px; font-weight:700; color:#334155; cursor:pointer;">Undo</button>
       </div>
     `;
   }
 
   let badgeHtml = badge ? `<span style="font-size:10px; background:#e0e7ff; color:#3730a3; padding:1px 6px; border-radius:4px; font-weight:700; margin-left:6px;">${H(badge)}</span>` : '';
 
-  const provName = (document.getElementById('chat-provider-select')?.value || 'gemini') === 'gemini' ? 'Gemini Architect' : 'Claude Architect';
   const bubble = `
     <div style="background:${isUser ? '#2563eb' : '#f1f5f9'}; color:${isUser ? '#fff' : '#1e293b'}; border-radius:10px; padding:9px 12px; font-size:12px; line-height:1.45; max-width:88%; word-break:break-word;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:3px;">
-        <b style="font-size:11px; opacity:0.85;">${isUser ? 'You' : provName}${badgeHtml}</b>
+        <b style="font-size:11px; opacity:0.85;">${isUser ? H(tr('chat.you', 'You')) : H(from || 'ArchiTwin')}${badgeHtml}</b>
       </div>
       <div>${formatted}</div>
       ${actionHtml}
@@ -7094,15 +7461,11 @@ function appendChatBubble(role, text, actionSummary = '', badge = '') {
   row.innerHTML = isUser ? (bubble + avatar) : (avatar + bubble);
   container.appendChild(row);
 
-  row.querySelector('.btn-chat-undo')?.addEventListener('click', () => {
-    undo();
-    toast(`Reverted ${provName} changes`);
-  });
-
   container.scrollTop = container.scrollHeight;
+  return row;
 }
 
-function appendTypingIndicator(id) {
+function appendTypingIndicator(id, name, stop) {
   const container = document.getElementById('chatbot-messages');
   if (!container) return;
   const row = document.createElement('div');
@@ -7112,9 +7475,10 @@ function appendTypingIndicator(id) {
     <div style="width:28px; height:28px; border-radius:50%; background:linear-gradient(135deg, #4f46e5, #7c3aed); color:#fff; display:flex; align-items:center; justify-content:center; font-size:13px; flex-shrink:0;"></div>
     <div style="background:#f1f5f9; border-radius:10px; padding:8px 12px; font-size:11.5px; color:#475569; display:flex; gap:6px; align-items:center;">
       <span class="spinner" style="width:12px; height:12px; border:2px solid #cbd5e1; border-top-color:#4f46e5; border-radius:50%; display:inline-block; animation:spin 0.8s linear infinite;"></span>
-      <span>Claude is reasoning & modifying 3D model...</span>
+      <span role="status">${H(tr('chat.waiting', '{name} is working on an answer…', { name }))}</span><button type="button" class="btn sm">${H(tr('chat.stop', 'Stop'))}</button>
     </div>
   `;
+  row.querySelector('button').onclick = stop;
   container.appendChild(row);
   container.scrollTop = container.scrollHeight;
 }
@@ -7123,19 +7487,13 @@ function removeTypingIndicator(id) {
   document.getElementById(id)?.remove();
 }
 
+let chatBusy = false;
 async function sendChatMessage() {
   const inputEl = document.getElementById('chatbot-input');
   const text = (inputEl?.value || '').trim();
-  if (!text) return;
+  if (!text || chatBusy) return;
 
-  const provSelect = document.getElementById('chat-provider-select');
-  let currentProvider = provSelect?.value || 'gemini';
-
-  appendChatBubble('user', text);
-  inputEl.value = '';
-
-  const typingId = 'typing-' + Date.now();
-  appendTypingIndicator(typingId);
+  const currentProvider = document.getElementById('chat-provider-select')?.value || 'gemini';
 
   compute();
   let plotRing = null;
@@ -7178,125 +7536,58 @@ async function sendChatMessage() {
     }
   };
 
-  if (!sessionStorage.getItem('rea_ai_disclosed')) {
-    const provName = currentProvider === 'gemini' ? 'Google Gemini' : (currentProvider === 'openai' ? 'OpenAI' : 'Anthropic Claude');
-    const proceed = await modal('Cloud AI Data Transfer Notice', `
-      <div style="font-size:12.5px;color:#334155;line-height:1.5;">
-        <p style="margin-top:0;">When Cloud AI is enabled on the server (<code>SPACIO_ENABLE_CLOUD_AI=1</code>), this Copilot sends design context to <b>${H(provName)}</b>:</p>
-        <ul style="margin:6px 0 10px 18px;padding:0;font-size:12px;color:#475569;line-height:1.4;">
-          <li>Your prompt and conversation history</li>
-          <li>Plot boundary and buildable envelope geometry</li>
-          <li>Building mass footprints, storeys, and parameters</li>
-          <li>Calculated feasibility metrics (GFA, FAR, coverage, units, parking)</li>
-          <li>A 3D viewport canvas image snapshot</li>
-        </ul>
-        <p style="font-size:11.5px;color:#64748b;margin-bottom:0;">When cloud AI is disabled on the server (default), zero outbound requests and zero project data are sent.</p>
-      </div>
-    `, [
-      { label: 'Proceed & Send', value: true, primary: true },
-      { label: 'Cancel', value: false }
-    ]);
-    if (!proceed) {
-      removeTypingIndicator(typingId);
-      return;
-    }
-    sessionStorage.setItem('rea_ai_disclosed', '1');
-  }
-
-  const snap = scene.snapshot(800, 480);
-
+  const request = {
+    provider: currentProvider,
+    model: currentProvider === 'gemini' ? 'gemini-3.5-flash-lite' : (currentProvider === 'openai' ? 'gpt-4o-mini' : 'claude-3-5-sonnet-latest'),
+    message: text,
+    history: chatHistory,
+    state: currentState,
+    image_b64: scene.snapshot(800, 480)
+  };
+  const typingId = 'typing-' + Date.now(), stop = new AbortController(), sendBtn = document.getElementById('btn-chatbot-send');
+  chatBusy = true; if (sendBtn) sendBtn.disabled = true;
   try {
-    const res = await api('/api/ai/chat', {
-      method: 'POST',
-      body: JSON.stringify({
-        provider: currentProvider,
-        model: currentProvider === 'gemini' ? 'gemini-3.5-flash-lite' : (currentProvider === 'openai' ? 'gpt-4o-mini' : 'claude-3-5-sonnet-latest'),
-        message: text,
-        history: chatHistory,
-        state: currentState,
-        image_b64: snap
-      })
-    });
-
+    await aiGate('/api/ai/chat', request);           // asks the person when needed; until then nothing says that an AI is working
+    appendChatBubble('user', text); inputEl.value = '';
+    appendTypingIndicator(typingId, providerName(currentProvider), () => stop.abort());
+    const res = await api('/api/ai/chat', { method: 'POST', body: JSON.stringify(request), timeout: 60000, signal: stop.signal });
     removeTypingIndicator(typingId);
-
-    if (res?.ok) {
-      chatHistory.push({ role: 'user', content: text });
-
-      let actionNote = '';
-      let rejectedError = null;
-
-      if (res.action_type === 'create_new_design' && res.new_buildings?.length) {
-        const val = validateNewDesignBuildings(res.new_buildings, P);
-        if (!val.valid) {
-          rejectedError = `Generative design rejected: ${val.error}`;
-          toast(`AI design rejected: ${val.error}`);
-        } else {
-          pushUndo();
-          const createdMasses = val.buildings.map((b, i) => ({
-            id: uid(),
-            name: b.name,
-            use: b.use,
-            floors: b.floors,
-            ftf: b.ftf,
-            base: b.base,
-            shapes: [{ outer: b.outer, holes: [] }],
-            details: { ...DETAIL_DEFAULTS, ground_height: b.ftf, wwr: 0.48, spaces: true, cores: true }
-          }));
-          alt().masses = createdMasses;
-          settleBases(createdMasses);
-          if (res.greens?.length) {
-            S.project.site.context = S.project.site.context || {};
-            S.project.site.context.greens = res.greens;
-          }
-          siteDirty = true;
-          commit();
-          scene.fit();
-          actionNote = `Generated ${createdMasses.length} new buildings on plot (GFA: ${N(S.D.gfa)} m\u00b2)`;
-        }
-      } else if (res.action_type === 'apply_typology' && res.typology) {
-        applyGenerativeTypology(res.typology);
-        actionNote = `Applied ${res.typology.replace('_', ' ')} layout (GFA: ${N(S.D.gfa)} m\u00b2)`;
-      } else if (res.modifications?.length) {
-        const val = validateAiModifications(res.modifications, masses(), USES);
-        if (!val.valid) {
-          rejectedError = `Modifications rejected: ${val.error}`;
-          toast(`AI modification rejected: ${val.error}`);
-        } else {
-          pushUndo();
-          for (const item of val.resolved) {
-            const target = item.target;
-            const p = item.patch;
-            if (p.floors != null) target.floors = p.floors;
-            if (p.use != null) target.use = p.use;
-            if (p.ftf != null) target.ftf = p.ftf;
-            if (p.name != null) target.name = p.name;
-            if (p.base != null) target.base = p.base;
-            if (p.glazing != null) {
-              target.details = target.details || { ...DETAIL_DEFAULTS, ground_height: target.ftf };
-              target.details.wwr = p.glazing;
-            }
-          }
-          commit();
-          actionNote = `Updated ${val.resolved.length} building(s) in 3D (GFA: ${N(S.D.gfa)} m\u00b2)`;
-        }
-      }
-
-      if (rejectedError) {
-        chatHistory.push({ role: 'assistant', content: `[Edit rejected: ${rejectedError}]` });
-        appendChatBubble('assistant', `\u26a0\ufe0f Edit rejected: ${rejectedError}\nActive 3D design was left unchanged.`);
-      } else {
-        chatHistory.push({ role: 'assistant', content: res.reply || '' });
-        appendChatBubble('assistant', res.reply || 'Changes applied.', actionNote, res.summary_badge);
-        if (actionNote) toast(`Copilot: ${actionNote}`);
-      }
-    } else {
-      appendChatBubble('assistant', `${res?.detail || 'AI request failed.'}`);
-    }
+    if (!res?.ok) throw new Error(res?.detail && serverWords(res.detail) || tr('chat.no_answer', 'No answer came.'));
+    const by = { provider: res.provider || currentProvider, model: res.model || '' };
+    chatHistory.push({ role: 'user', content: text }, { role: 'assistant', content: String(res.reply || '') });
+    const row = appendChatBubble('assistant', res.reply || tr('chat.empty', 'The answer has no text.'), '', res.summary_badge, `${providerName(by.provider)}${by.model ? `, ${by.model}` : ''}`);
+    const why = chatProposal(row?.parentElement, res, by);
+    if (why) { chatHistory.push({ role: 'user', content: `[The app could not show this proposal: ${why}]` }); appendChatBubble('assistant', tr('chat.rejected', 'This proposal cannot be used, and nothing was changed. {why}', { why })); }
   } catch (err) {
     removeTypingIndicator(typingId);
-    appendChatBubble('assistant', `Connection error: ${err.message}.`);
+    if (err.cancelled || err.stopped) toast(err.message); else appendChatBubble('assistant', err.message);       // the words stay in the box when nothing was sent
+  } finally { chatBusy = false; if (sendBtn) sendBtn.disabled = false; }
+}
+
+/** What the answer of the chat would change, as a card. Gives back what is wrong with it, or '' (also when it changes nothing). */
+function chatProposal(where, res, by) {
+  if (!where) return '';
+  const typologies = ['courtyard', 'u_block', 'l_block', 'slabs', 'podium_towers', 'point_tower'];
+  if (res.new_buildings?.length) {
+    const val = validateNewDesignBuildings(res.new_buildings, P); if (!val.valid) return val.error;
+    const plot = S.project.site.plot;
+    if (plot?.length >= 3 && val.buildings.some((b) => P.regionArea(P.difference([{ outer: P.ccw(b.outer), holes: [] }], [{ outer: P.ccw(plot), holes: [] }])) > 1)) return tr('chat.outside', 'A building lies outside the plot.');
+    const made = val.buildings.map((b) => ({ id: uid(), name: b.name, use: b.use, floors: b.floors, ftf: b.ftf, base: b.base, shapes: [{ outer: P.ccw(b.outer), holes: [] }], details: { ...DETAIL_DEFAULTS, ground_height: b.ftf, wwr: 0.48, spaces: true, cores: true } }));
+    const greens = (Array.isArray(res.greens) ? res.greens : []).filter((g) => Array.isArray(g) && g.length >= 3 && g.every((q) => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])));
+    return showProposal(where, { by, asNew: true, name: String(res.summary_badge || tr('prop.ai_design', 'AI design')).slice(0, 60), greens, until: () => ({ masses: structuredClone(made) }),
+      lines: made.map((m) => `${iso(m.name)}: ${useName(m.use)}, ${tr('prop.n_floors', '{n} floors', { n: m.floors })}, ${N(P.regionArea(m.shapes))} m²`) });
   }
+  if (res.modifications?.length) {
+    const until = () => { const v = validateAiModifications(res.modifications, masses(), USES); return v.valid ? { masses: masses().map((m) => v.resolved.filter((x) => x.target.id === m.id).reduce((q, x) => patched(q, x.patch, DETAIL_DEFAULTS), m)), resolved: v.resolved } : { error: v.error }; };
+    const first = until(); if (first.error) return first.error;
+    const lines = first.resolved.flatMap((x) => changeLines(x.target, x.patch, buildingName(x.target, masses())));
+    return lines.length ? showProposal(where, { by, lines, until }) : '';
+  }
+  if (res.action_type === 'apply_typology' && res.typology) {
+    const made = typologies.includes(res.typology) ? kindDesign(res.typology) : null; if (!made) return tr('check.no_fit', 'This suggestion cannot be built on this plot, so there is nothing to apply.');
+    return showProposal(where, { by, asNew: true, name: made.name, until: () => ({ masses: structuredClone(made.masses) }), lines: [tr('opt.line', '{name}: {n} buildings, up to {f} floors', { name: made.name, n: made.masses.length, f: Math.max(...made.masses.map((m) => m.floors)) })] });
+  }
+  return '';
 }
 
 function setupChatbot() {
@@ -7306,12 +7597,15 @@ function setupChatbot() {
   const keyBadge = document.getElementById('chat-key-badge');
   const infoEl = document.getElementById('chat-key-info');
 
+  let picked = false;
   const updateServerStatus = async () => {
     try {
       const st = await api('/api/ai/status');
       const prov = provSelect?.value || 'gemini';
       const provConf = st && st[prov] && st[prov].configured;
       const cloudOn = st && st.cloud_enabled;
+      if (cloudOn && !picked && !provConf) { const ready = ['gemini', 'claude', 'openai'].find((p) => st[p]?.configured); if (ready && provSelect) { picked = true; provSelect.value = ready; return updateServerStatus(); } }       // start with a service that is set up
+      const sub = document.getElementById('chat-subtitle-text'); if (sub) sub.textContent = tr('ai.answers', 'Answers come from {name}, over the internet', { name: providerName(prov) });
       document.body.classList.toggle('ai-off', !cloudOn);          // nothing that needs an AI service is offered while it is off
 
       if (!cloudOn) {
@@ -7354,7 +7648,7 @@ function setupChatbot() {
     }
   };
 
-  provSelect?.addEventListener('change', updateServerStatus);
+  provSelect?.addEventListener('change', () => { picked = true; updateServerStatus(); });
   updateServerStatus();
 
   document.getElementById('chip-curved-parcel-ai')?.addEventListener('click', () => {
@@ -7623,7 +7917,7 @@ function updateSpacioUI() {
           ['Volume', `${N(D.masses.reduce((t, x) => t + x.floorData.reduce((v, f) => v + x.area * f.height, 0), 0) * vMul)} ${vUnit}`, 'st-vol'],
           ['Footprint', `${N(D.footprint * aMul)} ${aUnit}`, 'st-fp'],
           ['Roof Area', `${N(D.footprint * aMul)} ${aUnit}`, 'st-roof'],
-          ['Buildings', `${masses().length}`, 'st-count']
+          ['Buildings', `${buildingsOf(masses()).length}`, 'st-count']
         ];
       }
       tbody.innerHTML = rows.map(([label, val, id]) => `<tr><td class="stat-name">${label}</td><td class="stat-num" id="${id}">${val}</td></tr>`).join('');
@@ -7631,7 +7925,7 @@ function updateSpacioUI() {
 
     const selCountEl = document.getElementById('stat-selection-count');
     const m = selected();
-    if (selCountEl) selCountEl.textContent = m ? `1 selected (${m.name || 'Building'})` : `${masses().length} buildings`;
+    if (selCountEl) selCountEl.textContent = m ? `1 selected (${m.name || 'Building'})` : ((n, k) => `${n} building${n === 1 ? '' : 's'}${k > n ? ` in ${k} parts` : ''}`)(buildingsOf(masses()).length, masses().length);
 
     // Sync Inspector Drawer Inputs with Selected Building; with nothing selected there is nothing to show
     const none = document.getElementById('inspector-empty'), fields = document.getElementById('inspector-fields');
@@ -7665,7 +7959,7 @@ function updateSpacioUI() {
 
     const pnd = document.getElementById('project-sub-label');
     if (pnd && S.project) {
-      pnd.textContent = S.project.site?.address || S.project.name || 'Dubai, UAE';
+      pnd.textContent = S.project.site?.address || S.project.name || '';
     }
   }
   updateCadAnnotations();
@@ -7673,13 +7967,16 @@ function updateSpacioUI() {
 
 function setupSpacioControls() {
   function openSpacioDrawer(drawerKey) {
+    if (blockedOnWeb(drawerKey)) return;
     closeAllSpacioDrawers();
     const target = document.getElementById(`drawer-${drawerKey}`);
     const btn = document.querySelector(`.spacio-dock-btn[data-drawer="${drawerKey}"]`);
     if (target) target.style.display = 'flex';
     if (btn) btn.classList.add('active');
     if (drawerKey === 'inspector') updateSpacioUI();
+    if (drawerKey === 'interop') drawExportScreen();
     if (drawerKey === 'studio') {
+      target.classList.remove('single'); target.querySelector('.drawer-title').textContent = tr('top.studio_title', 'Design tools');
       renderRail();
       renderLeft();
       renderRight();
@@ -7714,6 +8011,7 @@ function setupSpacioControls() {
       document.querySelectorAll('.stat-tab-btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       updateSpacioUI();
+      rememberView();
     };
   });
   document.getElementById('stat-unit-select')?.addEventListener('change', () => updateSpacioUI());
@@ -8014,21 +8312,21 @@ function setupSpacioControls() {
     if (name.endsWith('.geojson') || name.endsWith('.kml')) { await importGisPlot(f); return; }
     if (/\.(png|jpe?g|webp)$/.test(name)) { await loadSiteUnderlayImage(f); return; }
     if (!name.endsWith('.json')) {
-      toast(`${f.name} cannot be read here. Drop a .dxf, .dwg, or Rhino .3dm model, a GIS plot (.geojson, .kml), a site image (.png, .jpg, .webp), a REA Spacio project (.json), or a Masterplan Twin context or outline (.json).`);
+      toast(tr('file.unknown', '{file} cannot be read here. Drop a .dxf, .dwg, or Rhino .3dm model, a GIS plot (.geojson, .kml), a site image (.png, .jpg, .webp), an ArchiTwin Concept project (.json), or an ArchiTwin Hub context or outline (.json).', { file: f.name }), 8000);
       return;
     }
-    if (f.size > DROP_MAX_JSON) { toast(`${f.name} is too large to read (${Math.round(f.size / 1048576)} MB).`); return; }
+    if (f.size > DROP_MAX_JSON) { toast(tr('file.too_large', '{file} is too large to read ({n} MB).', { file: f.name, n: Math.round(f.size / 1048576) }), 5000); return; }
     let parsed;
-    try { parsed = JSON.parse(await f.text()); } catch { toast(`${f.name} is not valid JSON.`); return; }
-    if (!parsed || typeof parsed !== 'object') { toast(`Unrecognized JSON format in ${f.name}`); return; }
+    try { parsed = JSON.parse(await f.text()); } catch { toast(tr('file.json', '{file} cannot be read: it is not valid JSON.', { file: f.name }), 5000); return; }
+    if (!parsed || typeof parsed !== 'object') { toast(tr('file.no_match', '{file} holds nothing this app can open.', { file: f.name }), 5000); return; }
     if (isGeoJSON(parsed)) { await importGisPlot(f); return; }
     if (parsed.site && parsed.brief) {
       // a whole project: open it as a new project so the one on screen is never overwritten
       try {
-        const res = await api('/api/projects', { method: 'POST', body: JSON.stringify({ project: { ...upgrade(parsed), id: undefined }, client_name: ME.name, client: ME.id }) });
-        toast(`Opening "${parsed.name || 'project'}" as a new project…`);
+        const res = await api('/api/projects', { method: 'POST', body: JSON.stringify({ project: { ...upgrade(projectFromFile(parsed, f.name)), id: undefined }, client_name: ME.name, client: ME.id }) });
+        toast(tr('file.opening', 'Opening it as a new project…'));
         location.href = `/app.html?p=${res.id}`;
-      } catch (err) { toast('Could not open the project: ' + err.message); }
+      } catch (err) { toast(tr('file.failed', 'The file could not be opened: {error}', { error: err.message }), 6000); }
       return;
     }
     if (parsed.contract && Array.isArray(parsed.storeys)) {
@@ -8051,7 +8349,7 @@ function setupSpacioControls() {
       toast(`Added ${ok.length} context building${ok.length > 1 ? 's' : ''} from Masterplan Twin (undo with Ctrl+Z)${skipped ? `; ${skipped} without an outline skipped` : ''}.`);
       return;
     }
-    toast(`Unrecognized JSON format in ${f.name}`);
+    toast(tr('file.no_match', '{file} holds nothing this app can open.', { file: f.name }), 5000);
   }
 
   fileDxf?.addEventListener('change', async (e) => {
@@ -8110,7 +8408,17 @@ function setupSpacioControls() {
       showConflictDialog(S.conflictServerDoc);
     } else if (S.recoveryDegraded) {
       document.getElementById('recovery-warn-pill')?.click();
+    } else if (S.signedOut) {
+      access?.showSignedOut();
+    } else if ($('#save').dataset.state === 'No connection') {
+      poll();
+    } else if (S.dirty && !S.saving) {
+      resetSaveRetry();          // "Not saved": try again now, then fall back to automatic retries
+      saveSoon.flush();
     }
+  });
+  document.getElementById('save')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); }
   });
 
   document.getElementById('recovery-warn-pill')?.addEventListener('click', () => {
@@ -8128,20 +8436,14 @@ function setupSpacioControls() {
 
   document.getElementById('btn-top-download')?.addEventListener('click', () => {
     openSpacioDrawer('interop');
-    toast('Select an export format: openBIM IFC 4.0, .bim, DXF, Excel, OBJ or JSON');
   });
   document.getElementById('btn-top-ai')?.addEventListener('click', () => {
     openSpacioDrawer('chatbot');
   });
   document.getElementById('btn-top-share')?.addEventListener('click', async () => {
-    if ((await hostedInfo()).hosted) { openAppraisal(); toast(tr('top.share_where', 'Press "Share live link" at the top of the report to send it to a client.'), 6000); return; }
-    navigator.clipboard?.writeText(location.href).catch(() => {});
+    if ((await hostedInfo()).hosted) { if (isMember(S)) { toast(tr('share.owner_only', 'Only the owner of the project can make a live link.'), 5000); return; } openAppraisal(); for (let i = 0; i < 40 && !$('#apShare button, #apShare .share-why'); i++) await new Promise((r) => setTimeout(r, 100)); if ($('#apShare .share-why')) $('#apShare').scrollIntoView({ block: 'center' }); else $('#apShare button')?.click(); return; }       // the share box of the client report
     const isLocal = ['localhost', '127.0.0.1', '::1'].includes(location.hostname);
-    if (isLocal) {
-      toast('Local project link copied (accessible only on this machine in local beta)');
-    } else {
-      toast('Project link copied to clipboard');
-    }
+    shareBox(location.href, S.project.name, { note: isLocal ? tr('share.local', 'This link works only on this computer. To show the project to somebody else, download the client report in Money, or save a picture.') : tr('share.lan', 'Colleagues who reach this server can open the project with this link.') });
   });
 
   // Spacio Header Address Search
@@ -8149,7 +8451,7 @@ function setupSpacioControls() {
     const q = (document.getElementById('top-search-input')?.value || '').trim();
     if (!q) return;
     let rows;
-    try { rows = await api('/api/geocode?q=' + encodeURIComponent(q)); }
+    try { rows = await api('/api/geocode?q=' + encodeURIComponent(q), { timeout: 15000 }); }
     catch (e) { toast(tr('gmap.search_off', 'The address search did not answer. Try again, or open the map and find the place by hand.'), 5000); return; }
     if (!rows?.length) { toast(tr('gmap.none', 'No place found for "{q}".', { q })); return; }
     let i = 0;
@@ -8160,7 +8462,7 @@ function setupSpacioControls() {
       if (await ask == null) return;
     }
     const r = rows[i];
-    S.project.site.address = r.name; markDirty();
+    foundPlace(r);
     openMap(); map?.goTo(r.lat, r.lon, 18);
     toast(tr('gmap.now_draw', 'Now press "Draw plot" and click the plot corners.'), 5000);
   };
@@ -8178,8 +8480,10 @@ function setupSpacioControls() {
     btn.textContent = isPresentationMode ? tr('top.exit_view', 'Exit View Mode') : tr('top.viewMode', 'View Mode');
     document.body.classList.toggle('spacio-presentation-mode', isPresentationMode);
     closeAllSpacioDrawers();
-    toast(isPresentationMode ? 'Presentation View Mode active (HUD hidden)' : 'Editing View Mode active');
+    toast(isPresentationMode ? tr('view.on', 'Buttons hidden. Press Esc to bring them back.') : tr('view.off', 'The buttons are back.'));
   });
+
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isPresentationMode) { e.preventDefault(); document.getElementById('btn-view-mode')?.click(); } }, true);
 
   // Top CAD Transform Toolbar Actions
   document.getElementById('tool-extrude')?.addEventListener('click', () => {
@@ -8190,36 +8494,17 @@ function setupSpacioControls() {
     scene.rebuild();
     document.getElementById('tool-wireframe')?.classList.toggle('active', scene.overlayOn);
   });
-  document.getElementById('tool-translate')?.addEventListener('click', () => {
-    const m = selected();
-    if (m && requireAlt()) {
-      pushUndo();
-      transformBuilding(m, q => [q[0] + 2, q[1] + 2]);
-      completeWelcomeTask('task-edit-building');
-      commit();
-      toast('Translated building +2m (drag building in 3D for free move)');
-    }
-  });
+  document.getElementById('tool-translate')?.addEventListener('click', () => { if (selected() && requireAlt()) { moveBar.open('move'); completeWelcomeTask('task-edit-building'); } });
   document.getElementById('tool-scale')?.addEventListener('click', () => {
-    const m = selected();
-    if (m && requireAlt()) {
-      pushUndo();
-      const c = P.regionCentroid(m.shapes);
-      transformBuilding(m, q => [c[0] + (q[0] - c[0]) * 1.1, c[1] + (q[1] - c[1]) * 1.1]);
-      completeWelcomeTask('task-edit-building');
-      commit();
-      toast('Scaled building footprint 110%');
-    }
+    if (transformSel((c) => (q) => [c[0] + (q[0] - c[0]) * 1.1, c[1] + (q[1] - c[1]) * 1.1])) { completeWelcomeTask('task-edit-building'); undoToast(tr('edit.scaled', 'Building made 10% wider and deeper')); }
   });
-  document.getElementById('tool-rotate')?.addEventListener('click', () => {
-    if (selected()) { rotateSel(45); completeWelcomeTask('task-edit-building'); }
-  });
+  document.getElementById('tool-rotate')?.addEventListener('click', () => { if (selected() && requireAlt()) { moveBar.open('turn'); completeWelcomeTask('task-edit-building'); } });
   document.getElementById('tool-mirror')?.addEventListener('click', () => {
     const m = selected();
     if (m && requireAlt()) {
       pushUndo();
-      const center = P.regionCentroid(m.shapes);
-      alt().masses = alt().masses.map(v => v.id === m.id ? mirrorBuilding(v, 'x', center) : v);
+      const ids = groupTransformIds(alt(), m.id, ridersOf), center = ids.size > 1 ? groupCentre(alt(), ids) : P.regionCentroid(m.shapes);
+      alt().masses = alt().masses.map(v => ids.has(v.id) ? mirrorBuilding(v, 'x', center) : v);
       completeWelcomeTask('task-edit-building');
       commit();
       toast('Mirrored building footprint');
@@ -8284,7 +8569,7 @@ function setupSpacioControls() {
   // with a width. The drawing tools themselves already existed (keys D and the Building panel); the dock only offered
   // the rectangle.
   const SHAPES = {
-    rect: { label: 'Rectangle', icon: 'square', hint: 'drag a rectangle on the ground' },
+    rect: { label: 'Rectangle', icon: 'square', hint: 'click two opposite corners, or drag' },
     draw: { label: 'Any shape', icon: 'plot', hint: 'click each corner; double-click, Enter or the first corner finishes' },
     path: { label: 'Line', icon: 'line', hint: 'click the start and each turn; double-click or Enter finishes' },
   };
@@ -8297,10 +8582,8 @@ function setupSpacioControls() {
     plotDrawing = mode === 'plot';
     setTool(shape);
     if (shape !== 'rect') scene.view('top');
-    lastShape(mode, shape);
+    lastShape(mode, shape); if (mode === 'building') lastTool = shape;
     completeWelcomeTask(mode === 'plot' ? 'task-create-plot' : 'task-create-building');
-    const what = mode === 'plot' ? 'Plot boundary' : shape === 'path' ? `Line building, ${buildingSettings.path_width} m wide` : 'Building footprint';
-    toast(`${what}: ${SHAPES[shape].hint}. Esc cancels.`);
     renderChooser(mode, shape);
   }
   function renderChooser(mode, active) {
@@ -8313,11 +8596,12 @@ function setupSpacioControls() {
       document.body.appendChild(el);
     }
     const shapes = mode === 'plot' ? ['rect', 'draw'] : ['rect', 'draw', 'path'];
+    const LABEL = { rect: tr('draw.s_rect', 'Rectangle'), draw: tr('draw.s_any', 'Any shape'), path: tr('draw.s_line', 'Line') };
     el.dataset.mode = mode;
     el.setAttribute('aria-label', mode === 'plot' ? 'Plot shape' : 'Building shape');
-    el.innerHTML = `<b style="margin:0 4px">${mode === 'plot' ? 'Plot' : 'Building'}</b>` + shapes.map((k) => `<button type="button" data-shape="${k}" title="${SHAPES[k].label}: ${SHAPES[k].hint}"
-        aria-pressed="${k === active}" style="font:inherit;padding:5px 10px;border-radius:8px;cursor:pointer;border:1px solid ${k === active ? '#0f172a' : '#cbd5e1'};background:${k === active ? '#0f172a' : '#f8fafc'};color:${k === active ? '#fff' : '#0f172a'}"><svg class="li" aria-hidden="true"><use href="#li-${SHAPES[k].icon}"/></svg> ${SHAPES[k].label}</button>`).join('')
-      + (mode === 'building' ? `<label style="display:${active === 'path' ? 'inline-flex' : 'none'};gap:4px;align-items:center;margin-left:4px" id="shape-width-wrap">Width
+    el.innerHTML = `<b style="margin:0 4px">${mode === 'plot' ? tr('draw.s_plot', 'Plot') : tr('undo.building', 'Building')}</b>` + shapes.map((k) => `<button type="button" data-shape="${k}" title="${LABEL[k]}"
+        aria-pressed="${k === active}" style="font:inherit;padding:5px 10px;border-radius:8px;cursor:pointer;border:1px solid ${k === active ? '#0f172a' : '#cbd5e1'};background:${k === active ? '#0f172a' : '#f8fafc'};color:${k === active ? '#fff' : '#0f172a'}"><svg class="li" aria-hidden="true"><use href="#li-${SHAPES[k].icon}"/></svg> ${LABEL[k]}</button>`).join('')
+      + (mode === 'building' ? `<label style="display:${active === 'path' ? 'inline-flex' : 'none'};gap:4px;align-items:center;margin-left:4px" id="shape-width-wrap">${tr('draw.width', 'Width')}
           <input id="shape-width" type="number" min="3" max="80" step="0.5" value="${buildingSettings.path_width}" style="width:64px;font:inherit;padding:3px 6px;border:1px solid #cbd5e1;border-radius:6px"> m</label>` : '')
       + `<button type="button" id="shape-close" aria-label="Close" title="Close" style="font:inherit;padding:4px 8px;border:0;background:none;cursor:pointer;color:#64748b"><svg class="li" aria-hidden="true"><use href="#li-close"/></svg></button>`;
     el.style.display = 'flex';
@@ -8335,8 +8619,10 @@ function setupSpacioControls() {
   window.__startShape = startShape; // browser checks
   document.getElementById('btool-plot')?.addEventListener('click', () => {
     activateDockBtn('btool-plot');
+    if (masses().length) { openSpacioDrawer('plot'); return; }      // the plot is there and built on: its sizes, sides and corners first; "Draw a new plot instead" draws another
     startShape('plot', lastShape('plot') === 'draw' ? 'draw' : 'rect');
   });
+  document.getElementById('plot-new-shape')?.addEventListener('click', () => { window.closeAllSpacioDrawers(); activateDockBtn('btool-plot'); startShape('plot', lastShape('plot') === 'draw' ? 'draw' : 'rect'); });
   document.getElementById('btool-building')?.addEventListener('click', () => {
     activateDockBtn('btool-building');
     const last = lastShape('building');
@@ -8354,19 +8640,19 @@ function setupSpacioControls() {
   });
   document.getElementById('btool-cloud')?.addEventListener('click', () => {
     activateDockBtn('btool-cloud');
-    addPreset('bar');
+    const before = S.D?.gfa || 0; addPreset('bar');
     completeWelcomeTask('task-create-building');
-    toast('Placed parametric massing volume');
+    if (selected()) sayAdded(tr('add.block', 'Block added'), selected(), before);
   });
   document.getElementById('btool-trees')?.addEventListener('click', () => {
     activateDockBtn('btool-trees');
     S.project.site.context = S.project.site.context || {};
     S.project.site.context.greens = S.project.site.context.greens || [];
-    const offset = S.project.site.context.greens.length * 18;
+    pushUndo(); const offset = S.project.site.context.greens.length * 18;
     S.project.site.context.greens.push([[5 + offset, 5], [22 + offset, 5], [22 + offset, 20], [5 + offset, 20]]);
     siteDirty = true;
     commit();
-    toast('Added landscape green zone to site');
+    undoToast(tr('add.green', 'Green area added'));
   });
   document.getElementById('btool-roads')?.addEventListener('click', () => { updateFaceBar(); streets.toggle(); });
   document.getElementById('btool-comment')?.addEventListener('click', () => { updateFaceBar(); commentsUi.toggle(); });
@@ -8379,19 +8665,19 @@ function setupSpacioControls() {
   document.getElementById('btool-street-section')?.addEventListener('click', () => { updateFaceBar(); streetSectionUi.toggle(); });
   document.getElementById('btool-roof-uses')?.addEventListener('click', () => { updateFaceBar(); roofUsesUi.toggle(); });
   document.getElementById('btn-help')?.addEventListener('click', () => { updateFaceBar(); helpUi.toggle(); });
-  document.getElementById('btool-terrain')?.addEventListener('click', () => {
-    activateDockBtn('btool-terrain');
+  document.getElementById('btool-terrain')?.addEventListener('click', async () => {
     if (S.project.site.terrain) {
-      pushUndo(); delete S.project.site.terrain;
-      toast(tr('tool.slope_off', 'Ground set to flat. Undo brings the slope back.'));
+      if (!await modal(tr('slope.flat', 'Make the ground flat again?'), `<p>${H(tr('slope.flat_text', 'The ground levels of this project are taken away: its slope, and the cut and fill that follow from it.'))}</p>`, [{ label: tr('common.cancel', 'Cancel'), value: false }, { label: tr('slope.flat_do', 'Make it flat'), value: true, primary: true }])) return;
+      pushUndo(); S.project.site.terrain = null; S.project.site.platform = null; clearOverlay();
     } else {
+      if (!await modal(tr('slope.add', 'Add a made-up slope?'), `<p>${H(tr('slope.add_text', 'This shows how the design would stand on sloping ground. It is an example, not a survey, and it changes the ground levels and the cost of earthworks.'))}</p>`, [{ label: tr('common.cancel', 'Cancel'), value: false }, { label: tr('slope.add_do', 'Add the slope'), value: true, primary: true }])) return;
       const nx = 12, ny = 12, dx = 15, x0 = -30, y0 = -30, z = [];
       for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) z.push(Math.sin(i * 0.35) * 2.5 + j * 0.45);
       pushUndo(); S.project.site.terrain = { nx, ny, dx, x0, y0, z };
-      toast(tr('tool.slope_on', 'Made-up sample slope added. It is not a survey.'));
     }
     siteDirty = true;
     commit();
+    undoToast(S.project.site.terrain ? tr('slope.on', 'Made-up slope added. It is not a survey.') : tr('slope.off', 'The ground is flat again.'));
   });
   document.getElementById('btool-measure')?.addEventListener('click', () => {
     plotDrawing = false;
@@ -8399,13 +8685,13 @@ function setupSpacioControls() {
     measuring = true;
     activateDockBtn('btool-measure');
     scene.view('top');
-    toast(tr('tool.measure_hint', 'Click points to measure. Enter shows the total and area. Esc ends. Nothing is added to the design.'), 6000);
+
   });
   document.getElementById('btool-draw')?.addEventListener('click', () => {
     activateDockBtn('btool-draw');
     plotDrawing = false;
     setTool('draw');
-    toast('2D Polygon Sketch tool active: click corners, double-click to finish');
+
   });
   document.getElementById('btool-delete')?.addEventListener('click', () => {
     activateDockBtn('btool-delete');
@@ -8417,7 +8703,7 @@ function setupSpacioControls() {
       scene.setSelectedContext(null);
       siteDirty = true;
       commit();
-      toast('Deleted selected context building');
+      undoToast(tr('undo.neighbour', 'Neighbouring building deleted'));
     } else toast('Select a building or Ctrl+Click a context building first');
   });
 
@@ -8437,14 +8723,14 @@ function setupSpacioControls() {
     setTool('rect');
     activateDockBtn('btool-plot');
     completeWelcomeTask('task-create-plot');
-    toast('Click and drag on ground to draw plot boundary.');
+
   });
   document.getElementById('task-create-building')?.addEventListener('click', () => {
     plotDrawing = false;
     setTool('rect');
     activateDockBtn('btool-building');
     completeWelcomeTask('task-create-building');
-    toast('Click on site to place building massing.');
+
   });
   document.getElementById('task-edit-building')?.addEventListener('click', () => {
     const m = selected() || masses()[0];
@@ -8476,98 +8762,10 @@ function setupSpacioControls() {
     toast('Editing Master Scene enabled across sketches.');
   });
   document.getElementById('task-new-sketch')?.addEventListener('click', () => {
-    const from = alt(); carryOver(from, newAlt(`Design ${(S.project?.alternatives?.length || 1) + 1}`, from?.masses || []));
+    const from = alt(); carryOver(from, newAlt(freeName(S.project.alternatives.map((x) => x.name)), from?.masses || []));
     commit();
     completeWelcomeTask('task-new-sketch');
     toast('Created new design sketch alternative!');
-  });
-
-  // Export buttons in Interop drawer (openBIM IFC 4.0, .bim, DXF, Excel, OBJ, Rhino, JSON)
-  const getExportBase = () => `${slug(S.project?.name || 'spacio')}_${slug(alt()?.name || 'Design')}`;
-
-  document.getElementById('btn-export-ifc')?.addEventListener('click', () => {
-    if (!S.D) compute();
-    const base = getExportBase();
-    try {
-      const ifcStr = toIFC(S.project, S.D, alt()?.name);
-      download(`${base}.ifc`, ifcStr, 'application/x-step');
-      toast(`Exported openBIM IFC 4.0: ${base}.ifc`);
-    } catch (e) {
-      toast(`IFC Export failed: ${e.message}`);
-    }
-  });
-
-  document.getElementById('btn-export-dotbim')?.addEventListener('click', () => {
-    if (!S.D) compute();
-    const base = getExportBase();
-    try {
-      const bimStr = toDotBIM(S.project, S.D);
-      download(`${base}.bim`, bimStr, 'application/json');
-      toast(`Exported .bim: ${base}.bim`);
-    } catch (e) {
-      toast(`.bim Export failed: ${e.message}`);
-    }
-  });
-
-  document.getElementById('btn-export-dxf')?.addEventListener('click', () => {
-    if (!S.D) compute();
-    const base = getExportBase();
-    try {
-      const dxfStr = toDXF3D(S.project, S.D);
-      download(`${base}_3D.dxf`, dxfStr, 'application/dxf');
-      toast(`Exported DXF: ${base}_3D.dxf`);
-    } catch (e) {
-      toast(`DXF Export failed: ${e.message}`);
-    }
-  });
-
-  document.getElementById('btn-export-xlsx')?.addEventListener('click', async () => {
-    if (!S.D) compute();
-    const base = getExportBase();
-    try {
-      await loadXLSX();
-      const xlsxBytes = toXLSX(S.project, S.D, alt()?.name, analysisSummary());
-      download(`${base}.xlsx`, new Blob([xlsxBytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-      toast(`Exported Excel: ${base}.xlsx`);
-    } catch (e) {
-      toast(`Excel Export failed: ${e.message}`);
-    }
-  });
-
-  document.getElementById('btn-export-obj')?.addEventListener('click', () => {
-    if (!S.D) compute();
-    const base = getExportBase();
-    try {
-      const objStr = toOBJ(S.project, S.D);
-      download(`${base}.obj`, objStr, 'text/plain');
-      toast(`Exported OBJ 3D mesh: ${base}.obj`);
-    } catch (e) {
-      toast(`OBJ Export failed: ${e.message}`);
-    }
-  });
-
-  document.getElementById('btn-export-3dm')?.addEventListener('click', async () => {
-    if (!S.D) compute();
-    const base = getExportBase();
-    toast('Preparing Rhino 3DM export...');
-    try {
-      const bytes = await toRhino(S.project, S.D, alt()?.name);
-      download(`${base}.3dm`, new Blob([bytes], { type: 'application/octet-stream' }));
-      toast(`Exported Rhino 3DM: ${base}.3dm`);
-    } catch (e) {
-      toast(`Rhino Export failed: ${e.message}`);
-    }
-  });
-
-  document.getElementById('btn-export-json')?.addEventListener('click', () => {
-    const base = slug(S.project?.name || 'spacio-project');
-    download(`${base}.siteform.json`, JSON.stringify(S.project, null, 2), 'application/json');
-    toast(`Exported Project Backup: ${base}.siteform.json`);
-  });
-
-  document.getElementById('btn-export-sheets')?.addEventListener('click', () => {
-    closeAllSpacioDrawers();
-    openDrawings();
   });
 
   // Right Ribbon camera, sun, layers, LOD, cut & ruler buttons
@@ -8575,17 +8773,19 @@ function setupSpacioControls() {
     scene.orbit.ph = 0.95; scene.orbit.th = -0.75; scene.place();
     document.getElementById('btn-view-3d')?.classList.add('active');
     document.getElementById('btn-view-2d')?.classList.remove('active');
+    rememberView();
   });
   document.getElementById('btn-view-2d')?.addEventListener('click', () => {
     scene.fit(true);
     document.getElementById('btn-view-2d')?.classList.add('active');
     document.getElementById('btn-view-3d')?.classList.remove('active');
+    rememberView();
   });
-  document.getElementById('btn-view-fit')?.addEventListener('click', () => { scene.fit(); });
+  document.getElementById('btn-view-fit')?.addEventListener('click', () => { scene.fit(scene.orbit.ph < 0.01); });
   document.getElementById('btn-cam-snap')?.addEventListener('click', () => {
-    const url = scene.snapshot(1920, 1080);
-    const a = document.createElement('a'); a.href = url; a.download = `${slug(S.project.name)}-view.jpg`; a.click();
-    toast('High-resolution 3D snapshot saved');
+    const url = scene.snapshot(1920, 1080), name = `${slug(S.project.name)}-view.jpg`;
+    const a = document.createElement('a'); a.href = url; a.download = name; a.click();
+    offerPicture(url, name);
   });
   document.getElementById('btn-sun-study')?.addEventListener('click', (e) => {
     const btn = e.currentTarget;
@@ -8602,10 +8802,10 @@ function setupSpacioControls() {
     toast(scene.gContext.visible ? 'Site context layers visible' : 'Site context layers hidden');
   });
   // White model: how the buildings are drawn, never what they are
-  let plainFacades = false;
+  plainView.on = !!S.project?.display?.plain_model;
   const rebuild = scene.rebuild.bind(scene);
   scene.rebuild = () => {
-    if (!plainFacades) rebuild();
+    if (!plainView.on) rebuild();
     else {
       const kept = scene.masses.map((m) => [m, m.details]), over = scene.overlayOn;
       scene.overlayOn = true;
@@ -8616,11 +8816,16 @@ function setupSpacioControls() {
   };
   const handles = scene.buildHandles.bind(scene);
   scene.buildHandles = () => { handles(); if (S.cut != null) scene.gHandles?.clear(); };
-  document.getElementById('btn-lod-mode')?.addEventListener('click', (e) => {
-    plainFacades = !plainFacades;
-    e.currentTarget.classList.toggle('active', plainFacades);
-    scene.rebuild();
-    scene.need = true;
-    toast(plainFacades ? tr('view.white_on', 'White model. The design is not changed.') : tr('view.white_off', 'Windows and balconies shown.'));
+  usePlainModel = (on) => {
+    plainView.on = on; document.getElementById('btn-lod-mode')?.classList.toggle('active', on);
+    if (S.project && !!S.project.display?.plain_model !== on) { S.project.display = { ...S.project.display, plain_model: on }; markDirty(); }
+    scene.rebuild(); scene.need = true;
+  };
+  /** A facade that is chosen must be seen: White goes off. True when it was on. */
+  window.__showFacades = () => { if (!plainView.on) return false; usePlainModel(false); return true; };
+  if (plainView.on) usePlainModel(true);
+  document.getElementById('btn-lod-mode')?.addEventListener('click', () => {
+    usePlainModel(!plainView.on);
+    toast(plainView.on ? tr('view.white_on', 'White model. The design is not changed.') : tr('view.white_off', 'Windows and balconies shown.'));
   });
 }

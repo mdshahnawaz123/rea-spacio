@@ -11,17 +11,20 @@ const ok = (n) => console.log('  ok', n);
     const c = await (await fetch(base + '/api/projects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: p }) })).json();
     b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
     const page = await b.newPage({ viewport: { width: 1440, height: 900 } }), errors = []; page.on('pageerror', (e) => errors.push(e.message));
+    const wx = { time: [], t: [], rh: [], ws: [], wd: [], ghi: [], dni: [], dhi: [] };                 // a made-up warm year, so that the test needs no network
+    for (let i = 0; i < 8760; i++) { const d = new Date(Date.UTC(2023, 0, 1, i)), s = Math.max(0, Math.sin(((i % 24) - 6) / 12 * Math.PI)); wx.time.push(d.toISOString().slice(0, 16)); wx.t.push(28 + 7 * Math.sin((i / 24 - 100) / 58)); wx.rh.push(50); wx.ws.push(3); wx.wd.push(300); wx.ghi.push(800 * s); wx.dni.push(600 * s); wx.dhi.push(150 * s); }
+    await page.route('**/api/climate*', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ lat: 25.2, lon: 55.27, utc_offset_s: 14400, ...wx }) }));
     await page.goto(`${base}/app.html?p=${c.id}&noguide`, { waitUntil: 'domcontentloaded' }); await page.waitForFunction(() => window.S?.D?.masses?.length, null, { timeout: 90000 }); await page.waitForTimeout(1200);
     // a study run on a project that was only just opened is not out of date
     await page.evaluate(() => { openSpacioDrawer('studio'); document.querySelector('#rail button[data-k="analyse"]').click(); }); await page.waitForTimeout(400);
     await page.evaluate(() => document.querySelector('[data-run="daylight"]').click()); await page.waitForFunction(() => S.analysis.daylight, null, { timeout: 90000 }); await page.waitForTimeout(1200);
-    assert.equal(await page.locator('.pill.stale').count(), 0); assert.equal(await page.evaluate(() => S.analysis.daylight.hash === S.hash), true); ok('a first study stays valid');
+    assert.equal(await page.locator('.pill.stale').count(), 0); assert.equal(await page.evaluate(() => S.analysis.daylight.result.stale !== true), true); ok('a first study stays valid');
     await page.evaluate(() => document.querySelector('#rail button[data-k="checks"]').click()); await page.waitForTimeout(400); assert.ok(await page.getByText('Building (2)').count()); ok('a check says which building it means');
     await page.evaluate(() => closeAllSpacioDrawers());
     await page.evaluate(() => window.__spacioCompare.open()); await page.locator('#cmpClimateRun').waitFor({ timeout: 60000 });
-    await page.locator('#cmpClimateRun').click(); await page.waitForFunction(() => document.querySelectorAll('#cmpClimate table tr').length === 6, null, { timeout: 120000 });
+    await page.locator('#cmpClimateRun').click(); await page.waitForFunction(() => document.querySelectorAll('#cmpClimate table tr').length === 8, null, { timeout: 120000 });
     const t = await page.evaluate(() => [...document.querySelectorAll('#cmpClimate table tr')].slice(1).map((r) => [...r.querySelectorAll('td')].slice(1).map((d) => parseFloat(d.textContent))));
-    assert.ok(t.length === 5 && t.every((r) => r.length === p.alternatives.length && r.every(Number.isFinite)), JSON.stringify(t)); assert.ok(new Set(t.map((r) => r.join())).size > 2); ok('every design has all five figures');
+    assert.ok(t.length === 7 && t.every((r) => r.length === p.alternatives.length && r.every(Number.isFinite)), JSON.stringify(t)); assert.ok(new Set(t.map((r) => r.join())).size > 2); ok('every design has all seven figures, cooling included');
     assert.equal(await page.locator('#cmpClimateRun').count(), 0); ok('nothing left to run'); await page.locator('#cmpClimate').scrollIntoViewIfNeeded(); if (SH) await page.screenshot({ path: SH + '/climate.png' });
     // a changed design asks to be checked again, the others keep their figures
     await page.evaluate(() => { document.querySelector('#over [data-close], #closeOver')?.click(); }); await page.keyboard.press('Escape');

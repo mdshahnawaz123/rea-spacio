@@ -4,7 +4,9 @@
 
 import * as P from './poly.js';
 import { detectDXFPlots } from './geo.js';
-import { H, N } from './util.js';
+import { H, N, hostedInfo, toast } from './util.js';
+import { dwgWords } from './desktop-only.js';
+import { tr } from './i18n.js';
 
 export class CadInspector {
   constructor(options = {}) {
@@ -282,13 +284,14 @@ export class CadInspector {
       this.currentFilename = filePath.split('/').pop();
       this.parseDXF(text, this.currentFilename);
     } catch (err) {
-      alert(`Error loading sample CAD file: ${err.message}`);
+      toast(tr('cad.failed', '{file} could not be read: {error}', { file: filePath.split('/').pop(), error: err.message }), 8000);
     }
   }
 
   async handleFile(file) {
     if (!file) return;
     this.currentFilename = file.name;
+    if (file.name.toLowerCase().endsWith('.dwg') && (await hostedInfo()).hosted) { toast(dwgWords(), 12000); this.updateStatus(dwgWords()); return; }
     if (file.name.toLowerCase().endsWith('.dwg')) {
       try {
         this.updateStatus(`Converting DWG (${file.name}) to ASCII DXF via local converter...`);
@@ -308,7 +311,7 @@ export class CadInspector {
         });
         const info = await res.json();
         if (!info.ok || !info.dxf) {
-          alert(`DWG Conversion Failed:\n\n${info.message || 'Unknown error'}`);
+          toast(tr('cad.dwg_failed', 'This DWG could not be converted. Save it as DXF in your CAD program and drop the DXF here. ({error})', { error: info.message || info.detail || '?' }), 12000);
           this.updateStatus(`Conversion failed: ${info.message || 'Unknown error'}`);
           return;
         }
@@ -317,7 +320,7 @@ export class CadInspector {
         this.parseDXF(info.dxf, info.filename || file.name.replace(/\.dwg$/i, '.dxf'));
         return;
       } catch (err) {
-        alert(`Failed to convert DWG file: ${err.message}`);
+        toast(tr('cad.dwg_failed', 'This DWG could not be converted. Save it as DXF in your CAD program and drop the DXF here. ({error})', { error: err.message }), 12000);
         this.updateStatus(`DWG conversion error: ${err.message}`);
         return;
       }
@@ -329,7 +332,7 @@ export class CadInspector {
       this.rawText = text;
       this.parseDXF(text, file.name);
     } catch (err) {
-      alert(`Failed to parse file: ${err.message}`);
+      toast(tr('cad.failed', '{file} could not be read: {error}', { file: file.name, error: err.message }), 8000);
     }
   }
 
@@ -370,7 +373,7 @@ export class CadInspector {
       }
       this.updateStatus(`Loaded ${filename}: ${result.candidates.length} parcel boundaries detected. Units: ${result.units}.`);
     } catch (err) {
-      alert(`DXF Parse Error: ${err.message}`);
+      toast(tr('cad.failed', '{file} could not be read: {error}', { file: filename, error: err.message }), 8000);
       this.updateStatus(`Error: ${err.message}`);
     }
   }

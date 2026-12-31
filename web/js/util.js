@@ -1,18 +1,21 @@
-import { cloudAiBlocked, CONFIDENTIAL_MSG } from './confidential.js';
+import { uiText } from './dom-i18n.js';
+import { aiGate } from './ai-consent.js';
+import { tr } from './i18n.js';
+import { serverWords } from './server-words.js';
 import { NOT_LOCAL, routeLocal, listLocal, trashLocal } from './store.js';
+/** The name beside a comment or a version. The server writes one fixed word for somebody who deleted their account (traces.py). */
+export const whoName = (by) => (by === 'Former member' ? tr('who.former', 'Former member') : by || '');
 export const H = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const N = (v, d = 0) => (v == null || v === '' || !isFinite(v) ? '–' : Number(v).toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: 0 }));
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
 export async function api(url, opt = {}) {
-  if (String(url).startsWith('/api/ai/') && String(opt.method || 'GET').toUpperCase() === 'POST') {
-    let b = {};
-    try { b = JSON.parse(opt.body || '{}'); } catch (_) { b = null; }
-    const W = globalThis.window;
-    if (cloudAiBlocked(url, b, W?.S?.project)) { const e = new Error(CONFIDENTIAL_MSG); e.status = 403; throw e; }
-    // name the project so the server can check its confidential flag too
-    if (W?.S?.id && b && typeof b === 'object' && !Array.isArray(b) && b.project_id == null) opt = { ...opt, body: JSON.stringify({ ...b, project_id: W.S.id }) };
+  if (String(url).startsWith('/api/ai/')) {
+    if (String(opt.method || 'GET').toUpperCase() === 'POST') {       // refused, or agreed by the person; the project is named so that the server can check it too
+      let b = null; try { b = JSON.parse(opt.body || '{}'); } catch { /* the server refuses it */ }
+      opt = { timeout: 90000, ...opt, body: JSON.stringify(await aiGate(url, b)) };
+    } else if ((await hostedInfo()).hosted) return { ok: false, hosted: true, cloud_enabled: false };       // the web version asks nothing about AI
   }
   // projects kept in this browser or in a folder on this computer never go to the server
   const u = String(url), method = String(opt.method || 'GET').toUpperCase();
@@ -28,64 +31,152 @@ export async function api(url, opt = {}) {
   return serverApi(u, opt);
 }
 
-async function serverApi(url, opt) {
-  const r = await fetch(url, { ...opt, headers: { 'Content-Type': 'application/json', ...(opt.headers || {}) } });
-  const j = await r.json().catch(() => ({}));
-  if (r.status === 401 && j.login_url && typeof location !== 'undefined') { location.href = j.login_url; }
-  if (!r.ok) { const e = new Error(j.detail || `Request failed (${r.status})`); e.status = r.status; e.body = j; throw e; }
+// Signed out: an open project takes over (its edits must stay), any other page goes to the sign-in.
+let signedOut = null;
+export const onSignedOut = (fn) => { signedOut = fn; };
+function needSignIn(url) { if (signedOut) signedOut(url); else if (typeof location !== 'undefined') location.href = url; }
+
+/** How long to wait for an answer (ms). Projects and links always end; a large project gets a second more for every 50 KB. */
+export const waitFor = (url, body = '') => (/^\/api\/(projects|shares|trash)/.test(url) ? 45000 + Math.floor(String(body || '').length / 50) : 0);
+
+/** Words for an answer that brings none of its own: "Request failed (502)" helps nobody. */
+export function statusText(status) {
+  if (status === 401) return tr('net.signed_out', 'You are signed out. Sign in and try again.');
+  if (status === 403) return tr('net.refused', 'You are not allowed to do this here.');
+  if (status === 404) return tr('net.not_found', 'This was not found. It may have been deleted or moved.');
+  if (status === 413) return tr('net.too_large', 'This is too large to send.');
+  if (status === 429) return tr('net.too_many', 'Too many requests. Wait a minute and try again.');
+  return status >= 500 ? tr('net.server', 'The server has a problem. Try again in a minute.') : tr('net.failed', 'This did not work. Try again.');
+}
+
+/** opt.timeout (ms) sets another waiting time; opt.signal lets the person stop waiting. */
+async function serverApi(url, { timeout, signal, ...opt }) {
+  const ms = timeout ?? waitFor(url, opt.body), stop = ms ? new AbortController() : null, t = stop && setTimeout(() => stop.abort(), ms);
+  if (signal) { if (stop) signal.addEventListener('abort', () => { stop.stopped = true; stop.abort(); }, { once: true }); else opt.signal = signal; }
+  let r, j;
+  try {
+    r = await fetch(url, { ...opt, ...(stop ? { signal: stop.signal } : {}), headers: { 'Content-Type': 'application/json', ...(opt.headers || {}) } });
+    j = await r.json().catch((e) => { if (stop?.signal.aborted) throw e; return {}; });
+  } catch (cause) {
+    if (stop?.stopped || signal?.aborted) { const e = new Error(tr('net.stopped', 'Stopped.')); e.stopped = true; throw e; }
+    const late = !!stop?.signal.aborted, e = new Error(late ? tr('net.late', 'The server did not answer in time. Try again.') : tr('net.offline', 'No connection to the server. Check your internet connection and try again.'));
+    e.network = true; e.late = late; e.cause = cause; throw e;
+  } finally { clearTimeout(t); }
+  if (r.status === 401 && j.login_url) needSignIn(j.login_url);
+  if (!r.ok) { const e = new Error(j.code === 'account_down' ? tr('load.account_down', 'Your sign-in cannot be checked at the moment. Your projects are safe. Try again in a minute.') : serverWords(j.detail, statusText(r.status))); e.status = r.status; e.code = j.code; e.body = j; throw e; }
   return j;
 }
 
 // ------------------------------------------------------------------ web version: account, credits, subscription
-let hostedP = null;
-/** {hosted, account_url, status}: hosted = the public web version with accounts; false on the desktop app. */
+let hostedP = null, known = null;
+/** {hosted, account_url, status, plans}: hosted = the public web version with accounts; false on the desktop app. refresh: ask the
+ *  account service again. When no answer comes, what was known before is given back with stale: true. */
 export function hostedInfo(refresh = false) {
-  if (!hostedP || refresh) hostedP = fetch('/api/hosted').then((r) => (r.ok ? r.json() : { hosted: false })).catch(() => ({ hosted: false }));
+  if (!hostedP || refresh) {
+    const ask = hostedP = fetch('/api/hosted', { signal: AbortSignal.timeout(15000), ...(refresh ? { headers: { 'X-Fresh': '1' } } : {}) }).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+      .then((h) => (known = h))
+      .catch(() => { if (hostedP === ask) hostedP = null; return known ? { ...known, stale: true } : { hosted: false }; });       // no answer is not remembered: the next question asks again
+  }
   return hostedP;
 }
+/** The credits of an action, from the price table of the account service. */
+export function priceOf(info, action) {
+  const row = info?.plans?.actions?.find((a) => a.app === 'spacio' && (a.action.endsWith('*') ? String(action).startsWith(a.action.slice(0, -1)) : a.action === action));
+  return row?.credits ?? info?.plans?.default_credits ?? 1;
+}
 
-/** Check whether the signed-in hosted account currently has credits or an active subscription without charging.
- *  Always true on the desktop app. Shows the subscribe dialog when credits are exhausted. */
-export async function canUseCredit() {
+/** Could this action be paid now? Asks the account service and takes nothing. Always true on the desktop app; says why when not. */
+export async function canUseCredit(action = '') {
   const h = await hostedInfo(true);
   if (!h.hosted) return true;
-  const st = h.status || {};
-  const blocked = st.can_run === false || (!st.subscription?.active && st.credits != null && Number(st.credits) <= 0);
-  if (!blocked) return true;
-  const subUrl = st.subscribe_url || (h.account_url ? `${h.account_url.replace(/\/$/, '')}/subscribe` : '');
-  const go = await modal('Keep using ArchiTwin', `<p style="margin-top:0">${H(st.message || 'Your free credits are used up.')}</p>
-    <p class="muted small">One monthly subscription covers ArchiTwin Concept and ArchiTwin Hub. Payment is handled securely by Paddle; your card details never reach ArchiTwin. Cancel any time.</p>`,
-    [{ label: 'Not now', value: null }, { label: 'Subscribe', value: 'sub', primary: true }]);
-  if (go === 'sub' && subUrl) window.open(subUrl, '_blank', 'noopener');
+  if (h.stale) { toast(tr('net.offline', 'No connection to the server. Check your internet connection and try again.'), 5000); return false; }
+  if (h.account_down && !h.status) { toast(tr('load.account_down', 'Your sign-in cannot be checked at the moment. Your projects are safe. Try again in a minute.'), 5000); return false; }
+  window.dispatchEvent(new Event('rea-credits'));
+  const st = h.status || {}, need = priceOf(h, action), left = st.credits == null ? null : Number(st.credits);
+  if (st.subscription?.active || need <= 0 || (left == null ? st.can_run !== false : left >= need)) return true;
+  await creditRefused({ subscribe_url: st.subscribe_url }, action);
   return false;
 }
 
-/** One credit for a heavy action (generate, analyse, export). Always true on the desktop app.
- *  On the web: true when allowed (credit used, or covered by the subscription); otherwise offers the subscription. */
-export async function useCredit(action) {
-  const h = await hostedInfo();
-  if (!h.hosted) return true;
-  const rid = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()).replace(/[^A-Za-z0-9]/g, '').slice(0, 32);
+const waiting = new Map();              // action -> number of a request whose answer never came: the next press asks with the same number, so it is paid once
+const newId = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()).replace(/[^A-Za-z0-9]/g, '').slice(0, 32);
+/** Takes the credit of a finished action. Gives back the number of the request (taken, or covered by the subscription), else ''. */
+async function takeCredit(action) {
+  const rid = waiting.get(action) || newId(); waiting.set(action, rid);
+  const slow = setTimeout(() => toast(tr('busy.credits', 'Checking your credits…'), 20000), 900);
   let r, j = {};
   try {
-    r = await fetch('/api/credits/use', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, request_id: rid }) });
+    r = await fetch('/api/credits/use', { signal: AbortSignal.timeout(20000), method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, request_id: rid }) });
     j = await r.json().catch(() => ({}));
-  } catch { toast('The ArchiTwin server could not be reached. Check the connection and try again.', 4000); return false; }
-  if (r.ok) {
-    hostedP = Promise.resolve({ ...h, status: { ...(h.status || {}), ...j } });
-    if (!j.subscription?.active && j.credits != null && j.credits <= 20) toast(`${j.credits} credits left. Subscribe from Account for unlimited use.`, 3500);
+  } catch { toast(tr('credit.no_answer', 'No answer about your credits, so nothing was given out. Try again: it is counted only once.'), 6000); return ''; } finally { clearTimeout(slow); }
+  hideToast(tr('busy.credits', 'Checking your credits…'));
+  if (r.status < 500) waiting.delete(action);
+  if (r.ok) { await creditDone(j); return rid; }
+  if (r.status === 401) { if (j.login_url) needSignIn(j.login_url); return ''; }
+  if (r.status === 402) { await creditRefused(j, action); return ''; }
+  toast(r.status >= 500 ? tr('credit.no_answer', 'No answer about your credits, so nothing was given out. Try again: it is counted only once.') : serverWords(j.detail, statusText(r.status)), 6000);
+  return '';
+}
+/** The result could not be handed over after all: the credit comes back. */
+async function returnCredit(rid) {
+  try { const r = await fetch('/api/credits/undo', { signal: AbortSignal.timeout(20000), method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ request_id: rid }) }); if (!r.ok) return false; await hostedInfo(true); window.dispatchEvent(new Event('rea-credits')); return true; } catch { return false; }
+}
+/** The button that was pressed shows that something happens, and cannot be pressed a second time meanwhile. Gives back how to end it, or null while it is busy. */
+function hold(key) {
+  const b = document.activeElement?.closest?.('button, [role="button"]');
+  if (going.has(key) || b?.getAttribute('aria-busy') === 'true') { toast(tr('busy.wait', 'Still working. One moment…')); return null; }
+  going.add(key); b?.setAttribute('aria-busy', 'true');
+  return () => { going.delete(key); b?.removeAttribute('aria-busy'); };
+}
+const going = new Set();
+/** One paid action whose work is done elsewhere (Revit has answered): takes the credit now. Always true on the desktop app. */
+export async function useCredit(action) {
+  if (!(await hostedInfo()).hosted) return true;
+  const done = hold(action); if (!done) return false;
+  try { return !!(await takeCredit(action)); } finally { done(); }
+}
+/** One paid action, in the fair order: could it be paid, then the work, then the credit, then the result.
+ *  make() does the work and gives back a function that hands the result over, or nothing when there is no result (it has said why).
+ *  Whatever goes wrong before the credit is taken costs nothing. True when the result was handed over. */
+export async function paid(action, make, failed = null) {
+  const done = hold(action); if (!done) return false;
+  let web = false, taken = '';
+  try {
+    web = !!(await hostedInfo()).hosted;
+    if (web && !(await canUseCredit(action))) return false;
+    const give = await make();
+    if (typeof give !== 'function') return false;
+    if (web && !(taken = await takeCredit(action))) return false;
+    await give();
     return true;
-  }
-  if (r.status === 401) { if (j.login_url) location.href = j.login_url; return false; }
-  if (r.status === 402) {
-    const go = await modal('Keep using ArchiTwin', `<p style="margin-top:0">${H(j.message || 'Your free credits are used up.')}</p>
-      <p class="muted small">One monthly subscription covers ArchiTwin Concept and ArchiTwin Hub. Payment is handled securely by Paddle; your card details never reach ArchiTwin. Cancel any time.</p>`,
-      [{ label: 'Not now', value: null }, { label: 'Subscribe', value: 'sub', primary: true }]);
-    if (go === 'sub' && j.subscribe_url) window.open(j.subscribe_url, '_blank', 'noopener');
+  } catch (e) {
+    console.error(e);
+    const why = failed ? failed(e) : e.message;
+    toast(web && (!taken || await returnCredit(taken)) ? `${why} ${tr('credit.none_used', 'No credit was used.')}` : why, 6000);
     return false;
-  }
-  toast(j.detail || 'This action could not be started.', 4000);
-  return false;
+  } finally { done(); }
+}
+/** After a credit was taken, here or by the server inside an action: the new balance everywhere, and a short note. */
+export async function creditDone(j = {}) {
+  const h = await hostedInfo(), left = h.status?.credits;
+  known = { ...h, status: { ...(h.status || {}), ...j } }; hostedP = Promise.resolve(known);
+  if (j.charged !== false && !(j.subscription ?? h.status?.subscription)?.active && j.credits != null) creditNote(j.credits, Number(left) - Number(j.credits));
+  window.dispatchEvent(new Event('rea-credits'));
+}
+/** Refused because the credits are used up: the balance everywhere, and what can be done (account-menu.js). */
+export async function creditRefused(j = {}, action = '') {
+  const h = await hostedInfo(), left = j.credits ?? (h.status?.credits > 0 && !j.needed ? 0 : h.status?.credits ?? 0);
+  known = { ...h, status: { ...(h.status || {}), credits: left } }; hostedP = Promise.resolve(known);
+  window.dispatchEvent(new Event('rea-credits'));
+  const { showUpgrade } = await import('./account-menu.js');
+  await showUpgrade({ info: known, action, left, plansUrl: j.subscribe_url });
+}
+/** "1 credit used, 13 left": its own short message, so that the message of the tool itself does not wipe it out. */
+function creditNote(left, used) {
+  let el = document.getElementById('credit-note');
+  if (!el) { el = document.createElement('div'); el.id = 'credit-note'; el.setAttribute('role', 'status'); document.body.append(el); }
+  el.textContent = used > 1 ? tr('credit.used_n', '{k} credits used, {n} left.', { k: used, n: left }) : tr('credit.used', '1 credit used, {n} left.', { n: left }); el.hidden = false;
+  clearTimeout(creditNote.t); creditNote.t = setTimeout(() => { el.hidden = true; }, 5000);
 }
 export const debounce = (fn, ms) => { let t; const f = (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; f.flush = () => { clearTimeout(t); fn(); }; f.cancel = () => clearTimeout(t); return f; };
 export function throttle(fn, ms) {
@@ -100,10 +191,12 @@ export function throttle(fn, ms) {
 let toastT;
 export function toast(msg, ms = 2600) {
   let el = document.querySelector('.toast');
-  if (!el) { el = document.createElement('div'); el.className = 'toast'; document.body.appendChild(el); }
-  el.textContent = msg; el.style.display = 'block';
+  if (!el) { el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); document.body.appendChild(el); }
+  el.textContent = uiText(msg); el.style.display = 'block';
   clearTimeout(toastT); toastT = setTimeout(() => { el.style.display = 'none'; }, ms);
 }
+/** Takes a waiting message away when the work is done, but no other message. */
+export function hideToast(msg) { const el = document.querySelector('.toast'); if (el && el.textContent === uiText(msg)) el.style.display = 'none'; }
 export function modal(title, html, actions) {
   return new Promise((resolve) => {
     const bg = document.createElement('div'); bg.className = 'modal-bg';
@@ -112,7 +205,8 @@ export function modal(title, html, actions) {
     const inp = bg.querySelector('input'); if (inp) { inp.focus(); inp.select?.(); }
     const done = (v) => { bg.remove(); resolve(v); };
     bg.addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) { const a = actions[+b.dataset.i]; done(a.value === 'input' ? bg.querySelector('input').value : a.value); } else if (e.target === bg) done(null); });
-    bg.addEventListener('keydown', (e) => { if (e.key === 'Enter' && inp) done(bg.querySelector('input').value); if (e.key === 'Escape') done(null); });
+    bg.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === inp && !inp.readOnly && !/^(radio|checkbox|button|range|color|file)$/.test(inp.type)) { e.preventDefault(); done(inp.value); }          // Enter in the box is OK; on a button it is that button
+    if (e.key === 'Escape') done(null); });
   });
 }
 export async function promptText(title, value = '', label = '') {

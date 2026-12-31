@@ -71,7 +71,7 @@ function pdf(lines) {
     await page.waitForTimeout(500);
     check(!(await page.$('#quick-start')), 'not on a project with designs');
     await page.evaluate(() => document.querySelector('#spacio-first-run-guide')?.remove());
-    await page.click('#btn-quick-start');
+    await page.click('#btn-all-tools'); await page.click('#btn-quick-start');
     check(await page.inputValue('#qs-width') === '50' && await page.inputValue('#qs-coverage') === '' && await page.inputValue('#qs-sale') === '20000', 'what was typed is back');
     // change a limit and run again: the untouched options are replaced, in one undo step; Enter sends the form
     await page.fill('#qs-far', '2'); await page.fill('#qs-floors', '8'); await page.press('#qs-floors', 'Enter');
@@ -92,7 +92,7 @@ function pdf(lines) {
     check(await page.evaluate(() => S.project.alternatives.length === 0 && S.undo.length === 0), 'nothing changed in the project');
     await shot('quick_nothing_fits');
     // an escape hatch: another tool puts the form away, Skip keeps it away
-    await page.click('.spacio-dock-btn[data-drawer="plot"]');
+    await page.click('#btn-all-tools'); await page.click('.spacio-dock-btn[data-drawer="plot"]');
     check(!(await page.$('#quick-start')) && await page.isVisible('#drawer-plot'), 'another tool is not blocked');
 
     // 4. the plot's papers in sq ft, no price: nothing is invented
@@ -121,13 +121,14 @@ function pdf(lines) {
     await page.check('[name="qs-build"][value="villas"]', { force: true });
     await page.fill('#qs-width', '60'); await page.fill('#qs-depth', '80'); await page.locator('#qs-sale').scrollIntoViewIfNeeded(); await shot('quick_phone_money');
     await page.fill('#qs-sale', '15000'); await page.fill('#qs-cost', '4500');
-    await page.click('#qsGo'); await page.waitForSelector('#apAnswer', { timeout: 180000 });
+    await page.click('#qsGo'); await page.waitForFunction(() => !document.querySelector('#quick-start') && S.project.alternatives.length === 3 && S.D?.units, null, { timeout: 180000 });
+    check(!(await page.$('#over')), 'villas are shown in 3D first, not the money table'); await page.click('#btn-upgrade'); await page.waitForSelector('#apAnswer');
     check(await page.evaluate(() => S.project.alternatives.length === 3 && S.project.site.villaSubPlots.length === S.D.units && S.D.units > 3), 'villas with their plots');
     await page.waitForTimeout(600); await shot('quick_phone_answer');
     await page.click('#overClose'); await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(800); await shot('quick_villas');
 
     // 6. Arabic, skip, and ?noguide
-    await newProject('Arabic'); await page.click('#spacio-lang-toggle');
+    await newProject('Arabic'); await page.click('#btn-all-tools'); await page.click('#spacio-lang-toggle');
     check(/كم تساوي/.test(await page.textContent('#qsTitle')) && await fits('.qs-b'), 'Arabic form'); await shot('quick_arabic');
     await page.keyboard.press('Escape'); await page.focus('#qs-width').catch(() => {});
     if (await page.$('#quick-start')) await page.press('#qs-width', 'Escape');

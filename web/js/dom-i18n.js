@@ -7,12 +7,14 @@ const ATTRS = ['title', 'placeholder', 'aria-label'];
 const LETTER = /[A-Za-z]/, ARABIC = /[\u0600-\u06ff]/;
 
 // words that other screens already have in Arabic
-const KNOWN = ['ui', 'design', 'checks.rule', 'unittype', 'preset', 'field', 'status'];
+const KNOWN = ['panel', 'ui', 'design', 'checks.rule', 'unittype', 'preset', 'field', 'status'];
 const UNITS = { m: 'م', 'm²': 'م²', 'm³': 'م³', pts: 'نقاط', st: 'طوابق', 'st.': 'طوابق' };
+/** Latin names, file endings and codes inside an Arabic sentence, each kept as one left-to-right run. */
+const isolate = (s) => (/[\u2066-\u2069]/.test(s) || !ARABIC.test(s) ? s : s.replace(/\.?[A-Za-z][\w.+/:-]*(?:\s[A-Za-z0-9][\w.+/:-]*)*(?:\s\(\.\w+\))?/g, (q) => { const end = /[.:]$/.exec(q)?.[0] || ''; return `\u2066${end ? q.slice(0, -1) : q}\u2069${end}`; }));
 function lookUp(s) {
   const size = /^([\d.,≤≥±+−\-×\s]*\d)\s?(m²|m³|m|pts|st\.?)$/.exec(s);
   if (size) return `\u2066${size[1]}\u2069 ${UNITS[size[2]]}`;
-  for (const ns of KNOWN) { const q = tx(ns, s); if (q !== s) return q; }
+  for (const ns of KNOWN) { const q = tx(ns, s); if (q !== s) return ns === 'panel' ? isolate(q) : q; }
   return s;
 }
 

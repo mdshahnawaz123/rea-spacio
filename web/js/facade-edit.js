@@ -2,6 +2,7 @@
 // It stays at the side of the view; while it is open a click in the view chooses a wall (or a window on the Windows tab) and
 // nothing is pushed or pulled. All rules for the data are in facade-rules.js; one change is one step to undo.
 import { H, N, throttle } from './util.js';
+import { partsOf } from './building-parts.js';
 import { tr } from './i18n.js';
 import { facadeFloors } from './parametric.js';
 import { facadePaths } from './curves.js';
@@ -48,16 +49,21 @@ export function mountFacadeEdit({ S, scene, selected, requireAlt, pushUndo, comm
   const release = () => { busy = null; S.editing = false; };
   const preview = throttle(() => { scene.rebuild(); marks(); }, 60);
 
+  /** The other parts of a building that a setback cut in two: the whole building, and walls by direction, reach them too. */
+  const others = (m) => { const t = target.where; return t === 'all' || ORIENTATIONS.includes(t) ? partsOf(window.alt?.(), m).filter((q) => q !== m) : []; };
+  /** White view hides every facade: it is switched off by the first change, and that is said. */
+  const seen = () => (window.__showFacades?.() ? ` · ${tr('fe.white_off', 'White view is now off')}` : '');
   /** One change. held: a slider is still moving, so the view follows and undo waits for the end. */
-  function change(make, held = false) {
+  function change(make, held = false, parts = []) {
     const m = selected(); if (!m || !requireAlt()) return false;
     const base = busy ? busy.facade : m.facade ? structuredClone(m.facade) : null; let next;
     try { next = make(base ? structuredClone(base) : startFacade(m), m); } catch (e) { toast(/Too many/.test(e.message) ? tr('fe.too_many', 'Too many single changes. Set the wall or the building instead.') : e.message); return false; }
     if (!next) return false; const why = facadeIssue(next); if (why) { toast(tr('fe.not_possible', 'That value is not possible here.')); return false; }
     if (held) { busy ||= { facade: base }; S.editing = true; m.facade = next; preview(); return true; }
     if (busy) { if (busy.facade) m.facade = busy.facade; else delete m.facade; release(); }
-    if (JSON.stringify(next) === JSON.stringify(m.facade)) { draw(true); return true; }
-    pushUndo(); m.facade = next; commit(); draw(true); return true;
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), more = parts.flatMap((q) => { try { const f = make(q.facade ? structuredClone(q.facade) : startFacade(q), q); return f && !facadeIssue(f) && !same(f, q.facade) ? [[q, f]] : []; } catch { return []; } });
+    if (same(next, m.facade) && !more.length) { draw(true); return true; }
+    pushUndo(); m.facade = next; for (const [q, f] of more) q.facade = f; commit(); draw(true); const white = seen(); if (white) toast(white.slice(3)); return true;
   }
   /** Windows changed by hand that lost their place are said once, whatever caused it. */
   function watchLost(m, rows) {
@@ -69,9 +75,9 @@ export function mountFacadeEdit({ S, scene, selected, requireAlt, pushUndo, comm
   function choose(id, sure = false) {
     const m = selected(); if (!m) return; const old = earlierFacade(m);
     if (old.length && !sure) { asking = { id, old }; draw(true); el.querySelector('[data-fe=replace]')?.focus(); return; }
-    asking = null; const fresh = !m.facade, had = m.facade && specOf(m.facade, target, m).system === id;
-    if (!had) change((f) => (fresh && target.where === 'all' ? startFacade(m, id) : setSpec(f, target, { system: id })));
-    const now = selected(); if (now?.facade && !had) toast(`${sysName(id)} · ${placeName(now, target)}`);
+    asking = null; const parts = others(m), has = (q) => !!q.facade && specOf(q.facade, target, q).system === id, had = [m, ...parts].every(has), fresh = new Set([m, ...parts].filter((q) => !q.facade)), white = seen();
+    if (!had) change((f, q) => (fresh.has(q) && target.where === 'all' ? startFacade(q, id) : has(q) ? f : setSpec(f, target, { system: id })), false, parts);
+    const now = selected(); if (now?.facade && (!had || white)) toast(`${sysName(id)} · ${placeName(now, target)}${white}`);
   }
   const earlierText = ([k, v]) => ({
     windows: () => tr('fe.old_windows', 'Windows of {w} × {h} m, one every {s} m', { w: N(v.w, 1), h: N(v.h, 1), s: N(v.s, 1) }), balconies: () => tr('fe.old_balconies', 'Balconies of the building generator'), cornices: () => tr('fe.old_cornices', 'Cornices'),
@@ -237,7 +243,7 @@ export function mountFacadeEdit({ S, scene, selected, requireAlt, pushUndo, comm
     if (other) other.value = n;
     if (CELL[id]) { cell({ [CELL[id]]: n }, held); return true; }
     const key = id.replace(/^fe-/, ''); if (!FIELD[key]) return false;
-    change((f) => setSpec(f, target, { [key]: n }), held);
+    change((f) => setSpec(f, target, { [key]: n }), held, others(selected()));
     if (held) { const m = selected(), out = el.querySelector('#fe-reach'); if (out && m?.facade) out.textContent = reach(rowsOf(m), specOf(m.facade, target, m).glass); }
     return true;
   }
@@ -248,8 +254,8 @@ export function mountFacadeEdit({ S, scene, selected, requireAlt, pushUndo, comm
     else if (id === 'fe-wall') { target = { ...target, wall: Number(t.value) }; draw(true); }
     else if (id === 'fe-from' || id === 'fe-through') { const a = clamp(Math.round(Number(el.querySelector('#fe-from').value)) || 1, 1, m.floors), b = clamp(Math.round(Number(el.querySelector('#fe-through').value)) || m.floors, 1, m.floors); target = { ...target, from: Math.min(a, b) - 1, through: Math.max(a, b) - 1 }; drawn = ''; draw(true); }
     else if (id === 'fe-w-wall') setAt({ wall: Number(t.value) }); else if (id === 'fe-w-floor') { drawn = ''; setAt({ floor: Math.round(Number(t.value) || 1) - 1 }); } else if (id === 'fe-w-bay') { drawn = ''; setAt({ bay: Math.round(Number(t.value) || 1) - 1 }); }
-    else if (id === 'fe-arch') change((f) => setSpec(f, target, { arch: t.checked }));
-    else if (t.dataset.colour) change((f) => setSpec(f, target, { [t.dataset.colour]: t.value }));
+    else if (id === 'fe-arch') change((f) => setSpec(f, target, { arch: t.checked }), false, others(selected()));
+    else if (t.dataset.colour) change((f) => setSpec(f, target, { [t.dataset.colour]: t.value }), false, others(selected()));
     else if (t.dataset.glass) glass(t.dataset.glass, t.value === '' ? NaN : Number(t.value));
     else if (t.type === 'range' || t.type === 'number') value(t, false);
   });
@@ -259,14 +265,14 @@ export function mountFacadeEdit({ S, scene, selected, requireAlt, pushUndo, comm
     const c = e.target.closest('[data-cell]'), b = e.target.closest('button'), m = selected(); if (!m) return;
     if (c) { const [floor, bay] = c.dataset.cell.split('|').map(Number); setAt({ floor, bay }); el.querySelector('#fe-strip')?.focus({ preventScroll: true }); return; }
     if (!b) return; const d = b.dataset;
-    if (d.tab) goTab(d.tab); else if (d.system) choose(d.system); else if (d.set) change((f) => setSpec(f, target, { [d.set]: d.value })); else if (d.kind != null) cell({ kind: d.kind || null }); else if (d.quick) glass(d.quick, Number(d.value));
+    if (d.tab) goTab(d.tab); else if (d.system) choose(d.system); else if (d.set) change((f) => setSpec(f, target, { [d.set]: d.value }), false, others(m)); else if (d.kind != null) cell({ kind: d.kind || null }); else if (d.quick) glass(d.quick, Number(d.value));
     else switch (d.fe) {
       case 'close': close(); break;
       case 'more': more = !(b.getAttribute('aria-expanded') === 'true'); draw(true); break;
       case 'replace': { const { id } = asking; choose(id, true); el.querySelector(`#fe-sys-${id}`)?.focus(); break; }
       case 'keep': { const { id } = asking; asking = null; draw(true); el.querySelector(`#fe-sys-${id}`)?.focus(); break; }
-      case 'remove': pushUndo(); delete m.facade; target = { where: 'all' }; commit(); draw(true); toast(tr('fe.removed', 'Facade system removed.')); break;
-      case 'reset': change((f) => { const had = ruleOf(f, target)?.system, clean = target.where === 'all' ? { ...f, spec: { system: f.spec.system } } : clearSpec(f, target); return target.where !== 'all' && had ? setSpec(clean, target, { system: had }) : clean; }); break;
+      case 'remove': pushUndo(); for (const q of partsOf(window.alt?.(), m)) delete q.facade; target = { where: 'all' }; commit(); draw(true); toast(tr('fe.removed', 'Facade system removed.')); break;
+      case 'reset': change((f) => { const had = ruleOf(f, target)?.system, clean = target.where === 'all' ? { ...f, spec: { system: f.spec.system } } : clearSpec(f, target); return target.where !== 'all' && had ? setSpec(clean, target, { system: had }) : clean; }, false, others(m)); break;
       case 'goto': target = placesOf(m.facade)[d.i]; draw(true); break;
       case 'drop': { const t = placesOf(m.facade)[d.i]; if (JSON.stringify(t) === JSON.stringify(target)) target = { where: 'all' }; change((f) => clearSpec(f, t)); break; }
       case 'drop-lost': { const lost = lostCells(m, rowsOf(m)); change((f) => { f.cells = f.cells.filter((v) => !lost.some((l) => l.wall === v.wall && l.floor === v.floor && l.bay === v.bay && l.of === v.of)); if (!f.cells.length) delete f.cells; return f; }); break; }

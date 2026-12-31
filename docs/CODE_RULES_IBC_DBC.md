@@ -76,3 +76,10 @@ Each value shows its clause, how it was read and its caveat under "Where these v
 - `node tests/run_all_mjs.js`: 80 of 80 suites pass (new: `tower-proposal.mjs` 240 checks, `floor-plan-fit.mjs` 31, `code-rules.mjs` 58).
 - Browser: `browser_planfit_playwright.js` passes (tower options, creation, plan test and apply, rule-set switch); the requirements, face-range, face push/pull and shape-tool browser checks still pass.
 - Screenshots: `docs/screens_massing/`.
+
+## Corrected on 31 December 2026 (review by test architects)
+- Stairs: by homes and people on a floor (`web/js/exits.js`), not by "above 3 storeys" only. IBC Tables 1006.3.3, 1006.3.4(1), 1004.5; Dubai: one stair up to 15 m, 500 m2 and 4 homes (older editions of the fire code, cautious reading).
+- IBC clause numbers: dead ends 1020.5, corridor width Table 1020.3. Travel is measured from the farthest corner of the home (1017.3); with one stair 125 ft.
+- Dead end and stair distance: tolerance 0.05 m (was 0.5 m). Setbacks: by distance over the line (was: area under 0.5 m2 ignored).
+- Dubai: distance between buildings from Table B.1 by the storeys of each pair; car ramp at most 12% and 2.4 m clear (Table B.9, read in the official text through a text extraction).
+- Accessible bays: 2%, at least 1 (IBC 1106.3 for homes; DBC Tables C.17, C.18). Asked for as "not verified" until they are set out.

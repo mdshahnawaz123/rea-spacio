@@ -41,7 +41,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     await page.waitForTimeout(600);
 
     // 1. towers: a 220 × 140 m plot takes several towers; the table shows each option with its measured gap
-    await page.click('#btool-planfit');
+    await page.click('#btn-all-tools'); await page.click('#btool-planfit');
     await page.waitForSelector('#fit-panel', { state: 'visible', timeout: 5000 });
     const sep = +(await page.inputValue('#fit-sep'));
     check(sep === await page.evaluate(() => window.S.project.rules.min_separation), 'the distance starts from the project rule set');
@@ -67,7 +67,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
 
     // 2. floor plans: test, see the ranked depths per building, apply; homes appear and undo restores
     const homes0 = await page.evaluate(() => window.S.D.units);
-    await page.click('#btool-planfit');
+    await page.click('#btn-all-tools'); await page.click('#btool-planfit');
     await page.click('#fit-run');
     await page.waitForSelector('#fit-apply', { timeout: 20000 });
     const txt = await page.textContent('#fit-out');
@@ -102,7 +102,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     check(await page.evaluate(() => window.S.project.rules.max_travel === 76.2 && document.getElementById('code-basis').textContent.includes('Table 1017.2')), 'IBC values applied with their clause');
     await page.evaluate(() => { const e = document.getElementById('preset'); e.value = 'dbc'; e.dispatchEvent(new Event('change', { bubbles: true })); });
     await page.waitForFunction(() => window.S.project.rules.preset === 'dbc', null, { timeout: 40000 });
-    await page.click('#btool-planfit');
+    await page.click('#btn-all-tools'); await page.click('#btool-planfit');
     check(await page.inputValue('#fit-sep') === '15' && (await page.textContent('#fit-sep-basis')).includes('affection plan'), 'the tower distance starts from the DBC value with its caveat');
     // the same choice is available in the panel itself
     check(await page.inputValue('#fit-code') === 'dbc' && (await page.textContent('#fit-code-info')).includes('≤ 61 m'), 'the panel shows the code basis in use');

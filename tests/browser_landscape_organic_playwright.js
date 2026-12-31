@@ -32,8 +32,8 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(`${base}/app.html?p=${created.id}`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('#landscape-btn', { timeout: 60000 });
-    await page.click('#landscape-btn');
+    await page.waitForSelector('#landscape-btn', { state: 'attached', timeout: 60000 });
+    await page.click('#btn-all-tools'); await page.click('#landscape-btn');
     await page.waitForSelector('#landscape', { state: 'visible' });
     const und = async () => { await page.evaluate(() => document.getElementById('vp').dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }))); await page.waitForTimeout(300); };
     const land = () => page.evaluate(() => { const L = window.S.D.landscape; return { zones: L.zones.length, trees: L.trees, green: L.greenPct, dry: L.dry, lawn: L.byKind.lawn, water: L.byKind.water,

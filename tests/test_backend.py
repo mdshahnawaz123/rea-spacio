@@ -210,7 +210,7 @@ class BackendTests(unittest.TestCase):
         env = {'SPACIO_ENABLE_CLOUD_AI': '1', 'GEMINI_API_KEY': 'server-test-gemini-key'}
         with patch.dict(os.environ, env), patch('urllib.request.urlopen', side_effect=selective_urlopen):
             code, res = self.request('/api/ai/optimize', 'POST', {
-                'provider': 'gemini',
+                'provider': 'gemini', 'project_id': 'lb0123456789', 'confidential': False,
                 'site_summary': {'plot_area_m2': 8800},
                 'brief': {'target_gfa': 24000},
                 'candidates': [{'index': 0, 'typology': 'courtyard', 'achieved_gfa': 24000}]
@@ -229,7 +229,7 @@ class BackendTests(unittest.TestCase):
             }
             gemini_resp['candidates'][0]['content']['parts'][0]['text'] = json.dumps(fake_redraw)
             code2, res2 = self.request('/api/ai/redraw', 'POST', {
-                'provider': 'gemini',
+                'provider': 'gemini', 'project_id': 'lb0123456789', 'confidential': False,
                 'plot': [[0, 0], [110, 0], [110, 80], [0, 80]],
                 'prompt': 'Stepped Campus'
             })
@@ -238,7 +238,7 @@ class BackendTests(unittest.TestCase):
 
             gemini_resp['candidates'][0]['content']['parts'][0]['text'] = json.dumps({'title': 'Sunset Render'})
             code3, res3 = self.request('/api/ai/render', 'POST', {
-                'provider': 'gemini',
+                'provider': 'gemini', 'project_id': 'lb0123456789', 'confidential': False,
                 'style': 'golden_hour',
                 'prompt': 'Sunset render'
             })
@@ -247,7 +247,7 @@ class BackendTests(unittest.TestCase):
 
             gemini_resp['candidates'][0]['content']['parts'][0]['text'] = json.dumps({'headline': 'Feasible'})
             code4, res4 = self.request('/api/ai/copilot', 'POST', {
-                'provider': 'gemini',
+                'provider': 'gemini', 'project_id': 'lb0123456789', 'confidential': False,
                 'metrics': {'gfa_m2': 24000},
                 'question': 'Audit efficiency'
             })
@@ -297,7 +297,7 @@ class BackendTests(unittest.TestCase):
         # 1. Cloud enabled, but provider key not configured -> simulated advisory response
         with patch.dict(os.environ, env_sim, clear=True):
             code, res = self.request('/api/ai/chat', 'POST', {
-                'provider': 'claude',
+                'provider': 'claude', 'project_id': 'lb0123456789', 'confidential': False,
                 'message': 'Make Tower 1 18 storeys'
             })
             self.assertEqual(code, 200)
@@ -328,7 +328,7 @@ class BackendTests(unittest.TestCase):
         env_live = {'SPACIO_ENABLE_CLOUD_AI': '1', 'ANTHROPIC_API_KEY': 'server-claude-key'}
         with patch.dict(os.environ, env_live, clear=True), patch('urllib.request.urlopen', side_effect=selective_chat):
             code2, res2 = self.request('/api/ai/chat', 'POST', {
-                'provider': 'claude',
+                'provider': 'claude', 'project_id': 'lb0123456789', 'confidential': False,
                 'message': 'Make Tower 1 18 storeys',
                 'state': {'plot': [[0,0],[100,0],[100,70],[0,70]]}
             })

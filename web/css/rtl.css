@@ -132,3 +132,6 @@ html[dir="rtl"] .inv-table th, html[dir="rtl"] .inv-table td { text-align: start
 html[dir="rtl"] .ap .grid th, html[dir="rtl"] .ap .grid td { padding: 7px 2px; font-size: 12px; }
 html[dir="rtl"] .floating-drawer .btn { white-space: normal; max-width: 100%; }
 @media (max-width: 640px) { html[dir="rtl"] #spacio-top-bar.tools-open { z-index: 1000 !important; } }
+
+/* English typed or left in a field reads left to right; Arabic in the same field right to left */
+html[dir="rtl"] :is(input[type="text"], input[type="search"], textarea) { unicode-bidi: plaintext; }

@@ -2551,6 +2551,7 @@ html, body {
 .alts-container .alt .dot.bad {
   background: #ef4444 !important;
 }
+.alts-container .alt .dot.unknown { background: #8a94a3; }
 
 .alts-container #newAlt {
   display: flex !important;

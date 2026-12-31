@@ -36,8 +36,8 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(`${base}/app.html?p=${created.id}`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('#landscape-btn', { timeout: 60000 });
-    await page.click('#landscape-btn');
+    await page.waitForSelector('#landscape-btn', { state: 'attached', timeout: 60000 });
+    await page.click('#btn-all-tools'); await page.click('#landscape-btn');
     await page.waitForSelector('#landscape', { state: 'visible' });
     const com = () => page.evaluate(() => { const L = window.S.D.landscape, C = L.community; return { gsf: C.gsf, missing: C.gsfMissing, shared: C.sharedPct, perHome: C.sharedPerHome, homes: C.homes, play: C.playArea,
       worst: C.worstPlay?.playDistance ?? null, hasPlay: C.hasPlay, concept: L.concept, trees: L.trees, blocked: L.treesBlocked, kinds: [...new Set(L.zones.map((z) => z.kind))] }; });

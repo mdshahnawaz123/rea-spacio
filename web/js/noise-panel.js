@@ -242,7 +242,7 @@ export function mountNoisePanel({ S, scene, getNoiseCtx, runNoiseStudy, pushUndo
   });
 
   // an answer belongs to one design and one set of sources and walls
-  const askKey = () => `${S.altId}|${studyKey('noise', S.hash, S.project)}`;
+  const askKey = () => `${S.altId}|${studyKey('noise', S.hash, S.project, { masses: S.project?.alternatives?.find((a) => a.id === S.altId)?.masses || [] })}`;
 
   function renderPanel() {
     if (!panel) return;

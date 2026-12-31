@@ -60,7 +60,7 @@ const near = (a, b, tol, msg) => check(Math.abs(a - b) <= tol, `${msg}: ${a} vs 
 
     // the tool: walls and roofs of a building that is not selected
     await page.evaluate(() => { S.sel = null; window.refresh(); });
-    await page.click('#btool-pushpull'); check(await page.getAttribute('#btool-pushpull', 'aria-pressed') === 'true', 'the tool is on');
+    await page.click('#btn-all-tools'); await page.click('#btool-pushpull'); check(await page.getAttribute('#btool-pushpull', 'aria-pressed') === 'true', 'the tool is on');
     await drag([30, 15, 9], [30, 10, 9]);
     const pulled = await area(await mass('bar')); check(pulled > 1050 && pulled < 1300, `dragged about 5 m out in one move: ${pulled}`);
     await page.screenshot({ path: path.join(shots, 'shape_tool.png') });
@@ -69,7 +69,7 @@ const near = (a, b, tol, msg) => check(Math.abs(a - b) <= tol, `${msg}: ${a} vs 
     check((await mass('ell')).floors > f0 + 1, 'a roof dragged up adds storeys'); check(JSON.stringify((await mass('ell')).shapes) === JSON.stringify((await mass('ell')).shapes), 'and moves nothing'); await undo();
     check((await mass('ell')).floors === f0, 'undone');
     await page.keyboard.press('Escape'); await page.evaluate(() => document.getElementById('vp').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))); 
-    if (await page.getAttribute('#btool-pushpull', 'aria-pressed') === 'true') await page.click('#btool-pushpull');
+    if (await page.getAttribute('#btool-pushpull', 'aria-pressed') === 'true') { await page.click('#btn-all-tools'); await page.click('#btool-pushpull'); }
 
     // roofs on the L-shaped building
     await page.evaluate(() => window.selectBuilding('ell')); await page.click('#tool-roof'); await page.waitForTimeout(300);

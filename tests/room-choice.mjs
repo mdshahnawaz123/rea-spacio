@@ -97,7 +97,9 @@ const { toIFC } = await import('../web/js/exports.js');
 const { inspectIFC } = await import('../web/js/ifc-validate.js');
 const ifc0 = toIFC(project, D0, 'A'), ifc1 = toIFC(project, D1, 'A'), n = (t, w) => t.split(w).length - 1;
 ok(inspectIFC(ifc1).valid, 'the IFC file is valid: ' + inspectIFC(ifc1).errors?.slice(0, 2));
-same(n(ifc1, '=IFCSPACE(') - n(ifc0, '=IFCSPACE('), pick.plan.rooms.length, 'one space for each room of the chosen home'); ok(n(ifc1, '.PARTITIONING.') > n(ifc0, '.PARTITIONING.'), 'and its partitions');
+// every home has its rooms in the file; the chosen home has those of the choice
+const refs = (t) => { const o = {}; for (const m of t.matchAll(/'(B1-L\d+-U\d+)-R\d+'/g)) o[m[1]] = (o[m[1]] || 0) + 1; return o; }, r0 = refs(ifc0), r1 = refs(ifc1), differ = Object.keys(r1).filter((h) => r1[h] !== r0[h]);
+same(Object.keys(r1).length, D1.units, 'every home has its rooms'); ok(Object.values(r1).includes(pick.plan.rooms.length) && differ.length <= 1, 'one space for each room of the chosen home'); ok(n(ifc1, "'Chosen room layout'") > 0, 'and its partitions');
 same(n(ifc0, "'Chosen room layout"), 0, 'none without a choice');
 
 // ---- my home types: stretched within limits, turned or mirrored, only where the rooms pass, and never forced

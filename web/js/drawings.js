@@ -15,6 +15,7 @@ import { H, N } from './util.js';
 import { hasRoofShape, roofShape, roofSurfaceAt } from './roof-shapes.js';
 import { hasFacadeSystem } from './facade-system.js';
 import { ZONE_KINDS } from './landscape.js';
+import { gardenOf } from './house-garden.js';
 import { BANDS, streetTrees } from './streets.js';
 import { buildStreetPlanView, streetCrown } from './street-section.js';
 import { buildAccessDiagram } from './access-diagram.js';
@@ -171,7 +172,7 @@ function addDimension(o, p1, p2, offset, opts = {}) {
   return exactM;
 }
 
-function gridLabelAlpha(i) {
+export function gridLabelAlpha(i) {
   const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   return i < letters.length ? letters[i] : `G${i + 1}`;
 }
@@ -252,6 +253,7 @@ function sitePlan(project, D, scale, cutLines = []) {
       o.push({ t: 'text', p: P.centroid(h), s: `Hole ${holeNum} · ${N(P.ringArea(h))} m²`, size: 2.2, color: '#991b1b' });
     }
   }
+  for (const x of D.masses) for (const q of gardenOf(x.m)) o.push({ t: 'poly', pts: q.shape.outer, closed: true, cls: q.kind === 'pool' ? 'water' : 'thin' }, { t: 'poly', pts: q.shape.outer, closed: true, cls: 'thin' }, { t: 'text', p: P.centroid(q.shape.outer), s: q.label, size: 2.2, dimKind: 'use', optional: true });
   const ms = [...D.masses].sort((a, b) => a.top - b.top);
   ms.forEach((x) => {
     for (const s of x.m.shapes) o.push(shapeFill(s, 'outline', USES[x.m.use]?.css + '55'));

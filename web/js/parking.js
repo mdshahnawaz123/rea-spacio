@@ -5,7 +5,13 @@ import { rampDimensions,rampClearance } from './parking-ramp.js';
 import { allocateParking } from './parking-allocation.js';
 import { vehicleSettings } from './vehicle-clearance.js';
 import { connectRamp } from './ramp-connection.js';
+import { unevenNeed, unevenRows } from './parking-uneven.js';
 
+/** Whether the lower end of the ramp opens onto the aisles in use, over its full width. */
+function opensOn(ramp, b, aw, served) {
+  const r = P.bbox(P.regionPts(ramp)), up = r.y0 - b.y0 < b.y1 - r.y1, end = up ? P.rect(r.x0, r.y1, r.x1, r.y1 + aw) : P.rect(r.x0, r.y0 - aw, r.x1, r.y0);
+  return P.regionArea(P.difference(end, served)) < 0.05 * P.regionArea(end);
+}
 function layoutRows(project, plotRegion, coreRegion, frontMid, options={}) {
   const pk = project.parking;
   const bw = pk.bay_w, bl = pk.bay_l, aw = pk.aisle_w;
@@ -18,7 +24,7 @@ function layoutRows(project, plotRegion, coreRegion, frontMid, options={}) {
   const L = P.mapRegion(area, toL);
   const b = P.bbox(P.regionPts(L));
   // ramp: 7 m × 32 m near the road
-  let ramp = [],rampInfo=null,lowerLanding=[],rampHeading=null;
+  let ramp = [],rampWhole=true,rampInfo=null,lowerLanding=[],rampHeading=null;
   const coresL = P.mapRegion(coreRegion || [], toL);
   if (frontMid&&!options.surface) {
     const f = toL(frontMid);
@@ -27,6 +33,7 @@ function layoutRows(project, plotRegion, coreRegion, frontMid, options={}) {
     const ry = f[1] < (b.y0 + b.y1) / 2 ? b.y0 : b.y1 - dimensions.length;
     if(options.style==='joined'&&!pk.ramp_design){
       // slide the ramp along the road until neither it nor the turning room at its foot meets a core
+      if(options.rampAt!=null)rx=b.x0+1+options.rampAt*Math.max(0,b.w-dimensions.width-2);
       const keep=P.offset(coresL,.5),up=ry===b.y0,clear=(x)=>{const r=up?P.rect(x,ry,x+dimensions.width,ry+dimensions.length+aw):P.rect(x,ry-aw,x+dimensions.width,ry+dimensions.length);return P.regionArea(P.intersect(r,keep))<.02&&P.regionArea(P.difference(r,L))<1;};
       if(!clear(rx)){
         let best=null;
@@ -41,7 +48,7 @@ function layoutRows(project, plotRegion, coreRegion, frontMid, options={}) {
       ramp=candidate;
       rampHeading=[0,f[1]<(b.y0+b.y1)/2?1:-1];
       lowerLanding=dimensions.landing>0?P.rect(rx,f[1]<(b.y0+b.y1)/2?ry+dimensions.length-dimensions.landing:ry,rx+dimensions.width,f[1]<(b.y0+b.y1)/2?ry+dimensions.length:ry+dimensions.landing):[];
-    }else ramp=P.intersect(candidate,L);
+    }else{ramp=P.intersect(candidate,L);rampWhole=P.regionArea(ramp)>=.98*dimensions.width*dimensions.length;}
   }
   if(pk.ramp_design&&!options.surface&&!frontMid)rampInfo={...rampDimensions(pk),valid:false,issue:'Mark a plot edge as a road to locate the ramp.'};
   if(rampInfo)rampInfo.clearance=rampClearance(pk,rampInfo);
@@ -120,6 +127,7 @@ function layoutRows(project, plotRegion, coreRegion, frontMid, options={}) {
   // leftover strip at the top / bottom: one single-loaded row along a cross aisle is not modelled
   const back = (R) => P.mapRegion(R, toW);
   return {
+    rampWhole, rampJoined: !P.regionArea(ramp) || (joined ? P.regionArea(foot) > 1 : style === 'legacy' || opensOn(ramp, b, aw, served)),
     bays: allocation.bays.map(s=>P.mapShape(s,toW)),bayTags:allocation.tags,accessAisles:back(allocation.accessAisles),allocation:allocation.summary,aisles: back(style==='legacy'&&!entry&&!rampInfo?aisles:served), aisleRuns: back(aisles.filter(s=>P.regionArea(P.difference([s],served))<.1)), ramp: back(ramp), cores: coreRegion || [],islands:back(P.difference(islands,network)),entry,
     lowerLanding:back(lowerLanding),rampConnection:rampConnection?{points:rampConnection.points.map(toW),region:back(rampConnection.region),length:rampConnection.length,vehicleDesigned:rampConnection.vehicleDesigned}:null,
     perLevel: allocation.bays.length, region: area,components,unservedBays:bays.length-kept.length,style,angle:a*180/Math.PI,rampInfo,
@@ -145,11 +153,29 @@ export function basementLayout(project,plotRegion,coreRegion,frontMid,options={}
   if (layouts.size > 24) layouts.delete(layouts.keys().next().value);
   return structuredClone(hit);
 }
+/** m2 of basement for one bay: above this a layout has lost most of its bays (a usual one needs 30 to 45). */
+const POOR=70;
 function computeLayout(project,plotRegion,coreRegion,frontMid,options) {
   parkingEntry(options.entry||[]);
   if(!['legacy','joined','grid','island','optimized'].includes(options.style||'legacy'))throw new Error('Choose an available parking layout style.');
   if(options.angle!=null&&!Number.isFinite(options.angle)||options.setback!=null&&(!Number.isFinite(options.setback)||options.setback<0))throw new Error('Use a finite row angle and nonnegative boundary inset.');
-  if(options.style!=='optimized')return layoutRows(project,plotRegion,coreRegion,frontMid,options);
+  if(options.style!=='optimized'){
+    const plain=layoutRows(project,plotRegion,coreRegion,frontMid,options);
+    if(options.style!=='joined'||options.surface||options.entry?.length||project.parking.ramp_design)return plain;
+    const need=unevenNeed(plain,frontMid,project.parking.aisle_w),uneven=need&&unevenRows(project,plotRegion,coreRegion,frontMid,options);
+    const usual=uneven&&(need==='way'||uneven.perLevel>plain.perLevel)?uneven:plain;
+    // on a small plot the ramp can cut the rows off from each other: then the rows are turned and the ramp is moved along the road
+    if(options.angle!=null||usual.perLevel*POOR>=P.regionArea(plain.region))return usual;
+    // bays count half when the ramp runs into a core: its stairs and lifts could not come down
+    const cores=P.offset(coreRegion||[],.5),worth=L=>L.perLevel*(P.regionArea(P.intersect(L.ramp||[],cores))>.02?.5:1);
+    let best=usual;
+    for(const angle of [plain.angle+90,plain.angle])for(const rampAt of [null,0,1,.25,.75,.12,.88,.4,.6])for(const phase of [0,.5]){
+      if(angle===plain.angle&&rampAt===null&&!phase)continue;
+      const next=layoutRows(project,plotRegion,coreRegion,frontMid,{...options,angle,rampAt,phase});
+      if(next.rampWhole&&next.rampJoined&&worth(next)>worth(best))best=next;
+    }
+    return best;
+  }
   const first=layoutRows(project,plotRegion,coreRegion,frontMid,{...options,style:'island'});
   let best=first;
   const angles=options.angle==null?[first.angle,first.angle+90]:[options.angle];

@@ -7,12 +7,13 @@ import { detailsOf, bodyHeight, innerRegion } from './parametric.js';
 import * as P from './poly.js';
 import { UNIT_TYPES } from './model.js';
 import { unitBounds, hasUnitBounds } from './unit-program.js';
-import { coreGeometry, centralCore, centralCoreWidth, sideCore, sideCoreWidth, stairDepth, stairsOf } from './core-plan.js';
+import { coreGeometry, coreShape, centralCore, centralCoreWidth, sideCore, sideCoreWidth, stairDepth, stairsOf } from './core-plan.js';
 import { setOutPlan } from './set-out.js';
 import { addSideCores, openFloor, homeLobby, homesReach, walkOf } from './shafts.js';
 import { roomsForLayout, roomsOK } from './apartment-rooms.js';
 import { officeFloor, plainOffice } from './office-plan.js';
 import { shortestWalks } from './shortest-walks.js';
+import { stairsNeeded } from './exits.js';
 
 const LIFT = 2.6 * 2.7, STAIR = 3.0 * 6.4, LOBBY = 2.6 * 2.6;
 
@@ -24,7 +25,9 @@ export function coreNeed(kind, floors, unitsPerFloor, grossPerFloor, heightTop, 
   lifts = Math.max(floors > 4 ? 2 : floors > 1 ? 1 : 0, lifts);
   const service = floors > 10 ? 1 : 0;
   const fire = heightTop > rules.fire_lift_h ? 1 : 0;
-  const stairs = floors > 3 ? Math.max(1, rules.min_stairs_high) : 1;
+  let stairs = floors > 3 ? Math.max(1, rules.min_stairs_high) : 1;
+  // more homes on a floor than one stair may serve: two, also in a low building (code rule sets only, exits.js)
+  if (kind === 'residential' && (rules.preset === 'ibc' || rules.preset === 'dbc')) stairs = Math.max(stairs, stairsNeeded(rules.preset, { use: kind, homes: unitsPerFloor, area: grossPerFloor || 1, floors, height: heightTop })?.need || 1);
   const area = (lifts + service) * (LIFT + LOBBY) + stairs * STAIR + 6;
   return { lifts, service, fire, stairs, area };
 }
@@ -716,7 +719,7 @@ function placeCores(corr0, maxReach, minN, esc) {
     push(pts[far]);
   }
   // bent or branching corridors: any arm still longer than the dead-end allowance gets its own core
-  if (esc?.twoWays) for (let k = 0; k < 6 && chosen.length < 8 && deadEndLength(pts, chosen) > esc.dead + 0.5; k++) {
+  if (esc?.twoWays) for (let k = 0; k < 6 && chosen.length < 8 && deadEndLength(pts, chosen) > esc.dead + 0.05; k++) {
     let q = null, qd = -1, qc = null;
     for (const p of pts) {
       let near = Infinity, nc = null;
@@ -1198,7 +1201,7 @@ function freeLayout(m, project, floor, { above, base, kind, F, Fs, hw, top, U, c
     // the cores from above serve this building too; its own are kept only where theirs are out of reach
     const pts = gridIn(I.length ? I : F, I.length ? 0.9 : 4), mid = through.map((s) => P.centroid(s.outer));
     const reach = Math.max(8, rules.max_travel - (I.length ? d / 2 : 0)), near = (q) => Math.min(...through.map((s) => (P.inShape(q, s) ? 0 : P.ringDist(q, s.outer))));
-    const short = pts.some((q) => near(q) > reach) || (kind !== 'retail' && kind !== 'office' && esc.twoWays && I.length && mid.length > 1 && deadEndLength(pts, mid, { step: 0.9, stairShapes: through }) > esc.dead + 0.5);
+    const short = pts.some((q) => near(q) > reach) || (kind !== 'retail' && kind !== 'office' && esc.twoWays && I.length && mid.length > 1 && deadEndLength(pts, mid, { step: 0.9, stairShapes: through }) > esc.dead + 0.05);
     const own = central ? R : short ? cores.filter((s) => P.regionDistance([s], through) > 2 * CORE_HALF) : [];
     cores = P.union(through, own); delete out.corePlans; delete out.stairs;
     corridor = I.length ? P.difference(I, cores) : [];
@@ -1546,7 +1549,8 @@ function setOutOnce(m, kind, F, Fs, { mix, c, rules, top, gross, above }) {
 function escape(L, F) {
   if (!L.cores.length) return { deadEnd: Infinity, deadEndMethod: 'no core', exitSep: null };
   const stairShapes = L.stairs ? L.stairs.shapes : L.cores;
-  const centres = L.stairs ? L.stairs.centres : L.cores.map((s) => P.centroid(s.outer));
+  // cores drawn by hand that touch are one shape: each keeps its own stair in the middle
+  const drawn = (L.access?.definitions || []).filter((c) => c.stairs > 0), centres = L.stairs ? L.stairs.centres : drawn.length > 1 ? drawn.map((c) => P.centroid(coreShape(c).outer)) : L.cores.map((s) => P.centroid(s.outer));
   const pts = L.corridor.length ? gridIn(L.walk || L.corridor, 0.9) : [];
   const fr = P.mrr(P.regionPts(F)), need = Math.hypot(fr.w, fr.d) / 3;
   let dist = 0;

@@ -21,7 +21,7 @@ const D = computeDesign(project, { id: 'a', name: 'Option 1', masses: [bld] });
 {
   const rows = S.projectDataSheet(project, D, 'Option 1');
   const get = (item) => rows.find((r) => r.item === item);
-  ok(get('Plot area').value === Math.round(D.plotArea * 10) / 10 && get('Plot area').source.startsWith('REA Spacio'), 'plot area from the engine');
+  ok(get('Plot area').value === Math.round(D.plotArea * 10) / 10 && get('Plot area').source.startsWith('ArchiTwin Concept'), 'plot area from the engine');
   ok(get('Gross floor area (GFA), proposed').value === Math.round(D.gfa * 10) / 10, 'GFA');
   ok(get('FAR, permitted').value === project.brief.max_far && get('FAR, permitted').source.startsWith('Brief'), 'permitted FAR from the brief');
   ok(Math.abs(get('GFA, permitted (max FAR × plot area)').value - project.brief.max_far * D.plotArea) < 0.1, 'permitted GFA = FAR × plot');

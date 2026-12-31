@@ -37,6 +37,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .alt.on { background: #232b37; border-color: #343e4d; color: #fff; }
 .alt .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
 .alt .dot.bad { background: var(--bad); }
+.alt .dot.unknown { background: #8a94a3; }
 .top .btn { background: #1c222c; border-color: #2c3440; color: #dfe4ea; }
 .top .btn:hover { background: #262e3a; }
 .people { display: flex; }
@@ -80,7 +81,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .opt img { width: 92px; height: 62px; object-fit: cover; border-radius: 6px; background: var(--panel2); border: 1px solid var(--line2); }
 .opt b { font-size: 12.5px; }
 .pill { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 20px; }
-.pill.ok { background: var(--ok-weak); color: var(--ok); }
+.pill.ok { background: var(--ok-weak); color: #146c37; }
 .pill.bad { background: var(--bad-weak); color: var(--bad); }
 .pill.na { background: var(--line2); color: var(--muted); }
 .pill.stale { background: var(--warn-weak); color: var(--warn); }
@@ -123,7 +124,7 @@ table.t td.n, table.t th.n { text-align: right; font-variant-numeric: tabular-nu
 .vp-legend { z-index: 3; position: absolute; right: 10px; bottom: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; box-shadow: var(--shadow); min-width: 220px; font-size: 11.5px; }
 .vp-legend .bar { height: 10px; border-radius: 3px; margin: 6px 0 3px; }
 .vp-legend .ends { display: flex; justify-content: space-between; color: var(--muted); }
-.vp-sun { z-index: 3; position: absolute; top: 52px; right: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; box-shadow: var(--shadow); width: 260px; font-size: 12px; }
+.vp-sun { z-index: 3; position: absolute; top: 88px; right: 104px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; box-shadow: var(--shadow); width: 260px; font-size: 12px; }
 .vp-busy { z-index: 4; position: absolute; top: 52px; left: 50%; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; box-shadow: var(--shadow); font-size: 12px; display: flex; gap: 10px; align-items: center; }
 .vp-busy .bar { width: 160px; height: 6px; background: var(--line2); border-radius: 3px; overflow: hidden; }
 .vp-busy .bar i { display: block; height: 100%; background: var(--accent); }
@@ -1999,3 +2000,25 @@ html, body.spacio-theme {
   border: 1px solid #cbd5e1;
   overflow: hidden;
 }
+
+/* ---- web version: the account button and its menu (account-menu.js), on the project list and on the project screen */
+#acct-btn { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 12px; border: 1px solid #9fb0b8; border-radius: 8px; background: #fff; color: #1e3a5f; font: 600 14px var(--font, system-ui); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+#acct-btn:hover, #acct-btn[aria-expanded="true"] { background: #eef2f6; }
+#acct-btn.needs-look { border-color: #b45309; } #acct-btn.needs-look::after { content: "!"; width: 18px; height: 18px; border-radius: 50%; background: #b45309; color: #fff; font: 700 12px/18px system-ui; text-align: center; }
+.acct-left .acct-up { color: #8a3d00; font-weight: 600; }
+#acct-pop { position: fixed; z-index: 2500; box-sizing: border-box; width: min(320px, calc(100vw - 16px)); max-height: calc(100dvh - 80px); overflow: auto; padding: 16px; border-radius: 12px; background: #fff; color: #17252b; box-shadow: 0 12px 40px rgba(15, 32, 42, .28); font: 14px/1.45 var(--font, system-ui); text-align: start; }
+#acct-pop[hidden] { display: none; }
+.acct-who { display: grid; } .acct-who b { font-size: 16px; overflow-wrap: anywhere; } .acct-who span { color: #4b5a63; overflow-wrap: anywhere; }
+.acct-left { display: grid; gap: 3px; margin: 12px 0 8px; padding: 12px 0; border-block: 1px solid #dde5e8; } .acct-left b { font-size: 18px; } .acct-left span { color: #4b5a63; }
+#acct-pop nav { display: grid; } #acct-pop nav :is(a, button) { display: flex; align-items: center; min-height: 44px; margin: 0 -8px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: #1e3a5f; font: 600 14px var(--font, system-ui); text-align: start; text-decoration: none; cursor: pointer; }
+#acct-pop nav :is(a, button):hover { background: #eef2f6; } #acct-pop nav [aria-busy="true"] { opacity: .6; }
+@media (max-width: 760px) { #acct-btn { min-height: 44px; } .at-head #acct-btn { margin-inline: auto 6px; } }
+/* ---- what is said when the credits are used up */
+.up-box p { margin: 0 0 10px; } .up-what { font-weight: 600; }
+.up-plan { display: grid; gap: 4px; margin: 14px 0 6px; padding: 12px 14px; border: 1px solid #b9c8ce; border-radius: 10px; } .up-price { display: flex; flex-wrap: wrap; gap: 2px 14px; font-weight: 600; } .up-plan > b { font-size: 16px; }
+/* a window that asks for an answer stands above every bar of the project screen */
+body:has(> .modal-bg) :is(#face-range, #top-transform-toolbar, #credit-note) { visibility: hidden; }
+/* ---- a tool that only the desktop version has */
+.desk-tag { flex: 0 0 auto !important; white-space: nowrap !important; padding: 1px 8px !important; border: 1px solid #7a8a92 !important; border-radius: 999px !important; color: #37474f !important; font-size: 13px !important; font-weight: 500 !important; }
+
+.modal .acts .btn { min-height: 40px; }

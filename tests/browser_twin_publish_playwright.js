@@ -37,7 +37,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
       document.querySelectorAll('.welcome-modal,#welcome-modal,.onboarding,.onboarding-panel,#spacio-first-run-guide').forEach((e) => e.remove());
     });
 
-    await page.click('[data-drawer="studio"]');
+    await page.click('#btn-all-tools'); await page.click('[data-drawer="studio"]');
     await page.waitForSelector('#rail button[data-k="export"]');
     await page.click('#rail button[data-k="export"]');
     await page.waitForSelector('#btnTwinPublish');
@@ -46,14 +46,14 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
 
     const info = await page.evaluate(() => ({
       summary: document.querySelector('#tpSummary')?.textContent || '',
-      endpoint: document.querySelector('#tpEndpoint')?.value || '',
+      projects: !!document.querySelector('#tpProject'),
       hasDownload: !!document.querySelector('#tpDownload'),
       hasPush: !!document.querySelector('#tpPush'),
     }));
 
     check(info.summary.includes('Tower Concept'), `expected design name in summary, got: ${info.summary}`);
     check(info.summary.includes('tCO₂e'), `expected carbon metric in summary`);
-    check(info.endpoint.includes('8810'), `expected default Twin endpoint, got: ${info.endpoint}`);
+    check(info.projects, 'the Hub project is chosen from a list');
     check(info.hasDownload && info.hasPush, 'download and push buttons present');
 
     // Trigger download click and verify status updates cleanly
@@ -62,7 +62,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     check(dlStatus.includes('Downloaded') && dlStatus.includes('_twin_bundle.json'), `unexpected download status: ${dlStatus}`);
     check(errors.length === 0, `unexpected page errors: ${errors.join('; ')}`);
 
-    console.log('browser twin publish: all checks passed', { endpoint: info.endpoint, dlStatus });
+    console.log('browser twin publish: all checks passed', { dlStatus });
     await browser.close();
     ok = true;
   } catch (err) {

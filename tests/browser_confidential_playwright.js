@@ -13,7 +13,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
 
 (async () => {
   const server = spawn(process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), ['server.py', '--port', String(port)],
-    { cwd: root, env: { ...process.env, SPACIO_DATA_DIR: dataDir, SPACIO_ENABLE_CLOUD_AI: '1' }, stdio: 'ignore' });
+    { cwd: root, env: { ...process.env, SPACIO_DATA_DIR: dataDir, SPACIO_ENABLE_CLOUD_AI: '1', ANTHROPIC_API_KEY: 'test' }, stdio: 'ignore' });
   let ok = false;
   try {
     for (let i = 0; i < 60 && (await get(`${base}/api/projects`)).status !== 200; i++) await new Promise((r) => setTimeout(r, 250));
@@ -29,11 +29,13 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     check((await page.textContent('#conf-chip')).includes('Not confidential'), 'starts open');
 
     // an open project: the AI call goes to the server and names the project
-    await page.evaluate(async () => { try { await (await import('/js/util.js')).api('/api/ai/chat', { method: 'POST', body: JSON.stringify({ provider: 'claude', message: 'hi' }) }); } catch (_) {} });
+    const first = page.evaluate(async () => { try { await (await import('/js/util.js')).api('/api/ai/chat', { method: 'POST', body: JSON.stringify({ provider: 'claude', message: 'hi' }) }); } catch (_) {} });
+    await page.waitForSelector('.modal .btn.primary'); check(aiCalls.length === 0, 'nothing is sent before the person agrees'); await page.click('.modal .btn.primary'); await first;
     check(aiCalls.length === 1 && aiCalls[0].project_id === created.id, `project_id sent: ${JSON.stringify(aiCalls)}`);
 
     // mark confidential: saved straight away, and the next AI call never leaves the browser
     await page.click('#conf-chip');
+    await page.click('.modal .btn.danger');
     check((await page.textContent('#conf-chip')).includes('Confidential'), 'chip shows confidential');
     let saved = false;
     for (let i = 0; i < 40 && !saved; i++) { saved = JSON.parse((await get(`${base}/api/projects/${created.id}`)).data).project.confidential === true; if (!saved) await page.waitForTimeout(150); }

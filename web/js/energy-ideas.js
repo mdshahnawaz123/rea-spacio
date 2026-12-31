@@ -32,12 +32,14 @@ export function applyIdeaToProject(project, idea, value) {
   return { ...project, energy: { ...(project.energy || {}), [idea.field]: v } };
 }
 
-/** Mutate project in-place for "Use this" (caller calls pushUndo() first). */
-export function commitIdeaToProject(project, idea, value) {
+/** Mutate project in-place for "Use this" (caller calls pushUndo() first). With a design, its own fabric values change, not those of the others. */
+export function commitIdeaToProject(project, idea, value, alt = null) {
   const v = Number(value);
   if (!Number.isFinite(v)) return false;
   if (idea.target === 'units') {
     project.units = { ...(project.units || {}), [idea.field]: v };
+  } else if (alt) {
+    alt.energy = { ...(alt.energy || {}), [idea.field]: v };
   } else {
     project.energy = { ...(project.energy || {}), [idea.field]: v };
   }

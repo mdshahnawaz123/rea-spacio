@@ -48,7 +48,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     const imgPath = path.join(dataDir, 'survey_plan.png');
     fs.writeFileSync(imgPath, Buffer.from(pngBase64, 'base64'));
 
-    await page.click('[data-drawer="assets"]');
+    await page.click('#btn-all-tools'); await page.click('[data-drawer="assets"]');
     await page.setInputFiles('#spacio-file-img', imgPath);
     await page.waitForFunction(() => !!window.S?.project?.site?.underlay?.src, null, { timeout: 15000 });
 

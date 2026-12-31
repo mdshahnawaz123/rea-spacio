@@ -58,13 +58,13 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     check(basisNote && /gross/i.test(basisNote) && /net/i.test(basisNote) && /FAR and coverage/i.test(basisNote), 'basis note missing: ' + basisNote);
 
     // 3. Plot drawer shows read-only hole row ("Hole 1 · 480 m²") + Delete button
-    await page.click('[data-drawer="plot"]');
+    await page.click('#btn-all-tools'); await page.click('[data-drawer="plot"]');
     await page.waitForSelector('#plot-edit-card [data-hole-row="0"]', { state: 'visible', timeout: 10000 });
     const holeRowText = await page.locator('#plot-edit-card [data-hole-row="0"]').textContent();
     check(holeRowText && holeRowText.includes('Hole 1') && holeRowText.includes('480'), 'Plot drawer hole row: ' + holeRowText);
 
     // 4. Generate an option and verify zero overlap with the hole
-    await page.click('[data-drawer="studio"]');
+    await page.click('#btn-all-tools'); await page.click('[data-drawer="studio"]');
     await page.waitForSelector('#drawer-studio', { state: 'visible', timeout: 10000 });
     await page.click('#rail button[data-k="design"]');
     await page.waitForSelector('#gen', { state: 'visible', timeout: 10000 });
@@ -104,7 +104,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     check(sheetCheck.hasSite && sheetCheck.hasHoleLabel && sheetCheck.hasHoleFill, 'Site plan sheet must show hole: ' + JSON.stringify(sheetCheck));
 
     // 6. Delete button in Plot drawer removes the hole and restores buildable area
-    await page.click('[data-drawer="plot"]');
+    await page.click('#btn-all-tools'); await page.click('[data-drawer="plot"]');
     await page.waitForSelector('#plot-edit-card [data-hole-del="0"]', { state: 'visible', timeout: 10000 });
     const buildBefore = await page.evaluate(async () => { const P = await import('/js/poly.js'); return P.regionArea(window.S.D.buildable); });
     await page.click('#plot-edit-card [data-hole-del="0"]');

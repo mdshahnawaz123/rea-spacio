@@ -48,7 +48,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
       });
     });
 
-    await page.click('[data-drawer="studio"]');
+    await page.click('#btn-all-tools'); await page.click('[data-drawer="studio"]');
     await page.waitForSelector('#rail button[data-k="export"]');
     await page.click('#rail button[data-k="export"]');
     await page.waitForSelector('#btnD5Sync');

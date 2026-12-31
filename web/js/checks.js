@@ -7,9 +7,14 @@ import { modulePlanUnits } from './module-fit.js';
 import { BEDROOM_RULE, LEFTOVER_RULE, CHOSEN_RULE } from './check-words.js';
 import { editIssues, reasonText } from './plan-edits.js';
 import { planChecks, balconyCheck } from './plan-checks.js';
-import { UNIT_TYPES } from './model.js';
+import { UNIT_TYPES, RULE_PRESETS } from './model.js';
+import { parkingShares, dbcSideSetback } from './code-rules.js';
+import { stairsNeeded, insideWalk, oneStairWalk } from './exits.js';
 
 const fmt = (v, d = 1) => (v == null || !isFinite(v) ? '–' : Number(v).toLocaleString(undefined, { maximumFractionDigits: d }));
+
+/** Rounding only, metres: a figure shown as over the limit is never called met. */
+const SLACK = 0.05;
 
 export function runChecks(project, D) {
   const b = project.brief, r = project.rules;
@@ -20,6 +25,8 @@ export function runChecks(project, D) {
   const names = new Map(), times = {};
   for (const x of D.masses) { const n = x.m.name || 'Building'; times[n] = (times[n] || 0) + 1; names.set(x.m.id, times[n] > 1 ? `${n} (${times[n]})` : n); }
   const mark = (id, from) => { for (let i = from; i < out.length; i++) out[i].where = names.get(id); };
+  // says which buildings the last row is about: the masses of `list` (each once), or ready-made words
+  const about = (list) => { const c = out[out.length - 1]; if (c.status !== 'fail' || !list?.length) return; const n = [...new Set(list.map((x) => (typeof x === 'string' ? x : names.get((x.m || x).id))))]; c.where = n.length > 4 ? `${n.slice(0, 4).join(', ')} +${n.length - 4}` : n.join(', '); };
   for(const x of D.masses){const from=out.length;if(x.roofSpace){const r=x.roofSpace;add('Roof spaces',(x.m.name||'Building')+' headroom envelope',`clear height ≥ ${fmt(r.minimum,2)} m`,r.valid?`${fmt(r.area,1)} m² candidate area`:r.issue,r.valid,'Projected core reservations and declared vertical lining/floor allowances only; excluded from floor totals.');add('Roof spaces',(x.m.name||'Building')+' access and use','roof-level access and use reviewed','Not reviewed',null,'No detailed stairs, egress, habitable-room layout or authority measurement assessment.');}mark(x.m.id,from);}
   for(const x of D.masses){const from=out.length;if(x.roofSpace?.layout){const l=x.roofSpace.layout;add('Roof spaces',(x.m.name||'Building')+' concept room fit','rooms fit headroom and core reservations',l.valid?`${l.rooms.length} rooms · ${fmt(l.unusedArea,1)} m² unallocated`:l.issue,l.valid,'Geometric fit only; circulation may meet a projected core but detailed stair access and habitable use remain unverified.');}mark(x.m.id,from);}
   for(const x of D.masses){const from=out.length;if(x.roofSpace?.layout?.rooms.length){const l=x.roofSpace.layout;add('Roof spaces',(x.m.name||'Building')+' projected-core plan connection','each room door connects through the plan network to a projected core',`${l.connectedRooms}/${l.rooms.length} plan-connected`,l.disconnectedRooms===0,'Plan adjacency only; projected cores do not establish a stair landing, egress route, clearance or access approval.');}mark(x.m.id,from);}
@@ -35,14 +42,18 @@ export function runChecks(project, D) {
   add('Planning', 'Floor area ratio', `≤ ${fmt(b.max_far, 2)}`, fmt(D.far, 2), has ? D.far <= b.max_far + 1e-6 : null);
   add('Planning', 'Site coverage', `≤ ${fmt(b.max_coverage, 0)}%`, `${fmt(D.coverage)}%`, has ? D.coverage <= b.max_coverage + 0.05 : null);
   add('Planning', 'Building height', `≤ ${fmt(b.max_height, 0)} m`, `${fmt(D.height)} m`, has ? D.height <= b.max_height + 1e-6 : null);
+  about(D.masses.filter((x) => x.top > b.max_height + 1e-6));
   add('Planning', 'Storeys', `≤ ${b.max_floors}`, String(D.storeys), has ? D.storeys <= b.max_floors : null);
+  about(D.masses.filter((x) => x.storeys > b.max_floors));
   const pct = b.target_gfa ? (100 * D.gfa) / b.target_gfa : 0;
   if (b.max_bua > 0) add('Planning', 'Total built-up area', `≤ ${fmt(b.max_bua, 0)} m²`, D.areas?.bua == null ? 'not known: the parking does not fit' : `${fmt(D.areas.bua, 0)} m²`, has ? D.areas?.bua != null && D.areas.bua <= b.max_bua * 1.005 : null, 'GFA with covered parking, basements and balconies (Dubai Building Code 2021, A.5.2.2).');
   add('Planning', 'Target GFA', `${fmt(b.target_gfa, 0)} m² ± 3%`, `${fmt(pct, 1)}%`, has ? Math.abs(pct - 100) <= 3 : null);
 
-  // setbacks
-  const outside = has ? P.regionArea(P.difference(D.footprintRegion, P.offset(D.buildable, 0.05))) : 0;
-  add('Site', 'Setbacks', 'all buildings inside the setback line', outside < 0.5 ? 'inside' : `${fmt(outside, 0)} m² outside`, has ? outside < 0.5 : null);
+  // setbacks: how far a building stands over the line counts, not how much of it
+  const line = has ? P.offset(D.buildable, 0.05) : [], over = has ? P.difference(D.footprintRegion, line).filter((q) => P.shapeArea(q) > 0.01) : [], outside = P.regionArea(over);
+  const wide = P.regionArea(D.buildable || []) ? over.reduce((t, q) => Math.max(t, ...q.outer.map((pt) => (D.buildable || []).some((b) => P.inShape(pt, b)) ? 0 : Math.min(...(D.buildable || []).map((b) => P.ringDist(pt, b.outer))))), 0) : 0;
+  add('Site', 'Setbacks', 'all buildings inside the setback line', over.length ? `${fmt(outside, outside < 1 ? 2 : 0)} m² outside${wide ? `, up to ${fmt(wide, 2)} m over the line` : ''}` : 'inside', has ? !over.length : null);
+  if (over.length) about(D.masses.filter((x) => P.regionArea(P.difference(x.m.shapes, line)) > 0.01));
   // site exclusions / utility corridors
   if (project.site?.exclusions && project.site.exclusions.length) {
     const exclRegions = project.site.exclusions
@@ -54,16 +65,45 @@ export function runChecks(project, D) {
         exclOverlap < 0.05 ? 'clear' : `${fmt(exclOverlap, 0)} m2 overlap`,
         has ? exclOverlap < 0.05 : null,
         exclOverlap >= 0.05 ? 'Buildings encroach on recorded utility/easement exclusion corridor.' : '');
+      about(D.masses.filter((x) => P.regionArea(P.intersect(x.m.shapes, exclRegions)) > 0.02));
     }
   }
 
 
   add('Authority', 'Authority and plot conditions review', 'record the applicable approval reference',
-    project.compliance?.reference || 'Not reviewed', null, 'Concept checks only. Dubai Building Code, plot conditions and fire/accessibility review remain required.');
+    project.compliance?.reference || 'Not reviewed', null, r.preset === 'ibc' ? 'Concept checks only. The building code as adopted by the city or state, local zoning and a fire and accessibility review remain required.' : 'Concept checks only. Dubai Building Code, plot conditions and fire/accessibility review remain required.');
+
+  // what the chosen code asks for and this app does not decide: said, never passed over
+  const ask = (group, rule, limit, value, note) => has && out.push({ group, rule, limit, value, ok: null, status: 'unverified', note });
+  if (r.preset === 'ibc') ask('Authority', 'Construction type, allowable height and area', 'IBC chapter 5 (Tables 504.3, 504.4 and 506.2)', 'not checked', 'Also not checked under this code: ceiling height (1208.2), egress width (1005), common path of travel (1006.2.1), walls between homes and shops (508), openings near the plot line (705.8), and homes that must be accessible (1108). The construction type decides how many storeys, how much height and how much floor area are allowed, with or without a podium (510.2). This app does not ask for it. Check it before you rely on the number of floors.');
+  if (r.preset === 'dbc') {
+    ask('Authority', 'Other rules of the Dubai codes', 'Dubai Building Code 2021 and UAE fire code', 'not checked', 'Not checked by this app: clear height of 2.7 m in homes (Table B.4), windows of apartments (10% of the room, B.6.5.2.1), refuse chute and room (B.8.5), preferred bays for electric and shared cars (5%, B.7.2.6.2), bicycle parking (B.7.2.7), width of stairs that are not drawn, and the 2018 text of the fire code.');
+    const least1 = Math.min(Number(b.setback_side) || 0, Number(b.setback_rear) || 0), tall = D.masses.filter((x) => least1 < dbcSideSetback(x.storeys) - 1e-6), most = tall.reduce((t, x) => Math.max(t, dbcSideSetback(x.storeys)), 0);
+    if (tall.length) ask('Site', 'Side and back setback for this height', `${fmt(most, 2)} m (Dubai Building Code 2021, Table B.1)`, `${fmt(Number(b.setback_side) || 0, 2)} m side, ${fmt(Number(b.setback_rear) || 0, 2)} m back`, "The plot's affection plan comes first (B.4.2.3). Without a setback in it, the code asks for this distance from a neighbour.");
+  }
+  if (r.preset === 'dbc' || r.preset === 'ibc') {
+    const high = D.masses.filter((x) => x.top > r.fire_lift_h && !x.m.wholeHome), none = high.filter((x) => !(x.floorData || []).some((f) => f.layout?.core?.fire));
+    if (high.length) ask('Fire & escape', 'Fire-fighting lift', `above ${fmt(r.fire_lift_h)} m`, none.length ? 'none counted' : 'counted in the core, not drawn', `${r.preset === 'dbc' ? 'Dubai Building Code 2021, D.8.3.1.' : 'IBC 403.6.1: two lifts where an occupied floor is more than 120 ft up.'} Its size, lobby and position are not checked.`);
+    const slim = D.masses.flatMap((x) => (x.stairs || []).map((q) => ({ x, w: q.width ?? q.settings?.width }))).filter((q) => q.w > 0), least = r.preset === 'dbc' ? 1.2 : 1.118;
+    if (slim.length) { const w = Math.min(...slim.map((q) => q.w)); add('Fire & escape', 'Width of the drawn stairs', `≥ ${fmt(least, 2)} m`, `${fmt(w, 2)} m`, w >= least - 1e-6, r.preset === 'dbc' ? 'Dubai Building Code 2021, B.6.4.1.3.' : 'IBC 1011.2: 44 in; more with many people on a floor.'); about(slim.filter((q) => q.w < least - 1e-6).map((q) => q.x)); }
+  }
+  const code = parkingShares(r.preset, D.parking?.provided && Number.isFinite(D.parking.provided) ? D.parking.provided : D.parking?.required || 0);
+  if (code) {
+    const set = (D.parking?.layout?.allocation?.accessible || 0) * Math.max(1, Number.isFinite(D.parking?.basements) ? D.parking.basements : 1) + (D.parking?.surface?.allocation?.accessible || 0);
+    if (set < code.accessible) ask('Parking', 'Bays for accessible parking', `${code.accessible} of ${code.bays} bays (${code.clause})`, `${set} set out`, `Set the number per level under Parking, "Accessible bays". A wide bay with its aisle takes the place of about one and a half usual bays.${code.more ? ` ${code.more}` : ''}`);
+  }
+
+  const PL = D.parking?.layout;
+  if (D.parking?.basements > 0 && Number.isFinite(D.parking.basements) && !PL?.rampInfo && (PL?.rampWhole === false || PL?.rampJoined === false))
+    ask('Parking', 'Room for the car ramp', 'a straight ramp of 32 m that ends at an aisle', PL.rampWhole === false ? 'the whole ramp does not fit where it stands' : 'no aisle at the foot of the ramp', 'The bays are counted as if a shorter, turned or steeper ramp or a car lift were possible. Have it designed before you rely on the number of bays.');
 
   // separation between volumes standing side by side
   let gap = null, overlap = 0;
+  const meet = [], near = [], pair = (i, j) => `${names.get(M[i].m.id)} + ${names.get(M[j].m.id)}`;
   const M = D.masses;
+  // the Dubai Building Code asks for less between low buildings (Table B.1): both setbacks added, while the rule-set value is untouched
+  const byHeight = r.preset === 'dbc' && Math.abs(r.min_separation - RULE_PRESETS.dbc.min_separation) < 1e-6, apart = (p, q) => (byHeight ? dbcSideSetback(p.storeys) + dbcSideSetback(q.storeys) : r.min_separation);
+  let tight = null;
   const isConnected = (a, c) => {
     // Explicit same-building relationships only:
     // 1. Explicit connection link between specific components (e.g. skybridge, podium connection)
@@ -81,14 +121,19 @@ export function runChecks(project, D) {
     const interArea = P.regionArea(P.intersect(a.shapes, c.shapes));
     if (!connected || interArea > 0.05) {
       overlap += interArea;
+      if (interArea > 0.02) meet.push([interArea, pair(i, j)]);
     }
     if (!connected) {
       const d = P.regionDistance(a.shapes, c.shapes);
       gap = gap == null ? d : Math.min(gap, d);
+      const want = apart(M[i], M[j]); if (!tight || d - want < tight.d - tight.want) tight = { d, want };
+      if (d < want - 1e-6) near.push([d, pair(i, j)]);
     }
   }
-  add('Site', 'Overlapping volumes', 'no overlap at the same elevation', `${fmt(overlap)} m²`, has ? overlap < 0.05 : null);
-  add('Site', 'Distance between buildings', `≥ ${fmt(r.min_separation)} m`, gap == null ? 'no separate buildings' : `${fmt(gap)} m`, gap == null ? (has ? true : null) : gap >= r.min_separation - 1e-6);
+  add('Site', 'Overlapping volumes', 'no overlap at the same elevation', `${fmt(overlap)} m²`, has ? overlap < 0.05 : null, overlap < 0.05 ? '' : 'The floor area where they overlap is counted in both buildings, in GFA, homes and cost. Move one of them.');
+  about(meet.sort((p, q) => q[0] - p[0]).map((q) => q[1]));
+  add('Site', 'Distance between buildings', `≥ ${fmt(tight ? tight.want : r.min_separation)} m`, gap == null ? 'no separate buildings' : `${fmt(tight.d)} m`, gap == null ? (has ? true : null) : !near.length, byHeight ? 'Dubai Building Code 2021, Table B.1: the side setbacks of the two buildings, by their number of storeys, added together (the cautious reading of Figure B.12).' : '');
+  about(near.sort((p, q) => p[0] - q[0]).map((q) => q[1]));
 
   // parking
   const pk = D.parking;
@@ -119,6 +164,7 @@ export function runChecks(project, D) {
 
   for(const [label,L]of [['Surface',pk.surface],['Underground',pk.layout]])if(L?.entry)add('Parking',label+' entry connection','full route width fits and reaches counted bays',L.entry.valid?'Connected':L.entry.issue,L.entry.valid,'Concept polygon connection only; road access, turning paths and ramp slopes require separate review.');
   if(pk.layout.rampInfo){const ramp=pk.layout.rampInfo;add('Parking','Basement ramp fit','full ramp and landings inside boundary, clear of cores',ramp.valid?`${fmt(ramp.length)} m long · ${fmt(ramp.grade)}%`:ramp.issue,ramp.valid,'Concept first-basement ramp only; inclination is user-defined, not an authority-approved limit.');}
+  if(r.preset==='dbc'&&pk.layout.rampInfo){const g=pk.layout.rampInfo.grade,h=project.parking.ramp_headroom??2.4;add('Parking','Slope of the car ramp','≤ 12%',`${fmt(g)}%`,g<=12+1e-6,'Dubai Building Code 2021, Table B.9, straight ramp (a helical ramp: 8%). Transitions follow Table B.10.');add('Parking','Clear height on the car ramp','≥ 2.4 m',`${fmt(h,2)} m`,h>=2.4-1e-6,'Dubai Building Code 2021, Table B.9.');}
   if(pk.layout.rampInfo?.valid){const ramp=pk.layout.rampInfo;add('Parking','Ramp to parking aisles','full-width connection to counted basement bays',ramp.connected?`${ramp.servedBays} served bays`:ramp.connectionIssue,ramp.connected&&ramp.servedBays>0,'Plan connection only; swept paths, grade transitions and headroom are not checked.');}
   for(const [label,L]of [['Surface',pk.surface],['Underground',pk.layout]])if(L.vehicle?.enabled){for(const v of L.vehicle.routes)add('Parking',`${label} ${v.name} vehicle envelope`,'sampled rigid body stays in modelled driving area',v.valid?`${v.failedPoses} of ${v.poses} sampled poses outside driving space`:v.issue,v.passed,'0.5 m / 5° samples; outside-boundary approach, steering dynamics and grade changes are not checked.');add('Parking',`${label} aisle pinch screen`,'body-width clearance erosion retains connectivity',L.vehicle.pinch?'Possible narrow connection':'No pinch detected',L.aisles.length?!L.vehicle.pinch:null,'Screening only; no proof that every bay can be entered or exited.');}
   const clearance=pk.layout.rampInfo?.clearance;if(clearance?.enabled){add('Parking','Ramp underside screen','rigid body clears sampled ramp profile',`${fmt(clearance.minimumBottom*1000,0)} mm minimum after margin`,clearance.bottomPass,'Two-axle rigid-body profile approximation; no suspension or wheel/tyre model.');add('Parking','Declared ramp headroom','declared clearance ≥ vehicle height plus margin',`${fmt(clearance.roofClearance,2)} m remaining`,clearance.declaredHeadroomPass,'Uses declared headroom only; no overhead geometry is measured.');}
@@ -137,8 +183,24 @@ export function runChecks(project, D) {
   // fire and escape
   const occ = M.flatMap(x=>(x.floorData||[{use:x.m.use,layout:x.layout}]).map(y=>({...x,...y}))).filter(x=>['residential','office','hotel'].includes(x.use));
   add('Fire & escape', 'Corridor width', `≥ ${fmt(r.min_corridor, 2)} m`, `${fmt(project.units.corridor_w, 2)} m`, occ.length ? project.units.corridor_w >= r.min_corridor - 1e-6 : null);
-  const worst = occ.reduce((t, x) => Math.max(t, x.layout.maxTravel || 0), 0);
-  add('Fire & escape', 'Travel distance to a stair', `≤ ${fmt(r.max_travel, 0)} m`, occ.length ? `${fmt(worst)} m` : '–', occ.length ? worst <= r.max_travel + 1e-6 : null, 'Homes: walked along the corridor from the home\'s door to the nearest stair. Homes with no corridor beside them, and open office floors, are measured in a straight line to the nearest stair');
+  // a drawn building without stairs set out is measured to its core zone: no verdict, and never a pass
+  const strips = occ.filter((x) => (!x.layout.stairs || x.layout.stairs.assumed) && !x.m.corePlan && !x.m.wholeHome && !x.m.homeOf);
+  const onStrip = () => { const c = out[out.length - 1]; if (c.status !== 'ok' || !strips.length) return; c.ok = null; c.status = 'unverified'; c.note = `Measured to the core zone: stairs are not set out yet in ${[...new Set(strips.map((x) => names.get(x.m.id)))].slice(0, 3).join(', ')}. ${c.note}`; };
+  // the IBC measures from the farthest point of the home (1017.3); the UAE fire code from its front door
+  // each home with its own way: the deepest home and the farthest door are not always the same
+  const ways = new Map(), walkOf = (x) => {
+    if (r.preset !== 'ibc' || x.use !== 'residential' || !x.layout.units?.length) return x.layout.maxTravel || 0;
+    if (!ways.has(x.layout)) ways.set(x.layout, x.layout.units.reduce((t, u, i) => Math.max(t, (x.layout.travelByHome?.[i] ?? x.layout.maxTravel ?? 0) + (u.shape?.length ? insideWalk(P.mrr(P.regionPts(u.shape))) : 0)), 0));
+    return ways.get(x.layout);
+  };
+  // a floor that the IBC lets leave by one stair has its own, shorter limit, and no dead-end limit (1020.5 is for two exits)
+  const single = (x) => { if (r.preset !== 'ibc' || x.use !== 'residential' || (x.layout.core?.stairs || 1) > 1) return false; const q = stairsNeeded('ibc', { use: 'residential', homes: x.layout.units?.length || 0, area: x.gfa, floors: x.storeys || x.m.floors, height: x.top }); return q?.need === 1; };
+  const worst = occ.reduce((t, x) => Math.max(t, walkOf(x)), 0);
+  add('Fire & escape', 'Travel distance to a stair', `≤ ${fmt(r.max_travel, 0)} m`, occ.length ? `${fmt(worst)} m` : '–', occ.length ? worst <= r.max_travel + 1e-6 : null, '' + (r.preset === 'ibc' ? 'From the farthest corner of the home (its depth and half its width) to its door, then ' : 'Homes: ') + 'walked along the corridor from the home\'s door to the nearest stair. Homes with no corridor beside them, and open office floors, are measured in a straight line to the nearest stair');
+  about(occ.filter((x) => walkOf(x) > r.max_travel + 1e-6));
+  onStrip();
+  const alone = occ.filter(single), far = oneStairWalk(r.preset), lone = alone.reduce((t, x) => Math.max(t, walkOf(x)), 0);
+  if (alone.length && far) { add('Fire & escape', 'Way to the only stair', `≤ ${fmt(far, 1)} m`, `${fmt(lone)} m`, lone <= far + 1e-6, 'IBC Table 1006.3.4(1): 125 ft for a floor of homes with one exit.'); about(alone.filter((x) => walkOf(x) > far + 1e-6)); onStrip(); }
   const offCorr = occ.filter((x) => Number.isFinite(x.layout.homesOffCorridor)), offWorst = offCorr.reduce((t, x) => Math.max(t, x.layout.homesOffCorridor), 0);
   const flaggedHomes = offCorr.flatMap((x) => (x.layout.homesWithoutCorridorDoor || []).map((h) => `${x.m?.name || 'Building'} #${h.id}`));
   add('Fire & escape', 'Every home has its door on the corridor', 'all homes',
@@ -147,14 +209,35 @@ export function runChecks(project, D) {
     flaggedHomes.length
       ? `Flagged homes without a corridor or lobby door: ${flaggedHomes.slice(0, 8).join(', ')}${flaggedHomes.length > 8 ? ` (+${flaggedHomes.length - 8} more)` : ''}.`
       : 'Every home touches the corridor or lobby for a direct escape route from its door.');
+  about(offCorr.filter((x) => x.layout.homesOffCorridor));
   // dead ends and stair separation (layout.js: escape)
-  const deadWorst = occ.reduce((t, x) => Math.max(t, Number.isFinite(x.layout.deadEnd) ? x.layout.deadEnd : 0), 0), deadLimit = r.max_dead_end ?? 15;
-  const withCorr = occ.filter((x) => x.layout.corridor?.length && x.layout.cores?.length);
-  add('Fire & escape', 'Dead-end corridor', `≤ ${fmt(deadLimit, 1)} m`, withCorr.length ? `${fmt(deadWorst)} m` : '–', withCorr.length ? deadWorst <= deadLimit + 0.5 : null, 'Longest corridor stretch walked along the corridor graph with only one way to a stair (to a two-way branch point or stair core)');
+  const deadWorst = occ.filter((x) => !single(x)).reduce((t, x) => Math.max(t, Number.isFinite(x.layout.deadEnd) ? x.layout.deadEnd : 0), 0), deadLimit = r.max_dead_end ?? 15;
+  const withCorr = occ.filter((x) => x.layout.corridor?.length && x.layout.cores?.length && !single(x));
+  add('Fire & escape', 'Dead-end corridor', `≤ ${fmt(deadLimit, 1)} m`, withCorr.length ? `${fmt(deadWorst)} m` : '–', withCorr.length ? deadWorst <= deadLimit + SLACK : null, 'Longest corridor stretch walked along the corridor graph with only one way to a stair (to a two-way branch point or stair core)');
+  about(withCorr.filter((x) => x.layout.deadEnd > deadLimit + SLACK));
+  onStrip();
   const seps = occ.filter((x) => x.layout.exitSep).map((x) => x.layout.exitSep), sepWorst = seps.reduce((t, e) => (!t || e.dist / e.need < t.dist / t.need ? e : t), null);
-  add('Fire & escape', 'Distance between stairs', '≥ 1/3 of the floor diagonal', sepWorst ? `${fmt(sepWorst.dist)} m (needs ${fmt(sepWorst.need)} m)` : '–', sepWorst ? sepWorst.dist >= sepWorst.need - 0.5 : null, 'Exits of a sprinklered floor at least a third of its diagonal apart (IBC 1007.1.1; UAE fire code Table 3.15.a). With one core, its stairs are taken at the two ends of the core zone; point towers whose core is too short get their stairs at opposite corners of the core-and-corridor zone. Concept screening.');
-  const highNoCore = new Set(occ.filter(x=>x.m.floors>1&&!x.m.wholeHome&&!x.m.homeOf&&(!x.layout.cores.length||(x.m.corePlan&&!(x.layout.core?.stairs>0)))).map(x=>x.m.id)).size;
-  add('Fire & escape', 'Every building has a stair core', 'yes', highNoCore ? `${highNoCore} without` : 'yes', occ.length ? !highNoCore : null);
+  add('Fire & escape', 'Distance between stairs', '≥ 1/3 of the floor diagonal', sepWorst ? `${fmt(sepWorst.dist)} m (needs ${fmt(sepWorst.need)} m)` : '–', sepWorst ? sepWorst.dist >= sepWorst.need - SLACK : null, 'Exits of a sprinklered floor at least a third of its diagonal apart (IBC 1007.1.1; UAE fire code Table 3.15.a). With one core, its stairs are taken at the two ends of the core zone; point towers whose core is too short get their stairs at opposite corners of the core-and-corridor zone. Concept screening.');
+  about(occ.filter((x) => x.layout.exitSep && x.layout.exitSep.dist < x.layout.exitSep.need - SLACK));
+  onStrip();
+  // how many stairs the homes and people of each floor need (exits.js)
+  const crowd = M.filter((x) => !x.m.wholeHome && !x.m.homeOf).flatMap((x) => (x.floorData || []).map((f) => ({ x, f, use: f.use, level: f.k + Math.max(0, (x.storeys || 0) - x.m.floors) }))).map((q) => ({ ...q,
+    ask: stairsNeeded(r.preset, { use: q.use, homes: q.f.layout?.units?.length || 0, area: q.f.gfa, level: q.level, floors: q.x.storeys || q.x.m.floors, height: q.x.top }), have: q.f.layout?.core?.stairs || (q.f.layout?.cores?.length ? 1 : 0) })).filter((q) => q.ask);
+  // a floor of shops at ground level leaves through its own doors, which are not drawn at this stage
+  const upstairs = crowd.filter((q) => !(q.use === 'retail' && q.level === 0)), ground = crowd.filter((q) => q.use === 'retail' && q.level === 0), short = upstairs.filter((q) => q.have < q.ask.need);
+  if (upstairs.length) {
+    const w = (short.length ? short : upstairs).reduce((t, q) => (!t || q.ask.need - q.have > t.ask.need - t.have || (q.ask.need === t.ask.need && q.ask.people > t.ask.people) ? q : t), null), row = [`${w.ask.need} on the floor with the most people`, `${w.have} (${fmt(w.ask.people, 0)} people${w.use === 'residential' ? `, ${w.f.layout.units.length} homes` : ''})`];
+    if (r.preset === 'dubai' && short.length) ask('Fire & escape', 'Stairs for the homes and people on a floor', ...row, `${w.ask.why}. The concept rule set does not decide this: choose the Dubai Building Code rule set.`);
+    else { add('Fire & escape', 'Stairs for the homes and people on a floor', ...row, !short.length, `${w.ask.why}. People from the floor area: homes 18.6, offices 13.9, shops 5.6 m² each (IBC Table 1004.5). Stair widths are not checked.`); about(short.map((q) => q.x)); }
+  }
+  if (ground.length && r.preset !== 'dubai') { const w = ground.reduce((t, q) => (!t || q.ask.people > t.ask.people ? q : t), null); ask('Fire & escape', 'Exits of the shops', `${w.ask.need} ways out for ${fmt(w.ask.people, 0)} people`, 'doors are not set out', `${w.ask.why}. The way to an exit inside the shops is not measured.`); }
+  const top = occ.reduce((t, x) => Math.max(t, x.base || 0), 0);
+  if (r.preset === 'ibc' && top > 22.86) ask('Fire & escape', 'High-rise building', 'IBC 403: an occupied floor above 75 ft (22.9 m)', `top floor at ${fmt(top)} m`, `Sprinklers with a second water supply, smoke control of the stairs and an emergency command centre apply and are not checked.${top > 36.58 ? ' Above 120 ft the code asks for two fire service access lifts (403.6.1); this app counts one.' : ''}`);
+
+  const highNoCore = new Set(occ.filter(x=>x.m.floors>1&&!x.m.wholeHome&&!x.m.homeOf&&(!x.layout.cores.length||(x.m.corePlan&&!(x.layout.core?.stairs>0)))).map(x=>x.m.id));
+  add('Fire & escape', 'Every building has a stair core', 'yes', highNoCore.size ? `${highNoCore.size} without` : 'yes', occ.length ? !highNoCore.size : null);
+
+  about(M.filter((x) => highNoCore.has(x.m.id)));
 
   // measured on the stair and lift shapes themselves (shafts.js); buildings without them set out are left out, not passed
   const SH = D.shafts, planned = (x) => x.floorData.filter((f) => f.layout.corePlans?.length && f.layout.units.length).map((f) => f.layout);
@@ -162,8 +245,10 @@ export function runChecks(project, D) {
   const setOut = M.filter((x) => x.m.setOut && !x.m.wholeHome), floors = setOut.flatMap((x) => x.floorData.filter((f) => f.layout.units.length).map((f) => ({ x, L: f.layout }))), seen = [...new Map(floors.map((f) => [f.L, f])).values()];
   const without = seen.filter(({ L }) => (L.corePlans || []).reduce((t, c) => t + c.stairs, 0) < (L.core?.stairs || 1));
   if (seen.length) add('Fire & escape', 'Every floor has all its stairs', 'as many as the floor needs', without.length ? `${new Set(without.map((f) => f.x.m.id)).size} building(s) short of a stair` : 'yes', !without.length, 'Stairs that are set out with their size and door on the floor plan.');
+  if (seen.length) about(without.map((f) => f.x));
   const reach = [...new Set(M.flatMap(planned))].map((L) => L.reach).filter(Boolean), one = reach.reduce((t, q) => t + q.oneStair, 0), none = reach.reduce((t, q) => t + q.noLift, 0);
   if (reach.length) add('Fire & escape', 'Every home reaches its stairs and a lift', 'two ways out and a lift from every front door', one || none ? `${one} home(s) with one way out, ${none} without a lift, on the typical floors` : 'all homes', !one && !none, 'Walked from each front door over the corridors and lobbies that are really joined. Buildings that need only one stair are asked for one.');
+  if (reach.length) about(M.filter((x) => planned(x).some((L) => L.reach && (L.reach.oneStair || L.reach.noLift))));
 
   // floors changed by hand that went back to the automatic plan (plan-edits.js); no line for a design without such changes
   if (M.some((x) => x.m.planEdits)) { const lost = editIssues(D); add('Homes', 'Floor plans changed by hand still fit', 'every changed floor', lost.length ? `${lost.reduce((t, i) => t + i.floors.length, 0)} floors back on the automatic plan` : 'all', !lost.length, lost.map((i) => `${i.name}, level ${i.floors.join(', ')}: ${reasonText(i.reason)}`).join('; ')); }
@@ -174,13 +259,15 @@ export function runChecks(project, D) {
   if (sold.length) {
     const lost = sold.reduce((t, f) => t + f.layout.leftover.reduce((q, u) => q + u.area, 0), 0), all = lost + sold.reduce((t, f) => t + f.layout.nia, 0);
     add('Homes', LEFTOVER_RULE, 'at most 3% of the space for homes', lost > 0.5 ? `${Math.round(lost)} m² (${(100 * lost / all).toFixed(1)}%)` : 'none', lost <= 0.03 * all, 'Too narrow or too odd a shape for rooms. It is not counted as a home and earns nothing.');
+    about(M.filter((x) => x.m.soldAsDrawn && x.floorData.some((f) => f.layout.leftover?.some((u) => u.area > 0.5))));
   }
   const HR = D.homeRooms;
   if (HR?.homes) {
     const label = (k) => UNIT_TYPES.find((t) => t.key === k)?.label || k;
     const short = Object.entries(HR.types).filter(([, t]) => t.short).map(([k, t]) => `${label(k)}: ${t.short} of ${t.homes}${t.unplanned ? `, ${t.unplanned} with a shape no room plan fits` : ''}`);
     add('Homes', BEDROOM_RULE, 'every home', HR.short ? `${HR.short} of ${HR.homes} homes short of a bedroom` : `${HR.homes} homes checked`, HR.short === 0,
-      `${short.length ? `${short.join('; ')}. ` : ''}Bedrooms counted in the room plan of each home; a bedroom is at least 10.5 m² and 3.0 m wide (Dubai Building Code 2021, Table B.3).${HR.villas > (HR.planned || 0) ? ' Villas have no room plan here and are not counted.' : ''}`);
+      `${short.length ? `${short.join('; ')}. ` : ''}Bedrooms counted in the room plan of each home; a bedroom is at least 10.5 m² and 3.0 m wide (${r.preset === 'ibc' ? 'the minimum of this app, more than the 70 sq ft and 7 ft of IBC 1208' : 'Dubai Building Code 2021, Table B.3'}).${HR.villas > (HR.planned || 0) ? ' Villas have no room plan here and are not counted.' : ''}`);
+    about((HR.shortIn || []).map((id) => names.get(id) || ''));
     add('Homes', 'Room sizes and furniture', 'every home', HR.review ? `${HR.review} of ${HR.homes} homes to review` : `${HR.homes} homes checked`, HR.review === 0, 'Room areas and widths, and room for the usual furniture, in the room plan of each home.');
   }
 
@@ -234,9 +321,11 @@ export function runChecks(project, D) {
     const inH = SB.reduce((t, x) => t + x.columnsInHomes, 0);
     add('Structure', 'Columns clear of the homes', 'none standing inside a home', inH ? `${inH} column${inH > 1 ? 's' : ''} inside homes` : 'none', SB.some((x) => x.homes) ? inH === 0 : null,
       'A grid column more than 0.45 m inside a home stands in the room rather than in its walls: move the grid to the party walls or change the home widths.');
+    about(SB.filter((x) => x.columnsInHomes).map((x) => names.get(x.id) || x.name));
     const cores = SB.reduce((t, x) => t + x.cores, 0), off = SB.reduce((t, x) => t + x.coresOffGrid, 0);
     add('Structure', 'Cores on the column grid', 'core walls on grid lines', cores ? (off ? `${off} of ${cores} cores off the grid` : 'all on the grid') : '–', cores ? off === 0 : null,
       'Core walls within 0.75 m of a grid line both ways; an off-grid core needs extra beams or a different grid.');
+    about(SB.filter((x) => x.coresOffGrid).map((x) => names.get(x.id) || x.name));
     const tr = SB.filter((x) => x.transfer);
     add('Structure', 'Tower columns land on the building below', 'no transfer structure', tr.length ? tr.map((x) => `${x.name}: ${x.transfer.notLanding}/${x.transfer.columns} miss ${x.transfer.below}`).join('; ') : 'no stacked buildings',
       tr.length ? tr.every((x) => x.transfer.notLanding === 0) : null,

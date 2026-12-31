@@ -36,8 +36,8 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(`${base}/app.html?p=${created.id}`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('#landscape-btn', { timeout: 60000 });
-    await page.click('#landscape-btn');
+    await page.waitForSelector('#landscape-btn', { state: 'attached', timeout: 60000 });
+    await page.click('#btn-all-tools'); await page.click('#landscape-btn');
     await page.waitForSelector('#landscape', { state: 'visible' });
     const und = async () => { await page.evaluate(() => document.getElementById('vp').dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }))); await page.waitForTimeout(300); };
     const ped = () => page.evaluate(() => { const L = window.S.D.landscape, P = L.pedestrian; return P && { entrances: P.entrances, connected: P.connected, routes: P.routes.length, length: P.length, shade: P.shadedPct,

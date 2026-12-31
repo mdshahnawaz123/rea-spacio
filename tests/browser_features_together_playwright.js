@@ -46,7 +46,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     await page.waitForSelector('#apAnswer');
     check(!(await page.isChecked('#apHide', { timeout: 6000 })), 'money is in the report of an ordinary project');
     check(/AED/.test(await reportText()), 'and the report has it');
-    await page.evaluate(() => document.getElementById('conf-chip').click()); await page.waitForTimeout(300);
+    await page.evaluate(() => document.getElementById('conf-chip').click()); await page.click('.modal .btn.danger'); await page.waitForTimeout(300);
     if (!(await page.locator('#apHide').count())) { await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => /Money and report/.test(b.textContent)).click()); await page.waitForSelector('#apHide', { timeout: 5000 }); }      // the switch may close the panel
     check(await page.isChecked('#apHide'), 'the tick follows at once');
     check(!/AED/.test(await reportText()), 'no money in the report once confidential');

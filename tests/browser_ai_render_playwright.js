@@ -26,7 +26,7 @@ const TINY_PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42m
     process.stdout.write(JSON.stringify(p));
   `], { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString();
 
-  const server = spawn(process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), ['server.py', '--port', String(port)], { cwd: root, env: { ...process.env, SPACIO_DATA_DIR: dataDir }, stdio: 'ignore' });
+  const server = spawn(process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), ['server.py', '--port', String(port)], { cwd: root, env: { ...process.env, SPACIO_DATA_DIR: dataDir, SPACIO_ENABLE_CLOUD_AI: '1', GEMINI_API_KEY: 'stand-in' }, stdio: 'ignore' });
   let ok = false;
   try {
     for (let i = 0; i < 60 && (await get(`${base}/api/projects`)).status !== 200; i++) await new Promise((r) => setTimeout(r, 250));
@@ -72,6 +72,8 @@ const TINY_PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42m
     await page.selectOption('#ai-style', 'dusk_blue_hour');
     await page.fill('#ai-prompt', 'Warm sunset facade reflections');
     await page.click('#ai-run');
+    // nothing goes to Google before the person agrees
+    await page.waitForSelector('.modal-bg >> text=Send this to Google Gemini?'); await page.click('.modal-bg .btn.primary');
     await page.waitForFunction(() => document.getElementById('ai-cmp-wrap')?.style.display === 'block', null, { timeout: 10000 });
 
     const info = await page.evaluate(() => ({

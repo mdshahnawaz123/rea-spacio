@@ -1,0 +1,4 @@
+{
+ "_": "Every action that takes a credit on the web version. The price of each stands in platform/account/app/plans.py of the website; tests on both sides compare with this list.",
+ "actions": ["analysis *", "analysis compare", "generate towers", "generate floor plans", "generate fixed-size homes", "export feasibility_report", "export report_link", "export client_board_html", "export option_board_png", "export option_board_pdf", "export flythrough", "export drawings svg", "export drawings dxf", "export drawings pdf", "export drawings-dxf", "export scorecard", "export investment_compare", "export ifc", "export revit", "export xlsx", "export datasheet", "export costplan", "export dxf", "export 3dm", "export obj", "export bim", "export png", "export concept"]
+}

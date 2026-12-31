@@ -951,6 +951,7 @@ export function openSendToRevitDialog({
   project,
   D,
   altName = '',
+  canUseCredit = async () => true,
   useCredit = async () => true,
   ports = REVIT_PORTS,
   fetchImpl = globalThis.fetch,
@@ -1042,13 +1043,14 @@ export function openSendToRevitDialog({
         sendBtn.disabled = false;
         return;
       }
-      if (!(await useCredit('export revit'))) {
+      if (!(await canUseCredit('export revit'))) {             // asked first, taken only when Revit has accepted
         setStatus('Credit required to link with Revit.', 'err');
         sendBtn.disabled = false;
         return;
       }
       const handoff = buildRevitHandoff(project, D, { altName });
       const res = await sendHandoffToRevit({ code: clean, handoff, ports: [probe.port], fetchImpl });
+      if (res.ok) await useCredit('export revit');
       if (res.ok && res.body && typeof res.body.session === 'string' && res.body.session.length > 0 && liveLink) {
         liveLink.startSession({
           baseUrl: res.baseUrl,
@@ -1182,7 +1184,7 @@ export function openLiveLinkPanel({
     if (typeof onFallbackTypedCode === 'function') {
       onFallbackTypedCode();
     } else {
-      openSendToRevitDialog({ project, D, altName, useCredit, ports, fetchImpl, liveLink });
+      openSendToRevitDialog({ project, D, altName, canUseCredit, useCredit, ports, fetchImpl, liveLink });
     }
   };
 

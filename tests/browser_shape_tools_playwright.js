@@ -82,12 +82,13 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     await page.screenshot({ path: path.join(shots, 'shape_line_building.png') });
 
     // 4. the Plot tool: rectangle or any shape (no line); a five-sided plot
-    await page.click('#btool-plot');
+    await page.click('#btool-plot'); await page.click('#plot-new-shape');      // the plot is built on: its sizes come first
     check((await page.locator('#shape-chooser [data-shape]').count()) === 2, 'plot: rectangle and any shape');
     await page.click('#shape-chooser [data-shape="draw"]');
     await page.waitForTimeout(900);
     for (const [x, y] of [[3, 3], [117, 3], [117, 50], [70, 87], [3, 87]]) await clickAt(x, y);
     await page.keyboard.press('Enter');
+    await page.click('.modal-bg button:has-text("Replace")');   // a plot with designs is not replaced without asking
     await page.waitForFunction(() => window.S.project.site.plot.length === 5, null, { timeout: 10000 });
     check((await page.evaluate(() => window.S.D.masses.length)) === 3, 'drawing the plot did not add a building');
     await page.evaluate(() => window.sceneView('iso'));

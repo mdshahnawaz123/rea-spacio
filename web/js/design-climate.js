@@ -6,6 +6,7 @@
 import * as A from './sim/analysis.js';
 import * as P from './poly.js';
 import { massTop } from './model.js';
+import { simulate, withEnergyOf } from './sim/energy.js';
 
 export const NEIGHBOUR_LOSS = 20;       // a neighbour counts as shaded when it loses more than this % of its sun
 const MAX_NEIGHBOURS = 60;
@@ -40,6 +41,17 @@ export async function climateOf({ project, D, masses, context = [], terrainMesh 
   return { homes: homes.length, daylight: homes.length ? day.adfPassShare : null, winterSun: share(winter.vals, (v) => v >= 2), summerSun: mean(summer.vals), neighbours };
 }
 
+/** Each building with the part of its roof that is open to the sky, as simulate() takes them. */
+export const energyMasses = (D) => D.masses.map((x) => {
+  const above = D.masses.filter((o) => o !== x && Math.abs(o.m.base - x.top) < 0.06);
+  return { m: x.m, roofExposed: Math.max(0, x.area - (above.length ? P.regionArea(P.intersect(x.m.shapes, P.unionAll(above.map((o) => o.m.shapes)))) : 0)) };
+});
+/** Cooling need (kWh/m² of floor a year) and peak (W/m²) of one design with its own fabric values: the same hourly model as Comfort & energy. */
+export function coolingOf(project, alt, D, clim, lat) {
+  const r = simulate(energyMasses(D), clim, withEnergyOf(project, alt), lat);
+  return { cooling: r.cooling, peakCooling: r.peakCooling };
+}
+
 /** Rows of the comparison: [key, value, decimals, which is best: 'max' | 'min', unit]. */
 export const CLIMATE_ROWS = [
   ['daylight', (c) => c.daylight, 0, 'max', '%'],
@@ -47,4 +59,6 @@ export const CLIMATE_ROWS = [
   ['summer', (c) => c.summerSun, 1, 'min', ''],
   ['shaded', (c) => c.neighbours?.shaded ?? null, 0, 'min', ''],
   ['lost', (c) => c.neighbours?.lost ?? null, 0, 'min', '%'],
+  ['cooling', (c) => c.cooling ?? null, 0, 'min', ''],
+  ['peak', (c) => c.peakCooling ?? null, 0, 'min', ''],
 ];

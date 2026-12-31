@@ -2,7 +2,7 @@
 // Plain text only (always escaped with H()), every visible string through tr(),
 // responsive at 390 px, keyboard accessible, 1-step undo via pushUndo().
 import * as THREE from 'three';
-import { H, hostedInfo, me, setMyName } from './util.js';
+import { H, hostedInfo, me, setMyName, whoName } from './util.js';
 import { tr } from './i18n.js';
 import {
   COMMENT_LIMITS,
@@ -267,7 +267,7 @@ export function mountComments({ S, scene, alt, pushUndo, markDirty, toast }) {
       el.className = `cm-pin${c.done ? ' done' : ''}${selectedId === c.id ? ' sel' : ''}`;
       el.dataset.cid = c.id;
       el.textContent = String(idx + 1);
-      el.title = `${c.by ? c.by + ': ' : ''}${c.text}`;
+      el.title = `${c.by ? whoName(c.by) + ': ' : ''}${c.text}`;
       el.setAttribute('aria-label', `${tr('comments.pin_label', 'Comment pin')} ${idx + 1}: ${c.text}`);
       el.addEventListener('click', (ev) => {
         ev.stopPropagation();
@@ -361,14 +361,14 @@ export function mountComments({ S, scene, alt, pushUndo, markDirty, toast }) {
       const removed = isBuildingRemoved(c, cAlt);
       const dateStr = c.when ? String(c.when).slice(0, 10) : '';
       const repliesHtml = (c.replies || []).length ? `<div class="cm-replies">${c.replies.map((r) => `
-        <div style="font-size:12px"><b>${H(r.by || tr('comments.guest', 'Guest'))}</b>: ${H(r.text)}</div>
+        <div style="font-size:12px"><b>${H(whoName(r.by) || tr('comments.guest', 'Guest'))}</b>: ${H(r.text)}</div>
       `).join('')}</div>` : '';
       return `
         <div class="cm-card${selectedId === c.id ? ' sel' : ''}${c.done ? ' done' : ''}" data-cm-card="${H(c.id)}">
           <div class="cm-row" style="justify-content:space-between">
             <div class="cm-row">
               <span class="cm-badge">#${num}</span>
-              <b>${H(c.by || tr('comments.guest', 'Guest'))}</b>
+              <b>${H(whoName(c.by) || tr('comments.guest', 'Guest'))}</b>
               <span style="font-size:11px;color:#64748b">${H(dateStr)}</span>
             </div>
             <div class="cm-row">

@@ -80,13 +80,13 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     check(await table() === priced && await page.inputValue('[data-cp="partner.share"]') === '45' && await page.locator('#apAdv').evaluate((e) => e.open), 'undo brings the partner back');
 
     const [d] = await Promise.all([page.waitForEvent('download', { timeout: 120000 }), page.click('#apReport')]); const pdf = path.join(out, 'cash_report.pdf'); await d.saveAs(pdf);
-    check((fs.readFileSync(pdf).toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length === 7, 'the report has one more page');
+    check((fs.readFileSync(pdf).toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length === 8, 'the report has one more page');
 
     await page.evaluate(() => window.__saveNow()); await page.waitForTimeout(1500); await start();
     check(await table() === priced, 'saved and opened with the same figures');
     check(!(await wide()), 'scrolls sideways');
 
-    await page.setViewportSize({ width: 390, height: 844 }); await page.click('#apAdv > summary');
+    await page.setViewportSize({ width: 390, height: 844 }); if (await page.isVisible('#apMoreIn')) await page.click('#apMoreIn'); await page.click('#apAdv > summary');
     check(!(await wide()), 'phone scrolls sideways');
     const boxes = await page.evaluate(() => [...document.querySelectorAll('#apAdvBody input,#apAdvBody select,#apAdvBody button')].map((e) => e.getBoundingClientRect()).filter((b) => b.width && (b.left < 0 || b.right > innerWidth || b.height < 39)).length);
     check(!boxes, `${boxes} inputs are cut off or too small on the phone`);

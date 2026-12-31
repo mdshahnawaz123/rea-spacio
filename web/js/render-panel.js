@@ -4,6 +4,9 @@
  * Lazily imports ./render-engine.js (and three-gpu-pathtracer) ONLY when Start Render is clicked.
  * Rendering runs locally in the browser and uses 0 credits.
  */
+import { hostedInfo } from './util.js';
+import { providerName } from './ai-consent.js';
+import { tr } from './i18n.js';
 import { AI_STYLE_PRESETS, AI_GEOMETRY_LOCKS, fetchAiRenderStatus, requestAiRender } from './ai-render.js';
 
 const QUALITY_SAMPLES = { draft: 64, good: 256, best: 1024 };
@@ -176,8 +179,8 @@ export function setupRenderPanel({ scene, getProject, getMasses, prepareScene, g
         </label>
         <label>Quality / Credits
           <select id="ai-quality">
-            <option value="hd" selected>Standard HD (5 credits)</option>
-            <option value="4k">Pro 4K Enhance (15 credits)</option>
+            <option value="hd" selected>Standard HD</option>
+            <option value="4k">Pro 4K Enhance</option>
           </select>
         </label>
       </div>
@@ -192,7 +195,7 @@ export function setupRenderPanel({ scene, getProject, getMasses, prepareScene, g
         <button type="button" id="ai-save-board" class="rp-btn" disabled>Save to Option</button>
         <button type="button" id="ai-download" class="rp-btn" disabled>Download PNG</button>
       </div>
-      <div id="ai-status" style="color:#94a3b8;min-height:16px;">Captures current 3D view and enhances with Google Nano Banana (.env key).</div>
+      <div id="ai-status" style="color:#94a3b8;min-height:16px;">Captures current 3D view and sends it to Google (Nano Banana) to be redrawn. Nothing is sent before you agree.</div>
       <div class="ai-cmp-wrap" id="ai-cmp-wrap">
         <img id="ai-img-before" alt="3D Viewport">
         <img id="ai-img-after" class="ai-cmp-after" alt="AI Render">
@@ -264,7 +267,9 @@ export function setupRenderPanel({ scene, getProject, getMasses, prepareScene, g
   tabAi.addEventListener('click', () => switchTab('ai'));
 
   async function refreshAiStatus() {
-    const st = await fetchAiRenderStatus();
+    const web = (await hostedInfo())?.hosted, st = web ? { configured: false } : await fetchAiRenderStatus(), off = !st.configured || st.enabled === false;
+    tabAi.hidden = !!web && off; tabAi.style.display = tabAi.hidden ? 'none' : '';      // the web version does not show what the server does not offer
+    if (tabAi.hidden) { switchTab('pt'); return; }
     if (st.configured && st.enabled === false) {
       aiKeyBadge.className = 'ai-badge warn';
       aiKeyBadge.textContent = 'Cloud AI is off (SPACIO_ENABLE_CLOUD_AI)';
@@ -287,7 +292,7 @@ export function setupRenderPanel({ scene, getProject, getMasses, prepareScene, g
     aiBusy = true;
     aiRunBtn.disabled = true;
     aiStatusEl.style.color = '#94a3b8';
-    aiStatusEl.textContent = 'Capturing 3D viewport and sending to Google Nano Banana…';
+    aiStatusEl.textContent = tr('airender.wait', 'Making the picture with {name}…', { name: providerName('gemini') });
     try {
       const beforeUrl = hasResult
         ? canvas.toDataURL('image/png')
@@ -302,7 +307,7 @@ export function setupRenderPanel({ scene, getProject, getMasses, prepareScene, g
         useCreditFn: useCredit,
       });
       if (!res.ok) {
-        aiStatusEl.style.color = '#fca5a5';
+        aiStatusEl.style.color = res.cancelled ? '#94a3b8' : '#fca5a5';
         aiStatusEl.textContent = res.error;
         if (res.needsConfig) refreshAiStatus();
         return;

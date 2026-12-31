@@ -54,7 +54,7 @@ export function setupPlanFit(api) {
         <table style="border-collapse:collapse;width:100%"><thead><tr><th style="${TH};text-align:left">Home type</th><th style="${TH}">Length m</th><th style="${TH}">Width m</th><th style="${TH}">Counts as</th><th style="${TH}">Target share %</th><th style="${TH}"></th></tr></thead><tbody id="mf-rows"></tbody></table>
         <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:6px">
           <button id="mf-add" type="button" style="${BTN};background:#64748b;padding:3px 10px">+ Add type</button>
-          <button id="mf-reset" type="button" style="${BTN};background:#94a3b8;padding:3px 10px">Default sizes</button>
+          <button id="mf-reset" type="button" style="${BTN};background:#64748b;padding:3px 10px">Default sizes</button>
           <label>Fit for <select id="mf-objective" style="font:inherit;padding:3px 6px;border:1px solid #cbd5e1;border-radius:6px"></select></label>
           <label>Rank by <select id="mf-rank" style="font:inherit;padding:3px 6px;border:1px solid #cbd5e1;border-radius:6px"><option value="floor">one floor (use of the boundary)</option><option value="total">all floors (within height and FAR)</option></select></label>
           <label>Corridor <input id="mf-corridor" type="number" min="1" step="0.1" style="width:60px;font:inherit;padding:3px 6px;border:1px solid #cbd5e1;border-radius:6px"> m</label>
@@ -69,23 +69,28 @@ export function setupPlanFit(api) {
     el.querySelector('#fit-close').onclick = close;
     el.querySelector('#fit-code').onchange = (e) => { api.setRuleSet(e.target.value); fill(); };
     // generating options is a heavy action: 1 credit on the web version (free on the desktop app and with the subscription)
-    const paid = (action, fn) => async (...a) => { if (!api.charge || await api.charge(action)) return fn(...a); };
+    // each run works its proposals out first and gives back how to show them; wrong figures or no result give back nothing, and nothing is counted
+    const paid = (action, fn) => () => (api.paid ? api.paid(action, fn) : fn()?.());
     el.querySelector('#fit-towers').onclick = paid('generate towers', runTowers);
     el.querySelector('#fit-run').onclick = paid('generate floor plans', runFit);
     el.querySelector('#mf-add').onclick = () => { const rows = readModules(); rows.push({ label: `Type ${rows.length + 1}`, length: 10, width: rows[0]?.width || 9.3, countsAs: 'b2', share: 0 }); drawModules(rows); };
     el.querySelector('#mf-reset').onclick = () => drawModules(api.moduleDefaults().defaults);
-    el.querySelector('#mf-run').onclick = paid('generate fixed-size homes', () => runModules());
-    el.querySelector('#mf-best').onclick = paid('generate fixed-size homes', () => { if (runModules() && mfit?.options.length && api.createModuleOption(mfit.options[0], mfit) !== false) close(); });
+    el.querySelector('#mf-run').onclick = paid('generate fixed-size homes', runModules);
+    el.querySelector('#mf-best').onclick = paid('generate fixed-size homes', () => { const show = runModules(); return show && (() => { show(); if (api.createModuleOption(mfit.options[0], mfit) !== false) close(); }); });
     el.addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') e.stopPropagation(); });
   }
   function runTowers() {
     const out = el.querySelector('#fit-towers-out');
     const separation = +el.querySelector('#fit-sep').value, plate = +el.querySelector('#fit-plate').value;
-    if (!(separation > 0) || !(plate >= 150)) { out.innerHTML = '<div style="color:#b91c1c">Enter a distance above 0 m and a floor plate of at least 150 m².</div>'; return; }
+    if (!(separation > 0) || !(plate >= 150)) { out.innerHTML = '<div style="color:#b91c1c">Enter a distance above 0 m and a floor plate of at least 150 m².</div>'; return null; }
     const p = api.towers({ separation, plate });
     proposal = null;
-    if (p.error) { out.innerHTML = `<div style="color:#b91c1c">${esc(p.error)}</div>`; return; }
-    if (!p.options.length) { out.innerHTML = `<div style="color:#b45309">${p.notes.map(esc).join(' ') || 'No tower fits.'}</div>`; return; }
+    if (p.error) { out.innerHTML = `<div style="color:#b91c1c">${esc(p.error)}</div>`; return null; }
+    if (!p.options.length) { out.innerHTML = `<div style="color:#b45309">${p.notes.map(esc).join(' ') || 'No tower fits.'}</div>`; return null; }
+    out.innerHTML = '';
+    return () => showTowers(p, out);
+  }
+  function showTowers(p, out) {
     proposal = p;
     const rows = p.options.map((o, i) => `<tr${i === p.recommended ? ' style="background:#f0fdf4"' : ''}>
       <td style="${TD};text-align:left"><b>${esc(o.name)}</b>${i === p.recommended ? ' <span style="color:#15803d;font-size:11px;font-weight:700">PROPOSED</span>' : ''}</td>
@@ -104,8 +109,12 @@ export function setupPlanFit(api) {
     const f = api.fit();
     fit = null;
     for (const k of Object.keys(choice)) delete choice[k];
-    if (f.error) { out.innerHTML = `<div style="color:#b91c1c">${esc(f.error)}</div>`; return; }
-    if (!f.buildings.length) { out.innerHTML = `<div style="color:#b45309">No building with homes or offices to plan.${f.skipped.length ? ' Skipped: ' + f.skipped.map((s) => `${esc(s.name)} (${esc(s.why)})`).join('; ') + '.' : ''}</div>`; return; }
+    if (f.error) { out.innerHTML = `<div style="color:#b91c1c">${esc(f.error)}</div>`; return null; }
+    if (!f.buildings.length) { out.innerHTML = `<div style="color:#b45309">No building with homes or offices to plan.${f.skipped.length ? ' Skipped: ' + f.skipped.map((s) => `${esc(s.name)} (${esc(s.why)})`).join('; ') + '.' : ''}</div>`; return null; }
+    out.innerHTML = '';
+    return () => showFit(f, out);
+  }
+  function showFit(f, out) {
     fit = f;
     const block = (b) => {
       const shown = [...new Set([...b.order.slice(0, 4), b.currentRow])].filter((i) => i >= 0);
@@ -153,7 +162,7 @@ export function setupPlanFit(api) {
     const r = api.moduleFit({ modules: readModules(), objective: el.querySelector('#mf-objective').value, rank: el.querySelector('#mf-rank').value,
       corridor: +el.querySelector('#mf-corridor').value, separation: +el.querySelector('#mf-sep').value });
     mfit = null;
-    if (r.error) { out.innerHTML = `<div style="color:#b91c1c">${esc(r.error)}</div>`; return false; }
+    if (r.error) { out.innerHTML = `<div style="color:#b91c1c">${esc(r.error)}</div>`; return null; }
     const A = r.analysis || {};
     const f1 = (v) => (v == null || !isFinite(v) ? '–' : Number(v).toLocaleString('en-US', { maximumFractionDigits: 1 }));
     const analysis = `<div id="mf-analysis" style="padding:8px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:8px">
@@ -166,7 +175,11 @@ export function setupPlanFit(api) {
         <div>Bars that fit side by side <b>${A.maxBars ?? '–'}</b></div><div>Most GFA (FAR) <b>${A.maxGfa ? f1(A.maxGfa) + ' m²' : 'no FAR limit'}</b> · storeys ≤ ${A.maxStoreys ?? '–'}</div>
       </div>
       <div style="font-size:12px;color:#475569;margin-top:4px">Bar directions tried: ${(A.directions || []).map(esc).join(', ')}.${(A.notes || []).length ? ' ' + A.notes.map(esc).join(' ') : ''}</div></div>`;
-    if (!r.options.length) { out.innerHTML = analysis + `<div style="color:#b45309">${r.notes.map(esc).join(' ')}</div>`; return false; }
+    if (!r.options.length) { out.innerHTML = analysis + `<div style="color:#b45309">${r.notes.map(esc).join(' ')}</div>`; return null; }
+    out.innerHTML = '';
+    return () => showModules(r, analysis, out);
+  }
+  function showModules(r, analysis, out) {
     mfit = r;
     const mods = r.modules;
     const rows = r.options.map((o, i) => `<tr${i === 0 ? ' style="background:#f0fdf4"' : ''}>
@@ -179,7 +192,6 @@ export function setupPlanFit(api) {
       <div style="color:#475569;margin-top:6px">Ranked by ${esc(r.objectiveLabel.toLowerCase())} ${r.rank === 'total' ? 'on all floors' : 'on one floor'}. Left over = corridor frontage no whole home fits into (split between the two ends of each stretch). Corners and bar ends are kept for stairs and lifts. Storeys: the brief's height and storey limits and its FAR. Daylight: BRE 209's 25° guide from the lowest windows across the courtyard or the gap between bars (a screen, not a daylight study; run Analyse → Daylight on the created design).</div>
       <div style="color:#64748b;font-size:12px">Create adds the option as a new design with these exact homes on every floor; your current design stays as it is. Checks then test the escape distances and stairs like any plan.</div>`;
     out.querySelectorAll('[data-mf-create]').forEach((b) => (b.onclick = () => { if (api.createModuleOption(mfit.options[+b.dataset.mfCreate], mfit) !== false) close(); }));
-    return true;
   }
   function open() {
     if (!el) build();

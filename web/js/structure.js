@@ -94,7 +94,7 @@ export function buildingGrid(x, project) {
   }
   const cores = (L.stairs?.shapes?.length && !L.corePlans ? [] : (L.cores || [])).filter((c) => P.shapeArea(c) > 4);
   const offGrid = cores.filter((c) => !coreOnGrid(g, c)).length;
-  return { name: x.m?.name || 'Building', base: x.m?.base || 0, top: x.top, shapes: F, grid: g, maxSpan,
+  return { id: x.m?.id, name: x.m?.name || 'Building', base: x.m?.base || 0, top: x.top, shapes: F, grid: g, maxSpan,
     largestSpan: Math.max(...g.spans), columnsInHomes: inHomes, homes: homeCount, cores: cores.length, coresOffGrid: offGrid };
 }
 

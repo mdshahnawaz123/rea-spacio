@@ -60,6 +60,16 @@ class ServingTests(unittest.TestCase):
         self.assertEqual(r.status, 200)
         self.assertIn(b"v = 2", gzip.decompress(data))
 
+    def test_change_is_seen_when_the_file_facts_stay_the_same(self):
+        # Windows: after a change of equal length, size, times and file number can all be unchanged
+        real, server._stamp = server._stamp, lambda path: (1, 1, 1, 1)
+        self.addCleanup(setattr, server, "_stamp", real)
+        r, data = self.get("/a.js", **{"Accept-Encoding": "gzip"})
+        self.put_file("export const v = 2;\n" * 200)
+        r, data = self.get("/a.js", **{"Accept-Encoding": "gzip", "If-None-Match": r.getheader("ETag")})
+        self.assertEqual(r.status, 200)
+        self.assertIn(b"v = 2", gzip.decompress(data))
+
     def test_plain_when_gzip_is_not_accepted(self):
         r, data = self.get("/a.js", **{"Accept-Encoding": "gzip;q=0"})
         self.assertIsNone(r.getheader("Content-Encoding"))

@@ -40,7 +40,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     await page.evaluate(() => window.sceneView('iso'));
     await page.waitForTimeout(600);
 
-    await page.click('#btool-planfit');
+    await page.click('#btn-all-tools'); await page.click('#btool-planfit');
     await page.waitForSelector('#fit-panel', { state: 'visible', timeout: 5000 });
     // the defaults are the brief's sizes
     const rows = await page.$$eval('#mf-rows tr', (trs) => trs.map((tr) => [tr.querySelector('.mf-label').value, +tr.querySelector('.mf-length').value, +tr.querySelector('.mf-width').value]));

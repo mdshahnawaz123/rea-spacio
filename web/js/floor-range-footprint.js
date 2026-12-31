@@ -6,6 +6,7 @@ import { coreShape,routeShape } from './core-plan.js';
 import { doorSource } from './doors.js';
 import { housePlan,refrontHouse } from './villa-plan.js';
 import { carryFacade } from './facade-rules.js';
+import { floorNames } from './building-parts.js';
 
 /** Push or pull one whole wall on a range of floors (e.g. floors 5 and above of a 10-floor block). */
 export function pushFloorRangeFace(source,from,through,edge,depth,id) {
@@ -79,7 +80,7 @@ function editFloorRange(source,from,through,edge,id,change) {
   if(selected.corePlan)for(const [items,shape]of [[selected.corePlan.cores,c=>[coreShape(c)]],[selected.corePlan.routes,routeShape]])for(const item of items){if(P.regionArea(P.difference(P.intersect(shape(item),before),innerRegion(selected)))>.02)throw new Error('The edit would cut a manual core or corridor. Move it or reduce the recess.');}
   if(selected.doorPlan){selected.doorPlan.source=doorSource(selected);selected.doorPlan.facadeCount=facadePaths(selected).length;delete selected.entryDoorId;}
   parts.push(selected);if(upper)parts.push(upper);
-  let at=0;
-  for(const part of parts){part.autoBase=false;part.name=(source.name||'Building')+` · L${at}–${at+part.floors-1}`;at+=part.floors;delete part.typeId;delete part.templateId;delete part.templatePlacement;}
+  const names=floorNames(source.name,parts.map(q=>q.floors));
+  for(const [k,part] of parts.entries()){part.autoBase=false;part.name=names[k];delete part.typeId;delete part.templateId;delete part.templatePlacement;}
   return {parts,editedId:selected.id};
 }

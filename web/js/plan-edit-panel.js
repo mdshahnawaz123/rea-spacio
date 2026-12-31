@@ -84,6 +84,7 @@ export function setupPlanEdit(api) {
   function act(what, d) {
     const x = X(), project = api.project();
     if (what === 'close') return close();
+    if (what === 'mix' || what === 'change') { if (what === 'change') close(); return api[what](draw); }
     if (what === 'undo' || what === 'redo') { api[what](); wall = null; tell(''); if (!X()) return close(); if (k >= X().m.floors) k = X().m.floors - 1; return draw(); }
     if (what === 'in' || what === 'out') return zoom(what === 'in' ? 1.35 : 1 / 1.35);
     if (what === 'fit') { view = null; return paint(); }
@@ -151,10 +152,11 @@ export function setupPlanEdit(api) {
     const ring = JSON.stringify(X().m.shapes); if (ring !== outline) { outline = ring; view = null; }       // another building or outline is shown whole
     const D = api.design(), x = X(), xs = (D.masses || []).filter((q) => q.floorData.some((f) => f.use === 'residential')), can = api.can();
     el.setAttribute('aria-label', tr('planedit.title', 'Edit floor plan'));
-    el.innerHTML = `<div class="pe-h"><b>${H(tr('planedit.title', 'Edit floor plan'))}</b>
+    el.innerHTML = `<div class="pe-h"><b>${H(tr('plans.view', 'Floor plan'))}</b>
       ${xs.length > 1 ? `<select id="peMass" aria-label="${H(tr('planedit.building', 'Building'))}">${xs.map((q) => `<option value="${H(q.m.id)}" ${q === x ? 'selected' : ''}>${H(q.m.name || tr('planedit.building', 'Building'))}</option>`).join('')}</select>` : ''}
       <select id="peFloor" aria-label="${H(tr('planedit.floor', 'Floor'))}">${x.floorData.filter((f) => f.use === 'residential').map((f) => `<option value="${f.k}" ${f.k === k ? 'selected' : ''}>${H(tr('planedit.level', 'Level {n}', { n: f.k }))}${hasEdits(x.m, f.k) ? ' ✎' : ''}</option>`).join('')}</select>
       <button type="button" data-pe="undo" ${can.undo ? '' : 'disabled'}>${H(tr('planedit.undo', 'Undo'))}</button><button type="button" data-pe="redo" ${can.redo ? '' : 'disabled'}>${H(tr('planedit.redo', 'Redo'))}</button>
+      ${api.mix ? `<button type="button" data-pe="mix">${H(tr('mix.title', 'Mix of homes'))}</button><button type="button" data-pe="change">${H(tr('plans.change', 'Change: towers and best fit'))}</button>` : ''}
       <button type="button" class="x" data-pe="close">${H(tr('common.close', 'Close'))}</button></div>
       <div class="pe-b"><div class="pe-v"><svg role="group" aria-label="${H(tr('planedit.plan', 'Floor plan'))}"></svg><div class="pe-z"><button type="button" data-pe="in" aria-label="${H(tr('planedit.zoom_in', 'Zoom in'))}">+</button><button type="button" data-pe="out" aria-label="${H(tr('planedit.zoom_out', 'Zoom out'))}">−</button><button type="button" data-pe="fit" aria-label="${H(tr('planedit.zoom_fit', 'Show the whole floor'))}">⤢</button></div></div><div class="pe-s"></div></div>`;
     const svg = $('svg');
@@ -216,10 +218,10 @@ export function setupPlanEdit(api) {
         h += `<h3>${H(tr('planedit.home_label', 'Home {n}, {t}, {a}', { n: me.id, t: label(me.type), a: m2(me.area) }))}</h3><div class="pe-m">${H(me.locked ? tr('planedit.is_locked', 'Locked: it stays when the floor is planned again.') : tr('planedit.drag', 'Drag a blue handle to move a wall, or use the arrow keys on it.'))}</div>
           <div><div class="pe-m">${H(tr('planedit.type', 'Type'))}</div><div class="pe-r">${opts.map((o) => `<button type="button" data-pe="type" data-v="${H(o.type)}" class="${o.type === me.type ? 'on' : ''}" aria-pressed="${o.type === me.type}" ${o.reason ? 'style="opacity:.55"' : ''}>${H(label(o.type))}</button>`).join('')}</div></div>
           <div class="pe-r">${next.map((n) => `<button type="button" data-pe="merge" data-v="${n}">${H(tr('planedit.join', 'Join with home {n}', { n }))}</button>`).join('')}<button type="button" data-pe="split">${H(tr('planedit.split', 'Split in two'))}</button><button type="button" data-pe="lock" data-v="${me.locked ? 0 : 1}" aria-pressed="${me.locked}">${H(me.locked ? tr('planedit.unlock', 'Unlock') : tr('planedit.lock', 'Lock'))}</button></div>`;
-      } else h += `<div>${H(tr('planedit.hint', 'Tap a home to change it.'))}</div>`;
+      } else h += `<div>${H(tr('plans.hint', 'Tap a home to see its rooms and to change it. Zoom in to read the room names.'))}</div>`;
       h += `<div class="pe-t"><div class="pe-m">${H(tr('planedit.where', 'Changes apply to'))}</div><div class="pe-r"><button type="button" data-pe="all" data-v="0" class="${all && same.length > 1 ? '' : 'on'}" aria-pressed="${!(all && same.length > 1)}">${H(tr('planedit.one', 'This floor'))}</button>${same.length > 1 ? `<button type="button" data-pe="all" data-v="1" class="${all ? 'on' : ''}" aria-pressed="${all}">${H(tr('planedit.same', 'All {n} floors like it', { n: same.length }))}</button>` : ''}</div></div>
         ${isEdited(L) || issues.length ? `<div class="pe-r"><button type="button" data-pe="again" ${homes.some((q) => q.edited && !q.locked) ? '' : 'disabled'}>${H(tr('planedit.again', 'Plan unlocked homes again'))}</button><button type="button" data-pe="reset">${H(tr('planedit.reset', 'Back to automatic'))}</button></div>` : ''}
-        <div class="pe-t pe-m" id="peTotals">${H(tr('planedit.floor_sum', 'This floor: {n} homes, {a} net.', { n: homes.length, a: m2(L.nia) }))} ${H(api.totals())}</div>`;
+        <div class="pe-t pe-m" id="peTotals">${H(tr('planedit.floor_sum', 'This floor: {n} homes, together {a} with their walls.', { n: homes.length, a: m2(L.nia) }))} ${H(api.totals())}</div>`;
       box.innerHTML = h;
     }
   }

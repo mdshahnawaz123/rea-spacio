@@ -48,7 +48,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     });
 
     // Open Studio drawer -> Site pane
-    await page.click('[data-drawer="studio"]');
+    await page.click('#btn-all-tools'); await page.click('[data-drawer="studio"]');
     await page.waitForSelector('#rail button[data-k="site"]');
     await page.click('#rail button[data-k="site"]');
     await page.waitForSelector('#slopeTer');

@@ -15,6 +15,12 @@ def test_good():
     assert server._validate_plan_wishes({}) is None
     assert server._validate_plan_wishes({"homePlan": HOUSE}) is None
     assert server._validate_plan_wishes({"officePlan": OFFICE}) is None
+    assert server._validate_plan_wishes({"homePlan": {**HOUSE, "edits": [{"f": 0, "r": "majlis", "s": "y1", "v": 0.8}, {"f": 1, "r": "bathA", "s": "x0", "v": -0.35}]}}) is None
+
+
+@pytest.mark.parametrize("edits", [{}, "x", [1], [{"f": 0, "r": "majlis", "s": "y1"}], [{"f": 0, "r": "<b>", "s": "y1", "v": 1}], [{"f": 0, "r": "majlis", "s": "z", "v": 1}], [{"f": 0, "r": "majlis", "s": "y1", "v": float("nan")}], [{"f": 0, "r": "majlis", "s": "y1", "v": 1}] * 61])
+def test_bad_room_changes(edits):
+    assert server._validate_plan_wishes({"homePlan": {**HOUSE, "edits": edits}})
 
 
 @pytest.mark.parametrize("change", [{"v": 2}, {"beds": 9}, {"beds": True}, {"front": "0"}, {"party": [1, 0]}, {"garage": 5}, {"rear_m": float("nan")}, {"extra": "<script>"}])

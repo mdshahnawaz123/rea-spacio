@@ -56,9 +56,13 @@ export function failText(c, say = inEnglish, name = (rule) => rule) {
   return (Object.hasOwn(words, c.rule) && words[c.rule]()) || say('fail.other', '{rule}: {value}. Needed: {limit}', { rule: name(c.rule), value: c.value, limit: c.limit });
 }
 
+/** The sentence with the buildings it is about, unless it names them already. */
+const placed = (text, where) => (where && !text.includes(where) ? `${text} (${where})` : text);
+
 /** Every failed check of a design, those that stop it first: [{ rule, group, blocking, text }]. */
 export function failedInWords(D, say = inEnglish, name = undefined) {
+  const several = (D?.masses || []).length > 1;
   const stop = blockingFails(D), rest = (D?.checks || []).filter((c) => c.status === 'fail' && !stop.includes(c));
-  const line = (blocking) => (c) => ({ rule: c.rule, group: c.group, blocking, text: failText(c, say, name) });
+  const line = (blocking) => (c) => ({ rule: c.rule, group: c.group, blocking, where: several ? c.where || '' : '', text: placed(failText(c, say, name), several ? c.where : '') });
   return [...stop.map(line(true)), ...rest.map(line(false))];
 }

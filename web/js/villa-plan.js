@@ -12,6 +12,7 @@
 // (guest and stair), three (with a service side) or four (with a garage side) stand on every floor, so walls and stair line up.
 import * as P from './poly.js';
 import { makePlan, split } from './plan-rects.js';
+import { moveWall } from './villa-rooms.js';
 
 export const BEDS = [3, 4, 5, 6];
 const WALL = 0.25, RISER = 0.175, GOING = 0.28;
@@ -214,6 +215,35 @@ export function frontEdge(shapes, n) {
 export function edgeNormal(shapes, i) { const r = shapes[0].outer, p = r[i % r.length], q = r[(i + 1) % r.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [(q[1] - p[1]) / l, -(q[0] - p[0]) / l]; }
 
 const isRect = (shapes) => shapes?.length === 1 && !shapes[0].holes?.length && shapes[0].outer.length === 4 && (() => { const k = P.mrr(shapes[0].outer); return Math.abs(k.w * k.d - P.regionArea(shapes)) < 0.02 * k.w * k.d; })();
+/** Furniture of the rooms whose size changed, set out again for the new size. */
+function refit(rooms, before) {
+  return rooms.map((r, i) => {
+    if (r === before[i] || !Array.isArray(r.items) || !r.items.length) return r;
+    const q = r.rects[0], old = before[i].rects[0], first = r.items[0].box, items = r.role === 'majlis' ? majlisItems(q) : r.kind === 'dining' ? tableItems(q, 10) : r.kind === 'garage' ? cars(q, r.bays) : livingItems(q, (first[0] + first[2]) / 2 > (old[0] + old[2]) / 2);
+    return { ...r, items };
+  });
+}
+/** What a set of rooms breaks: a door without a wall, a room that cannot be reached, a living room or bedroom under the code minimum; null when nothing. */
+function roomIssue(raw, g, place) {
+  const plan = makePlan({ ...raw, W: g.W, D: g.D, place }); if (plan.issues.length) return plan.issues[0];
+  const small = plan.rooms.find((q) => ['bedroom', 'living'].includes(q.kind) && (q.area < 10.45 || Math.min(q.width, q.depth) < 2.99)); return small ? small.label : null;
+}
+const working = new WeakMap();
+/** The rooms of floor k of a planned house in plan axes, for changing them: { raw, auto, W, D, back, floor, test, toWorld, toPlan } or null. */
+export function houseFloor(m, k) {
+  const H = housePlan(m), at = H.ok && working.get(H.plans[k]); if (!at) return null;
+  const w = m.homePlan, inset = Math.max(0, num(w.inset, 0)), r = m.shapes[0].outer, i = Math.max(0, Math.min(3, num(w.front, 0))), A = r[i], B = r[(i + 1) % 4], C = r[(i + 2) % 4], lu = Math.hypot(B[0] - A[0], B[1] - A[1]), lv = Math.hypot(C[0] - B[0], C[1] - B[1]);
+  const u = [(B[0] - A[0]) / lu, (B[1] - A[1]) / lu], v = [(C[0] - B[0]) / lv, (C[1] - B[1]) / lv], e = WALL + at.back, Wo = H.size[0];
+  const toWorld = (p) => { const x = e + p[0], X = (w.mirror ? Wo - x : x) - inset, y = e + p[1] - inset; return [A[0] + u[0] * X + v[0] * y, A[1] + u[1] * X + v[1] * y]; };
+  const toPlan = (q) => { const a = q[0] - A[0], b = q[1] - A[1], X = a * u[0] + b * u[1] + inset, y = a * v[0] + b * v[1] + inset; return [(w.mirror ? Wo - X : X) - e, y - e]; };
+  return { ...at, toWorld, toPlan, test: (rooms) => roomIssue({ ...at.raw, rooms }, { W: at.W, D: at.D }, toWorld) };
+}
+/** What stands on the flat roof of a house in the 3D view: { stair: shape | null }. The stair room stands over the stair of the plan; without a plan at one end. In no area. */
+export function houseRoof(m) {
+  const area = P.regionArea(m.shapes); if (area <= 70) return { stair: null };
+  const H = m.homePlan ? housePlan(m) : null, s = H?.ok ? H.plans.at(-1).stair.rect : null; if (s) return { stair: P.orientedRect(s.c, s.w + 0.3, s.d + 0.3, s.angle) };
+  const f = P.mrr(P.regionPts(m.shapes)), x = f.w / 2 - 2.6, y = f.d / 2 - 2.9; return { stair: P.orientedRect([f.c[0] + Math.cos(f.angle) * x - Math.sin(f.angle) * y, f.c[1] + Math.sin(f.angle) * x + Math.cos(f.angle) * y], 3.2, 4.2, f.angle) };
+}
 const kept = new Map();
 /**
  * Rooms of one house part (a mass with homePlan): { ok, why (code when not ok), v, plans: [per floor], beds, baths, asked,
@@ -246,7 +276,7 @@ function planHouse(m) {
   const H = { open, beds: beds - left, upstairs: beds - inHouse - left, beside: G.n === 2 && num(w.front_m, 0) >= 5 ? (G.W >= 8.9 ? 3 : G.W >= 6.9 ? 2 : 0) : 0, maid: w.maid !== false, driver: !!w.driver, garage, missing };
   const plans = [], O = [A[0], A[1]];
   const placeAt = (s) => (p) => { const x = WALL + p[0] + s, y = WALL + p[1] + s, X = w.mirror ? Wo - x : x; return [O[0] + u[0] * (X - inset) + v[0] * (y - inset), O[1] + u[1] * (X - inset) + v[1] * (y - inset)]; };
-  let bathN = 0, bedN = 0; const issues = [];
+  let bathN = 0, bedN = 0; const issues = [], lost = [];
   let from = 1; for (let k = 0; k < level - 1; k++) from += per[k] || 0;
   for (let k = 0; k < m.floors; k++) {
     const F = level + k, back = F > 0 ? inset : 0;
@@ -254,7 +284,10 @@ function planHouse(m) {
     const raw = F === 0 ? groundFloor(g, H) : bedFloor(g, H, { n: per[F - 1] || 0, from, top: F === all - 1 }); if (F > 0) from += per[F - 1] || 0;
     if (!raw) return no('rooms', { text: 'the garage side is too short for staff rooms and laundry' });
     for (const q of raw.says) if (q === 'maid_top') missing.delete('maid'); else missing.add(q);
-    const plan = makePlan({ ...raw, W: g.W, D: g.D, place: placeAt(back) }); issues.push(...plan.issues); const small = plan.rooms.find((q) => ['bedroom', 'living'].includes(q.kind) && (q.area < 10.45 || Math.min(q.width, q.depth) < 2.99)); if (small) issues.push(`${small.label} would be ${small.width} × ${small.depth} m, under the 3 m and 10.5 m² of the Dubai Building Code`);
+    const auto = raw.rooms, edits = (w.edits || []).filter((e) => e.f === F);
+    if (edits.length && !makePlan({ ...raw, W: g.W, D: g.D, place: placeAt(back) }).issues.length) for (const e of edits) { const q = moveWall(raw, auto, g.W, g.D, e, (rooms) => roomIssue({ ...raw, rooms }, g, placeAt(back))); if (q.rooms) raw.rooms = refit(q.rooms, raw.rooms); else lost.push({ ...e, why: q.why }); }
+    const plan = makePlan({ ...raw, W: g.W, D: g.D, place: placeAt(back) }); issues.push(...plan.issues);
+    working.set(plan, { raw, auto, W: g.W, D: g.D, back, floor: F }); const small = plan.rooms.find((q) => ['bedroom', 'living'].includes(q.kind) && (q.area < 10.45 || Math.min(q.width, q.depth) < 2.99)); if (small) issues.push(`${small.label} would be ${small.width} × ${small.depth} m, under the 3 m and 10.5 m² of the Dubai Building Code`);
     const st = raw.rooms.find((q) => q.id === 'stair').rects[0], pl = placeAt(back), c = pl([(st[0] + st[2]) / 2, (st[1] + st[3]) / 2]);
     // the first step is at the landing by the garden rooms, away from the front door: guests do not cross the family stair
     plan.stair = { kind: 'stair', label: 'Stair', shape: P.norm({ outer: [[st[0], st[1]], [st[2], st[1]], [st[2], st[3]], [st[0], st[3]]].map(pl), holes: [] }), rect: { c, w: st[2] - st[0], d: st[3] - st[1], angle: Math.atan2(u[1], u[0]) }, run: Math.atan2(-v[1], -v[0]), door: null, last: F === all - 1 && !w.roof };
@@ -266,8 +299,8 @@ function planHouse(m) {
     plans.push(plan);
   }
   if (issues.length) return no('rooms', { text: issues[0] });
-  const shade = level ? { list: [], cars: 0 } : outsideOf(m, G, placeAt(0), H);
-  return { ok: true, plans, cars: shade.cars, asked: beds, all: beds - left, beds: bedN, baths: bathN, missing: [...missing], outside: shade.list, size };
+  const shade = level ? { list: [], cars: 0 } : outsideOf(m, G, placeAt(0), H, working.get(plans[0]).raw.rooms.find((q) => q.id === 'hall').rects[0]);
+  return { ok: true, plans, cars: shade.cars, asked: beds, all: beds - left, beds: bedN, baths: bathN, missing: [...missing], outside: shade.list, size, ...(lost.length ? { lost } : {}) };
 }
 
 /** A house cut at a floor stays one house: the upper part belongs to the lower one and goes on with the same plan. */
@@ -294,11 +327,12 @@ export function freeUpperParts(masses, id) {
 }
 
 /** What stands in the gardens: porch, shaded bays, terrace and pool. Drawn on the ground floor plan; not in any area. */
-function outsideOf(m, G, place, H) {
+function outsideOf(m, G, place, H, hall) {
   const w = m.homePlan, out = [], fm = num(w.front_m, 0), rm = num(w.rear_m, 0), y0 = -WALL, y1 = G.D + WALL, put = (kind, label, b) => out.push({ kind, label, shape: P.norm({ outer: [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].map(place), holes: [] }) });
   // cars in front, clear of the way to the door
-  const x2 = G.a + G.h, sides = H.beside ? [[0, 2.5 * H.beside]] : [[0, G.a], ...(G.W - x2 > 2.6 && !H.garage ? [[x2, G.W]] : [])], most = Math.max(0, num(m.plotBays, 0)); let cars = H.garage && !H.missing.has('garage') ? Math.min(H.garage, H.missing.has('garage2') ? 1 : 2) : 0;
-  if (fm >= 1.5) put('porch', 'Porch', [H.beside ? 2.5 * H.beside + 0.1 : G.a + 0.2, y0 - Math.min(1.8, fm - 0.2), x2 - 0.1, y0]);
+  const inside = H.garage > 0 && !H.missing.has('garage');       // a garage that does not fit takes no shaded bay away; beside one that does, a bay fits where the drive does not pass
+  const x2 = G.a + G.h, sides = H.beside ? [[0, 2.5 * H.beside]] : [[0, G.a], ...(!inside && G.W - x2 > 2.6 ? [[x2, G.W]] : inside && G.s > 2.6 ? [[x2, x2 + G.s]] : [])], most = Math.max(0, num(m.plotBays, 0)); let cars = inside ? Math.min(H.garage, H.missing.has('garage2') ? 1 : 2) : 0;
+  if (fm >= 1.5) put('porch', 'Porch', [H.beside ? 2.5 * H.beside + 0.1 : Math.max(G.a, hall[0]) + 0.2, y0 - Math.min(1.8, fm - 0.2), hall[2] - 0.1, y0]);
   if (fm >= 5) for (const [p, q] of sides) { const n = Math.min(Math.max(0, most - cars), Math.floor((q - p + 0.02) / 2.5)); if (n > 0) { put('parking', n > 1 ? `Shaded parking, ${n} cars` : 'Shaded parking', [p, y0 - 5, p + n * 2.5, y0]); cars += n; } }
   if (rm >= 2.4) { const td = Math.min(2.4, rm * 0.42), end = G.n === 2 ? G.W : G.a + G.h; put('terrace', 'Terrace', [0.2, y1, end - 0.2, y1 + td]); if (w.pool && rm - td >= 2.4) put('pool', 'Pool', [0.8, y1 + td + 0.3, Math.min(end - 0.4, 0.8 + 7), y1 + rm - 0.6]); }
   return { list: out, cars };

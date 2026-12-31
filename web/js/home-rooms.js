@@ -89,7 +89,7 @@ export function homeBedrooms(D) {
         t.homes++;
         if (h.fits === false) out.review++;
         if (h.drawn >= h.sold) continue;
-        out.short++; t.short++;
+        out.short++; t.short++; (out.shortIn ||= []).includes(x.m?.id) || out.shortIn.push(x.m?.id);
         if (!h.planned) { out.unplanned++; t.unplanned++; }
       }
     }

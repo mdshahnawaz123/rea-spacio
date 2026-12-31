@@ -3,6 +3,7 @@
 // switcher, side-by-side KPI + carbon comparison, and client review/sign-off export.
 import { computeCarbonScorecard } from './carbon-scorecard.js';
 import { failCount } from './checks.js';
+import { appraise } from './appraisal.js';
 
 function escHtml(s) {
   return String(s ?? '')
@@ -66,9 +67,11 @@ export function buildClientBoardData(project, rows, opts = {}) {
       checkFails: fails,
     };
     if (!hideFinancials && D.feasibility) {
-      base.totalCost = whole(D.feasibility.totalCost);
-      base.revenue = whole(D.feasibility.revenue);
-      base.profit = whole(D.feasibility.profit);
+      // the same appraisal as the Money screen and the report: with sales costs, interest and the transfer fee
+      const q = appraise(project, D), ready = q.status === 'ready';
+      base.totalCost = ready ? whole(q.totalCost) : null;
+      base.revenue = ready ? whole(q.revenue) : null;
+      base.profit = ready ? whole(q.profit) : null;
       base.currency = currency;
     }
     return base;

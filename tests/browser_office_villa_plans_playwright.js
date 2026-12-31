@@ -37,23 +37,23 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     check(f.offices.tenants > 0 && f.offices.desks > 0.9 * f.offices.people && f.units === 0, 'tenants, people and desks');
     check(Math.abs(f.income / f.nia / 18000 - 1) < 0.01, `income from the net area at the price typed: ${f.income / f.nia}`);
     await shot('plans_office_money'); await leaveMoney();
-    await page.click('#btool-planfit'); await page.waitForSelector('#plan-panel:not([hidden])'); check((await page.$$('#plan-panel svg path')).length > 50, 'a drawn floor');
+    await page.click('#btn-all-tools'); await page.click('#btool-planfit'); await page.waitForSelector('#plan-panel:not([hidden])'); check((await page.$$('#plan-panel svg path')).length > 50, 'a drawn floor');
     const one = f.nia; await page.click('#plan-panel [data-set=tenants][data-v="4"]'); await wait(800); f = await facts();
     check(f.offices.tenants >= 4 * (f.offices.floors - 1) && f.nia < one, 'four tenants share a corridor'); await shot('plans_office_4');
     check((await page.textContent('#plan-panel .pp-t')).includes('Tenant D'), 'each tenant in the table');
     await page.fill('#plan-panel [data-num=m2]', '8'); await page.press('#plan-panel [data-num=m2]', 'Tab'); await wait(800); const more = await facts(); check(more.offices.people > 1.15 * f.offices.people && more.nia === f.nia, 'more people on the same area');
     await page.keyboard.press('Control+z'); await wait(800); check((await facts()).offices.people === f.offices.people, 'undo');
     await page.focus('#plan-panel .x'); await page.keyboard.press('Escape'); await wait(400); check(await page.evaluate(() => document.getElementById('plan-panel').hidden), 'Escape closes the panel');
-    await page.click('#btool-rooms'); await wait(3000); await shot('plans_office_inside'); await page.click('#btool-rooms'); await wait(500);
+    await page.click('#btn-all-tools'); await page.click('#btool-rooms'); await wait(3000); await shot('plans_office_inside'); await page.click('#btn-all-tools'); await page.click('#btool-rooms'); await wait(500);
     await page.waitForFunction(() => /Saved/.test(document.body.textContent), null, { timeout: 30000 }); await wait(1500); await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForFunction(() => window.S?.D?.masses?.length, null, { timeout: 60000 }); check((await facts()).nia === f.nia, 'the same after opening it again');
 
     // ---- villas with six bedrooms
     await start('Villas', 'villas', { width: '90', depth: '70', floors: '3', beds: '6' });
     f = await facts(); check(f.ok && f.plans.every((p) => p.beds === 6), 'every house is planned with six bedrooms'); await leaveMoney();
-    await page.click('#btool-planfit'); await page.waitForSelector('#plan-panel:not([hidden])'); let text = await page.textContent('#plan-panel svg'); check(/Majlis/.test(text) && /Entrance hall/.test(text) && /kitchen/i.test(text), text.slice(0, 200)); await shot('plans_villa_ground');
+    await page.click('#btn-all-tools'); await page.click('#btool-planfit'); await page.waitForSelector('#plan-panel:not([hidden])'); let text = await page.textContent('#plan-panel svg'); check(/Majlis/.test(text) && /Entrance hall/.test(text) && /kitchen/i.test(text), text.slice(0, 200)); await shot('plans_villa_ground');
     await page.click('#plan-panel [data-k="1"]'); await wait(200); check(/Master bedroom/.test(await page.textContent('#plan-panel svg'))); await shot('plans_villa_first');
     await page.click('#plan-panel [data-set=beds][data-v="3"]'); await wait(1000); check((await facts()).plans.every((p) => p.beds === 3), 'all houses change together');
-    await page.click('#spacio-lang-toggle', { force: true }).catch(() => {}); await page.evaluate(() => { if (document.documentElement.dir !== 'rtl') document.getElementById('spacio-lang-toggle').click(); }); await wait(1200); check(/المجلس|غرفة النوم/.test(await page.textContent('#plan-panel')), 'Arabic'); await shot('plans_villa_ar');
+    await page.click('#btn-all-tools'); await page.click('#spacio-lang-toggle', { force: true }).catch(() => {}); await page.evaluate(() => { if (document.documentElement.dir !== 'rtl') document.getElementById('spacio-lang-toggle').click(); }); await wait(1200); check(/المجلس|غرفة النوم/.test(await page.textContent('#plan-panel')), 'Arabic'); await shot('plans_villa_ar');
     await page.evaluate(() => document.getElementById('spacio-lang-toggle').click()); await wait(800);
     await page.setViewportSize({ width: 390, height: 844 }); await wait(1200); check(await page.evaluate(() => { const e = document.getElementById('plan-panel'), r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= 391 && e.scrollWidth <= e.clientWidth + 1; }), 'fits a phone'); await shot('plans_villa_phone');
     check(!errors.length, errors.join(' | '));

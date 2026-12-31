@@ -95,7 +95,8 @@ for (const [name, ring] of [['L', [[0, 0], [80, 0], [80, 20], [20, 20], [20, 60]
 {
   const row = (D, rule) => D.checks.find((c) => c.rule === rule);
   const D = computeDesign(project, { id: 'a', name: 'A', masses: [B([[20, 20], [92, 20], [92, 41], [20, 41]])] });
-  eq([row(D, 'Dead-end corridor').status, row(D, 'Distance between stairs').status], ['ok', 'ok'], 'slab passes both');
+  // a hand-made building without stairs set out is measured to its core zone: no failure, and no pass either
+  eq([row(D, 'Dead-end corridor').status, row(D, 'Distance between stairs').status], ['unverified', 'unverified'], 'slab fails neither');
   ok(row(D, 'Dead-end corridor').limit.includes('15') && /needs/.test(row(D, 'Distance between stairs').value), 'limits and values shown');
   const T = computeDesign(project, { id: 't', name: 'T', masses: [B([[20, 20], [50, 20], [50, 50], [20, 50]], 20, 'Tower')] });
   eq(row(T, 'Distance between stairs').status, 'fail', 'a point tower with both stairs in one compact core is flagged: its stairs are closer than a third of the diagonal');

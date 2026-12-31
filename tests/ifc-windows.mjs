@@ -34,11 +34,11 @@ const p=newProject("IFC 'quoted' #123 ; DATA; project"),m=createBuilding([[10,10
 setFloorOverrides(m,{0:{use:'retail',height:5},1:{height:2.4},2:{use:'office',height:4}});
 const verify=m=>{
   const D=computeDesign(p,{masses:[m]}),facades=ifcFacades(m),expected=buildingParts(m).windows,text=toIFC(p,D),report=assertIFC(text);
-  // every home now has an entrance door with its own opening, so openings = facade windows + doors
-  const homeDoors=[...report.records.values()].filter(r=>r.type==='IFCDOOR'&&/^'Home entrance door/.test(r.args[2])).length;assert.equal(report.counts.IFCDOOR||0,homeDoors);
+  // every home has an entrance door and the doors between its rooms, each with its own opening, so openings = facade windows + doors
+  const homeDoors=[...report.records.values()].filter(r=>r.type==='IFCDOOR'&&/^'(Home entrance|Inner) door/.test(r.args[2])).length;assert.equal(report.counts.IFCDOOR||0,homeDoors);
   assert.equal(report.counts.IFCWINDOW||0,expected.length);assert.equal(report.counts.IFCOPENINGELEMENT||0,expected.length+homeDoors);
   assert.equal(report.counts.IFCRELVOIDSELEMENT||0,expected.length+homeDoors);assert.equal(report.counts.IFCRELFILLSELEMENT||0,expected.length+homeDoors);
-  assert.equal([...report.records.values()].filter(r=>r.type==='IFCWALL'&&/^'Facade wall/.test(r.args[2])).length,facades.length);assert.equal(report.counts.IFCWALL-facades.length,[...report.records.values()].filter(r=>r.type==='IFCWALL'&&/^'(Party|Corridor|Core|Basement[^']*) wall/.test(r.args[2])).length);assert.equal(ifcFacadeSummary(D).windows,expected.length);
+  assert.equal([...report.records.values()].filter(r=>r.type==='IFCWALL'&&/^'Facade wall/.test(r.args[2])).length,facades.length);assert.equal(report.counts.IFCWALL-facades.length,[...report.records.values()].filter(r=>r.type==='IFCWALL'&&/^'((Party|Corridor|Core|Basement[^']*) wall|Partition B)/.test(r.args[2])).length);assert.equal(ifcFacadeSummary(D).windows,expected.length);
   for(const product of report.records.values())if(product.type==='IFCWINDOW') {
     const match=product.args[2].match(/L(\d+) F(\d+)-(\d+)/),f=facades.find(f=>f.floor===Number(match[1])&&f.index===Number(match[2])-1),w=f.windows[Number(match[3])-1];
     const actual=productCenter(report.records,product);close(actual.center[0],w.source.x,.005);close(actual.center[1],w.source.y,.005);close(actual.center[2],w.source.z,.005);close(actual.height,w.source.h);close(Number(product.args[8]),w.height);close(Number(product.args[9]),w.width);

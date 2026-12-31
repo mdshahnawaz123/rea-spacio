@@ -104,11 +104,13 @@ export function appraisalAssumptions(project) {
   return { a, untouched };
 }
 
+/** True when homes have sale rates of their own by type; a price for the shops alone does not count. */
+export const homeRates = (project) => Object.entries(project?.feasibility?.sale_rates || {}).some(([k, v]) => k !== 'retail' && Number(typeof v === 'object' ? v?.rate : v) > 0);
 /** Money rates still at the program's starting value: not the user's figure and not market data. */
 export function startingRates(project) {
   const pf = project?.feasibility || {}, out = [];
   const same = (k) => !pf.entered?.[k] && (pf[k] === undefined || Number(pf[k]) === FEASIBILITY_DEFAULTS[k]);
-  if (!Object.keys(pf.sale_rates || {}).length && resolveFallbackSaleRate(project) !== null && same('sale_price')) out.push('sale price');
+  if (!homeRates(project) && resolveFallbackSaleRate(project) !== null && same('sale_price')) out.push('sale price');
   if (same('build_cost') && !elementRates(project).used) out.push('construction cost');
   return out;
 }

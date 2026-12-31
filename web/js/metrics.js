@@ -27,6 +27,7 @@ import { housePlan } from './villa-plan.js';
 import { officeFigures } from './office-plan.js';
 import { landscapeFigures } from './landscape.js';
 import { markFacades } from './facade-marks.js';
+import { energyOf } from './sim/energy.js';
 
 const layoutCache = new Map(), planCache = new Map();
 const SCHEMATIC_NAME = /^(Courtyard (South|West|East) Wing|Garden Pavilion \d+|Frontage Residential Block \d+)$/;
@@ -343,10 +344,20 @@ export function computeDesign(project, alt, analysis, { rooms = true } = {}) {
  * Inputs of one study that are no part of the design itself (user noise sources and noise walls). A study is up to date only if
  * the design AND these are the same as when it ran, also after an undo or a change by another person.
  */
-export function studyKey(k, hash, project) {
+export function studyKey(k, hash, project, alt = null) {
+  if (alt) hash = designHash(studyInputs(k, project), k === 'energy' ? alt : { ...alt, energy: null });
   if (k !== 'noise') return hash;
   const extra = [project?.noiseSources || [], project?.noiseWalls || []];
   return extra[0].length || extra[1].length ? `${hash}|${JSON.stringify(extra.map((l) => l.map(({ name, ...v }) => v)))}` : hash;
+}
+
+// the date, hour and wind settings that each study reads; a study not listed here reads all of them
+const STUDY_SETTINGS = { sun: ['month', 'day'], daylight: [], radiation: [], views: [], noise: [], energy: [], wind: ['wind_mode', 'wind_dir', 'wind_speed'], utci: ['month', 'day', 'hour', 'wind_speed', 'utci_ta', 'utci_rh', 'utci_hour', 'utci_albedo'] };
+/** The project with only the settings that study k reads, so that it is not called out of date by one it never used. */
+function studyInputs(k, project) {
+  const keys = STUDY_SETTINGS[k], a = project.analysis || {}, { villaSubPlots, villaRoads, ...site } = project.site || {};
+  return { ...project, energy: k === 'energy' ? project.energy : undefined, analysis: keys ? Object.fromEntries(keys.map((q) => [q, a[q] ?? null])) : a,
+    site: { ...site, ...(villaSubPlots?.length ? { villaSubPlots } : {}), ...(villaRoads?.length ? { villaRoads } : {}) } };      // an empty list is the same as none
 }
 
 /** A short signature of the geometry, used to tell whether analysis results are out of date. */
@@ -358,7 +369,7 @@ export function designHash(project, alt) {
   const hasCs = cs && ((Number(cs.warmerC) > 0) || (Number(cs.cityHeatC) > 0) || cs.yearMode === 'hot' || cs.yearMode === 'cool');
   const wf = project.windFilter;
   const hasWf = wf && (wf.sectors > 8 || (Array.isArray(wf.months) && wf.months.length < 12) || (wf.hourStart ?? 0) !== 0 || (wf.hourEnd ?? 23) !== 23 || wf.minWs != null || wf.maxWs != null || wf.minT != null || wf.maxT != null);
-  const s = JSON.stringify(['unit-access-v1',alt?.masses?.map((m) => [m.use, m.floors, m.ftf, m.base, m.shapes, m.details?.spaces === false ? { ...m.details, spaces: true } : m.details, m.floorOverrides, m.corePlan, m.doorPlan, m.entryDoorId, ...(m.planEdits ? [m.planEdits] : []), ...(m.officePlan ? [m.officePlan] : []), ...(m.homePlan ? [m.homePlan] : []), ...(m.facade ? [m.facade] : [])]), site, project.units, project.parking, project.rules, project.energy, project.analysis, ...(hasCs ? [cs] : []), ...(hasWf ? [wf] : [])]);
+  const s = JSON.stringify(['unit-access-v1',alt?.masses?.map((m) => [m.use, m.floors, m.ftf, m.base, m.shapes, m.details?.spaces === false ? { ...m.details, spaces: true } : m.details, m.floorOverrides, m.corePlan, m.doorPlan, m.entryDoorId, ...(m.planEdits ? [m.planEdits] : []), ...(m.officePlan ? [m.officePlan] : []), ...(m.homePlan ? [m.homePlan] : []), ...(m.facade ? [m.facade] : [])]), site, project.units, project.parking, project.rules, energyOf(project, alt), project.analysis, ...(hasCs ? [cs] : []), ...(hasWf ? [wf] : [])]);
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
   return (h >>> 0).toString(36);

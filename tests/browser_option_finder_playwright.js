@@ -36,7 +36,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     await page.evaluate(() => document.querySelectorAll('#spacio-first-run-guide,.onboarding,.onboarding-panel').forEach((e) => e.remove()));
 
     // 1. targets: nothing set at first; words as well as colour; live while the design is edited; undo
-    await page.click('#targets-btn');
+    await page.click('#btn-all-tools'); await page.click('#targets-btn');
     check(await page.locator('#targets .tg-state:not(:empty)').count() === 0, 'no target is set at first');
     const homes = await page.evaluate(() => window.S.D.units);
     await page.fill('#tg-homes', String(homes + 1)); await page.keyboard.press('Tab');
@@ -157,7 +157,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
 
     // 9. Arabic
     await page.keyboard.press('Escape');
-    await page.click('#spacio-lang-toggle button, #spacio-lang-toggle').catch(() => {});
+    await page.click('#btn-all-tools'); await page.click('#spacio-lang-toggle').catch(() => {});
     if (await page.evaluate(() => document.documentElement.dir) === 'rtl') { await page.evaluate(() => window.__optionFinder.open()); await shot('arabic'); await page.keyboard.press('Escape'); await page.evaluate(() => window.__targets.open()); await shot('arabic_targets'); }
     check(!errors.length, `page errors: ${errors.join('; ')}`);
     console.log('browser option finder: all checks passed'); ok = true;

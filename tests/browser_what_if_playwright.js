@@ -36,8 +36,8 @@ const post = (u, body) => new Promise((res, rej) => { const s = JSON.stringify(b
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(`${base}/app.html?p=${created.id}`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('#whatif-btn', { timeout: 60000 });
-    await page.click('#whatif-btn');
+    await page.waitForSelector('#whatif-btn', { state: 'attached', timeout: 60000 });
+    await page.click('#btn-all-tools'); await page.click('#whatif-btn');
     await page.waitForSelector('#whatif', { state: 'visible' });
     // try −2 floors: nothing is applied yet
     await page.click('#whatif [data-floors="-2"]');

@@ -39,7 +39,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     });
 
     // 1. Per-edge zero-lot-line setback override in Plot drawer -> buildable area increases
-    await page.click('[data-drawer="plot"]');
+    await page.click('#btn-all-tools'); await page.click('[data-drawer="plot"]');
     await page.waitForSelector('#plot-edit-card input[data-edge-sb="1"]');
     const buildBefore = await page.evaluate(() => window.S.D.buildable.reduce((t, s) => t + Math.abs(s.outer.reduce((a, p, i, r) => a + p[0] * r[(i + 1) % r.length][1] - r[(i + 1) % r.length][0] * p[1], 0) / 2), 0));
     await page.fill('#plot-edit-card input[data-edge-sb="1"]', '0');
@@ -49,7 +49,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     check(buildAfter > buildBefore + 300, `expected buildable area to grow with 0 m East setback (${buildBefore} -> ${buildAfter})`);
 
     // 2. Open Studio -> Building -> Subdivide plot into villas
-    await page.click('[data-drawer="studio"]');
+    await page.click('#btn-all-tools'); await page.click('[data-drawer="studio"]');
     await page.waitForSelector('#rail button[data-k="building"]');
     await page.click('#rail button[data-k="building"]');
     await page.waitForSelector('#subdivideVillas');

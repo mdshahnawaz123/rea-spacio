@@ -4,6 +4,8 @@
 // Charges hosted credits ONLY on successful image generation.
 
 import { isConfidential, CONFIDENTIAL_MSG } from './confidential.js';
+import { aiGate } from './ai-consent.js';
+import { serverWords } from './server-words.js';
 
 export const AI_STYLE_PRESETS = Object.freeze([
   { key: 'dubai_golden', label: 'Dubai Golden Hour' },
@@ -48,6 +50,7 @@ export async function requestAiRender({
   fetchImpl = globalThis.fetch,
   project = globalThis.window?.S?.project,
   projectId = globalThis.window?.S?.id,
+  gate = aiGate,
 }) {
   if (isConfidential(project)) return { ok: false, status: 403, error: CONFIDENTIAL_MSG };
   if (!imageDataUrl) {
@@ -59,18 +62,18 @@ export async function requestAiRender({
       return { ok: false, error: 'Not enough credits or Pro plan required for AI Render.' };
     }
   }
-  const resp = await fetchImpl('/api/ai/render-image', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
+  let body;
+  try {
+    body = await gate('/api/ai/render-image', {
       image_base64: imageDataUrl,
       project_id: projectId,
       style,
       prompt,
       geometry_lock: geometryLock,
       quality,
-    }),
-  });
+    }, { project, projectId });
+  } catch (e) { return { ok: false, status: e.status, cancelled: !!e.cancelled, needsConfig: !!e.aiOff, error: e.message }; }
+  const resp = await fetchImpl('/api/ai/render-image', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   let data = null;
   try { data = await resp.json(); } catch (_) {}
   if (!resp.ok || !data?.ok || !data?.image_base64) {
@@ -78,7 +81,7 @@ export async function requestAiRender({
       ok: false,
       status: resp.status,
       needsConfig: !!data?.needs_config,
-      error: data?.error || data?.detail || `AI Render failed (HTTP ${resp.status}).`,
+      error: data?.error || data?.detail && serverWords(data.detail) || `AI Render failed (HTTP ${resp.status}).`,
     };
   }
   // Charge credit ONLY after the image succeeded
@@ -92,7 +95,6 @@ export async function requestAiRender({
     mimeType: mime,
     model: data.model || '',
     style: data.style || style,
-    creditCost: data.credit_cost ?? (quality === '4k' ? 15 : 5),
     note: data.note || '',
   };
 }

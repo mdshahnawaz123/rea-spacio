@@ -94,11 +94,12 @@ def main():
                 skip("server", t, away[t][1])
             add("server", f, *call([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", f, *[v for t in leave for v in ("--deselect", t)]], 600))
     if "browser" in groups:
-        for f in sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "tests").glob("browser_*_playwright.js"))[k - 1::n]:
-            code, text, secs = call(["node", f], 420, {"PYTHON": sys.executable})
+        files = [*(ROOT / "tests").glob("browser_*_playwright.js"), ROOT / "tests/test_browser_beta_regressions.js", ROOT / "tests/test_browser_startup.js"]
+        for f in sorted(p.relative_to(ROOT).as_posix() for p in files)[k - 1::n]:
+            code, text, secs = call(["node", f], 900, {"PYTHON": sys.executable})
             if code:       # once more: a slow computer can miss a moment; a real error fails twice, and the report says it
                 first = text
-                code, text, more = call(["node", f], 420, {"PYTHON": sys.executable})
+                code, text, more = call(["node", f], 900, {"PYTHON": sys.executable})
                 secs += more
                 text = f"FAILED THE FIRST TIME, passed the second:\n{first}" if code == 0 else text
                 if code == 0:

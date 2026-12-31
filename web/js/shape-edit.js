@@ -150,6 +150,7 @@ export function mountShapeEdit({ S, scene, selected, ridersOf, requireAlt, pushU
     }
   });
   el.addEventListener('input', (e) => { if (e.target.id === 'sb-angle') { el.querySelector('#sb-angle-v').textContent = `${e.target.value}°`; roof({ angle: Number(e.target.value) }, true); el.querySelector('.sb-top').textContent = `${tr('shape.top', 'Top')} ${N(massTop(selected()), 1)} m`; } });
+  let pressed = ''; el.addEventListener('pointerdown', (e) => { pressed = e.target.matches?.('input[type=number]') ? e.target.id : ''; }, true); el.addEventListener('keydown', () => { pressed = ''; }, true);
   el.addEventListener('change', (e) => {
     const m = selected(), id = e.target.id; if (!m) return;
     if (id === 'sb-angle') roof({ angle: Number(e.target.value) });
@@ -163,6 +164,7 @@ export function mountShapeEdit({ S, scene, selected, ridersOf, requireAlt, pushU
       const some = el.querySelector('#face-some').checked; let a = Math.round(val('face-from')), b = Math.round(val('face-through'));
       if (some && !(a >= 1 && b >= a && b <= m.floors)) { toast(tr('shape.floors_wrong', 'Choose floors within this building, the first no higher than the last.')); a = Math.min(Math.max(1, a || 1), m.floors); b = Math.min(Math.max(a, b || m.floors), m.floors); }
       range = some ? { from: a, through: b } : null; sync(); draw(true);
+      const next = pressed; if (next) setTimeout(() => { const box = document.getElementById(next); if (box && el.contains(box) && !box.disabled) { box.focus(); box.select?.(); } });      // the box that was clicked was drawn again
     }
   });
   el.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') { if (terrace.isOn()) terrace.set(false); clear(); draw(true); } else if (e.key === 'Enter' && e.target.id === 'sb-depth') { e.preventDefault(); last = Math.abs(val('sb-depth')) || last; move(last); } });

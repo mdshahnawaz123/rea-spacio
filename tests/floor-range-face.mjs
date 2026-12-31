@@ -35,7 +35,7 @@ const eastEdge = (m) => { const r = m.outline?.points || m.shapes[0].outer; retu
   near(parts[1].base, floorBase(m, 4), 0.001, 'the upper volume starts at the 5th floor level');
   const xs = parts[1].shapes[0].outer.map((p) => p[0]);
   eq([Math.min(...xs), Math.max(...xs)], [0, 24], 'only the east wall moved; the west wall stays at x = 0');
-  eq(parts.map((p) => p.name), ['Tower · L0–3', 'Tower · L4–9'], 'named by level range');
+  eq(parts.map((p) => p.name), ['Tower · Floors 1 to 4', 'Tower · Floors 5 to 10'], 'named by level range');
   // through the design: GFA grows by 6 floors × 80 m² of gross area, height and storeys unchanged
   const p = newProject('Face range');
   p.site.plot = [[-20, -20], [60, -20], [60, 60], [-20, 60]];

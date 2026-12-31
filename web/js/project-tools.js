@@ -1,7 +1,8 @@
 // "Earlier versions" (go back to a saved state) and "My office settings" (carry your own prices, unit mix, parking
 // rates and storey heights from one project to the next). Settings stay in this browser.
-import { H, api, modal, toast } from './util.js';
+import { H, api, modal, toast, whoName } from './util.js';
 import { isLocalId } from './store.js';
+import { isConfidential } from './confidential.js';
 import { tr, getLocale } from './i18n.js';
 
 const KEY = 'spacio_office_settings';
@@ -44,12 +45,16 @@ export async function openVersions({ state, saveNow, load }) {
     const list = (await api(`/api/projects/${S.id}/history`)).filter((v) => v.version !== S.version).sort((a, b) => b.version - a.version);
     if (!list.length) { toast(tr('versions.none', 'There are no earlier versions yet.')); return; }
     const when = (t) => new Date(t * 1000).toLocaleString(getLocale() === 'ar' ? 'ar-AE-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-    const pick = modal(tr('versions.title', 'Earlier versions'), `<div class="note">${tr('versions.pick', 'Pick a version to go back to. The version you have now stays in this list.')}</div><div class="list" style="max-height:50vh;overflow:auto;margin-top:8px">${list.map((v) => `<button type="button" class="card click" data-ver="${Number(v.version)}" style="display:block;width:100%;text-align:start"><b>${H(when(v.updated))}</b>${v.by ? ` <span class="small muted">${H(v.by)}</span>` : ''}</button>`).join('')}</div>`, [{ label: tr('common.close', 'Close'), value: null }]);
+    const pick = modal(tr('versions.title', 'Earlier versions'), `<div class="note">${tr('versions.pick', 'Pick a version to go back to. The version you have now stays in this list.')}</div><div class="list" style="max-height:50vh;overflow:auto;margin-top:8px">${list.map((v) => `<button type="button" class="card click" data-ver="${Number(v.version)}" style="display:block;width:100%;text-align:start"><b>${H(when(v.updated))}</b>${v.by ? ` <span class="small muted">${H(whoName(v.by))}</span>` : ''}${v.confidential ? `<span class="ver-conf">${H(tr('versions.confidential', 'From a confidential period'))}</span>` : ''}${v.restored_from ? `<span class="small muted" style="display:block">${H(tr('versions.from', 'Went back to version {n}', { n: v.restored_from }))}</span>` : ''}</button>`).join('')}</div>`, [{ label: tr('common.close', 'Close'), value: null }]);
     const box = [...document.querySelectorAll('.modal-bg')].at(-1);
     let version = null;
     box.querySelectorAll('[data-ver]').forEach((b) => { b.onclick = () => { version = Number(b.dataset.ver); box.querySelector('.acts [data-i="0"]').click(); }; });
     await pick;
     if (version === null) return;
+    // the owner of a shared project is told what going back would show to others; a project that is confidential now stays closed
+    if (S.role === 'owner' && !isConfidential(S.project) && list.find((v) => v.version === version)?.confidential
+      && !(await modal(tr('versions.conf_title', 'Bring back a confidential version?'), `<p>${H(tr('versions.conf_warn', 'This version was saved while the project was confidential. If you go back to it, everybody who takes part in this project can see its content.'))}</p>`,
+        [{ label: tr('common.cancel', 'Cancel'), value: null }, { label: tr('versions.conf_go', 'Go back to it'), value: 'go', primary: true }]))) return;
     load(await api(`/api/projects/${S.id}/restore`, { method: 'POST', body: JSON.stringify({ version, base_version: S.version }) }));
     toast(tr('versions.back', 'The earlier version is back.'));
   } catch (e) { toast(tr('versions.failed', 'Versions could not be opened: {error}', { error: e.message }), 4500); }

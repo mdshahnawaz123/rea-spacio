@@ -97,7 +97,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     // 1. the panel asks to connect, and refuses an address off this computer
     await page.evaluate(() => document.getElementById('btn-mt').click());
     await page.waitForSelector('#mt-panel', { state: 'visible', timeout: 5000 });
-    check((await page.textContent('#mt-conn')).includes('Connect to Masterplan Twin'), 'it asks for a connection first');
+    check((await page.textContent('#mt-conn')).includes('Connect to ArchiTwin Hub'), 'it asks for a connection first');
     check((await page.textContent('#mt-list')).includes('No connection'), 'and says the model list needs one');
     await page.fill('#mt-url', 'https://example.com');
     await page.fill('#mt-token', 'k');

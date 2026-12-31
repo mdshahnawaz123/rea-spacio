@@ -1,17 +1,79 @@
 // T-067 Part C: Searchable in-app Help panel (#help-panel) in the top menu.
 // Plain-English pages for each main tool (what it does, steps, what it does not do).
-// "Contact support" opens the account page when hosted and is hidden on desktop. No email/phone/videos.
+// "Contact support" opens the contact page of the account site when hosted and is hidden on desktop. No email/phone/videos.
 import { H, hostedInfo } from './util.js';
 import { tr } from './i18n.js';
+import { toolMatch } from './tools-menu.js';
+import { autoTranslate, uiText } from './dom-i18n.js';
 
 export const HELP_PAGES = Object.freeze([
+  {
+    id: 'team',
+    toolSelector: '#btn-team',
+    titleKey: 'help.p_team_t',
+    title: 'Working together, and who may do what',
+    what: 'On the web version the owner of a project can invite others with a link and choose what they may do. "Can view" looks at everything, works out studies and reports and can copy the project. "Can edit" also changes it, writes comments and goes back to earlier versions.',
+    steps: ['Open All tools and press Work together. Choose what the link allows, press "Copy an invite link" and send it.', 'In the same window the owner sees who takes part, changes what a person may do, or removes somebody.', 'With "View only" at the top you can look at the project but not change it. To try something out, press Make my own copy under All tools.'],
+    notDo: 'Only the owner invites and removes people, makes client links, switches Confidential and deletes the project. Everyone in the project sees all its money figures.',
+    words: 'team invite colleague share link role viewer editor owner view only edit remove leave people together',
+  },
+  {
+    id: 'credits',
+    toolSelector: '#tool-export',
+    titleKey: 'help.p_credits_t',
+    title: 'Credits, and what happens at zero',
+    what: 'On the web version a study, an export, a client report, a client link and the making of tower or floor plan proposals cost 1 credit each. The button says so before you press it, for example "1 credit, 14 left". Opening, drawing, changing, saving, looking and the project file cost nothing.',
+    steps: ['See how many credits are left on the button of the tool, or on the account button at the top.', 'At zero your projects stay: you can still open, change and save them, and download the project file.', 'Studies, exports, reports and links then wait until you subscribe. With a subscription, and on the desktop version, nothing is charged.'],
+    notDo: 'The credit is taken when the work is done. If something fails or is refused, nothing is taken. Opening a screen or looking at a result again is free.',
+    words: 'credit credits price pay payment cost zero run out subscription subscribe free money bill',
+  },
+  {
+    id: 'revit',
+    toolSelector: '#tool-export',
+    titleKey: 'help.p_revit_t',
+    title: 'Getting into Revit',
+    what: 'There are three ways, all at the top of the Export screen. "Send to Revit" makes real Revit walls, floors, doors and rooms; it needs the free add-in REA for Revit on a Windows PC. "IFC model" is opened or linked in Revit. "DXF 2D plans" is linked under a plan view.',
+    steps: ['Press Export in the bottom bar. "Into Revit" stands at the top.', 'For the direct way: press Send to Revit, install the add-in once with the link shown there, open Revit and start the link in the add-in.', 'For IFC: press IFC model, then in Revit choose Open, IFC, or Insert, Link IFC.', 'For drawings: press DXF 2D plans, then in Revit choose Insert, Link CAD.'],
+    notDo: 'The add-in does not run on a Mac. The IFC file is a concept model: check it in Revit before you build on it.',
+    words: 'revit rvt autodesk add-in addin plugin ifc link live handoff send bim',
+  },
+  {
+    id: 'undo',
+    toolSelector: '#btn-all-tools',
+    titleKey: 'help.p_undo_t',
+    title: 'Undo, and getting back older work',
+    what: 'Every change of the design can be taken back, step by step, while the project is open. A deleted building comes back with Undo.',
+    steps: ['Press Undo at the top of the screen, or Ctrl+Z.', 'Press Redo beside it, or Ctrl+Y, to bring a change back again.', 'After closing the project, use All tools, Earlier versions to go back to a saved version.', 'A deleted project is in the Trash on the project page.'],
+    notDo: 'The steps of Undo end when you close or reload the project.',
+    words: 'undo redo back mistake deleted restore recover version trash ctrl z',
+  },
+  {
+    id: 'formats',
+    toolSelector: '#tool-export',
+    titleKey: 'help.p_formats_t',
+    title: 'Export formats: which one for what',
+    what: 'All formats are on the Export screen, each with one line. The two DXF files differ: "DXF 2D plans" has the drawings as lines, "DXF 3D model" has the volumes.',
+    steps: ['Revit, Archicad: IFC model, or Send to Revit.', 'AutoCAD: DXF 2D plans. To print or send: Drawing sheets as PDF.', 'Areas, homes and checks: Excel.', 'Rhino, SketchUp, Blender: Rhino (.3dm) or OBJ. D5 Render: .glb.', 'To keep a copy of everything: Project file (backup).'],
+    notDo: 'There is no DWG and no RVT file. AutoCAD opens DXF; Revit uses one of the three ways on the Revit page.',
+    words: 'export download file format ifc dxf dwg pdf excel xlsx csv rhino 3dm obj bim glb sketchup autocad backup json',
+  },
+  {
+    id: 'draw_plot',
+    toolSelector: '#btool-plot',
+    titleKey: 'help.p_draw_plot_t',
+    title: 'Drawing the plot',
+    what: 'The plot can be typed, drawn on the street map, drawn on the ground, or read from a file.',
+    steps: ['Only the size is known: All tools, Quick start, and type width and depth.', 'On the map: All tools, Map, Open the map; find the address and click each corner.', 'On the ground: press Plot, choose Rectangle or Any shape, click each corner; the first corner or Enter finishes.', 'To type the corners and side lengths: All tools, Plot size and limits.', 'From a file: All tools, Import DXF, Rhino or a picture.'],
+    notDo: 'A plot drawn on the map is as exact as your clicks. Use the affection plan or a survey for the real corners.',
+    words: 'plot land draw boundary corner size width depth map import site parcel setback',
+  },
   {
     id: 'plot',
     toolSelector: '#btool-plot',
     titleKey: 'help.p_plot_t',
     title: 'Plot & setbacks',
     what: 'Draws or edits the site boundary and shows buildable area after front, side and rear setbacks.',
-    steps: ['Click Plot in the bottom bar.', 'Click corners on the ground to draw or adjust the site boundary.', 'Review GFA, FAR and site coverage in the top bar.'],
+    steps: ['Click Plot in the bottom bar.', 'Click corners on the ground to draw or adjust the site boundary.', 'See the area and FAR in the top bar.'],
     notDo: 'Does not replace a licensed land survey or authority affection plan.',
   },
   {
@@ -20,7 +82,7 @@ export const HELP_PAGES = Object.freeze([
     titleKey: 'help.p_building_t',
     title: 'Buildings & massing',
     what: 'Creates residential, office, retail, hotel or parking volumes and updates homes, GFA and parking live.',
-    steps: ['Click Building in the bottom bar.', 'Draw the building footprint on the plot.', 'Adjust floors, height or use from the selection bar or Inspector.'],
+    steps: ['Click Building in the bottom bar.', 'Draw the building footprint on the plot.', 'Adjust floors, height or use from the buttons above the selected building, or All tools, Building details.'],
     notDo: 'Does not perform structural member sizing or MEP routing.',
   },
   {
@@ -101,7 +163,7 @@ export const HELP_PAGES = Object.freeze([
     titleKey: 'help.p_money_t',
     title: 'Money & client report',
     what: 'Compares revenue, cost and land value across design options and builds a printable client report.',
-    steps: ['Click Money and report in the top bar.', 'Review or adjust cost and sale rates.', 'Export the summary or option board for your review.'],
+    steps: ['Click Money in the bottom bar.', 'Review or adjust cost and sale rates.', 'Export the summary or option board for your review.'],
     notDo: 'Does not provide certified financial, tax or legal valuation advice.',
   },
 ]);
@@ -124,14 +186,14 @@ function injectStyles() {
     }
     .hp-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; font-weight: 700; }
     .hp-body { padding: 10px 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
-    .hp-input { padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; font-size: 12px; width: 100%; background: #fff; color: #0f172a; }
-    .hp-btn { padding: 5px 10px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; color: #0f172a; font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+    .hp-input { min-height: 42px; box-sizing: border-box; padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; font-size: 13px; width: 100%; background: #fff; color: #0f172a; }
+    .hp-btn { min-height: 40px; padding: 5px 12px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; color: #0f172a; font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
     .hp-btn.primary { background: #0f4c4a; border-color: #0f4c4a; color: #fff; }
     .hp-list { display: flex; flex-wrap: wrap; gap: 4px; }
-    .hp-tab { padding: 4px 8px; border-radius: 6px; border: 1px solid #cbd5e1; background: #f8fafc; color: #0f172a; font-size: 11px; font-weight: 600; cursor: pointer; }
+    .hp-tab { min-height: 34px; padding: 4px 10px; border-radius: 6px; border: 1px solid #cbd5e1; background: #f8fafc; color: #0f172a; font-size: 13px; font-weight: 600; cursor: pointer; }
     .hp-tab.active { background: #0f4c4a; border-color: #0f4c4a; color: #fff; }
-    .hp-card { border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; background: #f8fafc; display: grid; gap: 6px; font-size: 12px; }
-    #btn-help { padding: 6px 12px; border-radius: 999px; border: 1px solid #cbd5e1; background: #fff; color: #0f172a; font: 600 12px/1 system-ui, sans-serif; cursor: pointer; }
+    .hp-card { border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; background: #f8fafc; display: grid; gap: 6px; font-size: 13px; }
+    #btn-help { padding: 6px 12px; border-radius: 999px; border: 1px solid #cbd5e1; background: #fff; color: #0f172a; font: 600 14px/1 system-ui, sans-serif; cursor: pointer; }
     #btn-help:hover { border-color: #0f4c4a; color: #0f4c4a; }
   `;
   document.head.appendChild(st);
@@ -146,6 +208,7 @@ export function mountHelpPanel() {
     panel.id = 'help-panel';
     panel.setAttribute('role', 'dialog');
     document.body.appendChild(panel);
+    autoTranslate(panel);      // the texts of the pages above, in the language of the page
   }
 
   let open = false;
@@ -165,11 +228,13 @@ export function mountHelpPanel() {
   function filteredPages() {
     const q = query.trim().toLowerCase();
     if (!q) return HELP_PAGES;
+    const near = q.length > 4 ? q.replace(/s$/, '') : q;
     return HELP_PAGES.filter((p) =>
-      p.title.toLowerCase().includes(q)
+      p.title.toLowerCase().includes(near) || tr(p.titleKey, p.title).toLowerCase().includes(near) || toolMatch(`${p.title} ${tr(p.titleKey, p.title)} ${p.words || ''}`, q)
       || p.what.toLowerCase().includes(q)
       || p.steps.some((s) => s.toLowerCase().includes(q))
       || p.notDo.toLowerCase().includes(q)
+      || [tr(p.titleKey, p.title), ...[p.what, ...p.steps, p.notDo].map(uiText)].some((s) => s.toLowerCase().includes(q))
     );
   }
 
@@ -178,7 +243,7 @@ export function mountHelpPanel() {
     const pages = filteredPages();
     if (pages.length && !pages.some((p) => p.id === activeId)) activeId = pages[0].id;
     const cur = pages.find((p) => p.id === activeId) || null;
-    const supportUrl = hosted?.hosted && hosted?.account_url ? String(hosted.account_url) : '';
+    const supportUrl = hosted?.hosted && hosted?.account_url ? `${String(hosted.account_url).replace(/\/+$/, '')}/contact` : '';
 
     panel.innerHTML = `
       <div class="hp-head">
@@ -193,12 +258,12 @@ export function mountHelpPanel() {
         ${cur ? `
           <div class="hp-card" id="hp-page" data-hp-active="${H(cur.id)}" data-hp-tool="${H(cur.toolSelector)}">
             <b>${H(tr(cur.titleKey, cur.title))}</b>
-            <div><b>${H(tr('help.what', 'What it does'))}:</b> ${H(cur.what)}</div>
+            <div><b>${H(tr('help.what', 'What it does'))}:</b> ${H(tr(`help.c_${cur.id}_what`, cur.what))}</div>
             <div>
               <b>${H(tr('help.steps', 'Steps'))}:</b>
-              <ol style="margin:4px 0 0;padding-inline-start:18px">${cur.steps.map((s) => `<li>${H(s)}</li>`).join('')}</ol>
+              <ol style="margin:4px 0 0;padding-inline-start:18px">${cur.steps.map((s, i) => `<li>${H(tr(`help.c_${cur.id}_s${i}`, s))}</li>`).join('')}</ol>
             </div>
-            <div style="color:#475569"><b>${H(tr('help.not_do', 'What it does not do'))}:</b> ${H(cur.notDo)}</div>
+            <div style="color:#475569"><b>${H(tr('help.not_do', 'What it does not do'))}:</b> ${H(tr(`help.c_${cur.id}_not`, cur.notDo))}</div>
           </div>
         ` : `<div class="hp-card">${H(tr('help.no_match', 'No help page matches your search.'))}</div>`}
 

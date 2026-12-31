@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 const elements=new Map();
-const element=()=>({style:{},textContent:'',addEventListener(type,fn){this[type]=fn;},querySelector(key){if(!elements.has(key))elements.set(key,element());return elements.get(key);}});
+const element=()=>({style:{},classList:{toggle(){},add(){},remove(){}},textContent:'',append(){},appendChild(){},remove(){},setAttribute(){},querySelectorAll(){return [];},addEventListener(type,fn){this[type]=fn;},querySelector(key){if(!elements.has(key))elements.set(key,element());return elements.get(key);}});
 globalThis.document={createElement:element};
 const handlers={},map={setView(){return this;},on(){return this;},removeLayer(layer){this.removed=layer;},invalidateSize(){},doubleClickZoom:{disable(){},enable(){}}};
 const tiles={on(type,fn){handlers[type]=fn;return this;},addTo(target){target.added=this;return this;}};

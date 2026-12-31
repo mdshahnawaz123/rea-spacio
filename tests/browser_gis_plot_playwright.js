@@ -41,7 +41,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     await page.evaluate(() => { const w = document.getElementById('welcome-modal'); if (w) w.style.display = 'none'; });
     // the classic panels live in the Studio drawer
     await page.evaluate(() => { document.querySelectorAll('.welcome-modal,#welcome-modal,.onboarding,.onboarding-panel').forEach((e) => (e.style.display = 'none')); });
-    await page.click('[data-drawer="studio"]');
+    await page.click('#btn-all-tools'); await page.click('[data-drawer="studio"]');
     await page.waitForSelector('#drawer-studio', { state: 'visible', timeout: 10000 });
     await page.click('#rail button[data-k="site"]');
     await page.waitForSelector('#gisIn', { state: 'attached', timeout: 10000 });

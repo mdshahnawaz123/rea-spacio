@@ -75,6 +75,8 @@ export function tx(ns, english) {
   if (key && own(ar, key)) return ar[key];
   for (const { k, names, re } of patterns) {
     const m = own(ar, k) && re.exec(english);
+    // a place for a number ("{n} storeys") does not take a whole sentence that happens to end in "storeys"
+    if (m && names.some((q, i) => /^[nmskhwdpgbc]$/.test(q) && /[A-Za-z]{3}/.test(m[i + 1]))) continue;
     if (m) return fill(ar[k], Object.fromEntries(names.map((n, i) => [n, tx('part', m[i + 1])])));
   }
   return english;

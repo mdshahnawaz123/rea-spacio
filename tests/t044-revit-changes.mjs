@@ -57,7 +57,7 @@ const mass = () => ({ id: 'mA', name: 'Block A', use: 'residential', floors: 4, 
   const m = mass();
   let msg = '';
   try { moveFacadeEdge(m.shapes, { wall_id: 'W1', old_outer_start: [5, 0], old_outer_end: [40, 0], new_outer_start: [0, -1], new_outer_end: [40, -1] }); } catch (e) { msg = e.message; }
-  ok(/changed in REA Spacio since/.test(msg), 'refuses when the design moved on since Revit got it');
+  ok(/changed in ArchiTwin Concept since/.test(msg), 'refuses when the design moved on since Revit got it');
   msg = '';
   try { moveFacadeEdge(m.shapes, { wall_id: 'W9', old_outer_start: [0, 0], old_outer_end: [1, 0], new_outer_start: [0, 0], new_outer_end: [1, 0] }); } catch (e) { msg = e.message; }
   ok(/no longer in this building/.test(msg), 'refuses an unknown wall');

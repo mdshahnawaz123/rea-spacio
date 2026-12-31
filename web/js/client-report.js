@@ -2,16 +2,20 @@
 // buildReport() returns one SVG string per page; exportReportPDF() turns them into a PDF with selectable text.
 // Every figure comes from computeDesign() and appraise(). When finance is hidden no money figure is written at all.
 import * as P from './poly.js';
-import { UNIT_TYPES, USES } from './model.js';
+import { UNIT_TYPES, USES, RULE_PRESETS } from './model.js';
 import { INVESTMENT_DISCLAIMER } from './feasibility.js';
-import { appraiseOptions, verdictText, appraisalMode, listWords, APPRAISAL_FIELDS, RENT_FIELDS, PRICE_STEPS, COST_STEPS, SQFT_PER_M2 } from './appraisal.js';
+import { homeRates, appraiseOptions, verdictText, appraisalMode, listWords, APPRAISAL_FIELDS, RENT_FIELDS, PRICE_STEPS, COST_STEPS, SQFT_PER_M2 } from './appraisal.js';
 import { partyRules, unusedNotes, whenText, TIMED_LINES } from './cash-schedule.js';
 import { premiumInputs, viewsMissing, VIEW_KINDS } from './price-premium.js';
-import { ensurePdfLibs } from './drawings-pdf.js';
+import { ensurePdfLibs, keepArabic } from './drawings-pdf.js';
 import { floorKit } from './plan-geometry.js';
+import { sizesOffText, limitsInWords, limitedBy, basementText, parkingSum, shopFacts, shopPriceText, buildingsOf } from './design-facts.js';
 
 export const PAGE = { w: 297, h: 210, m: 16 };
 const C = { ink: '#17252b', mute: '#5b6b72', line: '#cfd8da', soft: '#eef3f3', deep: '#0f4c4a', gold: '#b9812a', bad: '#a8322a', ok: '#1f7a4d' };
+/** Net area over GFA: the only efficiency the report and the Money screen speak of. */
+const efficiency = (D) => `${n0(100 * (D.efficiency || 0))}% of GFA`;
+const useName = (u) => (u === 'retail' ? 'Shops (retail)' : USES[u]?.label || u);
 const USE_COL = { residential: '#d9a45b', office: '#5f94c4', retail: '#c0708b', hotel: '#8d78bd', parking: '#98a3a8' };
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -46,7 +50,7 @@ export function wrap(s, size, width, bold = false) {
 const cut = (s, size, width, bold) => { let t = plain(s); if (textWidth(t, size, bold) <= width) return t; while (t.length > 1 && textWidth(`${t}...`, size, bold) > width) t = t.slice(0, -1); return `${t.trimEnd()}...`; };
 
 const T = (x, y, s, { size = 3.6, bold = false, fill = C.ink, anchor = 'start' } = {}) =>
-  `<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" font-family="Helvetica, Arial, sans-serif" font-size="${size}"${bold ? ' font-weight="bold"' : ''} fill="${fill}"${anchor === 'start' ? '' : ` text-anchor="${anchor}"`}>${esc(plain(s))}</text>`;
+  `<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" font-family="Helvetica, Arial, sans-serif" font-size="${size}"${bold ? ' font-weight="bold"' : ''} fill="${fill}"${anchor === 'start' ? '' : ` text-anchor="${anchor}"`}>${esc(keepArabic(plain(s)))}</text>`;
 const R = (x, y, w, h, fill, extra = '') => `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${Math.max(0, w).toFixed(2)}" height="${Math.max(0, h).toFixed(2)}" fill="${fill}" ${extra}/>`;
 const L = (x1, y1, x2, y2, col = C.line, w = 0.2) => `<line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="${col}" stroke-width="${w}"/>`;
 const para = (x, y, s, width, o = {}) => {
@@ -143,8 +147,8 @@ function sitePlan(project, D, x, y, w, h) {
 
 const TYPE_COL = { studio: '#e9d8b4', b1: '#d9b36f', b2: '#a9c4bd', b3: '#6f9f97', b4: '#457a74' };
 /** One floor, north up as on the drawings: walls, doors, windows, rooms, stairs and lifts from the layout of the figures. */
-function floorPlan(project, D, x, px, py, w, h) {
-  const l = x.layout, k0 = Math.max(0, (x.floorData || []).findIndex((f) => f.layout === l)), kit = floorKit(x, k0, project), H = h - 20;
+function floorPlan(project, D, x, px, py, w, h, k0 = 0) {
+  const fl = x.floorData?.[k0], l = fl?.layout || x.layout, shop = fl?.use === 'retail', kit = floorKit(x, k0, project), H = h - 20;
   const b = P.bbox(x.m.shapes.flatMap((q) => q.outer)), need = Math.max((b.w * 1000) / w, (b.h * 1000) / H);
   const scale = [50, 75, 100, 125, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000].find((q) => q >= need) || Math.ceil(need / 1000) * 1000;
   const k = 1000 / scale, ox = px + (w - b.w * k) / 2 - b.x0 * k, oy = py + (H + b.h * k) / 2 + b.y0 * k, X = (p) => ox + p[0] * k, Y = (p) => oy - p[1] * k;
@@ -154,6 +158,7 @@ function floorPlan(project, D, x, px, py, w, h) {
   const fine = scale <= 400;
   let s = fill(x.m.shapes, '#ffffff') + fill(l.corridor, '#f1f3f3');
   for (const { u, rooms } of kit.homes) { s += fill(u.shape, `${TYPE_COL[u.type] || C.soft}`) + fill(rooms.filter((r) => r.kind === 'bath').flatMap((r) => r.shape), '#eef4f6'); }
+  if (shop) s += fill(P.difference(x.m.shapes, P.union([...(l.corridor || []), ...(l.cores || [])])), '#f0dbe3');
   s += fill(l.cores, '#e9eced');
   if (fine) s += line(kit.homes.flatMap((q) => q.items.map((i) => i.ring)), '#6d7a80', 0.07, true, '#ffffff');
   for (const c of kit.cores) s += line(c.stairs.flatMap((q) => q.treads), '#6d7a80', 0.08) + line(c.lifts.flatMap((q) => [[q.ring[0], q.ring[2]], [q.ring[1], q.ring[3]]]), '#6d7a80', 0.08) + line(c.lifts.map((q) => q.ring), C.ink, 0.12, true);
@@ -182,11 +187,12 @@ function floorPlan(project, D, x, px, py, w, h) {
     for (const [R0, size] of [[big && P.offset(big.shape, -0.1), 3], [net, 3], [net, 2.4], [net, 1.9]]) if (R0?.length && put(lines, R0, size)) break;
   }
   if (fine) for (const { rooms } of kit.homes) for (const r of rooms) { const n = String(r.label || r.kind), R0 = P.offset(r.shape, -0.08); if (r.kind !== 'void' && R0.length) for (const size of [2.2, 1.9]) if (put([{ s: n, fill: C.mute }], R0, size)) break; }
+  if (shop) for (const size of [5, 4, 3]) if (put([{ s: 'Shops', bold: true }, { s: `${area(fl.nia)} net` }], P.difference(x.m.shapes, P.offset([...(l.corridor || []), ...(l.cores || [])], 0.3)), size)) break;
   // scale bar, north and the summary line
   const step = [2, 5, 10, 20, 25, 50].find((v) => v * k >= 14) || 50, by = py + h - 9, nx = px + w - 4;
   s += L(px, by, px + step * k, by, C.ink, 0.6) + T(px + 2 + step * k, by + 1, `${step} m, scale 1:${n0(scale)} at A4`, { size: 2.9 });
   s += `<path d="M${nx},${by - 9}L${nx - 2.4},${by - 2}L${nx},${(by - 3.6).toFixed(2)}L${nx + 2.4},${by - 2}Z" fill="${C.ink}"/>` + T(nx, by + 1.8, 'N', { size: 3.2, bold: true, anchor: 'middle' });
-  const sum = [`${l.units.length} homes on this floor`, `${n0(100 * (l.eff || 0))}% of the floor is net area`, `${x.m.floors} floors in this building`];
+  const alike = (x.floorData || []).filter((f) => f.layout === l).length, sum = [shop ? `${area(fl.nia)} of shops on this floor` : `${l.units.length} homes on this floor`, `${area(fl?.nia ?? l.nia)} of its ${area(P.regionArea(x.m.shapes))} is net area`, ...(x.m.floors > 1 ? [`${alike} of ${x.m.floors} floors are like this`] : [])];
   if (Number.isFinite(l.maxTravel)) sum.push(`longest walk to a stair ${n0(l.maxTravel, 1)} m`);
   return s + T(px, py + h - 2.7, 'Wall thickness and furniture are indicative.', { size: 2.9, fill: C.mute }) + T(px + w, py + h - 2.7, `${sum.join(', ')}.`, { size: 3.2, fill: C.mute, anchor: 'end' });
 }
@@ -205,6 +211,20 @@ function cashChart(r, x, y, w, h) {
   const every = v.length > 61 ? 24 : v.length > 25 ? 12 : 6;
   for (let i = 0; i < v.length; i += every) s += T(px(i), y + h + 4.2, String(i), { size: 2.9, fill: C.mute, anchor: i ? 'middle' : 'start' });
   return s + T(x + w, y + h + 8.4, 'Months from land purchase', { size: 2.9, fill: C.mute, anchor: 'end' });
+}
+
+/** The floor most of a building's floors look like (the first one of them); the ground floor is often another. */
+function typicalFloor(x) {
+  const n = new Map(); (x.floorData || []).forEach((f) => { if (f.layout?.units?.length) n.set(f.layout, (n.get(f.layout) || 0) + 1); });
+  const most = [...n].sort((p, q) => q[1] - p[1])[0]?.[0];
+  return Math.max(0, (x.floorData || []).findIndex((f) => f.layout === most));
+}
+/** Profit in AED with its share of income. Without a land price the share is the target itself, so it is called that. */
+export const profitWords = (r) => `${aed(r.profit)} (${n0(r.marginPct, 1)}%${!r.landKnown && r.reachable ? ', the target' : !r.landKnown ? ', land free' : ''})`;
+/** The design that supports a higher land price than this one: first among those that meet the limits, then any. null when there is none. */
+export function betterThan(all, o) {
+  const worth = (k) => (k.r.status === 'ready' && k.r.reachable ? k.r.residualLand : 0), more = all.options.filter((k) => k.id !== o.id && worth(k) > worth(o) * 1.001 + 1).sort((p, q) => worth(q) - worth(p));
+  return more.find((k) => !k.blocking.length) || more[0] || null;
 }
 
 /** Past 100% a year the rate says little: almost no money is tied up. */
@@ -258,12 +278,16 @@ export function buildReport(project, rows, { pictures = {}, cover = null, recomm
     const answer = hideFinance || !money
       ? `${chosen.name}: ${unitsText(D)}, ${area(D.gfa)} GFA, ${n0(D.height, 1)} m high.`
       : verdictText(r, chosen.name);
-    s += para(m, y + 2, answer, W * 0.6, { size: 5, lh: 6.8, max: 4 }).svg;
-    if (blocked) s += para(m, y + 27, `Not a recommendation: this design does not meet ${(chosen.blocking || chosen.fails).length === 1 ? 'one planning, parking or escape limit' : `${(chosen.blocking || chosen.fails).length} planning, parking or escape limits`}. See the checks page.`, W * 0.6, { size: 4.2, lh: 5.6, max: 2, fill: C.bad }).svg;
+    const said = para(m, y + 2, answer, W * 0.6, { size: 5, lh: 6.8, max: 4 }); s += said.svg; y = Math.min(said.y + 0.6, h - 32);
+    if (blocked) { const q = para(m, y, `Not a recommendation: this design does not meet ${(chosen.blocking || chosen.fails).length === 1 ? 'one planning, parking or escape limit' : `${(chosen.blocking || chosen.fails).length} planning, parking or escape limits`}. See the checks page.`, W * 0.6, { size: 3.9, lh: 5, max: 2, fill: C.bad }); s += q.svg; y = q.y + 0.6; }
+    const lim = limitsInWords(project), notMine = [...(lim.assumed.length ? [`Assumed, not confirmed: ${lim.assumed.join(', ')}.`] : []), ...(money && r.startingRates.length ? [`Starting values, not market data: ${listWords(r.startingRates)}.`] : [])];
+    if (notMine.length) s += para(m, y, notMine.join(' '), W * 0.62, { size: 3.2, lh: 4.3, max: Math.max(1, Math.floor((h - 15 - y) / 4.3) + 1), fill: C.bad, bold: true }).svg;
     const fx = m + W * 0.69, fw = W * 0.31;
     const facts = [['Plot', `${area(D.plotArea)}`], ['GFA', `${area(D.gfa)}`], [D.units || !D.keys ? 'Homes' : 'Hotel keys', n0(D.units || D.keys)], ['Height', `${n0(D.height, 1)} m, ${D.storeys} storeys`]];
-    if (money) facts.push(['Land worth up to', `AED ${aed(r.residualLand)}`]);
-    s += table(fx, ph + 14, [fw * 0.44, fw * 0.56], facts.map((c, i) => ({ cells: c, bold: money && i === facts.length - 1 })), { size: 3.8, rh: 7.6 }).svg;
+    const shops = shopFacts(project, D); if (shops) facts.splice(3, 0, ['Shops', `${area(shops.gfa)} GFA`]);
+    if (money) facts.push([blocked ? 'Land worth up to *' : 'Land worth up to', r.reachable ? `AED ${aed(r.residualLand)}` : 'below zero']);
+    s += table(fx, ph + 14, [fw * 0.44, fw * 0.56], facts.map((c, i) => ({ cells: c, bold: money && i === facts.length - 1 })), { size: 3.8, rh: shops ? 6.9 : 7.6 }).svg;
+    if (money && blocked) s += T(fx, ph + 14 + facts.length * (shops ? 6.9 : 7.6) - 0.6, `* checks not met: ${(chosen.blocking || chosen.fails).length}`, { size: 3.1, fill: C.bad });
     if (preparedBy) s += T(fx, h - 17, `Prepared by ${cut(preparedBy, 3.2, fw - 20)}`, { size: 3.2, fill: C.mute });
     pages.push(page(ctx, 'Feasibility study', s));
   }
@@ -276,10 +300,12 @@ export function buildReport(project, rows, { pictures = {}, cover = null, recomm
     shown.forEach((o, i) => {
       if (o.id === chosen.id) s += R(cx(i) - 2, top - 2, cw + 4, h - 19 - top, '#e6f0ee');
       s += picture(pictures[o.id], cx(i), top, pw, ph) + T(cx(i), top + ph + 7, cut(o.name, 4.4, cw, true), { size: 4.4, bold: true });
-      if (o.id === chosen.id) s += T(cx(i), top + ph + 12, blocked ? 'Shown in this report' : 'Recommended', { size: 3.3, bold: true, fill: C.deep });
+      if (o.id === chosen.id) s += T(cx(i), top + ph + 12, 'The design in this report', { size: 3.3, bold: true, fill: C.deep });
     });
     const lines = [
-      ['GFA', (o) => `${area(o.D.gfa)}`], ['Net area', (o) => `${area(o.D.nia)} (${n0(100 * o.D.efficiency)}%)`],
+      ['GFA', (o) => `${area(o.D.gfa)}`], ['Net area', (o) => `${area(o.D.nia)}, ${efficiency(o.D)}`],
+      ...(shown.every((o) => Number.isFinite(o.D.areas?.bua)) ? [['Total built-up area', (o) => area(o.D.areas.bua)], ['Sellable area with balconies', (o) => area(o.D.areas.sellable)]] : []),
+      ...(shown.some((o) => o.D.gfaByUse?.retail) ? [['Shops, GFA', (o) => (o.D.gfaByUse?.retail ? area(o.D.gfaByUse.retail) : 'none')]] : []),
       ['Homes', (o) => n0(o.D.units)], ...(shown.some((o) => o.D.keys) ? [['Hotel keys', (o) => n0(o.D.keys)]] : []),
       ['Floor area ratio', (o) => n0(o.D.far, 2)], ['Site coverage', (o) => `${n0(o.D.coverage, 1)}%`],
       ['Height', (o) => `${n0(o.D.height, 1)} m, ${o.D.storeys} storeys`], ['Parking, planned / needed', (o) => `${n0(o.D.parking.provided)} / ${n0(o.D.parking.required)}`],
@@ -292,18 +318,21 @@ export function buildReport(project, rows, { pictures = {}, cover = null, recomm
           ['Value at exit yield, AED', (o) => aed(o.r.revenue)], ['Total cost, AED', (o) => aed(o.r.totalCost)],
           ['Yield on cost', (o) => (o.r.status === 'ready' ? `${n0(o.r.yieldOnCostPct, 1)}%` : 'not set')],
         ] : [['Sales income, AED', (o) => aed(o.r.revenue)], ['Total cost, AED', (o) => aed(o.r.totalCost)]]),
-        [renting ? 'Profit on value' : 'Profit on income', (o) => (o.r.status === 'ready' ? `${n0(o.r.marginPct, 1)}%` : 'not set')],
-        ['Land worth up to, AED', (o) => (o.r.status !== 'ready' ? 'not set' : o.r.reachable ? aed(o.r.residualLand) : 'below zero'), true],
+        [renting ? 'Profit on value, AED' : 'Profit on income, AED', (o) => (o.r.status === 'ready' ? profitWords(o.r) : 'not set')],
+        ['Land worth up to, AED', (o) => { const k = (o.blocking || o.fails).length; return `${o.r.status !== 'ready' ? 'not set' : o.r.reachable ? aed(o.r.residualLand) : 'below zero'}${k ? ` (checks not met: ${k})` : ''}`; }, true],
       ]),
     ];
     let y = top + ph + 20;
-    const rh = Math.min(7, (h - 19 - y) / lines.length);
+    const rh = Math.min(7, (h - 21 - y) / lines.length);
     for (const [label, get, strong] of lines) {
-      s += T(m, y, label, { size: 3.5, fill: strong ? C.ink : C.mute, bold: !!strong });
+      s += T(m, y, label, { size: Math.min(3.5, (3.5 * (lab - 4)) / textWidth(label, 3.5, !!strong)),          // a long label never runs into the figures
+        fill: strong ? C.ink : C.mute, bold: !!strong });
       shown.forEach((o, i) => { const v = get(o); s += T(cx(i), y, cut(v, 3.6, cw, true), { size: 3.6, bold: !!strong, fill: label.endsWith('not met') && v !== 'none' ? C.bad : C.ink }); });
       s += L(m, y + rh * 0.32, w - m, y + rh * 0.32); y += rh;
     }
-    pages.push(page(ctx, shown.length > 1 ? 'The options compared' : 'The scheme in figures', s));
+    const better = !hideFinance && betterThan(all, chosen);
+    if (better && y < h - 15) s += T(m, y + 0.6, cut(`${better.name} is worth more for the land: AED ${aed(better.r.residualLand)}${better.blocking.length ? `, but ${better.blocking.length} of its checks are not met` : ' and meets the limits'}.`, 3.3, W), { size: 3.3, fill: C.ink });
+    pages.push(page(ctx, shown.length > 1 ? `The options compared${all.options.length > shown.length ? `: ${shown.length} of the ${all.options.length} designs` : ''}` : 'The scheme in figures', s));
   }
 
   // 3. The scheme
@@ -311,33 +340,44 @@ export function buildReport(project, rows, { pictures = {}, cover = null, recomm
     const pw = 150, top = 28, ph = h - 19 - top - 8;
     let s = sitePlan(project, D, m, top, pw, ph), kx = m;
     const uses = [...new Set(D.masses.map((k) => k.m.use))];
-    for (const u of uses) { s += R(kx, top + ph + 3.4, 3.4, 3.4, USE_COL[u] || '#bbb') + T(kx + 5, top + ph + 6.3, USES[u]?.label || u, { size: 3.1 }); kx += 9 + textWidth(USES[u]?.label || u, 3.1); }
+    for (const u of uses) { s += R(kx, top + ph + 3.4, 3.4, 3.4, USE_COL[u] || '#bbb') + T(kx + 5, top + ph + 6.3, useName(u), { size: 3.1 }); kx += 9 + textWidth(useName(u), 3.1); }
     s += L(kx + 1, top + ph + 5.2, kx + 8, top + ph + 5.2, C.bad, 0.4) + T(kx + 10, top + ph + 6.3, 'Setback line', { size: 3.1 });
     const x = m + pw + 12, cw = W - pw - 12;
     const a = table(x, top + 4, [cw * 0.52, cw * 0.48], [
-      ['Plot area', `${area(D.plotArea)}`], ['Gross floor area (GFA)', `${area(D.gfa)}`], ['Net area', `${area(D.nia)}`],
-      ['Buildings', n0(D.masses.filter((k) => k.m.base < 0.1).length)], ['Open space at ground', `${area(D.plotArea - D.footprint)} (${n0(D.openSpace)}%)`],
+      ['Plot area', `${area(D.plotArea)}`], ['Gross floor area (GFA)', `${area(D.gfa)}`], ['Net area', `${area(D.nia)}, ${efficiency(D)}`],
+      ...(D.gfaByUse?.retail ? [['Shops, GFA', area(D.gfaByUse.retail)]] : []), ['Buildings', n0(buildingsOf(D.masses).length)], ['Open space at ground', `${area(D.plotArea - D.footprint)} (${n0(D.openSpace)}%)`],
       ['Parking planned / needed', `${n0(D.parking.provided)} / ${n0(D.parking.required)}`], ['Basement levels', Number.isFinite(D.parking.basements) ? n0(D.parking.basements) : 'does not fit'],
-    ].map((cells) => ({ cells })));
+    ].map((cells) => ({ cells })), { size: 3.3, rh: 5.6 });
     s += a.svg;
-    let y = a.y + 6;
+    let y = a.y + 3.5;
     const mix = UNIT_TYPES.map((t) => [t.label, Number(D.mix?.[t.key]) || 0]).filter((t) => t[1]), most = Math.max(1, ...mix.map((t) => t[1]));
     if (mix.length) {
-      s += T(x, y, 'Homes by type', { size: 4.2, bold: true, fill: C.deep }); y += 6.5;
+      s += T(x, y, 'Homes by type', { size: 4, bold: true, fill: C.deep }); y += 5.6;
       for (const [label, c] of mix) {
         const bw = (cw - 52) * (c / most);
-        s += T(x, y, label, { size: 3.5 }) + R(x + 22, y - 3.2, bw, 4.2, USE_COL.residential) + T(x + 24.5 + bw, y, `${n0(c)}  (${n0((100 * c) / D.units)}%)`, { size: 3.5 });
-        y += 6.6;
+        s += T(x, y, label, { size: 3.3 }) + R(x + 22, y - 2.9, bw, 3.7, USE_COL.residential) + T(x + 24.5 + bw, y, `${n0(c)}  (${n0((100 * c) / D.units)}%)`, { size: 3.3 });
+        y += 5.2;
       }
-      s += T(x, y + 0.5, `Average home ${area(D.masses.flatMap((k) => k.floorData || []).filter((f) => f.use === 'residential').reduce((t, f) => t + f.nia, 0) / D.units)} net`, { size: 3.3, fill: C.mute });
+      s += T(x, y + 0.5, `Average home ${area(D.masses.flatMap((k) => k.floorData || []).filter((f) => f.use === 'residential').reduce((t, f) => t + f.nia, 0) / D.units)} net`, { size: 3.1, fill: C.mute }); y += 7;
     }
-    pages.push(page(ctx, `${blocked ? 'Scheme shown' : 'Recommended scheme'}: ${cut(chosen.name, 7.4, 150, true)}`, s));
+    const park = parkingSum(project, D);
+    if (park.rows.length) {
+      s += T(x, y, 'Parking needed', { size: 4, bold: true, fill: C.deep }); y += 5.2;
+      const rh = Math.min(4.8, (h - 27 - y) / (park.rows.length + 1)), t = table(x, y, [cw * 0.24, cw * 0.56, cw * 0.2], [...park.rows.map((q) => ({ cells: [q.label, `${inUnit(q.amount)}, ${q.rate}`, n0(q.bays, q.bays % 1 ? 1 : 0)] })), { cells: ['Total', 'rounded up', n0(park.required)], bold: true }], { size: 3, rh });
+      s += t.svg; y = t.y;
+      const own = park.rows.filter((q) => q.source === 'entered in the brief').map((q) => q.label);
+      s += para(x, y, own.length === park.rows.length ? 'Rates as entered in the brief.' : `Rates are starting values of the app, not the authority's${own.length ? `, except ${listWords(own)}, entered in the brief` : ''}.`, cw, { size: 2.9, lh: 3.9, max: 2, fill: C.mute }).svg;
+    }
+    pages.push(page(ctx, `The scheme: ${cut(chosen.name, 7.4, 150, true)}`, s));
   }
 
   // Typical floor of the building with most homes
   {
     const x = D.masses.filter((k) => k.layout?.units?.length && k.m.use !== 'parking').sort((p, q) => q.units - p.units)[0];
-    if (x) pages.push(page(ctx, `Typical floor: ${cut(x.m.name || 'Building', 7.4, 170, true)}`, floorPlan(project, D, x, m, 28, W, h - 19 - 28)));
+    if (x) pages.push(page(ctx, `Typical floor: ${cut(x.m.name || 'Building', 7.4, 170, true)}`, floorPlan(project, D, x, m, 28, W, h - 19 - 28, typicalFloor(x))));
+    // the shops on the ground, when that floor is not the one shown above
+    const g = D.masses.filter((k) => k.m.base < 0.1 && k.floorData?.[0]?.use === 'retail').sort((p, q) => q.area - p.area)[0];
+    if (g) pages.push(page(ctx, `Ground floor with shops: ${cut(g.m.name || 'Building', 7.4, 140, true)}`, floorPlan(project, D, g, m, 28, W, h - 19 - 28, 0)));
   }
 
   // 4. Money
@@ -352,7 +392,7 @@ export function buildReport(project, rows, { pictures = {}, cover = null, recomm
     ], { head: ['', 'AED'], rh: 6.6 });
     let s = t.svg, y = t.y + 4;
     const facts = [...(renting ? [['Net yearly income', `AED ${aed(r.rent.net)}`], ['Yield on cost', `${n0(r.yieldOnCostPct, 1)}%`]] : []),
-      [renting ? 'Profit on value' : 'Profit on income', `${n0(r.marginPct, 1)}%`], ['Profit on cost', `${n0(r.profitOnCostPct, 1)}%`], ['Project return (IRR, before interest)', irrText(r)],
+      [renting ? 'Profit on value' : 'Profit on income', `${n0(r.marginPct, 1)}%${!r.landKnown && r.reachable ? ' (the target)' : ''}`], ['Profit on cost', `${n0(r.profitOnCostPct, 1)}%`], ['Project return (IRR, before interest)', irrText(r)],
       [`Land value per ${unit()} of plot`, `AED ${n0(r.residualPerPlotM2 / per(), sqft ? 1 : 0)}`], [`Land value per ${unit()} of GFA`, `AED ${n0(r.residualPerGfaSqft * (sqft ? 1 : SQFT_PER_M2), sqft ? 1 : 0)}`]];
     const ft = table(m, y + 2, [lw * 0.62, lw * 0.38], facts.map((cells) => ({ cells })), { rh: 6.6 });
     s += ft.svg + T(m, ft.y + 3, 'If construction runs late', { size: 4.2, bold: true, fill: C.deep });
@@ -408,25 +448,38 @@ export function buildReport(project, rows, { pictures = {}, cover = null, recomm
     const top = 30, lw = 128, x = m + lw + 12, rw = W - lw - 12, checks = (D.checks || []).filter((c) => c.status !== 'na');
     const fails = checks.filter((c) => c.status === 'fail'), key = checks.filter((c) => c.status === 'ok' && ['Planning', 'Site', 'Parking'].includes(c.group)), others = checks.filter((c) => c.status === 'ok').length - key.length;
     let y = top, s = T(m, y, 'Checks run on this scheme', { size: 4.2, bold: true, fill: C.deep }); y += 7;
-    const list = [...fails, ...key];
+    const list = [...fails, ...key], keep = checks.some((c) => c.status === 'unverified' || c.status === 'stale') ? 40 : 0;
     let used = 0;
     for (const c of list) {
-      const f = c.status === 'fail', cells = [[c.rule, 16, 40], [inUnit(c.limit), 58, 34], [inUnit(c.value), 94, 34]].map(([t, dx, cw]) => [wrap(t, 3.2, cw).slice(0, 3), dx]);
+      const f = c.status === 'fail', cells = [[c.where && D.masses.length > 1 ? `${c.rule}: ${c.where}` : c.rule, 16, 40], [inUnit(c.limit), 58, 34], [inUnit(c.value), 94, 34]].map(([t, dx, cw]) => [wrap(t, 3.2, cw).slice(0, 3), dx]);
       const lines = Math.max(1, ...cells.map((k) => k[0].length)), rh = 2.6 + lines * 3.9;
-      if (y + rh > h - 22) break;
+      if (y + rh > h - 22 - keep) break;
       s += T(m, y, f ? 'Not met' : 'Met', { size: 3.2, bold: true, fill: f ? C.bad : C.ok });
       cells.forEach(([ls, dx], i) => ls.forEach((l, j) => { s += T(m + dx, y + j * 3.9, l, { size: 3.2, fill: i === 1 ? C.mute : C.ink }); }));
       y += rh; s += L(m, y - 4.7 + 0.4, m + lw, y - 4.7 + 0.4); used += 1;
     }
     const rest = list.length - used, restFail = Math.max(0, fails.length - used);
     if (rest + others > 0) s += T(m, y + 1, `${restFail ? `${restFail} more not met. ` : ''}${n0(rest - restFail + others)} more checks met.`, { size: 3.2, fill: C.mute });
+    // what nobody has confirmed is said on the same page: a client must not take silence for a pass
+    const open = checks.filter((c) => c.status === 'unverified' || c.status === 'stale');
+    if (open.length) {
+      y += 7; s += T(m, y, 'Not verified in this study', { size: 3.6, bold: true, fill: C.bad }); y += 5;
+      const q = para(m, y, `${open.map((c) => `${c.rule}${/^(not checked|doors are|top floor|counted in)/.test(String(c.value)) ? '' : ` (${inUnit(String(c.value))})`}`).join('; ')}.`, lw, { size: 3.2, lh: 4.3, max: 7 }); s += q.svg; y = q.y;
+    }
     y = top; s += T(x, y, 'What this study assumes', { size: 4.2, bold: true, fill: C.deep }); y += 7;
     const f = project.feasibility || {}, item = (t, o = {}) => { const q = para(x, y, t, rw, { size: 3.2, lh: 4.5, ...o }); s += q.svg; y = q.y + 1.9; };
-    item(`Planning limits are those entered in the brief: FAR ${n0(project.brief?.max_far, 2)}, coverage ${n0(project.brief?.max_coverage)}%, height ${n0(project.brief?.max_height)} m. Confirm them against the plot's affection plan.`);
+    const lim = limitsInWords(project), stops = limitedBy(project, D);
+    if (lim.entered.length) item(`Planning limits entered for this plot: ${lim.entered.join(', ')}. Confirm them against the plot's affection plan.`);
+    if (lim.assumed.length) item(`Assumed, not confirmed: ${lim.assumed.join(', ')}. These are starting values of the app. Nobody entered them for this plot.`, { bold: true, fill: C.bad });
+    if (stops) item(stops.text);
+    const off = sizesOffText(project, D, undefined, (k) => UNIT_TYPES.find((t) => t.key === k)?.label || k, area); if (off) item(off);
+    item(`Checked against: ${RULE_PRESETS[project.rules?.preset]?.label || 'custom rule values'}. A concept screening, not a code review.${project.rules?.preset === 'ibc' ? ' Construction type and the allowable height and area of IBC chapter 5 are not checked.' : ''}`);
+    const base = inUnit(basementText(project, D, undefined, { money })); if (base) item(base);
     if (project.compliance?.reference) item(`Authority reference: ${project.compliance.reference}.`);
     if (money) {
-      const rates = Object.keys(f.sale_rates || {}).length ? 'by home type, as entered' : `AED ${n0(Number(f.sale_price) / per())} per ${unit()} of net area`;
+      const rates = homeRates(project) ? 'by home type, as entered' : `AED ${n0(Number(f.sale_price) / per())} per ${unit()} of net area`;
       const income = renting ? `Yearly rent AED ${n0(r.rent.rent_aed_m2 / per())} per ${unit()} of net area` : `Sale price ${rates}`;
+      if (shopFacts(project, D)) item(renting ? 'One rent is used for homes and shops alike.' : inUnit(shopPriceText(project, D)));
       item(`${income}. Construction AED ${n0(Number(f.build_cost) / per())} per ${unit()} gross above ground and AED ${n0(Number(f.basement_cost) / per())} per ${unit()} in basements. Soft costs ${n0(Number(f.soft_pct), 1)}%, contingency ${n0(Number(f.contingency_pct), 1)}%.`);
       if (r.startingRates.length) { const q = para(x, y, `The ${listWords(r.startingRates)} ${r.startingRates.length > 1 ? 'are starting values of the program' : "is the program's starting value"}, not market data. Replace before relying on the money figures.`, rw, { size: 3.2, lh: 4.5, bold: true, fill: C.bad }); s += q.svg; y = q.y + 1.9; }
       const say = (v, [k, label, unit]) => `${label} ${n0(v[k], v[k] % 1 ? 2 : 0)}${unit.startsWith('%') ? unit : ` ${unit}`}`;

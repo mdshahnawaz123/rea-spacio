@@ -78,16 +78,16 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     const sideRows = await page.locator('#eb-comfort-table tbody tr').count();
     check(sideRows === 4, `Expected 4 facade sides, got ${sideRows}`);
 
-    // Click "Use this" on Better glass, verify project.energy.g_value updated, then Ctrl+Z undoes in 1 step
-    const beforeG = await page.evaluate(() => window.S.project.energy?.g_value ?? null);
+    // Click "Use this" on Better glass, verify the design's own energy.g_value updated, then Ctrl+Z undoes in 1 step
+    const beforeG = await page.evaluate(() => window.alt().energy?.g_value ?? null);
     await page.click('[data-idea-use="better_glass"]');
     await page.waitForTimeout(400);
-    const afterG = await page.evaluate(() => window.S.project.energy?.g_value ?? null);
+    const afterG = await page.evaluate(() => window.alt().energy?.g_value ?? null);
     check(afterG === 0.25, `Expected g_value=0.25 after Use this, got ${afterG}`);
 
     await page.keyboard.press('Control+z');
     await page.waitForTimeout(400);
-    const undoneG = await page.evaluate(() => window.S.project.energy?.g_value ?? null);
+    const undoneG = await page.evaluate(() => window.alt().energy?.g_value ?? null);
     check(undoneG === beforeG, `Expected 1-step undo to restore g_value=${beforeG}, got ${undoneG}`);
 
     // Desktop screenshot

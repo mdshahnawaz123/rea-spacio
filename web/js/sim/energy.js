@@ -13,6 +13,11 @@ export const ENERGY_FIELDS = [['u_wall', 'Wall U-value', 'W/m²K', 0.05], ['u_wi
 /** What a project may hold; server.py (_validate_energy_settings) has the same limits. */
 export const ENERGY_LIMITS = { u_wall: [0, 6], u_window: [0, 7], u_roof: [0, 6], u_floor: [0, 6], g_value: [0, 1], shading: [0, 1], ach: [0, 10], heat_sp: [0, 30], cool_sp: [10, 40] };
 
+/** The fabric and set-points of one design: its own values over those of the project (older projects hold them there). */
+export const energyOf = (project, alt) => (alt?.energy ? { ...(project?.energy || {}), ...alt.energy } : project?.energy);
+/** The project as the energy study of one design sees it. */
+export const withEnergyOf = (project, alt) => (alt?.energy ? { ...project, energy: energyOf(project, alt) } : project);
+
 /** Irradiance (W/m²) on a vertical surface facing azimuth az (rad from north) and on the roof. */
 function irradiance(sun, ghi, dni, dhi, azN) {
   if (sun.y <= 0) return { v: dhi * 0.5 + ghi * 0.2 * 0.5, h: dhi };

@@ -325,7 +325,7 @@ export function setupAtelier(api) {
     if (loadedFor !== key) { const saved = await dbGet(key); board = saved?.board ? G.deserialize(saved.board) : G.createBoard(); if (saved?.view && Number.isFinite(saved.view.k)) view = saved.view; loadedFor = key; sel = null; }
     draw();
     el.tabIndex = -1; el.focus();
-    try { const s = await api.engine(); $('#at-engine').textContent = s.online ? `Image engine: ready${s.device ? ` · ${s.device}` : ''}` : 'Image engine: not running'; $('#at-engine').title = s.online ? 'Images are generated on this computer.' : 'Start the local image engine (ComfyUI) to generate images. Everything else on the canvas works without it.'; }
+    try { const s = await api.engine(); $('#at-engine').textContent = s.online ? `Image engine: ready${s.device ? ` · ${s.device}` : ''}`  : s.words || 'Image engine: not running'; $('#at-engine').title = s.online ? 'Images are generated on this computer.' : s.words || 'Start the local image engine (ComfyUI) to generate images. Everything else on the canvas works without it.'; }
     catch { $('#at-engine').textContent = 'Image engine: not reachable'; }
   }
   function close() { if (el) el.style.display = 'none'; }

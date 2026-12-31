@@ -1,8 +1,10 @@
 """People working together on one cloud project (web version).
 
-A project stays in its owner's folder. The owner makes an invite link; a signed-in person who opens it becomes a member and
-can open and change that project, nothing else of the owner. Files (DATA is the data folder, ids are hex):
-  users/<owner>/team/<project>.json   {"members": {uid: {"name", "since"}}, "invites": {hash: {"created", "expires"}}}
+A project stays in its owner's folder. The owner makes an invite link; a signed-in person who opens it becomes a member of
+that project, nothing else of the owner. An editor can open and change it, a viewer can open and copy it. Everything about
+people, links, Confidential and deleting is the owner's alone. Files (DATA is the data folder, ids are hex):
+  users/<owner>/team/<project>.json   {"members": {uid: {"name", "since", "role"}}, "invites": {hash: {"created", "expires", "role"}}}
+                                      a member or link from before there were roles has none: that is an editor
   users/<member>/joined/<project>.json {"owner": uid}      only a pointer: access is always decided by the owner's file
   invites/<hash>.json                 {"owner", "project"}   the link itself is never stored, only its SHA-256
 """
@@ -18,6 +20,7 @@ import time
 PID, UID = re.compile(r"[a-f0-9]{12}"), re.compile(r"[a-f0-9]{32}")
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
 LIMITS = {"members": 20, "invites": 5, "days": 7, "joined": 100}
+ROLES = ("editor", "viewer")
 lock = threading.RLock()
 
 
@@ -83,6 +86,19 @@ class Team:
             return None
         return owner if uid in self.team(owner, pid)["members"] and os.path.exists(self.project_file(owner, pid)) else None
 
+    @staticmethod
+    def _role(entry):
+        """editor, viewer; a role that is not known gives the least."""
+        role = (entry or {}).get("role", "editor")
+        return role if role in ROLES else "viewer"
+
+    def role_of(self, uid, pid):
+        """owner, editor, viewer, or None when this person has no way in. The owner's file decides, nothing the person sends."""
+        owner = self.owner_of(uid, pid)
+        if owner is None or owner == uid:
+            return None if owner is None else "owner"
+        return self._role(self.team(owner, pid)["members"].get(uid))
+
     def joined(self, uid):
         folder = self._user(uid, "joined")
         out = []
@@ -94,14 +110,16 @@ class Team:
                     out.append((pid, owner))
         return out
 
-    def invite(self, owner, pid):
+    def invite(self, owner, pid, role="editor", owner_name=""):
+        if role not in ROLES:
+            raise ValueError("Unknown role.")
         with lock:
             d = self.team(owner, pid)
             if len(d["invites"]) >= LIMITS["invites"]:
                 raise ValueError("There are already 5 open invite links. Stop them first.")
             token, now = secrets.token_urlsafe(32), time.time()
             h, ends = _hash(token), now + LIMITS["days"] * 86400
-            d["invites"][h] = {"created": now, "expires": ends}
+            d["invites"][h] = {"created": now, "expires": ends, "role": role, "by": str(owner_name or "")[:60]}
             _save(self._file(owner, pid), d)
             _save(os.path.join(self.data, "invites", h + ".json"), {"owner": owner, "project": pid, "expires": ends})
         return token, ends
@@ -109,11 +127,41 @@ class Team:
     def stop_invites(self, owner, pid):
         with lock:
             d = _load(self._file(owner, pid)) or {}
-            for h in d.get("invites") or {}:
-                if re.fullmatch(r"[a-f0-9]{64}", h):
-                    _drop(os.path.join(self.data, "invites", h + ".json"))
+            self._end_links(d, d.get("invites") or {})
             d["invites"] = {}
             _save(self._file(owner, pid), d)
+
+    def _end_links(self, d, hashes):
+        for h in list(hashes):
+            (d.get("invites") or {}).pop(h, None)
+            if re.fullmatch(r"[a-f0-9]{64}", h):
+                _drop(os.path.join(self.data, "invites", h + ".json"))
+
+    def look(self, uid, token):
+        """What a link leads to, before joining: whose project it is, the role, and whether the person is in already."""
+        with lock:
+            hit = self.find(token)
+            if not hit:
+                raise LookupError("This invite link has ended. Ask for a new one.")
+            owner, pid = hit
+            link = self.team(owner, pid)["invites"][_hash(token)]
+            return {"id": pid, "owner": owner, "by": link.get("by") or "", "role": self._role(link), "mine": self.role_of(uid, pid)}
+
+    def set_role(self, owner, pid, uid, role):
+        """The owner changes what a member may do. Less than before also ends the open links that give more: they would be a way back."""
+        if role not in ROLES:
+            raise ValueError("Unknown role.")
+        with lock:
+            d = self.team(owner, pid)
+            m = d["members"].get(uid)
+            if m is None:
+                return None
+            m["role"], ended = role, []
+            if role == "viewer":
+                ended = [h for h, v in d["invites"].items() if self._role(v) == "editor"]
+                self._end_links(d, ended)
+            _save(self._file(owner, pid), d)
+            return len(ended)
 
     def find(self, token):
         """(owner, project) of a live invite link, or None."""
@@ -139,21 +187,28 @@ class Team:
             if owner == uid:
                 return pid
             d = self.team(owner, pid)
+            role = self._role(d["invites"][_hash(token)])
+            if uid in d["members"] and role == "editor" and self._role(d["members"][uid]) == "viewer":      # a stronger link lifts a viewer; a weaker one takes nothing away
+                d["members"][uid]["role"] = role
+                _save(self._file(owner, pid), d)
             if uid not in d["members"]:
                 if len(d["members"]) >= LIMITS["members"]:
                     raise ValueError("This project already has 20 people.")
                 if len(self.joined(uid)) >= LIMITS["joined"]:
                     raise ValueError("You already take part in 100 projects of others.")
-                d["members"][uid] = {"name": str(name or "Colleague")[:60], "since": time.time()}
+                d["members"][uid] = {"name": str(name or "Colleague")[:60], "since": time.time(), "role": role}
                 _save(self._file(owner, pid), d)
             _save(self._pointer(uid, pid), {"owner": owner})
             return pid
 
-    def remove(self, owner, pid, uid):
+    def remove(self, owner, pid, uid, links=False):
+        """Take a person out. links=True (the owner removes somebody): every open invite link ends too, so an old link is no way back in."""
         with lock:
             d = self.team(owner, pid)
             found = d["members"].pop(uid, None) is not None
             if found:
+                if links:
+                    self._end_links(d, d["invites"])
                 _save(self._file(owner, pid), d)
             if UID.fullmatch(uid or ""):
                 _drop(self._pointer(uid, pid))

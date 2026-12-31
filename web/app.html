@@ -12,12 +12,15 @@
 <link rel="stylesheet" href="/css/shell.css">
 <link rel="stylesheet" href="/css/finder.css">
 <link rel="stylesheet" href="/css/phases.css">
+<link rel="stylesheet" href="/css/simple.css">
+<link rel="stylesheet" href="/css/drawing.css">
 <link rel="stylesheet" href="/css/rtl.css">
 <script type="importmap">{ "imports": { "three": "/vendor/three.module.js", "three-mesh-bvh": "/vendor/three-mesh-bvh.module.js", "three-gpu-pathtracer": "/vendor/three-gpu-pathtracer.module.js", "three/examples/jsm/postprocessing/Pass.js": "/vendor/three-pass.module.js" } }</script>
 <script src="/vendor/clipper.js"></script>
 <script src="/vendor/leaflet/leaflet.js"></script>
 </head>
 <body class="spacio-theme">
+<div id="app-loading" role="status"><div class="al-box"><span class="al-spin" aria-hidden="true"></span><p data-i18n="load.opening">Opening your project…</p><p class="al-slow"><span data-i18n="load.slow">This takes longer than usual.</span> <a href="/" data-i18n="load.back">Back to projects</a></p></div></div>
 <svg xmlns="http://www.w3.org/2000/svg" id="line-icons" width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="li-question" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 115 0c0 1.7-2.5 2-2.5 3.8M12 16.8v.4"/></symbol>
   <symbol id="li-plot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7l7-3 9 4-2 11-12 1z"/><circle cx="4" cy="7" r="1.4"/><circle cx="20" cy="8" r="1.4"/></symbol>
@@ -61,6 +64,9 @@
   <symbol id="li-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol>
   <symbol id="li-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l16-8-6 17-3-7z"/></symbol>
   <symbol id="li-warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l9 16H3zM12 10v4M12 17v.5"/></symbol>
+  <symbol id="li-money" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18M7 15l4-5 4 3 5-7"/></symbol>
+  <symbol id="li-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
+  <symbol id="li-wind" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h11a3 3 0 1 0-3-3M3 14h15a3 3 0 1 1-3 3M3 19h6"/></symbol>
   <symbol id="li-columns" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h5v14H3zM10 5h4v14h-4zM16 5h5v14h-5z"/></symbol>
 </svg>
 <div class="spacio-viewport-root main">
@@ -106,11 +112,11 @@
     <button class="trans-btn" id="tool-terrace" data-shape-tool="terrace" aria-pressed="false" title="Set back or reach out the upper floors by dragging a wall (T)"><svg class="li" aria-hidden="true"><use href="#li-terrace"/></svg><span data-i18n="terrace.title">Terrace</span></button>
     <button class="trans-btn" id="tool-roof" data-shape-tool="roof" title="Change the roof: flat, gable, hip, cut hip or one slope"><svg class="li" aria-hidden="true"><use href="#li-roof"/></svg><span data-i18n="shape.roof">Roof</span></button>
     <button class="trans-btn" id="tool-facade" data-shape-tool="facade" aria-pressed="false" title="Facade: systems, glass, shading, balconies and single windows"><svg class="li" aria-hidden="true"><use href="#li-facade"/></svg><span data-i18n="fe.title">Facade</span></button>
-    <button class="trans-btn" id="tool-extrude" title="Add a storey"><svg class="li" aria-hidden="true"><use href="#li-height"/></svg><span data-i18n="edit.storey">Storey</span></button>
+    <button class="trans-btn" id="tool-extrude" title="Add a storey"><svg class="li" aria-hidden="true"><use href="#li-height"/></svg><span data-i18n="edit.storey">Add floor</span></button>
     <button class="trans-btn" id="tool-wireframe" title="See through the building"><svg class="li" aria-hidden="true"><use href="#li-eye"/></svg><span data-i18n="edit.see_through">See through</span></button>
-    <button class="trans-btn" id="tool-translate" title="Move the building"><svg class="li" aria-hidden="true"><use href="#li-move"/></svg><span data-i18n="edit.move">Move</span></button>
+    <button class="trans-btn" id="tool-translate" title="Move by a typed distance"><svg class="li" aria-hidden="true"><use href="#li-move"/></svg><span data-i18n="edit.move">Move</span></button>
     <button class="trans-btn" id="tool-scale" title="Make the footprint larger"><svg class="li" aria-hidden="true"><use href="#li-scale"/></svg><span data-i18n="edit.scale">Enlarge</span></button>
-    <button class="trans-btn" id="tool-rotate" title="Turn by 45 degrees"><svg class="li" aria-hidden="true"><use href="#li-rotate"/></svg><span data-i18n="edit.rotate">Turn</span></button>
+    <button class="trans-btn" id="tool-rotate" title="Turn by any angle"><svg class="li" aria-hidden="true"><use href="#li-rotate"/></svg><span data-i18n="edit.rotate">Turn</span></button>
     <button class="trans-btn" id="tool-mirror" title="Mirror the footprint"><svg class="li" aria-hidden="true"><use href="#li-mirror"/></svg><span data-i18n="edit.mirror">Mirror</span></button>
     <button class="trans-btn danger" id="tool-delete" title="Delete the selected building"><svg class="li" aria-hidden="true"><use href="#li-trash"/></svg><span data-i18n="edit.delete">Delete</span></button>
   </div>
@@ -118,14 +124,14 @@
   <!-- Top bar: project, figures, design options, Quick start and Money are always in view; the rest is in the menu -->
   <header class="spacio-top-bar" id="spacio-top-bar">
     <div class="top-left-section">
-      <a class="spacio-logo-badge" href="/" title="ArchiTwin Concept Dashboard" data-i18n-title="top.dashboard">
-        <svg viewBox="0 0 24 24" class="logo-svg"><circle cx="12" cy="12" r="10" fill="#2563eb"/><path d="M12 7v5m0 3v2" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>
+      <a class="spacio-logo-badge" href="/" title="All projects" aria-label="All projects" data-i18n-title="menu.projects">
+        <svg class="li" aria-hidden="true" style="width:24px;height:24px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7M5.500 9.500V20h13V9.500M10 20v-6h4v6"/></svg>
       </a>
 
       <div class="project-pill" id="project-selector">
         <div class="project-title-group">
-          <input class="pname-input" id="pname" dir="auto" title="Click to rename project" data-i18n-title="top.rename" value="Default (copy)">
-          <span class="project-meta" id="project-meta"><span class="save-status" id="save">Saved</span></span>
+          <input class="pname-input" id="pname" dir="auto" title="Click to rename project" data-i18n-title="top.rename" value="">
+          <span class="project-meta" id="project-meta"><span class="save-status" id="save"></span><span class="sr-only" id="save-live" role="status"></span></span>
           <span class="project-sub" id="project-sub-label" dir="auto" hidden>untitled</span>
         </div>
       </div>
@@ -192,6 +198,7 @@
     <button type="button" id="btn-quick-start" data-open-quick title="From plot size to building options and land value on one short form" data-i18n-title="top.quick_title" data-i18n="top.quick">Quick start</button>
     <button type="button" id="btn-help" title="Searchable help for every main tool" data-i18n="help.button">Help</button>
     <button class="btn-upgrade primary" id="btn-upgrade" data-open-money title="What the land is worth, whether each design pays, and the client report" data-i18n-title="top.money_title" data-i18n="top.money_report">Money and report</button>
+    <button type="button" id="phone-share"><svg class="li" aria-hidden="true"><use href="#li-send"/></svg><span data-i18n="menu.share">Share</span></button>
     <button type="button" id="tools-more" aria-label="Menu" aria-expanded="false" aria-controls="top-tools"><svg class="li" aria-hidden="true"><use href="#li-more"/></svg><span data-i18n="top.menu">Menu</span></button>
     <div class="top-right-section" id="top-tools">
       <div class="search-location-box" id="top-search-box">
@@ -249,7 +256,7 @@
       <span data-i18n="nav.map">Map</span>
     </button>
 
-    <button class="spacio-dock-btn" data-drawer="ai-chat" title="Local AI Assistant (Qwen3-14B / DeepSeek Harness)">
+    <button class="spacio-dock-btn" data-drawer="ai-chat" title="Local AI assistant: needs an AI model on this computer">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/></svg>
       <span>AI</span>
     </button>
@@ -458,6 +465,7 @@
 
       <!-- Plot corners, edge lengths, road edges, plot by dimensions (filled by app.js) -->
       <div class="drawer-card" id="plot-edit-card"></div>
+      <button type="button" class="btn" id="plot-new-shape" style="width:100%; min-height:40px;" data-i18n="plot.draw_new">Draw a new plot instead</button>
 
       <!-- Curved Parcel Presets & AI Multi-Option Generator -->
       <div class="drawer-card" style="background: linear-gradient(180deg, #f5f3ff 0%, #ffffff 100%); border: 1px solid #c4b5fd;">
@@ -701,38 +709,13 @@
     </div>
   </div>
 
-  <!-- Drawer 5: openBIM & Interoperability -->
-  <div class="floating-drawer" id="drawer-interop" style="display: none; width: 330px;">
+  <!-- Drawer 5: Export, all formats on one screen (filled by app.js) -->
+  <div class="floating-drawer" id="drawer-interop" style="display: none; width: 400px;">
     <div class="drawer-header">
-      <span class="drawer-title">BIM & CAD Handoff</span>
+      <span class="drawer-title" data-i18n="export.title">Export</span>
       <button class="close-btn" data-close-drawer aria-label="Close"><svg class="li" aria-hidden="true"><use href="#li-close"/></svg></button>
     </div>
-    <div class="drawer-body">
-      <div class="drawer-card">
-        <div class="drawer-card-title">openBIM IFC 4.0</div>
-        <p class="asset-card-desc">Exports concept IFC 4.0 massing, storeys, spaces, and slabs for review and import into BIM tools (Revit, ArchiCAD, BlenderBIM). Verified via internal subset checker; receiving-application coordination pending independent validation.</p>
-        <button class="btn-asset-primary" id="btn-export-ifc" style="width: 100%;">Download IFC 4.0</button>
-      </div>
-      <div class="drawer-card">
-        <div class="drawer-card-title">Lightweight .bim & DXF</div>
-        <p class="asset-card-desc">Fast CAD line geometry and tabular feasibility spreadsheets.</p>
-        <div class="row" style="gap:6px;">
-          <button class="btn-asset-primary" id="btn-export-dotbim" style="flex:1;">.bim</button>
-          <button class="btn-asset-primary" id="btn-export-dxf" style="flex:1;">DXF</button>
-          <button class="btn-asset-primary" id="btn-export-xlsx" style="flex:1;">Excel</button>
-        </div>
-      </div>
-      <div class="drawer-card">
-        <div class="drawer-card-title">3D Mesh, CAD & Project File</div>
-        <p class="asset-card-desc">Universal 3D geometry and complete project backup.</p>
-        <div class="row" style="gap:6px; margin-bottom:6px;">
-          <button class="btn-asset-primary" id="btn-export-obj" style="flex:1;">OBJ</button>
-          <button class="btn-asset-primary" id="btn-export-3dm" style="flex:1;">Rhino</button>
-          <button class="btn-asset-primary" id="btn-export-json" style="flex:1;">JSON</button>
-        </div>
-        <button class="btn-asset-primary" id="btn-export-sheets" style="width:100%; background:#1e293b;">A3 Drawing Sheets (PDF/DXF)</button>
-      </div>
-    </div>
+    <div class="drawer-body" id="export-screen"></div>
   </div>
 
   <!-- Drawer 6: Map -->
@@ -760,9 +743,10 @@
     </div>
     <div style="padding:8px 12px;border-bottom:1px solid #e2e8f0;background:#f8fafc;font-size:11.5px;display:flex;flex-direction:column;gap:6px;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-        <span id="ai-chat-status" style="font-weight:600;color:#475569;">Checking local AI…</span>
+        <span id="ai-chat-status" data-no-i18n role="status" style="font-weight:600;color:#475569;">…</span>
         <a href="http://127.0.0.1:3080" target="_blank" rel="noopener" style="font-size:11px;color:#2563eb;text-decoration:none;">Open Harness ↗</a>
       </div>
+      <p style="margin:0;color:#475569;line-height:1.4;" data-i18n="local.what">Needs an AI model that runs on this computer. ArchiTwin sends your project only to the address below. Changes wait for your approval.</p>
       <div style="display:flex;gap:6px;">
         <input id="ai-chat-url" type="text" value="http://127.0.0.1:8080" aria-label="Local AI URL" style="flex:1;font-size:11px;padding:3px 6px;border:1px solid #cbd5e1;border-radius:5px;" />
         <input id="ai-chat-model" type="text" value="qwen3-14b" aria-label="Model ID" style="width:96px;font-size:11px;padding:3px 6px;border:1px solid #cbd5e1;border-radius:5px;" />

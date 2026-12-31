@@ -32,11 +32,11 @@ const ok = (n) => console.log('  ok', n);
       assert.ok(Math.abs(at[0] - 25.0805) < 1e-3 && Math.abs(at[1] - 55.1403) < 1e-3 && /Second/.test(at[2]), JSON.stringify(at)); ok(`${tag}: the chosen address opens the map there`);
       const hidden = await page.evaluate(() => [...document.querySelectorAll('.maptools button, .leaflet-control-zoom a')].filter((x) => x.offsetParent).filter((x) => { const r = x.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !x.contains(e); }).map((x) => x.textContent.trim()));
       if (process.env.SPACIO_SHOTS) await page.screenshot({ path: `${process.env.SPACIO_SHOTS}/map-${tag}.png` });
-      assert.deepEqual(hidden, [], 'map buttons covered by something else'); ok(`${tag}: every map button can be pressed`);
+      assert.deepEqual(hidden, [], `map buttons covered by something else: ${JSON.stringify(hidden)}`); ok(`${tag}: every map button can be pressed`);
       if (wide) {
         await page.locator('.maptools [data-a="draw"]').click();
         for (const [x, y] of [[600, 350], [800, 350], [800, 500], [600, 500]]) { await page.mouse.click(x, y); await page.waitForTimeout(350); }
-        await page.locator('.maptools [data-a="finish"]').click(); await page.waitForTimeout(2500);
+        await page.locator('.maptools [data-a="finish"]').click(); await page.locator('.modal-bg .btn.primary').click(); /* Replace: the sample has designs */ await page.waitForTimeout(2500);
         const s = await page.evaluate(() => ({ n: S.project.site.plot.length, o: S.project.site.origin })); assert.equal(s.n, 4); assert.ok(Math.abs(s.o.lat - 25.08) < 0.01); ok('a plot drawn on the map becomes the site');
         await page.locator('.maptools [data-a="close"]').click(); await page.waitForTimeout(400);
         const under = () => page.evaluate(() => { const g = window.scene?.groundMap ?? S.scene?.groundMap; return { on: document.getElementById('gmap-under').getAttribute('aria-pressed'), credit: (() => { const e = document.getElementById('gmap-credit'), r = e.getBoundingClientRect(); return r.width > 40 && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === e; })() }; });
@@ -45,8 +45,8 @@ const ok = (n) => console.log('  ok', n);
         if (process.env.SPACIO_SHOTS) await page.screenshot({ path: `${process.env.SPACIO_SHOTS}/map-under.png` });
         await press(); assert.deepEqual(await under(), { on: 'false', credit: false }); ok('street map under the model: on with its source shown, and off');
         if (!LIVE) { tiles = "off"; await page.evaluate(() => { S.project.site.origin.lat += 0.2; }); await page.evaluate(() => document.getElementById('gmap-under').click()); await page.waitForFunction(() => [...document.querySelectorAll('.toast, #toast')].some((t) => /could not be loaded/.test(t.textContent)), null, { timeout: 10000 }); await page.waitForTimeout(1500); assert.equal((await under()).on, 'false'); ok('no internet: says so and stays off'); }
-        await page.evaluate(() => { S.project.site.origin = null; }); await press(); assert.equal((await under()).on, 'false'); ok('a plot without a map position is refused');
-        await page.evaluate(() => document.getElementById('btool-terrain').click()); const t1 = await page.evaluate(() => !!S.project.site.terrain);
+        await page.evaluate(() => { S.project.site.origin = null; }); await press(); assert.equal((await under()).on, 'false'); await page.click('#site-place [data-sp="cancel"]'); ok('a plot without a map position is asked for its place');
+        await page.evaluate(() => document.getElementById('btool-terrain').click()); await page.click('.modal-bg .btn.primary'); await page.waitForTimeout(500); const t1 = await page.evaluate(() => !!S.project.site.terrain);
         await page.keyboard.press('Control+z'); await page.waitForTimeout(500); assert.notEqual(await page.evaluate(() => !!S.project.site.terrain), t1); ok('the sample slope can be undone');
         for (const k of ['dock-btn-chatbot', 'btn-top-ai']) assert.equal(await page.evaluate((i) => getComputedStyle(document.getElementById(i)).display, k), 'none', k); ok('AI chat is not offered while AI is off');
       }

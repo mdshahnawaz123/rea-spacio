@@ -117,7 +117,7 @@ export function mountEnergyBalancePanel({ S, getEnergyInputs, runEnergyStudy, pu
         renderPanel();
         return;
       }
-      const data = evaluateEnergyIdeas(inp.masses, inp.clim, S.project, inp.lat, {
+      const data = evaluateEnergyIdeas(inp.masses, inp.clim, inp.project || S.project, inp.lat, {
         overrides: ideaOverrides,
         comfortLimitC,
       });
@@ -285,7 +285,7 @@ export function mountEnergyBalancePanel({ S, getEnergyInputs, runEnergyStudy, pu
         if (!idea) return;
         const val = ideaOverrides[idea.id] !== undefined ? ideaOverrides[idea.id] : idea.assumption;
         pushUndo();
-        commitIdeaToProject(S.project, idea, val);
+        commitIdeaToProject(S.project, idea, val, S.project.alternatives?.find((a) => a.id === S.altId) || null);
         if (S.analysis.energy) S.analysis.energy.hash = 'changed';
         markDirty();
         commit?.();

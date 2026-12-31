@@ -1,0 +1,77 @@
+/* Drawing bar, live lengths, undo and redo, the message with an Undo button, and the Move and turn bar. */
+.draw-bar { position: absolute; z-index: 1200; top: 80px; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(640px, calc(100vw - 210px)); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; padding: 8px 12px; background: #fff; color: #10252b; border: 1px solid #d5dce5; border-radius: 12px; box-shadow: 0 10px 30px rgba(20, 30, 40, .2); font-size: 14px; line-height: 1.35; }
+.draw-bar[hidden] { display: none; }
+.draw-bar p { margin: 0; flex: 1 1 100%; text-align: center; }
+.draw-bar .db-live { font-weight: 700; font-variant-numeric: tabular-nums; }
+.draw-bar form { display: flex; align-items: center; gap: 6px; margin: 0; }
+.draw-bar input { width: 78px; min-height: 40px; font: inherit; font-size: 16px; padding: 4px 8px; border: 1px solid #9fb0bd; border-radius: 8px; text-align: start; }
+.draw-bar button, .move-bar button { min-height: 40px; min-width: 40px; padding: 0 12px; font: inherit; border: 1px solid #c5d0d9; border-radius: 8px; background: #f7f9fa; color: #10252b; cursor: pointer; }
+.draw-bar .go, .move-bar .go { background: #0f4c4a; border-color: #0f4c4a; color: #fff; }
+.draw-bar :is(button, input):focus-visible, .move-bar :is(button, input):focus-visible, .undo-toast button:focus-visible, .undo-btn:focus-visible { outline: 3px solid #2f80ed; outline-offset: 2px; }
+.draw-tags { position: absolute; inset: 0; z-index: 4; pointer-events: none; overflow: hidden; direction: ltr; }
+.draw-tag { position: absolute; transform: translate(-50%, -50%); width: max-content !important; height: auto !important; margin: 0 !important; padding: 2px 7px; border: 0; border-radius: 6px; background: #10252b; color: #fff; font: 600 13px/1.4 system-ui, sans-serif; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.draw-tag.at { transform: translate(18px, -34px); background: #a21a78; }
+.draw-tag-box { background: none; border: 0; width: 0 !important; height: 0 !important; overflow: visible; }
+.mapwrap .draw-bar { top: 122px; }
+.mapwrap:has(#site-start) .draw-bar { left: auto; inset-inline: 490px 92px; margin-inline: auto; transform: none; max-width: 640px; }
+.mapwrap .leaflet-control-scale { margin-bottom: 96px; }
+.mapwrap .leaflet-control-scale-line { font-size: 13px; line-height: 1.5; border-width: 2px; color: #10252b; background: rgba(255, 255, 255, .85); }
+.plot-turn { width: 34px !important; height: 34px !important; margin: -17px 0 0 -17px !important; border-radius: 50%; border: 3px solid #0f4c4a; background: #fff; cursor: grab; touch-action: none; }
+.plot-turn::after { content: '⟳'; display: grid; place-items: center; height: 100%; font-size: 18px; color: #0f4c4a; }
+
+.undo-btn { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 40px; min-width: 40px; padding: 0 9px; border: 1px solid #d5dce5; border-radius: 8px; background: #fff; color: #1e3a5f; font: 600 13px inherit; font-family: inherit; cursor: pointer; }
+.undo-btn:disabled { opacity: .45; cursor: default; }
+.undo-btn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+html[dir="rtl"] .undo-btn svg { transform: scaleX(-1); }
+.undo-pair { display: flex; gap: 4px; flex: 0 0 auto; }
+@media (min-width: 1081px) and (max-width: 1399px) { .undo-btn span { display: none; } }
+
+.undo-toast { position: fixed; z-index: 4000; bottom: 150px; left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; width: max-content; max-width: min(620px, calc(100vw - 24px)); padding: 6px 8px 6px 16px; border-radius: 10px; background: #11202a; color: #fff; font-size: 14px; line-height: 1.4; box-shadow: 0 8px 26px rgba(0, 0, 0, .3); }
+.undo-toast span { flex: 1 1 auto; }
+.undo-toast button { min-height: 40px; min-width: 40px; padding: 0 12px; border: 1px solid #6d8290; border-radius: 8px; background: none; color: #fff; font: 600 14px inherit; font-family: inherit; cursor: pointer; }
+.undo-toast .u { background: #fff; border-color: #fff; color: #10252b; }
+
+.move-bar { position: fixed; z-index: 60; top: 140px; left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; width: max-content; max-width: calc(100vw - 200px); padding: 8px 12px; background: #fff; color: #10252b; border: 1px solid #d5dce5; border-radius: 12px; box-shadow: 0 10px 30px rgba(20, 30, 40, .2); font-size: 14px; }
+.move-bar[hidden] { display: none; }
+.move-bar form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; }
+.move-bar label { display: inline-flex; align-items: center; gap: 5px; }
+.move-bar input { width: 72px; min-height: 40px; font: inherit; font-size: 16px; padding: 4px 6px; border: 1px solid #9fb0bd; border-radius: 8px; }
+.move-bar p { margin: 0; flex: 1 1 100%; text-align: center; color: #47555f; font-size: 13px; }
+body.move-on #face-range { display: none !important; }
+body:has(#shape-chooser[style*="flex"]) #next-step { bottom: 150px; }
+#shape-chooser button { min-height: 40px; min-width: 40px; }
+@media (max-width: 760px) {
+  .draw-bar { top: 176px; max-width: none; width: calc(100vw - 16px); padding: 6px 8px; gap: 5px 8px; font-size: 13px; }
+  .mapwrap .draw-bar { top: 192px; }
+  .mapwrap:has(#site-start) .draw-bar { inset-inline: 8px; max-width: none; }
+  .undo-toast { bottom: 120px; width: calc(100vw - 24px); }
+  .undo-pair { position: fixed; z-index: 30; top: 130px; inset-inline-end: 8px; }
+  .undo-btn span { display: none; }
+  .undo-btn { box-shadow: 0 2px 8px rgba(0, 0, 0, .14); }
+  .move-bar { top: 188px; max-width: none; width: calc(100vw - 12px); }
+  .mapwrap .leaflet-control-scale { margin-bottom: 10px; }
+}
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#site-place { position: absolute; z-index: 1100; top: 122px; inset-inline-start: 92px; width: min(380px, calc(100vw - 24px)); display: grid; gap: 10px; padding: 18px; background: #fff; color: #10252b; border-radius: 14px; box-shadow: 0 12px 40px rgba(20, 30, 40, .22); font-size: 14px; }
+#site-place h2 { margin: 0; font-size: 20px; color: #10483f; }
+#site-place p { margin: 0; line-height: 1.45; }
+#site-place form, .sp-turn, .sp-acts { display: flex; align-items: center; gap: 8px; }
+.sp-turn[hidden] { display: none; }
+#site-place :is(input, .btn) { min-height: 40px; }
+#site-place input[type="search"] { flex: 1; min-width: 0; }
+#site-place #spAngle { width: 76px; font-size: 16px; }
+#site-place .ss-list { display: grid; gap: 6px; max-height: 200px; overflow: auto; }
+#site-place .ss-list:empty { display: none; }
+#site-place .ss-place { min-height: 40px; text-align: start; padding: 9px 10px; border: 1px solid #d9dfe3; border-radius: 8px; background: #f8faf9; cursor: pointer; font: inherit; }
+#site-place .sp-acts .primary { flex: 1; justify-content: center; }
+.mapwrap:has(#site-place) .maptools > :not([data-a="close"], [data-a="basemap"]) { display: none !important; }
+@media (max-width: 760px) { #site-place { top: auto; bottom: 74px; inset-inline: 12px; width: auto; padding: 12px 14px; gap: 8px; } #site-place h2 { font-size: 17px; } }
+@media (max-width: 760px) {
+  body:has(.mapwrap:not([style*="none"])) .undo-pair { display: none; }
+  .move-bar p { display: none; }
+  .undo-toast { flex-wrap: nowrap; } .undo-toast span { flex: 1 1 0; }
+  #site-start.drawing :is(h2, .ss-list) { display: none; }
+  .mapwrap .leaflet-bottom.leaflet-left { top: 292px; bottom: auto; } .mapwrap .leaflet-control-scale { margin-top: 0; }
+}
+/* phone map: the project name above already says it is the sample */
+@media (max-width: 760px) { body:has(.mapwrap:not([style*="none"])) #spacio-sample-badge { display: none; } }

@@ -24,19 +24,19 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     await page.goto(`${base}/app.html?p=${demo.project_id}`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.S?.project?.alternatives?.length && window.S?.D && window.S?.scene, null, { timeout: 60000 });
     await page.evaluate(() => document.getElementById('spacio-first-run-guide')?.remove());
-    await page.click('#dock-btn-money');
+    await page.click('#btn-all-tools'); await page.click('#dock-btn-money');
     await page.click('#apShare button');
     check(/money figures are included/.test(await page.textContent('.modal')), 'says that money is included');
     await page.screenshot({ path: path.join(out, 'share_dialog.png') });
     await page.click('.modal .btn.primary');
-    await page.waitForFunction(() => /Link copied/.test(document.querySelector('.toast')?.textContent || ''), null, { timeout: 60000 });
-    const url = await page.evaluate(() => navigator.clipboard.readText());
+    await page.click('[data-share="copy"]', { timeout: 60000 }); await page.waitForFunction(() => /Link copied/.test(document.querySelector('.share-said')?.textContent || ''), null, { timeout: 60000 });      // the link comes in a box with Send and Copy link
+    const url = await page.evaluate(() => navigator.clipboard.readText()); await page.keyboard.press('Escape');
     check(/\/s\/[A-Za-z0-9_-]{43}$/.test(url), `link: ${url}`);
     // the client: no account, phone
     const client = await browser.newContext({ viewport: { width: 390, height: 800 } }), view = await client.newPage();
     await view.goto(url);
     const seen = await view.evaluate(async () => { const im = [...document.images]; await Promise.all(im.map((i) => i.decode())); return { n: im.length, drawn: im.every((i) => i.naturalWidth > 0), wide: document.documentElement.scrollWidth > innerWidth, apps: !!window.S }; });
-    check(seen.n === 6 && seen.drawn && !seen.wide && !seen.apps, `client view: ${JSON.stringify(seen)}`);
+    check(seen.n === 7 && seen.drawn && !seen.wide && !seen.apps, `client view: ${JSON.stringify(seen)}`);
     await view.screenshot({ path: path.join(out, 'share_phone.png') });
     await view.setViewportSize({ width: 1200, height: 900 }); await view.screenshot({ path: path.join(out, 'share_wide.png') });
     await view.setViewportSize({ width: 390, height: 800 });

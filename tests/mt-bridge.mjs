@@ -45,11 +45,11 @@ function outline(over = {}) {
 // 1. the contract is checked before anything is read
 {
   eq(B.contractProblem(outline()), null, 'a matching contract is accepted');
-  ok(B.contractProblem(outline({ contract: 2 })).includes('Update REA Spacio'), 'a newer Masterplan Twin says update REA Spacio');
-  ok(B.contractProblem(outline({ contract: 0 })).includes('Update Masterplan Twin'), 'an older one says update Masterplan Twin');
+  ok(B.contractProblem(outline({ contract: 2 })).includes('Update ArchiTwin Concept'), 'a newer Masterplan Twin says update REA Spacio');
+  ok(B.contractProblem(outline({ contract: 0 })).includes('Update ArchiTwin Hub'), 'an older one says update Masterplan Twin');
   ok(B.contractProblem({}).includes('does not say'), 'no contract at all');
   ok(B.contractProblem(null).includes('No outline'), 'nothing returned');
-  assert.throws(() => B.outlineToMasses(outline({ contract: 9 })), /Update REA Spacio/); checks++;
+  assert.throws(() => B.outlineToMasses(outline({ contract: 9 })), /Update ArchiTwin Concept/); checks++;
   eq(B.outlineSummary(outline({ contract: 9 })).ok, false, 'the summary refuses it too');
 }
 

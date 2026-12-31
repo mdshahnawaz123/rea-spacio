@@ -30,7 +30,7 @@ const near = (a, b, tol, msg) => check(Math.abs(a - b) <= tol, `${msg}: ${a} vs 
     const undo = async () => { await page.evaluate(() => document.getElementById('vp').dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }))); await wait(500); }, whole = await parts(), undos = () => page.evaluate(() => S.undo.length);
     const onWall = (k) => px(43, 20, 3.4 * k + 1.7);
 
-    await page.click('#btool-terrace'); check(await page.getAttribute('#btool-terrace', 'aria-pressed') === 'true', 'the tool is on'); check(/Point at the floor/.test(await page.textContent('#face-range')), 'and says what to do');
+    await page.click('#btn-all-tools'); await page.click('#btool-terrace'); check(await page.getAttribute('#btool-terrace', 'aria-pressed') === 'true', 'the tool is on'); check(/Point at the floor/.test(await page.textContent('#face-range')), 'and says what to do');
     let a = await onWall(5), b = await px(43, 26.5, 3.4 * 5 + 1.7); await page.mouse.move(a[0] - 3, a[1]); await page.mouse.move(...a); await wait(); check((await state()).from === 5, 'the top floor is marked under the pointer'); await shot('hover');
     // drag the top floor 6.5 m in: figures while it moves, nothing changed yet
     let u = await undos(); await page.mouse.down(); await page.mouse.move((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, { steps: 4 }); await page.mouse.move(...b, { steps: 5 }); await wait(); let s = await state(); near(s.depth, -6.5, 0.51, 'depth'); near(s.plan.terrace, 46 * -s.depth, 0.1, 'terrace area');
@@ -49,7 +49,7 @@ const near = (a, b, tol, msg) => check(Math.abs(a - b) <= tol, `${msg}: ${a} vs 
     await page.mouse.click(...(await onWall(3))); await page.fill('#tb-depth', '3'); await page.keyboard.press('Enter'); await wait(900); const up = await px(43, 23, 3.4 * 5 + 1.7); await page.mouse.click(...up); await wait(200); await page.fill('#tb-depth', '4'); await page.keyboard.press('Enter'); await wait(900);
     check(await parts() === JSON.stringify([[0, 3, 1196], [10.2, 2, 1058], [17, 1, 874]]), 'two steps: ' + await parts()); await shot('two');
     await page.evaluate(() => document.getElementById('vp').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))); check(await page.getAttribute('#btool-terrace', 'aria-pressed') === 'false', 'Escape ends the tool');
-    await page.click('#btool-pushpull'); await page.click('#btool-terrace'); check(!(await page.evaluate(() => S.scene.facesMode)), 'one tool at a time');
+    await page.click('#btn-all-tools'); await page.click('#btool-pushpull'); await page.click('#btn-all-tools'); await page.click('#btool-terrace'); check(!(await page.evaluate(() => S.scene.facesMode)), 'one tool at a time');
     await page.evaluate(async () => { const i = await import('/js/i18n.js'); await i.setLocale('ar'); window.refresh(); }); await wait(700); await page.mouse.click(...(await px(43, 20, 5))); await wait(300); check(!/[A-Za-z]{3}/.test(await text()), 'Arabic: ' + await text()); await shot('arabic'); await page.evaluate(async () => { const i = await import('/js/i18n.js'); await i.setLocale('en'); });
     await page.waitForFunction(() => !S.dirty && !S.saving, null, { timeout: 20000 });
 

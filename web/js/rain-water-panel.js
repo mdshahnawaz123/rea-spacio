@@ -279,18 +279,18 @@ export function mountRainWater({ S, scene, toast }) {
           <label style="font-size:11.5px;color:#475569">${H(tr('rain.allowed_out', 'Max leaving plot (m³)'))}
             <input class="rw-input" id="rw-allowed" type="number" min="0" step="1" value="${H(allowedLeavingStr)}" placeholder="${H(tr('rain.allowed_placeholder', 'Optional limit…'))}">
           </label>
-          <label style="font-size:11.5px;color:#475569">${H(tr('rain.tank_depth', 'Tank depth (m)'))} <span style="color:#94a3b8">(${H(tr('rain.assumption', 'assumption'))})</span>
+          <label style="font-size:11.5px;color:#475569">${H(tr('rain.tank_depth', 'Tank depth (m)'))} <span style="color:#64748b">(${H(tr('rain.assumption', 'assumption'))})</span>
             <input class="rw-input" id="rw-tank-depth" type="number" min="0.2" max="10" step="0.2" value="${H(tankDepthStr)}">
           </label>
         </div>
         <details style="font-size:12px">
           <summary style="cursor:pointer;font-weight:600;color:#334155">${H(tr('rain.runoff_title', 'Runoff share by surface (editable assumptions)'))}</summary>
           <div class="rw-grid" style="margin-top:6px">
-            <label style="font-size:11px;color:#475569">${H(tr('rain.bare_ground', 'Ground today (bare)'))} <span style="color:#94a3b8">(${H(tr('rain.assumption', 'assumption'))})</span>
+            <label style="font-size:11px;color:#475569">${H(tr('rain.bare_ground', 'Ground today (bare)'))} <span style="color:#64748b">(${H(tr('rain.assumption', 'assumption'))})</span>
               <input class="rw-input" id="rw-bare" type="number" min="0" max="1" step="0.05" value="${bareRunoff}">
             </label>
             ${SURFACE_KEYS.map(([k, en]) => `
-              <label style="font-size:11px;color:#475569">${H(tr(`rain.surf_${k}`, en))} <span style="color:#94a3b8">(${H(tr('rain.assumption', 'assumption'))})</span>
+              <label style="font-size:11px;color:#475569">${H(tr(`rain.surf_${k}`, en))} <span style="color:#64748b">(${H(tr('rain.assumption', 'assumption'))})</span>
                 <input class="rw-input" data-rw-runoff="${k}" type="number" min="0" max="1" step="0.05" value="${runoff[k]}">
               </label>`).join('')}
           </div>

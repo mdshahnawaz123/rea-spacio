@@ -1,6 +1,6 @@
 // "Quick start": one short form from an empty plot to the Money screen. The first half has no page code (tested in Node);
 // it only turns what the person typed into project settings and runs the app's own generators, checks and measures.
-import { H, N, $, $$ } from './util.js';
+import { H, N, $, $$, toast } from './util.js';
 import { newProject, HOME_BAYS } from './model.js';
 import { buildable, plotArea } from './sitecalc.js';
 import { plotFromDimensions } from './plot-edit.js';
@@ -269,7 +269,7 @@ export function setupQuickStart(deps) {
   document.addEventListener('click', (e) => { if (e.target.closest?.('[data-open-quick]')) openQuickStart(); });
   // choosing any other tool puts the form away; what was typed stays in the project
   document.addEventListener('pointerdown', (e) => {
-    if (!box || busy || box.contains(e.target) || !e.target.closest?.('button,a,[data-drawer]') || e.target.closest('[data-open-quick],#spacio-lang-toggle,#tools-more,.modal-bg')) return;
+    if (!box || busy || box.contains(e.target) || !e.target.closest?.('button,a,[data-drawer]') || e.target.closest('[data-open-quick],#spacio-lang-toggle,#btn-all-tools,#at-close,#tools-more,.modal-bg')) return;
     closeQuickStart({ focus: false });
   }, true);
   onLocaleChange(() => { if (box) paint(); });
@@ -383,6 +383,8 @@ function update(errors = []) {
       else if (l.follows) tag(k, l.follows === 'floors' ? tr('qs.from_floors', 'start, from the floors') : tr('qs.from_height', 'start, from the height'), 'start');
       else tag(k, { start: tr('qs.src_start', 'starting value'), papers: tr('qs.src_papers', "from the plot's papers"), kept: tr('qs.src_kept', 'from this project'), typed: '' }[src], src === 'start' ? 'start' : '');
     } else tag(k, k === 'area' && sourceOf(input, k) === 'papers' ? tr('qs.src_papers', "from the plot's papers") : '');
+    // the plot is typed in feet, these are not: the value in feet stands beside it, so that 75 is never taken for feet
+    if (input.len_unit === 'ft' && ['height', 'front', 'side', 'rear', 'gap'].includes(k) && num(input[k]) > 0) tag(k, tr('qs.in_feet', 'metres: {n} ft', { n: N(num(input[k]) / FOOT, 1) }), 'start');
     if (err) { el.setAttribute('aria-invalid', 'true'); tag(k, err, 'err'); }
   }
   if (!['villas', 'offices'].includes(input.build) && input.mix !== 'own') tag('mix', listed(HOME_TYPES.filter((k) => MIXES[input.mix][k]).map((k) => `${ltr(`${MIXES[input.mix][k]}%`)} ${typeName(k)}`)), 'start');
@@ -530,17 +532,19 @@ function finish({ q, options }) {
   box.remove(); box = null;
   p.quickStart = record;
   session.apply(q, options);
-  session.money();
+  // villas are looked at first: the answer about money stays one press away in the bar below
+  if (typed.build === 'villas') toast(tr('qs.villas_ready', 'Your villas are on the plot. Press Money to see what the land is worth.'), 6000); else session.money();
 }
 
 /** Shown on the Money screen under the answer: how many options there are and which figures still need the plot's papers. */
-export function quickStartNote(project) {
+export function quickStartNote(project, meetNow = null) {
   const r = project.quickStart;
   if (!r?.done || !r.limits || !project.alternatives.some((a) => a.quick)) return '';
   const start = startingLimits(r.limits, r.input.area_unit, project), F = project.feasibility, lines = [];
   const size = (v) => (r.input.area_unit === 'sqft' ? `${N(v / SQFT)} ${tr('qs.sqft', 'sq ft')}` : `${N(v)} m²`);
   if (r.made < 3) lines.push(r.made === 1 ? tr('qs.only_one', 'Only 1 kind of building fits this plot and these limits.') : tr('qs.only_two', 'Only 2 kinds of building fit this plot and these limits.'));
-  if (r.meet < r.made) lines.push(tr('qs.some_pass', 'Options that meet the plot limits and the escape rules: {n} of {of}. The list below says what fails in each.', { n: r.meet, of: r.made }));
+  // counted on the designs as they are now, not as they were made
+  if (meetNow != null ? meetNow < r.made : r.meet < r.made) lines.push(tr('qs.some_pass', 'Options that meet the plot limits and the escape rules: {n} of {of}. The list below says what fails in each.', { n: meetNow ?? r.meet, of: r.made }));
   const g = r.limits.gfa;
   if (g?.bua) lines.push(g.shareTyped ? tr('qs.bua_used_typed', 'Your {bua} of built-up area is taken as {gfa} of GFA ({n}%, your figure).', { bua: size(g.bua), gfa: size(g.value), n: N(100 * g.share) })
     : tr('qs.bua_used', 'Your {bua} of built-up area is taken as {gfa} of GFA ({n}%). That is a concept assumption about parking and balconies.', { bua: size(g.bua), gfa: size(g.value), n: N(100 * g.share) }));

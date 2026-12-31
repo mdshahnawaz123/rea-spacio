@@ -32,8 +32,8 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(`${base}/app.html?p=${created.id}`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('#landscape-btn', { timeout: 60000 });
-    await page.click('#landscape-btn');
+    await page.waitForSelector('#landscape-btn', { state: 'attached', timeout: 60000 });
+    await page.click('#btn-all-tools'); await page.click('#landscape-btn');
     await page.waitForSelector('#landscape', { state: 'visible' });
     check((await page.textContent('#ls-list')).includes('No zones yet'), 'empty list');
 
@@ -89,7 +89,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
     check((await page.evaluate(() => window.alt().landscape.zones.filter((z) => z.level === 'roof').length)) === 0, 'undo removes the roof garden');
 
     // 5. What-if undo fix: an applied assumption change can be undone
-    await page.click('#whatif-btn');
+    await page.click('#btn-all-tools'); await page.click('#whatif-btn');
     await page.selectOption('#wi-path', 'feasibility.sale_price');
     await page.fill('#wi-value', '15000');
     await page.click('#wi-value-go');

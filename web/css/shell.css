@@ -213,7 +213,6 @@ body.showcase-on #options-strip { visibility: hidden; }
   #spacio-top-bar > .btn-upgrade.primary { padding: 0 6px !important; font-size: 11px !important; max-width: 78px; white-space: normal; line-height: 1.1; }
   #spacio-top-bar > #spacio-lang-toggle { padding: 4px 6px !important; font-size: 11px !important; }
   #spacio-sample-badge { top: 106px; bottom: auto; left: 6px; font-size: 10px !important; }
-  #spacio-top-bar .save-status[data-state="Saved"] { display: none; }
   #spacio-top-bar.tools-open > .top-right-section { position: fixed !important; top: 60px; left: 6px; right: 6px; width: auto; }
 
   .bottom-dock-container { bottom: 0 !important; left: 0 !important; right: 0 !important; transform: none !important; }
@@ -301,3 +300,18 @@ body.ai-off #btn-top-ai#btn-top-ai#btn-top-ai { display: none !important; }
 .mapwrap:has(#site-start) .maptools [data-a="draw"], .mapwrap:has(#site-start:not(.drawing)) .maptools :is([data-a="clear"], [data-a="basemap"]) { display: none; }
 @media (max-width: 760px) { #site-start { bottom: 74px; } }
 #site-start:focus { outline: none; }
+
+/* ---------- what an AI suggests: shown first, applied by the person */
+.ai-prop { background: #fff; border: 1px solid #0f4c4a; border-radius: 10px; padding: 10px 12px; font-size: 12.5px; line-height: 1.45; color: #1e293b; margin-top: 8px; }
+.ai-prop h4 { margin: 0 0 4px; font-size: 13.5px; }
+.ai-prop p { margin: 4px 0; }
+.ai-prop ul { margin: 6px 0; padding-inline-start: 18px; overflow-wrap: anywhere; }
+.ai-prop svg { display: block; width: 100%; max-height: 130px; margin: 8px 0; }
+.ai-prop table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.ai-prop th, .ai-prop td { padding: 3px 0; border-top: 1px solid #e2e8f0; text-align: end; font-weight: 400; }
+.ai-prop thead th { border: 0; color: #52636c; }
+.ai-prop tbody th { text-align: start; }
+.ai-prop tbody td:last-child { font-weight: 700; }
+#tpProject { margin-top: 6px; }
+@media (max-width: 760px) { body:has(:is(#drawer-ai-chat, #drawer-chatbot)[style*="display: flex"]) #face-range { visibility: hidden; } }
+.ai-prop .acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 10px; }

@@ -5,6 +5,7 @@ import { designName, tr, tx } from './i18n.js';
 import { feasibility } from './feasibility.js';
 import { appraiseOptions, startingRates } from './appraisal.js';
 import { massPicture } from './mass-picture.js';
+import { setupToolsMenu } from './tools-menu.js';
 
 const PHONE = '(max-width: 760px)';
 const icon = (n) => `<svg class="li" aria-hidden="true"><use href="#li-${n}"/></svg>`;
@@ -15,52 +16,16 @@ export function pickCompared(ids, activeId, chosen = null) {
   return out?.length ? ids.filter((id) => out.includes(id) || id === activeId) : ids;
 }
 
-export function setupShell({ state, ready, rows, pictures, scene, switchTo, closeInside }) {
+export function setupShell({ state, ready, rows, pictures, scene, switchTo, closeInside, run }) {
   const main = document.querySelector('.spacio-viewport-root');
-  const bar = $('#main-tools'), sheet = $('#all-tools'), grid = $('#all-tools-grid'), allBtn = $('#btn-all-tools');
-
-  // Panels added by their own modules sit with the other panels on the left
-  const dock = $('#spacio-dock');
-  for (const [id, ic, key, label] of [['whatif-btn', 'question', 'top.whatIf', 'What if?'], ['landscape-btn', 'tree', 'top.landscape', 'Landscape'], ['targets-btn', 'scale', 'targets.button', 'Targets'], ['phases-btn', 'columns', 'phase.title', 'Phases']]) {
-    const b = document.getElementById(id);
-    if (!b || !dock) continue;
-    delete b.dataset.i18n;
-    b.className = 'spacio-dock-btn';
-    b.innerHTML = `${icon(ic)}<span data-i18n="${key}">${H(tr(key, label))}</span>`;
-    dock.append(b);
-  }
   const chip = document.getElementById('conf-chip');
-  if (chip) { chip.style.marginLeft = '0'; $('#project-meta')?.prepend(chip); }
+  if (chip) { chip.style.marginLeft = '0'; $('#project-meta')?.append(chip); }
 
-  // The Revit link button is added to the bar by its own module: it belongs in the menu
-  const top = $('#spacio-top-bar'), menu = $('#top-tools');
-  const tidy = () => { const b = document.getElementById('revit-live-entry-btn'); if (b && b.parentElement === top) menu.append(b); };
-  new MutationObserver(tidy).observe(top, { childList: true });
-  tidy();
-
-  // ---- All tools
-  const showAll = (on) => { sheet.hidden = !on; allBtn.setAttribute('aria-expanded', String(on)); allBtn.classList.toggle('open', on); };
-  allBtn.addEventListener('click', () => showAll(sheet.hidden));
-  sheet.addEventListener('click', (e) => { if (e.target.closest('button')) showAll(false); });
-  document.addEventListener('pointerdown', (e) => { if (!sheet.hidden && !e.target.closest('#all-tools, #btn-all-tools')) showAll(false); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !sheet.hidden) { showAll(false); allBtn.focus(); } });
-
-  // ---- phone: one bottom bar; the side rails and the rarer tools move into the sheet
-  const phone = window.matchMedia(PHONE), moved = [];
-  const move = (el, to, before = null) => { if (!el) return; moved.push([el, el.parentNode, el.nextSibling]); to.insertBefore(el, before); };
-  const arrange = () => {
-    showAll(false);
-    for (const [el, parent, next] of moved.splice(0).reverse()) parent.insertBefore(el, next && next.parentNode === parent ? next : null);
-    document.body.classList.toggle('phone', phone.matches);
-    if (!phone.matches) return;
-    for (const id of ['btool-describe', 'btool-measure', 'btool-delete']) move(document.getElementById(id), grid);
-    move($('#btn-options'), bar, allBtn);
-    move(dock, sheet);
-    move($('#right-ribbon'), sheet);
-  };
-  phone.addEventListener('change', () => { arrange(); scene.resize(); scene.fit(); });
-  arrange();
-  if (phone.matches) setTimeout(() => { scene.resize(); scene.fit(); }, 400);
+  // the eight main tools and the searchable list of all others (tools-menu.js)
+  const menu = setupToolsMenu({ run }), phone = window.matchMedia(PHONE);
+  window.__toolsMenu = menu;
+  phone.addEventListener('change', () => { scene.resize(); scene.fit(scene.orbit.ph < 0.1); });
+  if (phone.matches) setTimeout(() => { scene.resize(); scene.fit(scene.orbit.ph < 0.1); }, 400);
 
   // ---- options strip
   const btn = $('#btn-options');
@@ -86,6 +51,8 @@ export function setupShell({ state, ready, rows, pictures, scene, switchTo, clos
         if (!r.reachable) return tr('money.below_zero', 'below zero');
         return r.residualLand >= 1e6 ? tr('options.aed_m', 'AED {n} M', { n: (r.residualLand / 1e6).toFixed(1) }) : tr('options.aed', 'AED {n}', { n: N(r.residualLand) });
       };
+      // a land value that holds only once the limits are met says so beside the figure
+      const unmet = (id) => { const o = money.find((m) => m.id === id); return o?.r.status === 'ready' && o.r.reachable && o.blocking.length ? tr('money.not_met_n', 'checks not met: {n}', { n: o.blocking.length }) : ''; };
       const fact = (k, v, cls = '') => `<div class="os-fact ${cls}"><dt>${H(k)}</dt><dd>${H(v)}</dd></div>`;
       const cards = shown.map(({ alt, D }) => {
         const fails = D.checks.filter((c) => c.status === 'fail'), pk = D.parking;
@@ -94,7 +61,7 @@ export function setupShell({ state, ready, rows, pictures, scene, switchTo, clos
         return `<button type="button" class="os-card${on ? ' on' : ''}" data-os="${H(alt.id)}" aria-pressed="${on}">
           <span class="os-nopic">${url ? `<img src="${H(url)}" alt="">` : D.masses.length ? massPicture(p.site.plot, alt.masses) : H(tr('options.empty', 'No buildings yet'))}</span>
           <b class="os-name">${H(designName(alt.name))}${on ? ` <em>${H(tr('options.shown', 'shown'))}</em>` : ''}</b>
-          <dl>${fact(tr('money.homes', 'Homes'), N(D.units))}${fact(tr('money.gfa', 'GFA m²'), N(D.gfa))}${fact(tr('metrics.parking', 'Parking'), Number.isFinite(pk.provided) ? `${N(pk.provided)} / ${N(pk.required)}` : `0 / ${N(pk.required)}`)}${fact(tr('money.land_worth', 'Land worth up to'), D.masses.length ? land(alt.id) : '–', 'money')}${fact(tr('options.failed', 'Failed checks'), String(fails.length), fails.length ? 'bad' : 'good')}</dl>
+          <dl>${fact(tr('money.homes', 'Homes'), N(D.units))}${fact(tr('money.gfa', 'GFA m²'), N(D.gfa))}${fact(tr('metrics.parking', 'Parking'), Number.isFinite(pk.provided) ? `${N(pk.provided)} / ${N(pk.required)}` : `0 / ${N(pk.required)}`)}${fact(tr('money.land_worth', 'Land worth up to'), D.masses.length ? land(alt.id) : '–', 'money')}${unmet(alt.id) ? `<div class="os-fact os-unmet"><dt></dt><dd>${H(unmet(alt.id))}</dd></div>` : ''}${fact(tr('options.failed', 'Failed checks'), String(fails.length), fails.length ? 'bad' : 'good')}</dl>
           <span class="os-why">${H(fails.length ? names : tr('options.all_met', 'All checks met'))}</span></button>`;
       }).join('');
       const picker = all.length > 3 ? `<div class="os-pick" role="group" aria-label="${H(tr('options.pick', 'Designs to compare'))}">${all.map((r) => `<label><input type="checkbox" data-os-pick="${H(r.alt.id)}" ${ids.includes(r.alt.id) ? 'checked' : ''}> ${H(designName(r.alt.name))}</label>`).join('')}</div>` : '';
@@ -149,6 +116,7 @@ export function setupShell({ state, ready, rows, pictures, scene, switchTo, clos
     setTimeout(draw, 30);
   }
   btn.addEventListener('click', () => open(!strip));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && strip && !e.defaultPrevented && !document.querySelector('.modal-bg')) { open(false); btn.focus(); } });
   window.__shellRefresh = () => { if (!strip) return; clearTimeout(timer); timer = setTimeout(draw, 150); };
 
   setupSheetZoom();

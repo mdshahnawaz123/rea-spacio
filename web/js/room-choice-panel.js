@@ -261,7 +261,7 @@ export function setupRoomPanel(api) {
     } else if (n.id === 'rp-file' && n.files[0]) {
       const file = n.files[0]; n.value = '';
       const r = file.size > LIMITS.file ? { error: 'size' } : readTypesFile(await file.text(), typesOf(project));
-      if (r.error) { api.toast(r.error === 'size' ? tr('rooms.bad_size', 'This file is too large for home types.') : r.error === 'full' ? tr('rooms.types_full', 'The project holds {n} home types at most.', { n: LIMITS.types }) : tr('rooms.bad_file', 'This is not a home types file from REA Spacio.'), 5000); return; }
+      if (r.error) { api.toast(r.error === 'size' ? tr('rooms.bad_size', 'This file is too large for home types.') : r.error === 'full' ? tr('rooms.types_full', 'The project holds {n} home types at most.', { n: LIMITS.types }) : tr('rooms.bad_file', 'This is not a home types file from ArchiTwin Concept.'), 5000); return; }
       if (r.added) api.change(() => setTypes(r.types));
       api.toast(tr('rooms.imported', 'Home types added: {n}. Already here: {same}. Not usable: {bad}.', { n: r.added, same: r.same, bad: r.bad }), 5000);
     }

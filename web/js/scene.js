@@ -4,11 +4,14 @@ import { detailedBuilding } from './building-view.js';
 import { hasFacadeStudy } from './facade-study.js';
 import { floorBase, bodyHeight, roofFaces, shapeRoofLights, facadeFloors, floorIndex } from './parametric.js';
 import { hasRoofShape, ROOF_DEFAULTS } from './roof-shapes.js';
+import { houseRoof } from './villa-plan.js';
+import { gardenOf, buildGarden } from './house-garden.js';
 import { movePlotCorner, addPlotCorner, deletePlotCorner } from './plot-edit.js';
 // 3D viewport: site context, building volumes, direct editing (push / pull / move / draw),
 // sun light and shadows, analysis overlays. Plan (x, y) maps to world (x, height, -y).
 import * as THREE from 'three';
 import * as P from './poly.js';
+import { typedPoint } from './measure.js';
 import { USES, massTop } from './model.js';
 import { tr } from './i18n.js';
 import { heightAt, baseOf, contours } from './terrain.js';
@@ -73,7 +76,8 @@ export class Scene3D {
     this.scene.background = new THREE.Color(DAY_BACKGROUND);
     this.sky = makeSky(); this.haze = makeHaze(); this.scene.add(this.sky.mesh);
     this.scene.fog = null;
-    this.cam = new THREE.PerspectiveCamera(38, 1, 0.5, 20000);
+    this.cam = this.persp = new THREE.PerspectiveCamera(38, 1, 0.5, 20000);
+    this.ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 5000); this.ortho.fov = 38; this.ortho.aspect = 1;      // the plan: parallel, seen from above
     this.hemi = new THREE.HemisphereLight(0xffffff, 0xb8bfca, 1.35);
     this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xffffff, 1.9);
@@ -581,13 +585,14 @@ export class Scene3D {
     const S = facadeTones(m), look = { wall: new THREE.Color(S.wall).getHex(), accent: new THREE.Color(S.accent).getHex(), frame: new THREE.Color(S.frame).getHex(), dark: S.dark };
     const low = (b) => b.z, inside = (o, p, z) => (o.base || 0) < z + 1.2 && massTop(o) > z - 0.2 && o.shapes.some((s) => P.inShape(p, s));
     const blocked = (b) => this.masses.some((o) => o !== m && inside(o, [b.x, b.y], low(b)));
-    const ring = this.plotRing ? [{ outer: P.ccw(this.plotRing), holes: [] }] : null, side = this.site && streetSides(this.site)[0], sheds = m.homeOf || m.wholeHome ? pergolaSpot(m, (p) => (!ring || P.inRegion(p, ring)) && !this.masses.some((o) => o.shapes.some((s) => P.inShape(p, s))), side?.o) : null;
+    const ring = this.plotRing ? [{ outer: P.ccw(this.plotRing), holes: [] }] : null, side = this.site && streetSides(this.site)[0], garden = gardenOf(m), sheds = m.homeOf || m.wholeHome ? pergolaSpot(m, (p) => (!ring || P.inRegion(p, ring)) && !garden.some((o) => o.kind !== 'terrace' && P.inShape(p, o.shape)) && !this.masses.some((o) => o.shapes.some((s) => P.inShape(p, s))), side?.o) : null;
     if (m.homeOf || m.wholeHome) {      // a house has a small stair room at one end of its roof, not a lift overrun in the middle
-      const f = P.mrr(P.regionPts(m.shapes)), own = roofOf; roofOf = (q, more) => own(q, { ...more, plant: false, terrace: P.regionArea(m.shapes) > 130, cores: P.regionArea(m.shapes) > 70 ? [P.orientedRect([f.c[0] + Math.cos(f.angle) * (f.w / 2 - 2.6) - Math.sin(f.angle) * (f.d / 2 - 2.9), f.c[1] + Math.sin(f.angle) * (f.w / 2 - 2.6) + Math.cos(f.angle) * (f.d / 2 - 2.9)], 3.2, 4.2, f.angle)] : [] });
+      const own = roofOf; roofOf = (q, more) => own(q, { ...more, plant: false, terrace: P.regionArea(m.shapes) > 130, cores: (() => { const r = houseRoof(m).stair; return r ? [r] : []; })() });
     }
     const opts = { clip, selected: isSel, plain, blocked, pergola: sheds };
     if (m.details) { const built = detailedBuilding(m, x?.floorData || x?.layout, clip, isSel, { inside: !!clip, facade: opts }); g.add(built); if ((m.details.roof ?? 'flat') === 'flat' && !x?.roofSpace && !hasRoofShape(m)) { const crown = roofOf(m, { clip, look }); if (crown.length) g.add(...crown); } }
     else { g.add(...facadeMeshes(m, opts)); if (hasRoofShape(m)) { const r = this.roofMesh(m, clip, isSel); if (r) g.add(r); } else { const crown = roofOf(m, { clip, look }); if (crown.length) g.add(...crown); } }
+    if (garden.length) { const land = new Solids(), water = new Solids(); buildGarden(garden, land, water, m.base || 0); if (!land.empty) g.add(land.mesh()); if (!water.empty) g.add(water.mesh({ emissive: 0x0b3a4a, emissiveIntensity: 0.35 }, false)); }
     if (garage) g.add(garageDoor({ frame: S.frame, accent: S.accent, stone: S.wall }, garage, m.base || 0, { clippingPlanes: clip, clipShadows: true }));
     for (const s of m.shapes) {
       const geo = new THREE.ExtrudeGeometry(shapeOf(s), { depth: bodyHeight(m), bevelEnabled: false }); geo.rotateX(-Math.PI / 2);
@@ -657,6 +662,7 @@ export class Scene3D {
 
   buildHandles() {
     const g = this.gHandles; g.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); g.clear();
+    if (this.locked) return;                       // a project that is only looked at
     if(this.scopeSelection)return;
     if (this.facadeMode) { this.setPart(null); return; }
     if (this.streetEdit && this.tool === 'select' && !this.preview) { this.setPart(null); this.buildStreetHandles(); return; }
@@ -810,15 +816,20 @@ export class Scene3D {
   resize() {
     const w = this.host.clientWidth, h = this.host.clientHeight;
     if (!w || !h) return;
-    this.r.setSize(w, h, false); this.cam.aspect = w / h; this.setShift(this.shift); this.need = true;
+    this.r.setSize(w, h, false); this.persp.aspect = this.ortho.aspect = w / h; this.setShift(this.shift); this.need = true;
   }
   /** Moves the picture sideways or up inside the frame (Showcase keeps the building clear of its figures). Parts of the frame, 0 = centred. */
-  setShift(shift) { this.shift = shift || null; const aspect = this.cam.aspect; if (shift) { this.cam.setViewOffset(1000, 1000, -shift[0] * 1000, -shift[1] * 1000, 1000, 1000); this.cam.aspect = aspect; } else this.cam.clearViewOffset(); this.cam.updateProjectionMatrix(); this.need = true; }
+  setShift(shift) { this.shift = shift || null; this.lens(); const aspect = this.cam.aspect; if (shift) { this.cam.setViewOffset(1000, 1000, -shift[0] * 1000, -shift[1] * 1000, 1000, 1000); this.cam.aspect = aspect; } else this.cam.clearViewOffset(); this.cam.updateProjectionMatrix(); this.need = true; }
   place() {
     const o = this.orbit;
-    this.cam.position.copy(o.t).add(new THREE.Vector3().setFromSpherical(new THREE.Spherical(o.r, o.ph, o.th)));
-    this.cam.lookAt(o.t); this.cam.near = Math.max(0.3, o.r * 0.01); this.cam.updateProjectionMatrix(); this.need = true;
+    const plan = o.ph < 0.01; if (plan !== (this.cam === this.ortho)) { const aspect = this.cam.aspect; this.cam = plan ? this.ortho : this.persp; this.cam.aspect = aspect; this.setShift(this.shift); this.cb.planView?.(plan); }
+    this.cam.position.copy(o.t).add(new THREE.Vector3().setFromSpherical(new THREE.Spherical(plan ? Math.max(o.r, 1500) : o.r, o.ph, o.th)));
+    this.cam.lookAt(o.t); if (plan) this.lens(); else { this.cam.near = Math.max(0.3, o.r * 0.01); this.cam.updateProjectionMatrix(); } this.need = true;
   }
+  /** The parallel picture of the plan shows as much of the ground as the 3D view does from the same distance. */
+  lens() { const c = this.ortho, h = this.orbit.r * Math.tan(c.fov * Math.PI / 360); if (this.cam !== c) return; c.top = h; c.bottom = -h; c.right = h * c.aspect; c.left = -c.right; c.updateProjectionMatrix(); }
+  /** In the plan the plot line and the setback line are drawn over the roofs. */
+  planLines() { const plan = this.cam === this.ortho; for (const l of [...(this.plotLines || []), ...(this.setbackLines || [])]) if (l.material.depthTest === plan) { l.material.depthTest = !plan; l.material.transparent = plan; l.material.needsUpdate = true; l.renderOrder = plan ? 16 : 0; } }
   /** The points that must be in the picture: the plot, and the buildings to their full height. */
   framePoints() {
     const e = this.extent, plot = this.plotRing?.length ? this.plotRing : [[e.x0, e.y0], [e.x1, e.y0], [e.x1, e.y1], [e.x0, e.y1]];
@@ -841,7 +852,7 @@ export class Scene3D {
   render() {
     const plainSky = this.scene.background.getHex() !== DAY_BACKGROUND; this.sky.mesh.visible = !plainSky; this.haze.hazeColor.value.copy(plainSky ? this.scene.background : this.look.low);
     const shown = `${this.gContext.visible}${this.gMass.visible}${this.gLand?.visible}`; if (shown !== this.shown) { this.shown = shown; this.r.shadowMap.needsUpdate = true; }
-    this.r.render(this.scene, this.cam);
+    this.planLines(); this.r.render(this.scene, this.cam);
     this.drawLabels();
     if (this.cb.onRender) this.cb.onRender();
   }
@@ -882,7 +893,7 @@ export class Scene3D {
   }
 
   // ----------------------------------------------------------- tools
-  setTool(t) { this.tool = t; this.draft = []; this.cursor = null; this.hint = ''; this.renderDraft(); this.buildHandles(); this.canvas.style.cursor = t === 'select' ? 'default' : 'crosshair'; this.cb.hint?.(); }
+  setTool(t) { this.tool = t; this.rectA = null; this.draft = []; this.cursor = null; this.hint = ''; this.renderDraft(); this.buildHandles(); this.canvas.style.cursor = t === 'select' ? 'default' : 'crosshair'; this.cb.hint?.(); }
 
   rayAt(ev) {
     const r = this.canvas.getBoundingClientRect();
@@ -897,12 +908,12 @@ export class Scene3D {
     const site = this.cb.snapSources?.() || [];
     cand.push(...site);
     this.masses.forEach((m) => m.shapes.forEach((s) => cand.push(...s.outer)));
-    cand.push(...this.draft);
+    if (this.tool !== 'rect') cand.push(...this.draft);
     let best = null, bd = Math.max(1.2, this.orbit.r * 0.007);
     for (const q of cand) { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < bd) { bd = d; best = q; } }
     if (best) return [best[0], best[1], true];
     // right angles to the previous segment
-    if (this.draft.length >= 2 && this.snap) {
+    if (this.draft.length >= 2 && this.snap && this.tool !== 'rect') {
       const a = this.draft[this.draft.length - 2], b = this.draft[this.draft.length - 1];
       const ux = b[0] - a[0], uy = b[1] - a[1], L = Math.hypot(ux, uy) || 1;
       const vx = p[0] - b[0], vy = p[1] - b[1];
@@ -922,6 +933,7 @@ export class Scene3D {
       el.setPointerCapture(ev.pointerId);
       const st = { x: ev.clientX, y: ev.clientY, moved: false };
       if ((['draw','rect','path','calibrate','villaline'].includes(this.tool)) && ev.button === 0 && !ev.shiftKey) {
+        if (this.tool === 'rect' && this.rectA) { drag = { ...st, kind: 'rectend' }; return; }
         if (this.tool === 'rect') { const p = this.planeHit(ev, 0); if (p) { const s = this.snapPoint(toPlan(p)); drag = { ...st, kind: 'rect', a: s }; } return; }
         drag = { ...st, kind: 'drawclick' }; return;
       }
@@ -949,7 +961,7 @@ export class Scene3D {
         if (hm) {
           const id = hm.object.userData.mass;
           if (this.facesMode && id !== this.sel) this.cb.select?.(id);          // Push / pull works on any building at once
-          if (id === this.sel&&!this.scopeSelection) {
+          if (id === this.sel&&!this.scopeSelection&&!this.locked) {
             // a wall of the selected building: push or pull that face; the roof: move the building
             const face = this.wallFaceAt(hm);
             if (face && this.faceLimited(face.edge)) { drag = { ...st, kind: 'facerange', h: { kind: 'face', edge: face.edge, n: face.n }, p0: hm.point.clone(), dist: 0 }; this.showFaceHover(null); return; }
@@ -964,7 +976,7 @@ export class Scene3D {
           drag = { ...st, kind: 'ctxpick', ctxIdx: hctx.object.userData.ctxIdx }; return;
         }
         const hplot = this.plotMeshes?.length ? ray.intersectObjects(this.plotMeshes, false)[0] : null;
-        if (hplot && this.tool === 'select') {
+        if (hplot && this.tool === 'select' && !this.locked) {
           drag = { ...st, kind: 'plotpick' };
           return;
         }
@@ -973,6 +985,7 @@ export class Scene3D {
     });
     el.addEventListener('pointermove', (ev) => {
       if ((['draw','rect','path','calibrate','villaline'].includes(this.tool)) && !drag) this.drawHover(ev);
+      if (this.tool === 'rect' && this.rectA && (!drag || drag.kind === 'rectend')) { const p = this.planeHit(ev, 0); if (p) this.stretchRect(this.rectA, this.snapPoint(toPlan(p))); }
       if (!drag) { this.hover(ev); return; }
       const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
       if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
@@ -991,9 +1004,7 @@ export class Scene3D {
         this.orbit.t.copy(drag.o.t).addScaledVector(right, -dx * k).addScaledVector(fwd, dy * k); this.place();
       } else if (drag.kind === 'rect') {
         const p = this.planeHit(ev, 0); if (!p) return;
-        const b = this.snapPoint(toPlan(p)); drag.b = b;
-        this.draft = [drag.a, [b[0], drag.a[1]], b, [drag.a[0], b[1]]]; this.cursor = null; this.renderDraft(true);
-        this.hint = `${Math.abs(b[0] - drag.a[0]).toFixed(1)} × ${Math.abs(b[1] - drag.a[1]).toFixed(1)} m`; this.cb.hint?.();
+        if (drag.moved) { drag.b = this.snapPoint(toPlan(p)); this.stretchRect(drag.a, drag.b); }
       } else if (drag.kind === 'height') this.dragHeight(ev, drag);
       else if (drag.kind === 'face') this.dragFace(ev, drag);
       else if (drag.kind === 'facerange') this.dragFaceRange(ev, drag);
@@ -1015,9 +1026,11 @@ export class Scene3D {
       if (d.facade) { if (!d.moved) this.cb.facadeClick?.(this.facadeRay(ev)); return; }
       if (d.kind === 'drawclick' && !d.moved) this.drawClick(ev);
       else if (d.kind === 'rect') {
-        const pts = this.draft; this.draft = []; this.renderDraft();
-        if (pts.length === 4 && Math.abs(P.area2(pts)) > 8) { this.cb.addShape?.(P.ccw(pts.map((q) => [q[0], q[1]]))); }
-        this.hint = ''; this.cb.hint?.();
+        if (d.moved) this.finishRect();
+        else { this.rectA = d.a; this.draft = [d.a]; this.cursor = null; this.renderDraft(); this.hint = ''; this.cb.hint?.(); }       // a click: the second click sets the opposite corner
+      } else if (d.kind === 'rectend') {
+        const p = this.planeHit(ev, 0); if (p) this.stretchRect(this.rectA, this.snapPoint(toPlan(p)));
+        if (this.draft.length === 4) this.finishRect();
       } else if (d.kind === 'plotcorner' || d.kind === 'plotmid') this.endPlotEdit(d);
       else if(d.kind==='scopepick'&&!d.moved){this.cb.selectScope?.(d.scope);}
       else if (d.kind === 'pick' && !d.moved) { this.cb.selectPlot?.(false); this.cb.selectContext?.(null); this.cb.select?.(d.id); }
@@ -1350,6 +1363,26 @@ export class Scene3D {
     this.live(`Move ${dx.toFixed(1)} m, ${dy.toFixed(1)} m`);
   }
 
+  /** The rectangle between two opposite corners, as it will be. */
+  stretchRect(a, b) {
+    this.rectB = b; this.draft = [a, [b[0], a[1]], b, [a[0], b[1]]]; this.cursor = null; this.renderDraft(true);
+    this.hint = `${Math.abs(b[0] - a[0]).toFixed(1)} × ${Math.abs(b[1] - a[1]).toFixed(1)} m`; this.cb.hint?.();
+  }
+  finishRect() {
+    const pts = this.draft; this.draft = []; this.rectA = null; this.renderDraft(); this.hint = '';
+    if (pts.length === 4 && P.ringArea(pts) > 8) this.cb.addShape?.(P.ccw(pts.map((q) => [q[0], q[1]])));
+    this.cb.hint?.();
+  }
+  /** A typed length: the next side in the direction of the pointer, or (without a pointer) the side that was drawn last. */
+  typeLength(v) {
+    const next = typedPoint(this.draft, this.cursor, v); if (!next) return false;
+    this.draft = next; this.cursor = null; this.renderDraft(); this.cb.hint?.(); return true;
+  }
+  /** Typed width and depth of the rectangle, on the side where the pointer is. */
+  typeSize(w, d) {
+    if (!this.rectA || !(w > 0) || !(d > 0)) return false;
+    const a = this.rectA, b = this.draft.length === 4 ? this.rectB : null; this.stretchRect(a, [a[0] + (b && b[0] < a[0] ? -w : w), a[1] + (b && b[1] < a[1] ? -d : d)]); this.finishRect(); return true;
+  }
   drawingElevation(){return this.tool==='path'?(this.cb.pathSettings?.().elevation||0):0;}
   drawHover(ev) {
     const p = this.planeHit(ev, this.drawingElevation()); if (!p) return;
@@ -1369,7 +1402,7 @@ export class Scene3D {
     if (['draw','path','villaline'].includes(this.tool)) {
       const last = this.draft[this.draft.length - 1];
       this.hint = this.draft.length ? `${Math.hypot(s[0] - last[0], s[1] - last[1]).toFixed(1)} m${s[3] ? ' · ' + s[3] : s[2] ? ' · corner' : ''} — click the first point or press Enter to finish` : 'Click the first corner of the footprint';
-    } else this.hint = 'Drag a rectangle on the ground';
+    } else this.hint = '';
     if(this.tool==='path')this.hint=this.pathError||`${this.draft.length} points · width ${this.cb.pathSettings().width} m${this.cb.pathSettings().offset ? ` · offset ${this.cb.pathSettings().offset} m` : ''} · click turns, Enter to finish · Backspace removes last point`;
     if(this.tool==='villaline')this.hint=`${this.draft.length} points · click along road/frontage line, Enter or double-click to place villas · Esc cancels`;
     this.cb.hint?.();
@@ -1447,11 +1480,11 @@ export class Scene3D {
     }
     if (this.draft.length < 3) { this.hint = 'A footprint needs at least 3 corners'; this.cb.hint?.(); return; }
     const r = P.ccw(this.draft.map((q) => q.slice()));
+    if (!P.isSimple(r) || Math.abs(P.area2(r)) < 4) { this.hint = tr('draw.crosses', 'These lines cross. Click one more corner, or press Backspace to take the last one away.'); this.cb.hint?.(); this.cb.crosses?.(this.hint); return; }      // nothing drawn is lost
     this.draft = []; this.cursor = null; this.renderDraft();
-    if (!P.isSimple(r) || Math.abs(P.area2(r)) < 4) { this.hint = 'The outline crosses itself; try again'; this.cb.hint?.(); return; }
     this.cb.addShape?.(r);
   }
-  cancelDraft() { const had=this.draft.length>0;this.draft=[];this.cursor=null;this.hint='';this.renderDraft();this.cb.hint?.();return had; }
+  cancelDraft() { const had=this.draft.length>0;this.rectA=null;this.draft=[];this.cursor=null;this.hint='';this.renderDraft();this.cb.hint?.();return had; }
 
 }
 

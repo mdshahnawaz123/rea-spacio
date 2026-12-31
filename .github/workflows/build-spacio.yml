@@ -6,6 +6,7 @@ on:
     paths:
       - 'server.py'
       - 'teamwork.py'
+      - 'traces.py'
       - 'ai_adapters.py'
       - 'expo_bridge.py'
       - 'web/**'

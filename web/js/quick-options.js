@@ -44,11 +44,11 @@ export async function makeOptions(p, build, step = null) {
 }
 
 /** Villa layouts by the villa planner: rows with an inner road, or one row on the road edge when that holds more homes. */
-function villaOptions(p, B) {
+export function villaOptions(p, B, { modes = VILLA_KINDS, ...wish } = {}) {
   const plotR = plotRegion(p.site), i = p.site.frontEdges?.[0] || 0, n = p.site.plot.length, out = [];
-  for (const mode of VILLA_KINDS) {
+  for (const mode of modes) {
     const beds = Number(p.units.villa_beds) || 4, [unitWidth, unitDepth] = HOUSE_SIZES[mode][beds] || HOUSE_SIZES[mode][4];      // a house size that holds the bedrooms asked for
-    const opts = { mode, beds, maid: true, pool: true, unitWidth, unitDepth, floors: Math.min(4, p.brief.max_floors), sideGap: p.rules.min_separation, frontOffset: Math.max(VILLA_FRONT, VILLA_MODES[mode].frontOffset) };
+    const opts = { mode, beds, maid: true, pool: true, ...wish, unitWidth, unitDepth, floors: Math.min(4, p.brief.max_floors), sideGap: p.rules.min_separation, frontOffset: Math.max(VILLA_FRONT, VILLA_MODES[mode].frontOffset) };
     const rows = subdivideVillaMasterplan(p.site, p.brief, opts);
     const edge = generateVillasAlongPath([p.site.plot[i], p.site.plot[(i + 1) % n]], { ...opts, sideGap: Math.max(opts.sideGap, 2 * p.brief.setback_side), frontOffset: Math.max(opts.frontOffset, p.brief.setback_front), clipToBuildable: true, buildableRegion: B, plotRegion: plotR });
     const best = edge.masses.length > rows.masses.length ? { ...edge, roads: [] } : rows;

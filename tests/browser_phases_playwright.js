@@ -15,7 +15,7 @@ const ok = (n) => console.log('  ok', n);
     const shot = (n) => SH && page.screenshot({ path: `${SH}/${n}.png` }), ph = () => page.evaluate(() => S.project.alternatives.find((a) => a.id === S.altId).phases || null);
     await load();
     const hash = await page.evaluate(() => S.hash);
-    await page.locator('#phases-btn').click(); await page.locator('[data-ph-new]').click(); await page.waitForTimeout(400);
+    await page.click('#btn-all-tools'); await page.locator('#phases-btn').click(); await page.locator('[data-ph-new]').click(); await page.waitForTimeout(400);
     let a = await ph(); assert.equal(a.list.length, 2); assert.equal(new Set(Object.values(a.of)).size, 2); assert.equal(await page.locator('.ph-row').count(), 2); ok('split into two phases');
     assert.equal(await page.evaluate(() => S.hash), hash, 'studies stay valid');
     const cells = () => page.evaluate(() => [...document.querySelectorAll('.ph-table tbody tr')].map((r) => [...r.querySelectorAll('td')].map((d) => parseFloat(d.textContent.replace(/[^\d.-]/g, '')))));

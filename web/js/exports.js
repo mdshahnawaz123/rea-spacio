@@ -1,5 +1,6 @@
 import { houseStair } from './villa-plan.js';
-import { roomsForUnit, wallPieces } from './apartment-rooms.js';
+import { WALLS } from './apartment-rooms.js';
+import { homeRooms, floorKit } from './plan-geometry.js';
 import { exportBuildingGeometry } from './building-view.js';
 import { hasFacadeSystem } from './facade-system.js';
 import { floorBase, bodyHeight, storeyHeight, detailsOf, floorAppearance, roofAccessRegion, buildingParts, floorUse, floorLayout, floorIndex } from './parametric.js';
@@ -12,7 +13,7 @@ import * as P from './poly.js';
 import { USES, UNIT_TYPES, massTop } from './model.js';
 import { unitLabel } from './layout.js';
 import { DXF } from './dxf.js';
-import { levels } from './drawings.js';
+import { levels, gridLabelAlpha } from './drawings.js';
 import { ifcFacades } from './ifc-facades.js';
 import { internalWalls, WALL_KINDS } from './ifc-walls.js';
 import { buildingGrid } from './structure.js';
@@ -36,6 +37,9 @@ function guid() {
 }
 const f = (v) => { const s = (Math.round(v * 10000) / 10000).toString(); return s.includes('.') || s.includes('e') ? s : s + '.'; };
 const q = (s) => `'${String(s ?? '').replace(/\\/g, '\\\\').replace(/'/g, "''").replace(/[^\x20-\x7E]/g, '?')}'`;
+
+/** Floors of the buildings this one stands on: level 0 is always the ground. */
+const floorsBelow = (x) => Math.max(0, (x.storeys || 0) - x.m.floors);
 
 export function toIFC(project, D, altName, opts = {}) {
   const L = []; let id = 0;
@@ -138,6 +142,52 @@ export function toIFC(project, D, altName, opts = {}) {
   const wallMaterial = 'Facade wall (concept)', columnSize = 0.5;
   const withColumns = opts.columns !== false;
   const grids = new Map(), gridOf = (x) => { if (!grids.has(x)) { let g = null; try { g = buildingGrid(x, project); } catch { g = null; } grids.set(x, g); } return grids.get(x); };
+  const withRooms = opts.rooms !== false, houses = new Map(), roomShapes = new Map();
+  /** Same outline, same height above its storey: the shape is written once and used by every storey of a tower. */
+  const shapeOnce = (rings, z, depth) => { const key = `${JSON.stringify(rings)}|${z}|${depth}`; if (!roomShapes.has(key)) roomShapes.set(key, extrudeMany(rings.map(profile), z, depth)); return roomShapes.get(key); };
+  /**
+   * The rooms of a home as parts of its space, the partitions between them and the inner doors in those: the same rooms the
+   * drawings show (homeRooms). Returns the room spaces.
+   */
+  const putRooms = (u, L, { st, unitId, clear, slabT }) => {
+    const inside = homeRooms(u, L), r1 = (v) => Math.round(v * 100) / 100, basis = L.planUnits ? 'Planned rooms' : u.roomPlan ? 'Chosen room layout' : 'Automatic room layout'; if (!inside.rooms.length) return [];
+    const parts = inside.rooms.map((r, ri) => {
+      const label = r.label || r.name || 'Room', room = e(`IFCSPACE('${guid()}',${oh},${q(`${unitId} ${label}`)},$,$,${localPl(st)},${shapeOnce(r.shape, slabT, clear)},${q(label)},.ELEMENT.,.INTERNAL.,$)`);
+      pset(room, 'Pset_SpaceCommon', { Reference: `${unitId}-R${ri + 1}`, Category: label, IsExternal: false, NetFloorArea: r1(r.area ?? P.regionArea(r.shape)) });
+      qto(room, 'Qto_SpaceBaseQuantities', { Height: r1(clear), NetFloorArea: r1(r.area ?? P.regionArea(r.shape)) });
+      shared(room, 'Other', { Category: 'Areas' });      // Masterplan Twin counts every other space as a home of its own (unit_rules.py)
+      return room;
+    });
+    const note = (wall, more = '') => { shared(wall, 'REA_ConceptWall', { Kind: 'Partition', ConceptOnly: true, Note: `${basis}${more}` }); shared(wall, 'Pset_WallCommon', { IsExternal: false, LoadBearing: false, Reference: 'Partition' }); material('Partition (concept)', wall); typed('WALL', `Partition ${Math.round(WALLS.partition * 1000)}`, 'PARTITIONING', wall); };
+    if (!inside.walls) return parts;      // a fixed plan with rooms only: its partitions are written once for the floor, below
+    let nr = 0;
+    (inside.walls || []).forEach((w, wi) => {
+      if (w.kind !== 'partition') return;
+      const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), tk = w.t || WALLS.partition; if (len < 0.05) return;
+      const n = [-(w.b[1] - w.a[1]) / len * tk / 2, (w.b[0] - w.a[0]) / len * tk / 2], pl = localPl(st);
+      const wall = e(`IFCWALL('${guid()}',${oh},${q(`Partition ${unitId}-${wi + 1}`)},$,$,${pl},${shapeOnce([{ outer: P.ccw([[w.a[0] + n[0], w.a[1] + n[1]], [w.b[0] + n[0], w.b[1] + n[1]], [w.b[0] - n[0], w.b[1] - n[1]], [w.a[0] - n[0], w.a[1] - n[1]]]), holes: [] }], slabT, clear)},$,.PARTITIONING.)`);
+      st.items.push(wall); note(wall); qto(wall, 'Qto_WallBaseQuantities', { Length: r1(len), Width: tk, Height: r1(clear) });
+      for (const d of inside.doors || []) {
+        if (d.wall !== wi || d.kind === 'entry') continue;
+        const width = Math.min(d.w || Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]), len - 0.02), height = Math.min(HOME_DOOR.height, clear - 0.1), c = [(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2], angle = Math.atan2(w.b[1] - w.a[1], w.b[0] - w.a[0]), rect = (t) => [{ outer: P.ccw(P.orientedRect(c, width, t, angle).outer), holes: [] }], id = `${unitId}-D${++nr}`; if (!(width > 0.3 && height > 1)) continue;
+        const opPl = localPl({ pl }), opening = e(`IFCOPENINGELEMENT('${guid()}',${oh},${q(`Door opening ${id}`)},$,$,${opPl},${shapeOnce(rect(tk + 0.06), slabT, height)},$,.OPENING.)`);
+        e(`IFCRELVOIDSELEMENT('${guid()}',${oh},$,$,${wall},${opening})`);
+        const door = e(`IFCDOOR('${guid()}',${oh},${q(`Inner door ${id}`)},$,$,${localPl({ pl: opPl })},${shapeOnce(rect(HOME_DOOR.leaf), slabT, height)},$,${f(height)},${f(width)},.DOOR.,.NOTDEFINED.,$)`);
+        e(`IFCRELFILLSELEMENT('${guid()}',${oh},$,$,${opening},${door})`); st.items.push(door);
+        shared(door, 'Pset_DoorCommon', { IsExternal: false, Reference: 'Inner door' }); material('Door (concept)', door); typed('DOOR', `Inner door ${Math.round(width * 1000)}x${Math.round(height * 1000)}`, 'DOOR', door);
+      }
+    });
+    return parts;
+  };
+  /** The column grid of a building with the letters and numbers of the drawings (indicative, as there). */
+  const putGrid = (x, st) => {
+    const g = gridOf(x)?.grid; if (!g || !g.xs?.length || !g.ys?.length) return;
+    const at = (lx, ly) => P.rot([g.frame.c[0] + lx, g.frame.c[1] + ly], g.frame.c, g.frame.angle), w = g.frame.w / 2, d = g.frame.d / 2, curves = [];
+    const axis = (tag, a, b) => { const c = e(`IFCPOLYLINE((${pt2(...a)},${pt2(...b)}))`); curves.push(c); return e(`IFCGRIDAXIS(${q(tag)},${c},.T.)`); };
+    const U = g.xs.map((v, i) => axis(gridLabelAlpha(i), at(v, -d - 2), at(v, d + 2))), V = g.ys.map((v, i) => axis(String(i + 1), at(-w - 2, v), at(w + 2, v)));
+    const rep = e(`IFCPRODUCTDEFINITIONSHAPE($,$,(${e(`IFCSHAPEREPRESENTATION(${body},'FootPrint','GeometricCurveSet',(${e(`IFCGEOMETRICCURVESET((${curves.join(',')}))`)}))`)}))`);
+    const grid = e(`IFCGRID('${guid()}',${oh},${q(`Grid ${x.m.name || 'Building'}`)},'Indicative grid, not a structural design',$,${localPl(st)},${rep},(${U.join(',')}),(${V.join(',')}),$,.RECTANGULAR.)`); st.items.push(grid);
+  };
   const blds = [];
   const allStoreys = [];
   const storey = (bldPl, name, elevation) => {
@@ -178,15 +228,16 @@ export function toIFC(project, D, altName, opts = {}) {
     if (!massIdx) { buildingOne = bld; buildingOnePl = bldPl; }
     const elev = new Map();
     for (let k = 0; k < m.floors; k++) elev.set(Math.round((floorBase(m, k)) * 100) / 100, null);
-    const hs = [...elev.keys()].sort((a, b) => a - b);
+    const hs = [...elev.keys()].sort((a, b) => a - b), below = floorsBelow(x);      // a tower on a podium: its first floor is not Level 0
     const storeys = hs.map((h, i) => {
-      const st = storey(bldPl, `Level ${i}`, h);
+      const st = storey(bldPl, `Level ${i + below}`, h);
       elev.set(h, st);
       return st.s;
     });
     const topH = m.base + bodyHeight(m), parts = buildingParts(m), roofSt = storey(bldPl, 'Roof', topH);
     storeys.push(roofSt.s);
     e(`IFCRELAGGREGATES('${guid()}',${oh},$,$,${bld},(${storeys.join(',')}))`);
+    putGrid(x, elev.get(hs[0]));
     const flatRoof = !parts.roof.length;
     const cores = coreItems(x), stairRows = x.stairs || [];
     const facades=ifcFacades(m, { wwr: project.units.wwr / 100 });
@@ -247,7 +298,7 @@ export function toIFC(project, D, altName, opts = {}) {
       for (const [uIdx, u] of (L2.planUnits || L2.units).entries()) {      // tenants of an office; every floor of a planned house
         const unitId = `${tag}-L${String(k).padStart(2, '0')}-U${String(uIdx + 1).padStart(3, '0')}`;
         if (u.shape && u.shape.length) {
-          const sp = e(`IFCSPACE('${guid()}',${oh},${q(u.type === 'office' ? u.label : `${nameOf(u)} ${u.id}`)},$,$,${localPl(st)},${extrudeMany(u.shape.map(profile), slabT, clear)},${q(unitLabel(u.type))},.${u.roomPlan || (L2.planUnits && u.rooms?.length) ? 'COMPLEX' : 'ELEMENT'}.,.INTERNAL.,$)`);
+          const sp = e(`IFCSPACE('${guid()}',${oh},${q(u.type === 'office' ? u.label : `${nameOf(u)} ${u.id}`)},$,$,${localPl(st)},${extrudeMany(u.shape.map(profile), slabT, clear)},${q(unitLabel(u.type))},.${withRooms && homeRooms(u, L2).rooms.length ? 'COMPLEX' : 'ELEMENT'}.,.INTERNAL.,$)`);
           st.spaces.push(sp);
           const intArea = r1(u.areas ? u.areas.internal : u.area);
           const grossPolyArea = r1(u.shape.reduce((acc, s) => acc + P.shapeArea(s), 0));
@@ -255,29 +306,16 @@ export function toIFC(project, D, altName, opts = {}) {
           pset(sp, 'Siteform_Unit', u.areas ? { UnitId: unitId, Building: rawBldName, BuildingTag: tag, UnitType: unitLabel(u.type), GrossArea: r1(u.areas.gross), WallAllowance: r1(u.areas.walls), BalconyArea: r1(u.areas.balcony),
             InternalArea: intArea, PartitionArea: r1(u.areas.partitions), RoomArea: r1(u.areas.rooms), UnallocatedArea: r1(u.areas.unallocated), NetArea: r1(u.areas.net),
             Rooms: (u.rooms || []).map((r) => `${r.name} ${r1(r.area)}`).join('; '), AreaBasis: 'schematic floor model: gross = walls + balcony + partitions + rooms + unallocated', Use: use, Level: hs.indexOf(h) }
-            : { UnitId: unitId, Building: rawBldName, BuildingTag: tag, UnitType: unitLabel(u.type), GrossArea: r1(u.area), InternalArea: intArea, NetArea: r1(u.area), AreaBasis: 'unit polygon (general layout engine, no wall allowance)', Use: use, Level: hs.indexOf(h) });
-          pset(sp, 'Pset_SpaceCommon', { Reference: unitId, Category: unitLabel(u.type), IsExternal: false, NetFloorArea: intArea });
-          qto(sp, 'Qto_SpaceBaseQuantities', { Height: r1(clear), NetFloorArea: intArea, GrossFloorArea: grossPolyArea });
+            : { UnitId: unitId, Building: rawBldName, BuildingTag: tag, UnitType: unitLabel(u.type), InternalArea: intArea, AreaBasis: 'outline of the home in the layout, walls not deducted; gross and net areas are not known at this stage and are left out', Use: use, Level: hs.indexOf(h) });
+          pset(sp, 'Pset_SpaceCommon', { Reference: unitId, Category: unitLabel(u.type), IsExternal: false, NetFloorArea: intArea });      // read by Masterplan Twin; its basis stands in Siteform_Unit.AreaBasis
+          qto(sp, 'Qto_SpaceBaseQuantities', { Height: r1(clear), NetFloorArea: intArea, ...(u.areas ? { GrossFloorArea: grossPolyArea } : {}) });
           if (u.type === 'office') pset(sp, 'REA_OfficeTenant', { Tenant: u.label, NetArea: intArea, People: u.people, Desks: u.desks, MeetingRooms: u.meeting, DoorsToCorridor: u.exits, ConceptOnly: true });
-          else pset(sp, 'REA_Home', { HomeType: unitLabel(u.type), Area: intArea, Storey: `Level ${hs.indexOf(h)}`, Number: unitId, EntranceDoor: L2.planUnits ? (k ? 'On the ground floor' : 'On the floor plan') : entrances.missing.includes(uIdx) ? 'Not modelled: no 0.9 m stretch of wall onto a corridor or core' : 'Modelled' });
-          // a home with a chosen room layout (room-choice.js) also has its rooms, as parts of the home, and its partitions
-          if (u.roomPlan || (L2.planUnits && u.rooms?.length)) {
-            const inside = L2.planUnits ? { rooms: u.rooms, walls: u.walls || [], doors: u.doors || [], windows: [] } : roomsForUnit(u, { corridor: L2.corridor || [], cores: L2.cores || [] }, L2.units.filter((v) => v !== u).flatMap((v) => v.shape || []));
-            const parts = inside.rooms.map((r, ri) => {
-              const room = e(`IFCSPACE('${guid()}',${oh},${q(u.type === 'office' ? `${u.label} ${r.label}` : `${nameOf(u)} ${u.id} ${r.label}`)},$,$,${localPl(st)},${extrudeMany(r.shape.map(profile), slabT, clear)},${q(r.label)},.ELEMENT.,.INTERNAL.,$)`);
-              pset(room, 'Pset_SpaceCommon', { Reference: `${unitId}-R${ri + 1}`, Category: r.label, IsExternal: false, NetFloorArea: r1(r.area) });
-              qto(room, 'Qto_SpaceBaseQuantities', { Height: r1(clear), NetFloorArea: r1(r.area) });
-              return room;
-            });
+          else pset(sp, 'REA_Home', { HomeType: unitLabel(u.type), Area: intArea, Storey: `Level ${hs.indexOf(h) + below}`, Number: unitId, EntranceDoor: L2.planUnits ? (k ? 'On the ground floor' : 'On the floor plan') : entrances.missing.includes(uIdx) ? 'Not modelled: no 0.9 m stretch of wall onto a corridor or core' : 'Modelled' });
+          if (withRooms) {
+            const parts = putRooms(u, L2, { st, unitId, clear, slabT });
             if (parts.length) e(`IFCRELAGGREGATES('${guid()}',${oh},$,$,${sp},(${parts.join(',')}))`);
-            for (const w of wallPieces(inside).filter((v) => v.kind === 'partition')) {
-              const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), n = [-(w.b[1] - w.a[1]) / len * w.t / 2, (w.b[0] - w.a[0]) / len * w.t / 2];
-              const wall = e(`IFCWALL('${guid()}',${oh},${q(`Partition ${unitId}`)},$,$,${localPl(st)},${extrude(profile({ outer: P.ccw([[w.a[0] + n[0], w.a[1] + n[1]], [w.b[0] + n[0], w.b[1] + n[1]], [w.b[0] - n[0], w.b[1] - n[1]], [w.a[0] - n[0], w.a[1] - n[1]]]), holes: [] }), slabT, clear)},$,.PARTITIONING.)`);
-              st.items.push(wall); shared(wall, 'REA_ConceptWall', { Kind: 'Partition', ConceptOnly: true, Note: `${L2.planUnits ? 'Planned rooms' : 'Chosen room layout'}; door openings are left as gaps to the ceiling` });
-              pset(wall, 'Pset_WallCommon', { IsExternal: false, LoadBearing: false, Reference: 'Partition' });
-              qto(wall, 'Qto_WallBaseQuantities', { Length: r1(len), Width: w.t, Height: r1(clear) }); material('Partition (concept)', wall); typed('WALL', `Partition ${Math.round(w.t * 1000)}`, 'PARTITIONING', wall);
-            }
           }
+          if (L2.house) { const key = m.homeOf || m.id; if (!houses.has(key)) houses.set(key, { name: rawBldName, spaces: [] }); houses.get(key).spaces.push(sp); }
         }
         for (const s of u.balcony || []) {
           const sp = e(`IFCSPACE('${guid()}',${oh},${q(`Balcony ${u.id}`)},$,$,${localPl(st)},${extrude(profile(s), slabT, clear)},'Balcony',.ELEMENT.,.EXTERNAL.,$)`);
@@ -287,6 +325,11 @@ export function toIFC(project, D, altName, opts = {}) {
           pset(sp, 'Pset_SpaceCommon', { Reference: unitId, Category: 'Balcony', IsExternal: true, NetFloorArea: bArea });
         }
       }
+      // homes of a fixed plan (rooms without walls of their own): the partitions as the drawings show them, door openings left as gaps
+      if (withRooms && (L2.planUnits || L2.units).some((u) => u.rooms?.length && !u.walls)) for (const [i, s] of floorKit(x, k, project).walls.partition.entries()) {
+        const wall = e(`IFCWALL('${guid()}',${oh},${q(`Partition ${tag}-L${String(k).padStart(2, '0')}-${i + 1}`)},$,$,${localPl(st)},${shapeOnce([s], slabT, clear)},$,.PARTITIONING.)`); st.items.push(wall);
+        shared(wall, 'REA_ConceptWall', { Kind: 'Partition', ConceptOnly: true, Note: 'Fixed plan; door openings are left as gaps to the ceiling' }); shared(wall, 'Pset_WallCommon', { IsExternal: false, LoadBearing: false, Reference: 'Partition' }); material('Partition (concept)', wall); typed('WALL', `Partition ${Math.round(WALLS.partition * 1000)}`, 'PARTITIONING', wall);
+      }
       for (const s of L2.cores) {
         const sp = e(`IFCSPACE('${guid()}',${oh},'Core',$,$,${localPl(st)},${extrude(profile(s), slabT, clear)},'Core',.ELEMENT.,.INTERNAL.,$)`);
         st.spaces.push(sp); pset(sp, 'Pset_SpaceCommon', { Category: 'Core', IsExternal: false });
@@ -294,6 +337,16 @@ export function toIFC(project, D, altName, opts = {}) {
         shared(sp, 'REA_ConceptCore', { StairsCounted: c.need.stairs, LiftsCounted: c.need.lifts, StairsNotDrawn: c.short.stair, LiftsNotDrawn: c.short.lift, Note: c.packed ? 'Stair and lift positions inside the core are indicative' : 'Stairs placed by the layout; lift positions are indicative' });
       }
       for (const s of L2.corridor) { const sp = e(`IFCSPACE('${guid()}',${oh},'Corridor',$,$,${localPl(st)},${extrude(profile(s), slabT, clear)},'Corridor',.ELEMENT.,.INTERNAL.,$)`); st.spaces.push(sp); pset(sp, 'Pset_SpaceCommon', { Category: 'Corridor', IsExternal: false }); }
+      // shops: one space for the floor, with the net area the figures use; the tenants are not divided at this stage
+      if (floorUse(m, k) === 'retail' && !(L2.planUnits || L2.units).length) {
+        const region = P.difference(m.shapes, P.union(L2.cores, L2.corridor)), net = x.floorData?.[k]?.nia;
+        if (P.regionArea(region) > 1) {
+          const sp = e(`IFCSPACE('${guid()}',${oh},${q(`Shops ${tag}-L${String(k).padStart(2, '0')}`)},$,$,${localPl(st)},${extrudeMany(region.map(profile), slabT, clear)},'Shops',.ELEMENT.,.INTERNAL.,$)`);
+          st.spaces.push(sp); pset(sp, 'Pset_SpaceCommon', { Category: 'Shops', IsExternal: false, ...(net ? { NetFloorArea: r1(net) } : {}) });
+          if (net) qto(sp, 'Qto_SpaceBaseQuantities', { Height: r1(clear), NetFloorArea: r1(net) });
+          shared(sp, 'Other', { Category: 'Areas' });      // ArchiTwin Hub: a space to let, not a home (unit_rules.py)
+        }
+      }
       // internal walls between homes, along corridors and round cores
       const wallH = clear;
       const innerHosts = [];
@@ -319,7 +372,7 @@ export function toIFC(project, D, altName, opts = {}) {
         e(`IFCRELFILLSELEMENT('${guid()}',${oh},$,$,${opening},${door})`);
         st.items.push(door);
         shared(door, 'Pset_DoorCommon', { IsExternal: false, Reference: 'Home entrance' });
-        shared(door, 'REA_HomeDoor', { HomeType: unitLabel(u.type), Storey: `Level ${hs.indexOf(h)}`, ConceptOnly: true });
+        shared(door, 'REA_HomeDoor', { HomeType: unitLabel(u.type), Storey: `Level ${hs.indexOf(h) + below}`, ConceptOnly: true });
         material('Door (concept)', door); typed('DOOR', 'Home entrance door 900x2100', 'DOOR', door);
       }
       // indicative columns on the structural screen's grid (occupied floors only, none inside cores)
@@ -471,6 +524,8 @@ export function toIFC(project, D, altName, opts = {}) {
       e(`IFCRELCONTAINEDINSPATIALSTRUCTURE('${guid()}',${oh},$,$,(${siteElements.join(',')}),${site})`);
     }
   }
+  // a house on several floors: its floors are one home
+  for (const h of houses.values()) if (h.spaces.length > 1) { const z = e(`IFCZONE('${guid()}',${oh},${q(h.name)},'One home on several floors','Home',${q(h.name)})`); e(`IFCRELASSIGNSTOGROUP('${guid()}',${oh},$,$,(${h.spaces.join(',')}),$,${z})`); }
   if (blds.length) e(`IFCRELAGGREGATES('${guid()}',${oh},$,$,${site},(${blds.join(',')}))`);
   for (const { name, props, targets } of sharedSets.values()) pset(targets.join(','), name, props);
   for (const { m, items } of materials.values()) e(`IFCRELASSOCIATESMATERIAL('${guid()}',${oh},$,$,(${items.join(',')}),${m})`);
@@ -613,6 +668,11 @@ export function toXLSX(project, D, altName, analysis) {
   const X = window.XLSX;
   const wb = X.utils.book_new();
   const r1 = (v, d = 1) => (v == null || !isFinite(v) ? null : Math.round(v * 10 ** d) / 10 ** d);
+  const given = (s) => { const v = String(s ?? '').trim(); return v && v.toLowerCase() !== 'building' ? v : ''; };
+  /** The name of a building as the drawings and the list of buildings show it, never its id. */
+  const bName = (x) => { const i = D.masses.indexOf(x); return given(x.m.name) || (D.masses.length === 1 && given(altName)) || `Building ${i + 1}`; };
+  /** A table without the columns that hold nothing in any of its rows. */
+  const filled = (rows) => { const keep = rows[0].map((_, c) => rows.slice(1).some((r) => r[c] !== undefined && r[c] !== null && r[c] !== '')); return rows.map((r) => r.filter((_, c) => keep[c])); };
   const summary = [
     ['Item', 'Value'],
     ['Project', project.name], ['Design', altName || ''], ['Address', project.site.address || ''], [],
@@ -633,8 +693,8 @@ export function toXLSX(project, D, altName, analysis) {
   X.utils.book_append_sheet(wb, first, 'Summary');
   const { inputs, more, results } = addFeasibility(X, wb, project, D);
   summary.forEach((r, i) => { if (results[r[1]]) first[`B${i + 1}`] = { t: 'n', f: results[r[1]], z: r[1] === 'margin' ? '0.0' : '"AED" #,##0' }; });
-  const bl = [['#', 'Uses', 'Storeys', 'Default upper floor height (m)', 'Base (m)', 'Top (m)', 'Footprint (m²)', 'GFA (m²)', 'NIA (m²)', 'Efficiency (%)', 'Ground floor units', 'Homes', 'Ground floor cores', 'Ground floor lifts', 'Ground floor stairs', 'Max travel (m)']];
-  D.masses.forEach((x, i) => bl.push([i + 1, [...new Set(Array.from({length:x.m.floors},(_,k)=>USES[floorUse(x.m,k)]?.label))].join(' / '), x.m.floors, x.m.ftf, r1(x.m.base, 2), r1(x.top, 2), r1(x.area), r1(x.gfa), r1(x.nia), r1(x.gfa?100*x.nia/x.gfa:0),
+  const bl = [['#', 'Building', 'Uses', 'Storeys', 'Default upper floor height (m)', 'Base (m)', 'Top (m)', 'Footprint (m²)', 'GFA (m²)', 'NIA (m²)', 'Efficiency (%)', 'Ground floor units', 'Homes', 'Ground floor cores', 'Ground floor lifts', 'Ground floor stairs', 'Max travel (m)']];
+  D.masses.forEach((x, i) => bl.push([i + 1, bName(x), [...new Set(Array.from({length:x.m.floors},(_,k)=>USES[floorUse(x.m,k)]?.label))].join(' / '), x.m.floors, r1(x.m.ftf, 2), r1(x.m.base, 2), r1(x.top, 2), r1(x.area), r1(x.gfa), r1(x.nia), r1(x.gfa?100*x.nia/x.gfa:0),
     x.layout.units.length, (x.floorData||[]).filter(y=>y.use==='residential').reduce((t,y)=>t+y.units,0), x.layout.cores.length, x.layout.core ? x.layout.core.lifts + x.layout.core.service : 0, x.layout.core?.stairs || 0, r1(Math.max(...(x.floorData||[{layout:x.layout}]).map(y=>y.layout.maxTravel||0)))]));
   X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(bl), 'Buildings');
   const lv = levels(D);
@@ -643,30 +703,40 @@ export function toXLSX(project, D, altName, analysis) {
   X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(lr), 'Levels');
   const mx = [['Type', 'Target share (%)', 'Target size (m²)', 'Count', 'Share (%)','Minimum share (%)','Maximum share (%)','Minimum net size (m²)','Maximum net size (m²)','Average measured size (m²)','Homes outside size bounds','Share within bounds']];
   const tot = Object.values(D.mix).reduce((a, b) => a + b, 0) || 1;
-  UNIT_TYPES.forEach(t=>{const v=D.unitProgram?.rows.find(r=>r.key===t.key);mx.push([t.label,v?.target??project.units.mix[t.key]?.share,project.units.mix[t.key]?.area,D.mix[t.key]||0,r1(100*(D.mix[t.key]||0)/tot),v?.minShare,v?.maxShare,v?.minArea,v?.maxArea,r1(v?.averageArea),v?.outsideSize,v?.shareOK==null?'Not assessed':v.shareOK?'Yes':'No']);});
-  mx.push([], ['Home schedule (one row per home per floor)'], ['Building', 'Level', 'Home', 'Type', 'Unit area (m²)', 'Daylight factor (%)', 'Noise (dB(A))', 'View to green (%)', 'Gross (m²)', 'Walls (m²)', 'Balcony (m²)', 'Internal (m²)', 'Partitions (m²)', 'Rooms (m²)', 'Unallocated (m²)', 'Net (m²)', 'Area basis']);
+  UNIT_TYPES.forEach(t=>{const v=D.unitProgram?.rows.find(r=>r.key===t.key);mx.push([t.label,v?.target??project.units.mix[t.key]?.share,project.units.mix[t.key]?.area,D.mix[t.key]||0,r1(100*(D.mix[t.key]||0)/tot),v?.minShare,v?.maxShare,r1(v?.minArea,2),r1(v?.maxArea,2),r1(v?.averageArea),v?.outsideSize,v?.shareOK==null?'Not assessed':v.shareOK?'Yes':'No']);});
+  const homeNo = (x, k, uIdx) => `B${D.masses.indexOf(x) + 1}-L${String(k).padStart(2, '0')}-U${String(uIdx + 1).padStart(3, '0')}`;
+  const plans = [['Building', 'Level', 'Home', 'Home number', 'Type', 'Area (m²)', 'Daylight factor (%)', 'Noise (dB(A))', 'View to green (%)', 'Gross (m²)', 'Walls (m²)', 'Balcony (m²)', 'Internal (m²)', 'Partitions (m²)', 'Rooms (m²)', 'Unallocated (m²)', 'Net (m²)', 'Area basis']];
   const byKey = (list) => new Map((list || []).map((u) => [`${u.mass}|${u.floor}|${u.unit}`, u]));
   const adf = byKey(analysis?.daylight?.units), nz = byKey(analysis?.noise?.units), vw = byKey(analysis?.views?.units);
-  D.masses.forEach((x,i)=>{for(let k=0;k<x.m.floors;k++){if(floorUse(x.m,k)!=='residential')continue;for(const u of floorLayout(x,k).units){const key=`${x.m.id}|${k}|${u.id}`;const a=u.areas;mx.push([i+1,k,u.id,unitLabel(u.type),r1(u.area),r1(adf.get(key)?.adf,2),r1(nz.get(key)?.level),r1(vw.get(key)?.green),...(a?[r1(a.gross,2),r1(a.walls,2),r1(a.balcony,2),r1(a.internal,2),r1(a.partitions,2),r1(a.rooms,2),r1(a.unallocated,2),r1(a.net,2),'schematic floor model (gross = walls + balcony + partitions + rooms + unallocated)']:[r1(u.area,2),'','','','','','',r1(u.area,2),'unit polygon (general engine)'])]);}}});
+  D.masses.forEach((x) => { for (let k = 0; k < x.m.floors; k++) { if (floorUse(x.m, k) !== 'residential') continue; const balc = balconiesOfHomes(x, k); floorLayout(x, k).units.forEach((u, uIdx) => {
+    const key = `${x.m.id}|${k}|${u.id}`, a = u.areas;
+    plans.push([bName(x), k + floorsBelow(x), u.id, homeNo(x, k, uIdx), unitLabel(u.type), r1(u.area, 2), r1(adf.get(key)?.adf, 2), r1(nz.get(key)?.level), r1(vw.get(key)?.green),
+      ...(a ? [r1(a.gross, 2), r1(a.walls, 2), r1(a.balcony, 2), r1(a.internal, 2), r1(a.partitions, 2), r1(a.rooms, 2), r1(a.unallocated, 2), r1(a.net, 2), 'schematic floor model (gross = walls + balcony + partitions + rooms + unallocated)'] : ['', '', balc.get(uIdx) ? r1(balc.get(uIdx), 2) : '', '', '', '', '', '', 'outline of the home, walls not deducted'])]);
+  }); } });
+  mx.push([], ['Home schedule (one row per home per floor)'], ...filled(plans));
   const floors=[['Building','Floor','Use','Base (m)','Height (m)','GFA (m²)','GIA (m²)','NIA (m²)','Homes','Hotel keys']];
-  D.masses.forEach(x=>x.floorData?.forEach(y=>floors.push([x.m.name||x.m.id,y.k,y.use,y.base,y.height,y.gfa,y.gia,y.nia,y.use==='residential'?y.units:0,y.use==='hotel'?y.units:0])));
+  D.masses.forEach(x=>x.floorData?.forEach(y=>floors.push([bName(x),y.k+floorsBelow(x),y.use,r1(y.base,2),r1(y.height,2),r1(y.gfa,2),r1(y.gia,2),r1(y.nia,2),y.use==='residential'?y.units:0,y.use==='hotel'?y.units:0])));
   X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(floors),'Building floors');
   const coreRows=[['Building','Floor','Use','Mode','Core spaces','Stairs (configured / auto estimate)','Lifts (configured / auto estimate)','Unsupported core area (m²)','Outside area (m²)','Disconnected corridors','Detached homes','Undersized envelopes']];
-  D.masses.forEach(x=>x.coordination?.rows.forEach(r=>coreRows.push([x.m.name||x.m.id,r.floor,r.use,x.m.corePlan?'Manual':'Automatic',r.cores,r.stairs,r.lifts,r.unsupported,r.outside,r.disconnected,r.detached,r.undersized])));
+  D.masses.forEach(x=>x.coordination?.rows.forEach(r=>coreRows.push([bName(x),r.floor,r.use,x.m.corePlan?'Manual':'Automatic',r.cores,r.stairs,r.lifts,r1(r.unsupported,2),r1(r.outside,2),r.disconnected,r.detached,r.undersized])));
   X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(coreRows),'Core coordination');
   X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(mx), 'Homes');
+  // every room of every home, as the floor plans show them
+  const roomRows = [['Building', 'Level', 'Home number', 'Home type', 'Room', 'Width (m)', 'Depth (m)', 'Room area (m²)', 'Rooms from']];
+  D.masses.forEach((x) => { for (let k = 0; k < x.m.floors; k++) { if (floorUse(x.m, k) !== 'residential') continue; const L = floorLayout(x, k); (L.planUnits || L.units).forEach((u, uIdx) => {
+    for (const r of homeRooms(u, L).rooms) { const b = P.mrr(P.regionPts(r.shape)); roomRows.push([bName(x), k + floorsBelow(x), homeNo(x, k, uIdx), unitLabel(u.type), r.label || r.name || 'Room', r1(r.width ?? b.w, 2), r1(r.depth ?? b.d, 2), r1(r.area ?? P.regionArea(r.shape), 2), L.planUnits ? 'house plan' : u.roomPlan ? 'chosen layout' : u.rooms?.length ? 'fixed plan' : 'automatic layout']); }
+  }); } });
+  if (roomRows.length > 1) X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(roomRows), 'Rooms');
   const unitRows = [['unit_key', 'building', 'storey', 'unit_type', 'internal_area_m2', 'balcony_area_m2', 'total_area_m2']];
   D.masses.forEach((x, i) => {
-    const tag = `B${i + 1}`;
-    const bName = (x.m.name && String(x.m.name).trim() && String(x.m.name).trim().toLowerCase() !== 'building') ? String(x.m.name).trim() : (altName && D.masses.length === 1 && String(altName).trim().toLowerCase() !== 'building' ? String(altName).trim() : `Building ${i + 1}`);
     for (let k = 0; k < x.m.floors; k++) {
       if (floorUse(x.m, k) !== 'residential') continue;
       const balc = balconiesOfHomes(x, k);
       floorLayout(x, k).units.forEach((u, uIdx) => {
-        const unitId = `${tag}-L${String(k).padStart(2, '0')}-U${String(uIdx + 1).padStart(3, '0')}`;
+        const unitId = homeNo(x, k, uIdx);
         const intArea = r1(u.areas ? u.areas.internal : u.area, 2) || 0;
         const balcArea = r1(u.areas ? u.areas.balcony : balc.get(uIdx) || 0, 2) || 0;
-        unitRows.push([unitId, bName, `Level ${k + Math.max(0, x.storeys - x.m.floors)}`, unitLabel(u.type), intArea, balcArea, r1(intArea + balcArea, 2)]);
+        unitRows.push([unitId, bName(x), `Level ${k + floorsBelow(x)}`, unitLabel(u.type), intArea, balcArea, r1(intArea + balcArea, 2)]);
       });
     }
   });

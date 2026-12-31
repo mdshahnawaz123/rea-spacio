@@ -13,7 +13,7 @@ No application source or existing user projects were modified during this review
 - **149 syntax checks passed**.
 - **53/53 JavaScript suites passed**.
 - **15/15 isolated Python backend tests passed**; the real Expo integration was excluded. Provider requests and local GPU status were mocked. Results: `residential-app-backend-recheck-2026-10-27.txt`.
-- Browser opened the workspace, CAD inspector and EH.12.M.01 boundary sample. The inspector measured approximately 37,711 m² and retained a source coordinate offset.
+- Browser opened the workspace, CAD inspector and SAMPLE-PLOT boundary sample. The inspector measured approximately 37,711 m² and retained a source coordinate offset.
 - From the inspector, Launch Residential Workflow opened the brief, generated three alternatives and saved them.
 - The direct Residential Workflow toolbar button failed with an uncaught TypeError.
 - Apartment-plan viewing worked, but opened the same fixed 30 × 27 m / four-storey template regardless of the selected option.
@@ -28,7 +28,7 @@ Passing tests establish only their current assertions. For example, the new suit
 
 `residential-workflow.js:151` reads only a corridor width. `residential-generator.js:39–46` substitutes a default strip along a site edge instead of importing/selecting the CAD utility polygon. The generator can accept a polygon programmatically, but the reviewed UI never supplies it.
 
-Independent reproduction using the same parsed EH.12.M.01 boundary as the UI:
+Independent reproduction using the same parsed SAMPLE-PLOT boundary as the UI:
 
 | Option | App-reported utility overlap | Building overlap with actual source utility corridor | Parking overlap with source corridor |
 |---|---:|---:|---:|

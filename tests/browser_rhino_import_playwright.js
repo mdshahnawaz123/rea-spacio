@@ -51,7 +51,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
       document.querySelectorAll('.welcome-modal,#welcome-modal,.onboarding,.onboarding-panel,#spacio-first-run-guide').forEach((e) => e.remove());
     });
 
-    await page.click('[data-drawer="assets"]');
+    await page.click('#btn-all-tools'); await page.click('[data-drawer="assets"]');
     await page.setInputFiles('#spacio-file-3dm', sample3dmPath);
     await page.waitForSelector('#rhApply', { timeout: 20000 });
 

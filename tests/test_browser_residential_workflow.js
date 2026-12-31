@@ -1,6 +1,6 @@
 // tests/test_browser_residential_workflow.js
 // End-to-end browser verification for Boundary-Driven Residential Workflow:
-// 1. CAD Inspector: load sample CAD file (EH.12.M.01), inspect boundary, area, coordinates, land use advisory
+// 1. CAD Inspector: load sample CAD file (SAMPLE-PLOT), inspect boundary, area, coordinates, land use advisory
 // 2. Residential Brief: configure homes, storeys, setbacks, exclusions, land-use advisory banner
 // 3. Alternative Generation: 3 genuine typologies (Courtyard, Pavilions, Parking), fit checks
 // 4. Floor Plan Viewer: typical floor (4 homes) vs ground floor (3 homes + lobby), room layout, egress
@@ -71,7 +71,7 @@ async function run() {
     project: {
       name: 'Expo City Residential Masterplan Feasibility',
       site: {
-        address: 'Expo City Dubai, Plot EH.12.M.01',
+        address: 'Sample plot',
         origin: null,
         plot: [[0, 0], [100, 0], [100, 80], [0, 80]],
         frontEdges: [0],
@@ -192,8 +192,8 @@ async function run() {
       const pageTitle = await evaluate('document.title');
       console.log(`[3/6] Workspace loaded. Page title: "${pageTitle}"`);
 
-      // 1. OPEN CAD INSPECTOR & LOAD SAMPLE PARCEL EH.12.M.01
-      console.log('[4/6] Step 1: Open CAD Inspector and inspect EH.12.M.01 parcel...');
+      // 1. OPEN CAD INSPECTOR & LOAD SAMPLE PARCEL SAMPLE-PLOT
+      console.log('[4/6] Step 1: Open CAD Inspector and inspect SAMPLE-PLOT parcel...');
       await evaluate('window.cadInspector.show()');
       await sleep(1000);
 
@@ -201,7 +201,7 @@ async function run() {
       if (!modalExists) throw new Error('CAD inspector modal did not open');
 
       // Load sample CAD file
-      await evaluate('window.cadInspector.loadSampleFile("output/parcel-review/EH.12.M.01-boundary.dxf")');
+      await evaluate('window.cadInspector.loadSampleFile("output/parcel-review/SAMPLE-PLOT-boundary.dxf")');
       await sleep(1500);
 
       const parcelCount = await evaluate('window.cadInspector.currentData?.candidates?.length || 0');
@@ -209,7 +209,7 @@ async function run() {
       console.log(`    Detected parcel boundaries: ${parcelCount}`);
       console.log(`    Selected parcel: Layer=${selectedParcel.layer}, Area=${Math.round(selectedParcel.area)} m², Dims=${selectedParcel.dimensions.width}x${selectedParcel.dimensions.depth}m`);
 
-      if (parcelCount < 1) throw new Error('CAD Inspector did not detect EH.12.M.01 boundary');
+      if (parcelCount < 1) throw new Error('CAD Inspector did not detect SAMPLE-PLOT boundary');
       if (Math.abs(selectedParcel.area - 37710.62) > 1.0) throw new Error(`Area ${selectedParcel.area} deviates from plot passport (37710.62)`);
 
       await captureScreen('cad_inspector_modal.png');
