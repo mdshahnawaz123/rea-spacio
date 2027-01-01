@@ -84,6 +84,7 @@ export function setupPlanEdit(api) {
   function act(what, d) {
     const x = X(), project = api.project();
     if (what === 'close') return close();
+    if (readOnly() && !['in', 'out', 'fit'].includes(what)) return;
     if (what === 'mix' || what === 'change') { if (what === 'change') close(); return api[what](draw); }
     if (what === 'undo' || what === 'redo') { api[what](); wall = null; tell(''); if (!X()) return close(); if (k >= X().m.floors) k = X().m.floors - 1; return draw(); }
     if (what === 'in' || what === 'out') return zoom(what === 'in' ? 1.35 : 1 / 1.35);
@@ -139,7 +140,8 @@ export function setupPlanEdit(api) {
 
   // ---------------------------------------------------------------- drawing
   const scale = () => { const r = $('.pe-v').getBoundingClientRect(); return Math.min(r.width / view.w, r.height / view.h); };
-  const handles = () => (sel == null ? [] : wallsOf(X(), k).filter((w) => w.a === sel || w.b === sel));
+  const readOnly = () => document.body.classList.contains('view-only');
+  const handles = () => (sel == null || readOnly() ? [] : wallsOf(X(), k).filter((w) => w.a === sel || w.b === sel));
   /** Redrawing keeps the keyboard where it was: on the same home, wall or button, else on the panel itself. */
   function hold(fn) {
     if (!X()) return close();

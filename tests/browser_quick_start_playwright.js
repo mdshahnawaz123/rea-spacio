@@ -58,6 +58,7 @@ function pdf(lines) {
     console.log(answer);
     check(/pay no more than AED [\d.]+ million/.test(answer), 'the land value is the answer');
     check(await page.locator('#apOptions tbody tr').count() === 3, 'three options');
+    const bays = await page.evaluate(() => [S.project.parking.visitor_pct, S.project.parking.visitor_asked]); check(bays[1] === true && bays[0] === 10, `the answer about visitor bays is in the project (${bays})`);
     const note = await page.textContent('#qsResult');
     check(/Starting values, not from the plot's papers: height 40\sm, ground covered 50%/.test(note), note);
     await page.waitForTimeout(600); await shot('quick_answer');

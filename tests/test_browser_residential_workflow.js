@@ -71,7 +71,7 @@ async function run() {
     project: {
       name: 'Expo City Residential Masterplan Feasibility',
       site: {
-        address: 'Sample plot',
+        address: 'Expo City Dubai, Plot SAMPLE-PLOT',
         origin: null,
         plot: [[0, 0], [100, 0], [100, 80], [0, 80]],
         frontEdges: [0],

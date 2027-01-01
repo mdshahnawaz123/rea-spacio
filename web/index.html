@@ -813,14 +813,6 @@
         </select>
         <div id="locationNote" style="font-size:12px;color:#64748b;margin-top:4px"></div>
       </div>
-      <div class="form-group">
-        <label for="selectTemplate">Starter Template</label>
-        <select id="selectTemplate" style="padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13.5px; outline: none; background: #fff;">
-          <option value="empty">Blank Site (Custom Plot Boundary)</option>
-          <option value="residential">Residential Block (6-8 Storeys)</option>
-          <option value="commercial">Commercial Mixed-Use Tower</option>
-        </select>
-      </div>
     </div>
     <div class="modal-foot">
       <button class="btn-spacio-secondary" id="btnCancelModal">Cancel</button>
@@ -962,7 +954,7 @@ function renderGrid(list) {
         <div style="grid-column: 1 / -1; text-align: center; padding: 60px 20px; color: #64748b;">
           <div style="font-size: 36px; margin-bottom: 10px;">🗑️</div>
           <h3 style="margin: 0 0 6px; font-size: 16px; color: #1e293b;">Trash is empty</h3>
-          <p style="margin: 0; font-size: 12.5px; color: #94a3b8;">Deleted projects are safely stored in data/trash on disk and can be restored here anytime.</p>
+          <p style="margin: 0; font-size: 12.5px; color: #94a3b8;">Deleted projects stay here, and you can restore them.</p>
         </div>`;
       return;
     }
@@ -1168,15 +1160,13 @@ document.querySelectorAll('.gen-link-pill[data-gen]').forEach(pill => {
     e.preventDefault();
     const kind = pill.dataset.gen;
     const presets = {
-      tracer: { name: 'AI Apartment Tracer Study', template: 'residential' },
-      block: { name: 'Parametric Urban Block Study', template: 'residential' },
-      explorer: { name: 'Generative Unit Mix Explorer', template: 'commercial' }
+      tracer: { name: 'AI Apartment Tracer Study' },
+      block: { name: 'Parametric Urban Block Study' },
+      explorer: { name: 'Generative Unit Mix Explorer' }
     };
     const cfg = presets[kind] || presets.block;
     const nameInput = document.getElementById('inputProjectName');
-    const tplSelect = document.getElementById('selectTemplate');
     if (nameInput) nameInput.value = cfg.name;
-    if (tplSelect) tplSelect.value = cfg.template;
     openModal();
     toast(`Configured new ${cfg.name}`);
   });

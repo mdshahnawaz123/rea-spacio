@@ -690,7 +690,7 @@ def _share_page_html(token, d, sent=False):
 <label class="f">Your name<input name="name" maxlength="80" required autocomplete="name"></label><label class="f">Comment (optional)<textarea name="comment" maxlength="600" rows="3"></textarea></label><button>Send answer</button></form></section>"""
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>{t}</title>
 <style>body{{margin:0;background:#e4e9ea;color:#17252b;font:15px/1.5 system-ui,"Segoe UI",Arial,sans-serif}}header,main,footer{{max-width:1100px;margin:0 auto;padding:16px}}h1{{font-size:22px;margin:0;color:#0f4c4a;overflow-wrap:anywhere}}p{{margin:4px 0;color:#4a5a61}}a{{display:block;margin:0 0 16px}}a:focus-visible{{outline:3px solid #0f4c4a;outline-offset:3px}}img{{display:block;width:100%;height:auto;background:#fff;box-shadow:0 1px 6px rgba(20,40,50,.18)}}section{{max-width:1100px;margin:0 auto;padding:16px}}h2{{font-size:18px;margin:0 0 8px}}form{{background:#fff;padding:16px;border-radius:6px;max-width:560px}}fieldset{{border:0;padding:0;margin:0 0 12px}}legend{{font-weight:600;padding:0 0 4px}}fieldset label{{display:block;padding:6px 0}}.f{{display:block;margin:0 0 12px;font-weight:600}}.f input,.f textarea{{display:block;box-sizing:border-box;width:100%;margin-top:4px;padding:9px;font:16px/1.4 inherit;font-family:inherit;border:1px solid #9aa8ae;border-radius:5px}}button{{background:#0f4c4a;color:#fff;border:0;border-radius:6px;padding:11px 18px;font:600 16px inherit;font-family:inherit}}button:focus-visible,input:focus-visible,textarea:focus-visible{{outline:3px solid #b9812a;outline-offset:2px}}@media print{{header,footer,section{{display:none}}body{{background:#fff}}main{{padding:0;max-width:none}}a{{margin:0;break-after:page}}img{{box-shadow:none}}@page{{size:A4 landscape;margin:0}}}}</style></head>
-<body><header><h1>{t}</h1><p>Updated {day(d["updated"])}. This link works until {day(d["expires"])}. Tap a page to enlarge it.</p></header><main>{imgs}</main>{form}<footer><p>Concept study, not for construction. Made with REA Spacio.</p></footer></body></html>"""
+<body><header><h1>{t}</h1><p>Updated {day(d["updated"])}. This link works until {day(d["expires"])}. Tap a page to enlarge it.</p></header><main>{imgs}</main>{form}<footer><p>Concept study, not for construction. Made with ArchiTwin Concept.</p></footer></body></html>"""
 
 
 # ------------------------------------------------------------------ Masterplan Twin bridge
@@ -2676,7 +2676,7 @@ class Handler(SimpleHTTPRequestHandler):
                             except Exception:
                                 pass
                 if not best_id:
-                    return self._err(404, "No saved projects found in REA Spacio")
+                    return self._err(404, "No saved projects found in ArchiTwin Concept")
                 pid = best_id
             if not os.path.exists(_path(pid)):
                 return self._err(404, "Project not found")
@@ -2938,7 +2938,7 @@ class Handler(SimpleHTTPRequestHandler):
     def _team_post(self, path, body):
         """Invite links, joining and leaving (web version; the rules are in teamwork.py)."""
         if not HOSTED:
-            return self._err(403, "Working together by link is part of the web version of REA Spacio.")
+            return self._err(403, "Working together by link is part of the web version of ArchiTwin Concept.")
         me, team = _ctx.uid, _team()
         try:
             if path == "/api/join":
@@ -3056,7 +3056,7 @@ class Handler(SimpleHTTPRequestHandler):
         m_share = re.fullmatch(r"/api/shares(?:/([A-Za-z0-9_-]{43}))?(/stop)?", path)
         if m_share:
             if not HOSTED:
-                return self._err(403, "Live links work in the web version of REA Spacio. Here, send the PDF.")
+                return self._err(403, "Live links work in the web version of ArchiTwin Concept. Here, send the PDF.")
             uid, token = _ctx.uid, m_share.group(1)
             if ID_RE.match(str(body.get("project_id") or "")) and _owner(body["project_id"]) not in (None, uid):
                 return self._err(403, "Only the owner of the project can share it by link")

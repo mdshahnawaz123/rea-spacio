@@ -1,7 +1,7 @@
 {
   "_meta": {
     "note": "Every Arabic string starts with reviewed=false for native UAE AEC reviewer sign-off before production launch.",
-    "total_strings": 3939,
+    "total_strings": 4051,
     "new": "\"new\" on a string: the phase in which its English or Arabic was last written; none: before phase 2. List for the reviewer: tools/arabic_review.py."
   },
   "strings": {
@@ -4990,11 +4990,6 @@
       "ar": "سلة المحذوفات فارغة",
       "reviewed": false
     },
-    "ui.deleted_projects_are_safely_stored_in_data_trash_on_disk_and_can_be_restored_here_anytime": {
-      "en": "Deleted projects are safely stored in data/trash on disk and can be restored here anytime.",
-      "ar": "تُحفظ المشاريع المحذوفة ويمكن استعادتها من هنا في أي وقت.",
-      "reviewed": false
-    },
     "ui.deleted_when": {
       "en": "Deleted {when}",
       "ar": "حُذف {when}",
@@ -5138,26 +5133,6 @@
     "ui.save_in": {
       "en": "Save in",
       "ar": "مكان الحفظ",
-      "reviewed": false
-    },
-    "ui.starter_template": {
-      "en": "Starter Template",
-      "ar": "قالب البداية",
-      "reviewed": false
-    },
-    "ui.blank_site_custom_plot_boundary": {
-      "en": "Blank Site (Custom Plot Boundary)",
-      "ar": "أرض فارغة (حدود من رسمك)",
-      "reviewed": false
-    },
-    "ui.residential_block_6_8_storeys": {
-      "en": "Residential Block (6-8 Storeys)",
-      "ar": "مبنى سكني (6 إلى 8 طوابق)",
-      "reviewed": false
-    },
-    "ui.commercial_mixed_use_tower": {
-      "en": "Commercial Mixed-Use Tower",
-      "ar": "برج تجاري متعدد الاستخدامات",
       "reviewed": false
     },
     "ui.create_open_3d": {
@@ -13579,9 +13554,10 @@
       "reviewed": false
     },
     "menu.plot_9_d": {
-      "en": "Open a DXF or project file from this computer.",
-      "ar": "افتح ملف DXF أو ملف مشروع من هذا الحاسوب.",
-      "reviewed": false
+      "en": "Open a DXF drawing and take its plot line.",
+      "ar": "افتح رسم DXF وخذ منه حد القطعة.",
+      "reviewed": false,
+      "new": "release test"
     },
     "menu.plot_10": {
       "en": "Reference model",
@@ -19929,16 +19905,16 @@
       "new": "phase 7"
     },
     "server.team_web": {
-      "en": "Working together by link is part of the web version of REA Spacio.",
+      "en": "Working together by link is part of the web version of ArchiTwin Concept.",
       "ar": "العمل المشترك برابط جزء من نسخة الويب من ArchiTwin Concept.",
       "reviewed": false,
-      "new": "phase 7"
+      "new": "release test"
     },
     "server.link_web": {
-      "en": "Live links work in the web version of REA Spacio. Here, send the PDF.",
+      "en": "Live links work in the web version of ArchiTwin Concept. Here, send the PDF.",
       "ar": "تعمل الروابط المباشرة في نسخة الويب من ArchiTwin Concept. أرسل هنا ملف PDF.",
       "reviewed": false,
-      "new": "phase 7"
+      "new": "release test"
     },
     "server.link_owner": {
       "en": "Only the owner of the project can share it by link",
@@ -20273,6 +20249,708 @@
     "checks.rule.visitor_parking_for_homes": {
       "en": "Visitor parking for homes",
       "ar": "مواقف زوار الوحدات السكنية",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "bld.info": {
+      "en": "{name}: footprint {a} m², {n} floors",
+      "ar": "{name}: مسقط {a} م²، {n} طوابق",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ru.building_n": {
+      "en": "Building {n}",
+      "ar": "المبنى {n}",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ru.no_free_roof": {
+      "en": "This roof has no free flat area: another building stands on it, or it is not flat. Choose another building.",
+      "ar": "لا توجد مساحة مستوية خالية على هذا السطح: يقف عليه مبنى آخر أو أنه غير مستوٍ. اختر مبنى آخر.",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.deleted_projects_stay_here_and_you_can_restore_them": {
+      "en": "Deleted projects stay here, and you can restore them.",
+      "ar": "تبقى المشاريع المحذوفة هنا ويمكنك استعادتها.",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.data_sources_method_assumptions": {
+      "en": "Data Sources & Method Assumptions",
+      "ar": "مصادر البيانات وافتراضات الطريقة",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.climate_weather": {
+      "en": "Climate & Weather:",
+      "ar": "المناخ والطقس:",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.open_meteo_historical_era5_reanalysis_grid": {
+      "en": "Open-Meteo historical ERA5 reanalysis grid.",
+      "ar": "بيانات إعادة التحليل التاريخية ERA5 من Open-Meteo.",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.solar_sun": {
+      "en": "Solar & Sun:",
+      "ar": "الشمس والإشعاع:",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.astronomical_solar_position_clear_sky_radiation_approximation": {
+      "en": "Astronomical solar position & clear-sky radiation approximation.",
+      "ar": "موقع الشمس الفلكي وتقريب الإشعاع لسماء صافية.",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.wind": {
+      "en": "Wind:",
+      "ar": "الرياح:",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.2d_steady_state_relaxation_grid_for_lawson_lddc_comfort_excludes_3d_downdraught": {
+      "en": "2D steady-state relaxation grid for Lawson LDDC comfort (excludes 3D downdraught).",
+      "ar": "شبكة ثنائية الأبعاد بحالة مستقرة لراحة المشاة وفق Lawson LDDC (لا تشمل التيارات الهابطة ثلاثية الأبعاد).",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.outdoor_comfort_utci": {
+      "en": "Outdoor Comfort (UTCI):",
+      "ar": "الراحة الخارجية (UTCI):",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.operational_6th_order_polynomial_cost_action_730_br_de_et_al_2012_with_3d_bvh_shade_and_sky_view_factor_radian": {
+      "en": "Operational 6th-order polynomial (COST Action 730 / Bröde et al. 2012) with 3D BVH shade and Sky View Factor radiant balance (early-design screening).",
+      "ar": "معادلة UTCI المعتمدة (COST Action 730 / Bröde وآخرون 2012) مع ظل ثلاثي الأبعاد وعامل رؤية السماء (فحص أولي للتصميم).",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.noise": {
+      "en": "Noise:",
+      "ar": "الضوضاء:",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.uk_crtn_traffic_screening_approximation_based_on_road_class_or_defaults": {
+      "en": "UK CRTN traffic screening approximation based on road class or defaults.",
+      "ar": "تقريب لضوضاء المرور بطريقة CRTN البريطانية حسب فئة الطريق أو قيم افتراضية.",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.energy": {
+      "en": "Energy:",
+      "ar": "الطاقة:",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.simplified_single_zone_thermal_estimate_not_an_ashrae_90_1_or_regulatory_model": {
+      "en": "Simplified single-zone thermal estimate (not an ASHRAE 90.1 or regulatory model).",
+      "ar": "تقدير حراري مبسط لمنطقة واحدة (ليس نموذج ASHRAE 90.1 ولا نموذجًا تنظيميًا).",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.month": {
+      "en": "Month",
+      "ar": "الشهر",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.day": {
+      "en": "Day",
+      "ar": "اليوم",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.jan": {
+      "en": "Jan",
+      "ar": "يناير",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.feb": {
+      "en": "Feb",
+      "ar": "فبراير",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.mar": {
+      "en": "Mar",
+      "ar": "مارس",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.apr": {
+      "en": "Apr",
+      "ar": "أبريل",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.may": {
+      "en": "May",
+      "ar": "مايو",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.jun": {
+      "en": "Jun",
+      "ar": "يونيو",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.jul": {
+      "en": "Jul",
+      "ar": "يوليو",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.aug": {
+      "en": "Aug",
+      "ar": "أغسطس",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.sep": {
+      "en": "Sep",
+      "ar": "سبتمبر",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.oct": {
+      "en": "Oct",
+      "ar": "أكتوبر",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.nov": {
+      "en": "Nov",
+      "ar": "نوفمبر",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.dec": {
+      "en": "Dec",
+      "ar": "ديسمبر",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.wind_2": {
+      "en": "Wind",
+      "ar": "الرياح",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.site_weather_year_all_directions": {
+      "en": "Site weather year (all directions)",
+      "ar": "سنة الطقس للموقع (كل الاتجاهات)",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.one_direction": {
+      "en": "One direction",
+      "ar": "اتجاه واحد",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.wind_from": {
+      "en": "Wind from (°)",
+      "ar": "اتجاه الرياح (°)",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.wind_speed_m_s": {
+      "en": "Wind speed (m/s)",
+      "ar": "سرعة الرياح (م/ث)",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.update_the_shown_study_after_each_edit": {
+      "en": "Update the shown study after each edit",
+      "ar": "تحديث الدراسة المعروضة بعد كل تعديل",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.shadows": {
+      "en": "Shadows",
+      "ar": "الظلال",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.live_sun_and_geometric_shadow_projection_for_selected_date_and_latitude": {
+      "en": "Live sun and geometric shadow projection for selected date and latitude.",
+      "ar": "الشمس والظلال الهندسية مباشرة للتاريخ وخط العرض المحددين.",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.sun_hours": {
+      "en": "Sun hours",
+      "ar": "ساعات الشمس",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.run": {
+      "en": "Run",
+      "ar": "تشغيل",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.hours_of_direct_sun_on_facades_roofs_and_open_space_clear_sky_solar_approximation": {
+      "en": "Hours of direct sun on facades, roofs and open space (clear-sky solar approximation).",
+      "ar": "ساعات الشمس المباشرة على الواجهات والأسطح والمساحات المفتوحة (تقريب لسماء صافية).",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.daylight": {
+      "en": "Daylight",
+      "ar": "ضوء النهار",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.vertical_sky_component_vsc_and_average_daylight_factor_concept_estimation": {
+      "en": "Vertical Sky Component (VSC) and average daylight factor (concept estimation).",
+      "ar": "مركبة السماء العمودية (VSC) ومتوسط عامل ضوء النهار (تقدير أولي).",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.solar_radiation": {
+      "en": "Solar radiation",
+      "ar": "الإشعاع الشمسي",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.annual_clear_sky_solar_radiation_approximation_on_roofs_facades_and_ground": {
+      "en": "Annual clear-sky solar radiation approximation on roofs, facades and ground.",
+      "ar": "تقريب الإشعاع الشمسي السنوي لسماء صافية على الأسطح والواجهات والأرض.",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.views": {
+      "en": "Views",
+      "ar": "الإطلالات",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.ray_cast_line_of_sight_estimates_from_perimeter_windows_to_green_water_or_open_sky": {
+      "en": "Ray-cast line-of-sight estimates from perimeter windows to green, water or open sky.",
+      "ar": "تقدير خطوط الرؤية من نوافذ المحيط إلى الخضرة أو الماء أو السماء المفتوحة.",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.traffic_noise": {
+      "en": "Traffic noise",
+      "ar": "ضوضاء المرور",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.road_traffic_screening_approximation_uk_crtn_method_traffic_volume_distance_screening_by_buildings_and_terrain": {
+      "en": "Road traffic screening approximation (UK CRTN method): traffic volume, distance, screening by buildings and terrain.",
+      "ar": "تقريب لضوضاء الطرق (طريقة CRTN البريطانية): حجم المرور والمسافة والحجب بالمباني والتضاريس.",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.no_roads_imported_a_secondary_road_is_assumed_along_the_road_edges_of_the_plot": {
+      "en": "No roads imported: a secondary road is assumed along the road edges of the plot.",
+      "ar": "لم تُستورد طرق: يُفترض طريق ثانوي على حواف القطعة المطلة على الطريق.",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.wind_comfort": {
+      "en": "Wind comfort",
+      "ar": "راحة الرياح",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.2d_steady_state_relaxation_grid_for_pedestrian_comfort_lawson_lddc_from_site_weather_year_excludes_3d_downdrau": {
+      "en": "2D steady-state relaxation grid for pedestrian comfort (Lawson LDDC) from site weather year (excludes 3D downdraught).",
+      "ar": "شبكة ثنائية الأبعاد لراحة المشاة (Lawson LDDC) من سنة الطقس للموقع (لا تشمل التيارات الهابطة ثلاثية الأبعاد).",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.outdoor_thermal_comfort_utci": {
+      "en": "Outdoor thermal comfort (UTCI)",
+      "ar": "الراحة الحرارية الخارجية (UTCI)",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.pedestrian_level_1_1_m_utci_thermal_comfort_map_br_de_et_al_2012_combining_3d_shade_sky_view_factor_air_temper": {
+      "en": "Pedestrian-level (1.1 m) UTCI thermal comfort map (Bröde et al. 2012) combining 3D shade, Sky View Factor, air temperature, humidity and wind.",
+      "ar": "خريطة الراحة الحرارية UTCI على ارتفاع المشاة (1.1 م) وفق Bröde وآخرين 2012، تجمع الظل وعامل رؤية السماء ودرجة حرارة الهواء والرطوبة والرياح.",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.design_day_microclimate_inputs": {
+      "en": "Design-day microclimate inputs",
+      "ar": "مدخلات المناخ المحلي ليوم التصميم",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.air_temp_c": {
+      "en": "Air temp (°C)",
+      "ar": "حرارة الهواء (°م)",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.humidity_pct": {
+      "en": "Humidity (%)",
+      "ar": "الرطوبة (%)",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.solar_hour": {
+      "en": "Solar hour",
+      "ar": "الساعة الشمسية",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.paving_albedo": {
+      "en": "Paving albedo",
+      "ar": "انعكاسية الرصف",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.uses_br_de_et_al_2012_utci_polynomial": {
+      "en": "Uses Bröde et al. (2012) UTCI polynomial",
+      "ar": "يستخدم معادلة UTCI من Bröde وآخرين (2012)",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.3d_shade_24_ray_sky_view_factor_at_1_1_m_pedestrian_height": {
+      "en": "3D shade + 24-ray Sky View Factor at 1.1 m pedestrian height.",
+      "ar": "ظل ثلاثي الأبعاد وعامل رؤية السماء بـ 24 شعاعًا على ارتفاع 1.1 م.",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.comfort_energy": {
+      "en": "Comfort & energy",
+      "ar": "الراحة والطاقة",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.simplified_single_zone_thermal_estimate_early_concept_model_not_an_ashrae_90_1_or_regulatory_model": {
+      "en": "Simplified single-zone thermal estimate (early concept model; not an ASHRAE 90.1 or regulatory model).",
+      "ar": "تقدير حراري مبسط لمنطقة واحدة (نموذج أولي؛ ليس نموذج ASHRAE 90.1 ولا نموذجًا تنظيميًا).",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.wall_u_value": {
+      "en": "Wall U-value",
+      "ar": "معامل انتقال الحرارة للجدار",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.window_u_value": {
+      "en": "Window U-value",
+      "ar": "معامل انتقال الحرارة للنافذة",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.roof_u_value": {
+      "en": "Roof U-value",
+      "ar": "معامل انتقال الحرارة للسطح",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.glass_solar_factor_g": {
+      "en": "Glass solar factor (g)",
+      "ar": "معامل الكسب الشمسي للزجاج (g)",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.shading_factor": {
+      "en": "Shading factor",
+      "ar": "معامل التظليل",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.air_changes": {
+      "en": "Air changes",
+      "ar": "معدل تغيير الهواء",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.heating_set_point": {
+      "en": "Heating set-point",
+      "ar": "درجة ضبط التدفئة",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.cooling_set_point": {
+      "en": "Cooling set-point",
+      "ar": "درجة ضبط التبريد",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.window_to_wall_ratio_comes_from_brief_n_pct": {
+      "en": "Window-to-wall ratio comes from Brief ({n}%).",
+      "ar": "نسبة النوافذ إلى الجدران من المتطلبات ({n}%).",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.whole_life_carbon_gcc_green": {
+      "en": "Whole-Life Carbon & GCC Green",
+      "ar": "الكربون طوال العمر والمباني الخضراء الخليجية",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.estimate": {
+      "en": "estimate",
+      "ar": "تقدير",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.upfront_embodied_a1_a3_operational_b6_utci_microclimate_al_sa_fat_screen": {
+      "en": "Upfront embodied (A1–A3), operational (B6), UTCI microclimate & Al Sa'fat screen.",
+      "ar": "الكربون المتجسد الأولي (A1–A3) والتشغيلي (B6) والمناخ المحلي UTCI وفحص السعفات.",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.embodied_a1_a3": {
+      "en": "Embodied (A1–A3)",
+      "ar": "المتجسد (A1–A3)",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.structure": {
+      "en": "Structure",
+      "ar": "الهيكل",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.glazing": {
+      "en": "Glazing",
+      "ar": "الزجاج",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.opaque": {
+      "en": "Opaque",
+      "ar": "الأجزاء المصمتة",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.operational_b6": {
+      "en": "Operational (B6)",
+      "ar": "التشغيلي (B6)",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.not_run_run_comfort_energy": {
+      "en": "not run (run Comfort & energy)",
+      "ar": "لم يُحسب (شغّل الراحة والطاقة)",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.whole_life_50_yr": {
+      "en": "Whole-Life (50 yr)",
+      "ar": "طوال العمر (50 سنة)",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.requires_energy_study": {
+      "en": "requires Energy study",
+      "ar": "يتطلب دراسة الطاقة",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.utci_outdoor_comfort": {
+      "en": "UTCI Outdoor Comfort",
+      "ar": "الراحة الخارجية UTCI",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.not_run": {
+      "en": "not run",
+      "ar": "لم يُحسب",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.al_sa_fat_screen": {
+      "en": "Al Sa'fat Screen",
+      "ar": "فحص السعفات",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.n_pass": {
+      "en": "{n} pass",
+      "ar": "{n} مطابق",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.n_fail": {
+      "en": "{n} fail",
+      "ar": "{n} غير مطابق",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.n_not_checked": {
+      "en": "{n} not checked",
+      "ar": "{n} لم يُفحص",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.early_design_whole_life_carbon_screening_embodied_factors_a1_a3_are_screening_assumptions_per_m2_not_values_re": {
+      "en": "Early-design whole-life carbon screening. Embodied factors (A1-A3) are screening assumptions per m2, not values read from a product database; replace them with project data. Operational carbon turns the heating and cooling need from Comfort & energy into electricity with an assumed plant efficiency (COP 3.0) and an assumed grid factor (0.404 kgCO2e/kWh); lighting and equipment are not included. Not a certified LCA or regulatory Al Sa'fat submission.",
+      "ar": "فحص أولي للكربون طوال العمر. معاملات الكربون المتجسد (A1-A3) افتراضات لكل متر مربع وليست قيمًا من قاعدة بيانات منتجات؛ استبدلها ببيانات المشروع. يُحسب الكربون التشغيلي من حاجة التدفئة والتبريد في «الراحة والطاقة» بكفاءة مفترضة (COP 3.0) ومعامل شبكة مفترض (0.404 kgCO2e/kWh)؛ الإضاءة والمعدات غير مشمولة. ليس تقييمًا معتمدًا لدورة الحياة ولا تقديمًا رسميًا لنظام السعفات.",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.export_carbon_green_scorecard_csv": {
+      "en": "Export Carbon & Green Scorecard (.csv)",
+      "ar": "تصدير بطاقة الكربون والمباني الخضراء (.csv)",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.views_value_per_home": {
+      "en": "Views & Value per Home",
+      "ar": "الإطلالات والقيمة لكل وحدة",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.early_design_estimate": {
+      "en": "Early-design estimate",
+      "ar": "تقدير أولي للتصميم",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.named_landmarks_per_home_view_sun_noise_scorecard_and_user_defined_premium_tiers_linked_to_investment_comparis": {
+      "en": "Named landmarks, per-home view/sun/noise scorecard and user-defined premium tiers (linked to Investment Comparison).",
+      "ar": "معالم مسماة وبطاقة تقييم الإطلالة والشمس والضوضاء لكل وحدة وفئات علاوة تحددها أنت (مرتبطة بمقارنة الاستثمار).",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.run_scorecard": {
+      "en": "Run scorecard",
+      "ar": "حساب بطاقة التقييم",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.open_scorecard": {
+      "en": "Open scorecard",
+      "ar": "فتح بطاقة التقييم",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.3d_massing_tiers": {
+      "en": "3D massing tiers",
+      "ar": "الفئات على الكتل ثلاثية الأبعاد",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.colour_floor_plans_by_tier": {
+      "en": "Colour floor plans by tier",
+      "ar": "تلوين المخططات حسب الفئة",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.landmarks_n": {
+      "en": "Landmarks ({n})",
+      "ar": "المعالم ({n})",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.no_landmarks_placed_yet": {
+      "en": "No landmarks placed yet.",
+      "ar": "لم تُضف معالم بعد.",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.name": {
+      "en": "Name",
+      "ar": "الاسم",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.height_m": {
+      "en": "Height (m)",
+      "ar": "الارتفاع (م)",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.add_landmark": {
+      "en": "+ Add landmark",
+      "ar": "+ إضافة معلم",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.premium_tiers_n": {
+      "en": "Premium tiers ({n})",
+      "ar": "فئات العلاوة ({n})",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.first_matching_tier_wins_blank_premium_pct_0_pct_labelled_premium_not_set": {
+      "en": "First matching tier wins; blank premium % = 0% (labelled \"premium not set\").",
+      "ar": "تُطبق أول فئة مطابقة؛ العلاوة الفارغة = 0% (تظهر «العلاوة غير محددة»).",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.no_tiers_defined_all_homes_are_standard": {
+      "en": "No tiers defined (all homes are Standard).",
+      "ar": "لا توجد فئات (جميع الوحدات قياسية).",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.tier_name": {
+      "en": "Tier name",
+      "ar": "اسم الفئة",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.premium_pct": {
+      "en": "Premium %",
+      "ar": "العلاوة %",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.min_floor": {
+      "en": "Min floor",
+      "ar": "أدنى طابق",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.add_tier": {
+      "en": "+ Add tier",
+      "ar": "+ إضافة فئة",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.how_is_this_calculated": {
+      "en": "How is this calculated?",
+      "ar": "كيف حُسب هذا؟",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.parking_spaces_provided_required": {
+      "en": "Parking spaces provided / required",
+      "ar": "مواقف السيارات المتوفرة / المطلوبة",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.e_g_sea_park": {
+      "en": "e.g. Sea / Park",
+      "ar": "مثال: البحر / الحديقة",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.e_g_landmark_view": {
+      "en": "e.g. Landmark View",
+      "ar": "مثال: إطلالة على معلم",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.blank_not_set": {
+      "en": "blank = not set",
+      "ar": "فارغ = غير محدد",
+      "reviewed": false,
+      "new": "release test"
+    },
+    "ui.optional": {
+      "en": "optional",
+      "ar": "اختياري",
       "reviewed": false,
       "new": "release test"
     }

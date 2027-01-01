@@ -83,7 +83,7 @@ export class CadInspector {
           <div class="cad-sidebar">
             <div class="cad-section-title">Detected Parcel Boundaries (<span id="cad-count">0</span>)</div>
             <div class="cad-parcel-list" id="cad-parcel-list">
-              <div class="cad-empty-msg">No CAD file loaded yet. Open a DXF/DWG file or select a sample above.</div>
+              <div class="cad-empty-msg">No drawing is open yet. Choose a DXF file above.</div>
             </div>
 
             <div class="cad-selected-card" id="cad-selected-card" style="display:none;">
@@ -256,6 +256,8 @@ export class CadInspector {
   }
 
   async loadSamples() {
+    const box = document.getElementById('cad-sample-select');
+    if ((await hostedInfo()).hosted) { box?.remove(); return; }      // sample drawings are files of this computer: none on the web version
     try {
       const res = await fetch('/api/cad/samples');
       if (!res.ok) return;

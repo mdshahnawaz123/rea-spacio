@@ -643,6 +643,7 @@ function loadDoc(doc) {
   S.dirty = false;
   S.version = doc.version;
   S.project = upgrade(doc.project); S.base = JSON.stringify(S.project);
+  const pn = $('#pname'); if (pn && document.activeElement !== pn) pn.value = S.project.name;      // another version can carry another name
   if (!S.project.alternatives.some((a) => a.id === S.altId)) S.altId = S.project.activeAlt || S.project.alternatives[0]?.id || null;
   if (!masses().some((m) => m.id === S.sel)) S.sel = null;
   siteDirty = true;
@@ -3579,7 +3580,7 @@ function applyQuickStart(q, options) {
   S.options = null; S.preview = null; S.sel = null; S.scope = null;
   S.altId = null;
   if (!q.sameRing) setPlot(undefined, q.ring);
-  for (const k of ['brief', 'units', 'rules', 'feasibility', 'display', 'compliance']) p[k] = n[k];
+  for (const k of ['brief', 'units', 'rules', 'parking', 'feasibility', 'display', 'compliance']) p[k] = n[k];
   p.alternatives = p.alternatives.filter((a) => !a.quick || a.quick !== massKey(a.masses));   // options made here before and not touched since
   const gone = JSON.parse(before).linkedAlternatives.length - p.alternatives.length;
   const taken = new Set(p.alternatives.map((a) => a.name));
@@ -8526,7 +8527,7 @@ function setupSpacioControls() {
   // Bottom Selected Building Action Ribbon
   document.getElementById('btn-ribbon-globe')?.addEventListener('click', () => {
     const m = selected();
-    toast(`Cadastral Parcel: ${m?.name || 'Building'} • Footprint ${Math.round(P.regionArea(m?.shapes || []))} m²`);
+    toast(tr('bld.info', '{name}: footprint {a} m², {n} floors', { name: m?.name || tr('planedit.building', 'Building'), a: N(P.regionArea(m?.shapes || [])), n: m?.floors ?? '—' }));
   });
   document.getElementById('btn-convert-context')?.addEventListener('click', () => convertBuildingToContext());
   document.getElementById('btn-save-building-type')?.addEventListener('click', () => {

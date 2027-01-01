@@ -176,7 +176,9 @@ button[aria-busy="true"], [role="button"][aria-busy="true"] { opacity: .6; point
 .team-pick input { flex: 0 0 auto; width: 18px; height: 18px; margin: 2px 0 0; accent-color: #0f4c4a; } .team-pick small { display: block; font-size: 13px; line-height: 1.4; color: #4b5a63; }
 
 /* ---- a project that this person only looks at (view-only.js): what would change it is not offered */
-body.view-only :is(#btool-plot, #btool-building, #btn-quick-start, .undo-pair, #newAlt, #quick-start, #next-step, #site-start, #top-transform-toolbar, #face-range, .building-bottom-ribbon, #shape-chooser, #facade-panel, #plan-edit, #drawer-inspector, #top-search-box, #undo-toast, .undo-toast) { display: none !important; }
+body.view-only :is(#btool-plot, #btool-building, #btn-quick-start, .undo-pair, #newAlt, #quick-start, #next-step, #site-start, #top-transform-toolbar, #face-range, .building-bottom-ribbon, #shape-chooser, #facade-panel, #drawer-inspector, #top-search-box, #undo-toast, .undo-toast) { display: none !important; }
+/* a viewer reads the floor plans; what would change them is not shown */
+body.view-only #plan-edit :is([data-pe="undo"], [data-pe="redo"], [data-pe="mix"], [data-pe="change"], [data-pe="merge"], [data-pe="split"], [data-pe="type"], [data-pe="lock"], [data-pe="again"], [data-pe="reset"], [data-pe="free"], [data-pe="step"], [data-pe="set"], [data-pe="all"]) { display: none !important; }
 body.view-only #pname { cursor: default; } #spacio-top-bar .save-status[data-state="View only"] { color: #1e3a5f !important; font-weight: 600; }
 
 body.view-only #all-tools #top-search-box { display: none !important; }

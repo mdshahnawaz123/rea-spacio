@@ -38,7 +38,7 @@ export const GROUPS = [
     { sel: '#btool-street-section', icon: 'ruler', name: 'Street section', d: 'Cut through a street, to scale, with kerb heights.', w: 'cross section kerb profile' },
     { sel: '#btool-terrain', icon: 'hill', name: 'Sample slope', d: 'Changes the ground to a made-up slope, or back to flat.', w: 'terrain hill ground level topography flat' },
     { sel: '.spacio-dock-btn[data-drawer="assets"]', icon: 'import', name: 'Import DXF, Rhino or a picture', d: 'Bring in a plan, a plot outline or a site picture.', w: 'assets import dwg dxf 3dm geojson kml upload file image استيراد' },
-    { sel: '#btn-top-upload', icon: 'import', name: 'Import a file', d: 'Open a DXF or project file from this computer.', w: 'upload open load dxf json' },
+    { sel: '#btn-top-upload', icon: 'import', name: 'Import a file', d: 'Open a DXF drawing and take its plot line.', w: 'upload open load dxf json' },
     { sel: '#btool-ref-model', icon: 'cube', name: 'Reference model', d: 'Show an OBJ or IFC file beside your design. It is not changed.', w: 'ifc obj import neighbour existing building' },
     { sel: '#btn-mt', icon: 'block', name: 'Model from ArchiTwin Hub', d: 'Bring in a real IFC model that ArchiTwin Hub has read.', w: 'bim ifc twin bridge' },
   ]],

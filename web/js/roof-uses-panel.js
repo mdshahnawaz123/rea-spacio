@@ -103,11 +103,13 @@ export function mountRoofUsesPanel({ S, scene, pushUndo, markDirty, commit, toas
   function renderPanel() {
     if (!panel) return;
     const all = S.D?.masses || [], masses = all.filter(isFlatRoof).map((x) => x.m);
+    const blockedBy = (m) => { const x = all.find((o) => o.m === m); return x ? roofObstacles(x, all) : []; };
+    const free = (m) => P.regionArea(usableRoofRegion(m, blockedBy(m)));
     if (!selectedMassId || !masses.some((m) => m.id === selectedMassId)) {
-      selectedMassId = masses[0]?.id || null;
+      // the building with the largest free roof first: a podium under a tower has none
+      selectedMassId = masses.map((m) => [m.id, free(m)]).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
     }
     const curMass = masses.find((m) => m.id === selectedMassId) || null;
-    const blockedBy = (m) => { const x = all.find((o) => o.m === m); return x ? roofObstacles(x, all) : []; };
     const zones = liveRoofZones(S.project?.roofZones, all);
     const summary = summarizeRoofUses(masses, zones, Object.fromEntries(masses.map((m) => [m.id, blockedBy(m)])));
     const roofArea = curMass ? P.regionArea(usableRoofRegion(curMass, blockedBy(curMass))) : 0;
@@ -122,7 +124,7 @@ export function mountRoofUsesPanel({ S, scene, pushUndo, markDirty, commit, toas
           <div class="ru-card">
             <label style="font-weight:600">${H(tr('ru.building', 'Building'))}
               <select class="ru-input" id="ru-mass-sel" style="width:100%;margin-top:4px">
-                ${masses.map((m) => `<option value="${H(m.id)}" ${m.id === selectedMassId ? 'selected' : ''}>${H(m.name || m.id)} (${N(P.regionArea(m.shapes), 0)} m²)</option>`).join('')}
+                ${masses.map((m) => `<option value="${H(m.id)}" ${m.id === selectedMassId ? 'selected' : ''}>${H(m.name || tr('ru.building_n', 'Building {n}', { n: masses.indexOf(m) + 1 }))} (${N(P.regionArea(m.shapes), 0)} m²)</option>`).join('')}
               </select>
             </label>
             <div style="font-size:11px;color:#475569">${H(tr('ru.usable_area', 'Usable flat roof: {a} m² (inside edge, off cores)', { a: N(roofArea, 1) }))}</div>
@@ -179,6 +181,7 @@ export function mountRoofUsesPanel({ S, scene, pushUndo, markDirty, commit, toas
     const applyBtn = panel.querySelector('#ru-apply');
     if (applyBtn) applyBtn.onclick = () => {
       if (!curMass) return;
+      if (!(roofArea > 0)) { toast?.(tr('ru.no_free_roof', 'This roof has no free flat area: another building stands on it, or it is not flat. Choose another building.')); return; }
       const specs = Object.keys(ROOF_USE_KINDS)
         .filter((k) => Number(draftShares[k]) > 0)
         .map((k) => ({ kind: k, share: Number(draftShares[k]), rate: draftRates[k] }));

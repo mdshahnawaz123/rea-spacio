@@ -2017,7 +2017,7 @@ html, body.spacio-theme {
 .up-box p { margin: 0 0 10px; } .up-what { font-weight: 600; }
 .up-plan { display: grid; gap: 4px; margin: 14px 0 6px; padding: 12px 14px; border: 1px solid #b9c8ce; border-radius: 10px; } .up-price { display: flex; flex-wrap: wrap; gap: 2px 14px; font-weight: 600; } .up-plan > b { font-size: 16px; }
 /* a window that asks for an answer stands above every bar of the project screen */
-body:has(> .modal-bg) :is(#face-range, #top-transform-toolbar, #credit-note) { visibility: hidden; }
+body:has(> .modal-bg) :is(#face-range, #top-transform-toolbar, #credit-note, #shape-chooser, .draw-bar) { visibility: hidden; }
 /* ---- a tool that only the desktop version has */
 .desk-tag { flex: 0 0 auto !important; white-space: nowrap !important; padding: 1px 8px !important; border: 1px solid #7a8a92 !important; border-radius: 999px !important; color: #37474f !important; font-size: 13px !important; font-weight: 500 !important; }
 
